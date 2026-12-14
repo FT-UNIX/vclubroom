@@ -13,6 +13,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type MergeCount, useAdminUsers, useMergeAccounts, useMergePreview } from "./api";
+import { Loading } from "@/shared/ui/Loading";
 import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
@@ -45,6 +46,9 @@ const BLOCKERS: Record<string, string> = {
   KEEP_NOT_ACTIVE: "The account to keep is disabled: enable it first.",
   MERGE_IN_ADMIN: "Remove admin rights from the account to merge in first.",
   DIFFERENT_42: "Both accounts are linked to different 42 logins, so they're probably different people. Merging isn't possible.",
+  // AJ-2 (#1458, #1525)
+  MERGE_INTO_ADMIN: "Login methods can't move into an admin account. Close the duplicate account instead.",
+  MERGE_OWN_ACCOUNT: "You can't merge an account into your own.",
 };
 
 function count(moves: MergeCount[], key: string) {
@@ -74,6 +78,7 @@ export function MergeAccountsPage() {
   const keep = preview?.keep;
   const mergeIn = mergeInId ? preview?.mergeIn : undefined;
   const moves = mergeInId ? preview?.moves ?? [] : [];
+  const [tried, setTried] = useState(false);                     // AJ-2: Merge pressed with something in the way
   const blockers = mergeInId ? preview?.blockers ?? [] : [];
 
   if (error instanceof ApiError && error.status === 404) {
@@ -82,6 +87,12 @@ export function MergeAccountsPage() {
 
   async function confirm() {
     if (!keep || !mergeIn) return;
+    // AJ-2 (PT-30): Merge stays enabled; with something in the way, pressing it says so, focusing the box
+    if (blockers.length > 0) {
+      setTried(true);
+      requestAnimationFrame(() => document.getElementById("merge-blockers")?.focus());
+      return;
+    }
     if (textLength(reason.trim()) > 300) { setLong(true); document.getElementById("merge-reason")?.focus(); return; }   // FM-1
     try {
       await merge.mutateAsync({ keepId, mergeInId: mergeIn.id, confirmLogin: typed.trim(), reason: reason.trim() });
@@ -92,7 +103,7 @@ export function MergeAccountsPage() {
     }
   }
 
-  const ready = !!keep && !!mergeIn && blockers.length === 0;
+  const ready = !!keep && !!mergeIn;
   const matches = !!keep && typed.trim().replace(/^@/, "").toLowerCase() === keep.handle.toLowerCase();
 
   return (
@@ -103,7 +114,7 @@ export function MergeAccountsPage() {
       <PageHeader title="Merge accounts" description="Bring someone's duplicate account into the one they keep. Everything moves over, and the other account is closed." />
 
       {failedLoad(previewQuery, "the merge preview")}
-      {isPending && !keep ? <Skeleton className="h-40" /> : keep && (
+      {isPending && !keep ? <Loading label="Loading the account…"><Skeleton className="h-40" /></Loading> : keep && (
         <div className="grid items-start gap-3 md:grid-cols-[1fr_auto_1fr]">
           <SideCard title="Keep" side={keep} />
           <ArrowRightIcon aria-hidden="true" className="mx-auto hidden size-5 rotate-180 self-center text-muted-foreground md:block" />
@@ -118,14 +129,7 @@ export function MergeAccountsPage() {
       {mergeIn && keep && (
         <section aria-labelledby="dry-run" className="mt-6 space-y-4">
           <h2 id="dry-run" className="text-lg font-semibold">What happens</h2>
-          {blockers.length > 0 ? (
-            <div role="alert" className="flex gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
-              <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-              <div>{blockers.map((b) => <p key={b}>{BLOCKERS[b] ?? "This merge isn't possible."}</p>)}</div>
-            </div>
-          ) : (
-            <DryRun keep={keep} mergeIn={mergeIn} moves={moves} />
-          )}
+          <DryRun keep={keep} mergeIn={mergeIn} moves={moves} />
 
           {ready && (
             <Card>
@@ -149,8 +153,19 @@ export function MergeAccountsPage() {
                   <label htmlFor="merge-confirm">Type <span className="rounded bg-muted px-1 font-mono text-sm">{keep.handle}</span> to confirm</label>
                   <Input id="merge-confirm" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} className="max-w-xs" />
                 </div>
+                {/* AJ-2: what's in the way, above the button; an alert once Merge was pressed */}
+                {blockers.length > 0 && (
+                  <div id="merge-blockers" tabIndex={-1} role={tried ? "alert" : undefined}
+                       className="flex gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                    <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+                    <div>
+                      <p className="font-medium">This merge can't happen:</p>
+                      {blockers.map((b) => <p key={b}>{BLOCKERS[b] ?? "This merge isn't possible."}</p>)}
+                    </div>
+                  </div>
+                )}
                 <Button variant="destructive" className="bg-destructive text-on-destructive hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
-                        disabled={!matches || !reason.trim() || merge.isPending} onClick={() => void confirm()}>
+                        disabled={blockers.length === 0 && (!matches || !reason.trim())} busy={merge.isPending} onClick={() => void confirm()}>
                   Merge @{mergeIn.handle} into @{keep.handle}
                 </Button>
               </CardContent>

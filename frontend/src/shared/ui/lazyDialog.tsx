@@ -1,4 +1,4 @@
-import { Component, type ComponentType, lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
+import { Component, type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 /** A dialog's part that didn't load: tell the dialog, and render nothing in its place (F1556-1). */
@@ -36,22 +36,24 @@ export function lazyDialog<P extends { open: boolean; onClose: () => void }>(loa
     return loading;
   };
 
+  const fresh = () => lazy(() => preload().then((component) => ({ default: component })));
+
   function Dialog(props: P) {
     const [opened, setOpened] = useState(props.open);
-    const [attempt, setAttempt] = useState(0);
     // a fresh lazy() per attempt: React.lazy keeps a rejection, so a reused one would fail every later open too
-    const Lazy = useMemo(() => lazy(() => preload().then((component) => ({ default: component }))), [attempt]);
+    const [attempt, setAttempt] = useState(() => ({ n: 0, Lazy: fresh() }));
+    const Lazy = attempt.Lazy;
     if (props.open && !opened) setOpened(true);
     if (!opened) return null;
     const failed = () => {
       toast.error(typeof navigator !== "undefined" && navigator.onLine === false
         ? "You're offline. Try again when you're back." : "Couldn't open this. Try again.");
       setOpened(false);
-      setAttempt((n) => n + 1);
+      setAttempt((was) => ({ n: was.n + 1, Lazy: fresh() }));
       props.onClose();
     };
     return (
-      <LoadFailed key={attempt} onFailed={failed}>
+      <LoadFailed key={attempt.n} onFailed={failed}>
         <Suspense fallback={null}><Lazy {...props} /></Suspense>
       </LoadFailed>
     );

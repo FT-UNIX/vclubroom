@@ -14,10 +14,12 @@ import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { MessageComposer } from "./MessageComposer";
+import { announce as say } from "@/shared/lib/announce";
 import { copyText } from "@/shared/lib/copyText";
 
 type Person = Mentionable & { avatarUrl?: string };
@@ -78,8 +80,8 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
  */
 export function ChatThread<M extends ThreadMessage>({
-  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, aboveComposer, closed, empty, onSeen,
-  hideTabsOnPhone, scrollProps, announceWhere = "in this chat",
+  label, header, me, messages, loading, failed, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, aboveComposer, closed, empty, onSeen,
+  hideTabsOnPhone, scrollProps, announceWhere = "in this chat", focusComposer = false,
 }: {
   label: string;
   header?: ReactNode;
@@ -87,6 +89,8 @@ export function ChatThread<M extends ThreadMessage>({
   /** Oldest first. System rows (joined, renamed, a goal reached) come through `system`. */
   messages: M[];
   loading?: boolean;
+  /** EF-2 (#1136, EO-20): the history didn't load (a deploy, a 5xx, offline). Never shown as empty, and no composer. */
+  failed?: { retry: () => unknown; retrying: boolean };
   older: { has: boolean; loading: boolean; load: () => unknown };
   /**
    * The place. A new one starts from its own scroll state; give the element a `key` per place as well (#951). Its
@@ -127,6 +131,8 @@ export function ChatThread<M extends ThreadMessage>({
   closed?: string;
   /** No messages yet. */
   empty: ReactNode;
+  /** R7F-21 (PT-14): open on the composer, for a conversation with no message yet. */
+  focusComposer?: boolean;
   hideTabsOnPhone?: boolean;
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "onScroll">;
   /**
@@ -204,7 +210,15 @@ export function ChatThread<M extends ThreadMessage>({
                 gone={!!m.replyTo.deleted || messages.some((x) => x.id === m.replyTo?.id && (x.deleted || x.hidden || undo.isHidden(String(x.id))))} />
   );
 
-  const footer = writing ? (
+  // KA-2, KA-3: cancelling a reply (Escape in the field, or the ×) keeps the text, puts focus in the field and says so
+  const composerField = useRef<HTMLTextAreaElement | null>(null);
+  function cancelReply() {
+    setReplyingTo(null);
+    composerField.current?.focus();
+    say("Reply cancelled.");
+  }
+
+  const footer = failed ? null : writing ? (
     <div data-chat-footer="" className="space-y-1">
       {aboveComposer && <div className="pointer-coarse:[[data-chat-footer]:has(textarea:focus)_&]:hidden">{aboveComposer}</div>}
       {/* CK-2: one polite line for every failed send, not an alert per row; always there, so a change is read */}
@@ -218,13 +232,15 @@ export function ChatThread<M extends ThreadMessage>({
       <TypingLine names={typing?.names ?? []} />
       <MessageComposer draftKey={resetKey} placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
                        onTyping={writing.onTyping}
+                       describedBy={replyingTo ? "replying-to" : undefined} autoFocus={focusComposer} fieldRef={composerField}
+                       onEscape={replyingTo ? cancelReply : undefined}
                        above={replyingTo && (
                          <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
                            <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                           <span className="min-w-0 flex-1 truncate">
+                           <span id="replying-to" className="min-w-0 flex-1 truncate">
                              {replyGone ? "Replying to a deleted message" : <>Replying to <span className="font-medium">{nameOf(replyingTo)}</span>: {plainText(replyingTo.body, replyingTo.mentions)}</>}
                            </span>
-                           <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
+                           <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={cancelReply}>
                              <XIcon />
                            </Button>
                          </div>
@@ -232,6 +248,7 @@ export function ChatThread<M extends ThreadMessage>({
                        onSend={(body, mediaIds) => {
                          scroll.stickToBottom();
                          outbox.send({ body, mediaIds, replyTo: replyGone ? undefined : replyingTo ?? undefined });
+                         if (replyingTo) say("Reply sent.");                  // AX-8
                          setReplyingTo(null);
                        }} />
     </div>
@@ -261,6 +278,8 @@ export function ChatThread<M extends ThreadMessage>({
       <OlderMessages topRef={scroll.topRef} hasOlder={older.has} loading={older.loading} onLoad={() => void older.load()} />
       {loading ? (
         <Skeleton className="h-16" aria-hidden="true" />
+      ) : failed ? (
+        <ErrorState what="the messages" onRetry={failed.retry} retrying={failed.retrying} />
       ) : rows.length === 0 ? (
         <div className="py-8 text-center text-sm text-muted-foreground">{empty}</div>
       ) : (

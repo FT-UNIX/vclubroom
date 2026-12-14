@@ -59,7 +59,24 @@ describe("JoinButton", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Join club" }, { timeout: 3000 }));
     await waitFor(() => expect(vi.mocked(api.POST).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/join"));
     expect(await screen.findByRole("button", { name: /Member/ })).toBeTruthy();    // membership refetched
-    expect(toast.success).toHaveBeenCalledWith("Welcome to Chess Club!");
+    expect(toast.success).toHaveBeenCalledWith("Joined Chess Club.");   // AX-8
+  });
+
+  it("asks to join an open club after a moderation removal (mustAsk, #1519)", async () => {
+    backend({ ...visitor, mustAsk: true });
+    renderButton(open);
+    expect(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Join club" })).toBeNull();
+  });
+
+  it("says when someone can ask again, by the button, after a declined request (JOIN_REQUEST_TOO_SOON, #1519)", async () => {
+    backend(visitor);
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "JOIN_REQUEST_TOO_SOON",
+      detail: "Chess Club didn't accept your last request. You can ask again on 21 Dec." } as never));
+    renderButton({ ...open, joinPolicy: "APPROVAL" });
+    fireEvent.click(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 }));
+    expect((await screen.findByRole("status")).textContent).toBe("Chess Club didn't accept your last request. You can ask again on 21 Dec.");
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("sends a request to an approval club, then waits", async () => {

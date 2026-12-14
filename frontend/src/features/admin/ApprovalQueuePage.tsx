@@ -12,6 +12,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type AdminClub, useAdminClubs, useApproveClub, useRejectClub } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
 
 /**
  * /admin/approvals (E04-S02-T4): pending club requests, oldest first, to approve or reject with a reason. The
@@ -24,7 +25,7 @@ export function ApprovalQueuePage() {
   return (
     <>
       <PageHeader title="Club approvals" description="Requests are listed oldest first." />
-      {isPending && <Skeleton className="h-32" />}
+      {isPending && <Loading label="Loading club requests…"><Skeleton className="h-32" /></Loading>}
       {isError && <ErrorState what="the requests" onRetry={refetch} retrying={isRefetching} />}
       {data?.items?.length === 0 && (
         <EmptyState icon={InboxIcon} title="Nothing to review" description="New club requests appear here." />

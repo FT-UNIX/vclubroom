@@ -40,8 +40,8 @@ export function useOwnerlessClubs() {
 export function useAssignOwner() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ clubId, userId }: { clubId: string; userId: string }) => {
-      await api.POST("/api/admin/clubs/{clubId}/owners", { params: { path: { clubId } }, body: { userId } });
+    mutationFn: async ({ clubId, userId, reason }: { clubId: string; userId: string; reason: string }) => {
+      await api.POST("/api/admin/clubs/{clubId}/owners", { params: { path: { clubId } }, body: { userId, reason } });   // #496
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
   });
@@ -273,8 +273,9 @@ export function useUpdateUser() {
 
 export function useResetPassword() {
   return useMutation({
-    mutationFn: async ({ userId, temporaryPassword }: { userId: string; temporaryPassword: string }) => {
-      await api.POST("/api/admin/users/{userId}/password", { params: { path: { userId } }, body: { temporaryPassword } });
+    // #496: the reason goes in the audit log (sent ahead of the server asking for it)
+    mutationFn: async ({ userId, temporaryPassword, reason }: { userId: string; temporaryPassword: string; reason: string }) => {
+      await api.POST("/api/admin/users/{userId}/password", { params: { path: { userId } }, body: { temporaryPassword, reason } });
     },
   });
 }
@@ -283,7 +284,7 @@ export function useResetPassword() {
 export function useRevokeUserTokens() {
   return useMutation({
     mutationFn: async ({ userId, reason }: { userId: string; reason: string }) => {
-      await api.DELETE("/api/admin/users/{userId}/tokens", { params: { path: { userId }, query: { reason } } });
+      await api.DELETE("/api/admin/users/{userId}/tokens", { params: { path: { userId } }, body: { reason } });   // R9A-7: never in the URL
     },
   });
 }
@@ -293,7 +294,7 @@ export function useResetUserTwoFactor() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ userId, reason }: { userId: string; reason: string }) => {
-      await api.DELETE("/api/admin/users/{userId}/two-factor", { params: { path: { userId }, query: { reason } } });
+      await api.DELETE("/api/admin/users/{userId}/two-factor", { params: { path: { userId } }, body: { reason } });   // R9A-7
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
   });
@@ -422,8 +423,8 @@ export function useAdminApps() {
 export function useTrustApp() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ appId, trusted }: { appId: string; trusted: boolean }) => {
-      const { data, error } = await api.PATCH("/api/admin/apps/{appId}", { params: { path: { appId } }, body: { trusted } });
+    mutationFn: async ({ appId, trusted, reason }: { appId: string; trusted: boolean; reason: string }) => {
+      const { data, error } = await api.PATCH("/api/admin/apps/{appId}", { params: { path: { appId } }, body: { trusted, reason } });   // #496
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't change that.");
       return data;
     },

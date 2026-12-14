@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.club.api.ClubCatalog;
+import pt.vclubroom.club.api.ClubSnapshot;
 import pt.vclubroom.membership.domain.ClubOwnership;
 import pt.vclubroom.membership.domain.ClubRole;
 import pt.vclubroom.membership.domain.Membership;
@@ -42,11 +43,13 @@ public class OwnershipService {
     private final Clock clock;
     private final pt.vclubroom.identity.api.Blocks blocks;
     private final pt.vclubroom.identity.api.UserDirectory users;
+    private final ClubBlocks clubBlocks;
 
     public OwnershipService(ClubCatalog clubs, MembershipRepository memberships, ClubRoleRepository roles,
                             OwnershipInvitationRepository invitations, MembershipAdmission admission,
                             ApplicationEventPublisher events, Clock clock, pt.vclubroom.identity.api.Blocks blocks,
-                            pt.vclubroom.identity.api.UserDirectory users) {
+                            pt.vclubroom.identity.api.UserDirectory users, ClubBlocks clubBlocks) {
+        this.clubBlocks = clubBlocks;
         this.blocks = blocks;
         this.users = users;
         this.clubs = clubs;
@@ -152,6 +155,10 @@ public class OwnershipService {
         requireActiveClub(clubId);
         ClubRole owner = ownerRole(clubId, true);
         Instant now = clock.instant();
+        if (clubBlocks.isBlocked(clubId, userId)) {                     // #1142: picked before a moderator blocked them
+            throw new ForbiddenException("CLUB_BLOCKED", "A moderator blocked them from " + clubs.findById(clubId)
+                .map(ClubSnapshot::name).orElse("this club") + ". Unblock them in the club's Settings › Blocked first, or pick someone else.");
+        }
         Membership membership = memberships.findActive(clubId, userId)
             .orElseGet(() -> admission.admit(clubId, userId, "ADMIN", now));
         if (!membership.holds(owner.id())) {

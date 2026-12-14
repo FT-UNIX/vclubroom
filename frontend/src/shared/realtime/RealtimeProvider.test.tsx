@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RECEIPT_WAIT_MS, RealtimeProvider, useTopic } from "./RealtimeProvider";
+import { RECEIPT_WAIT_MS, RealtimeProvider, backoff, useTopic } from "./RealtimeProvider";
 
 /** A stand-in for @stomp/stompjs: records the client and lets the test play the server. */
 const stomp = vi.hoisted(() => ({
@@ -189,5 +189,14 @@ describe("RealtimeProvider", () => {
   it("stays offline for visitors", () => {
     render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled={false}><Listener onMessage={() => {}} /></RealtimeProvider></QueryClientProvider>);
     expect(stomp.clients).toHaveLength(0);
+  });
+
+  it("reconnects with backoff and jitter, never every 3 s (#1136, EO-47)", () => {
+    expect(backoff(0)).toBe(0);
+    expect(backoff(1, () => 0.5)).toBe(1000);
+    expect(backoff(3, () => 0.5)).toBe(4000);
+    expect(backoff(20, () => 0.5)).toBe(30_000);
+    expect(backoff(2, () => 0)).toBe(1000);
+    expect(backoff(2, () => 0.999)).toBe(2998);
   });
 });

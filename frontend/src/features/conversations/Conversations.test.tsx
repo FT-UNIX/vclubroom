@@ -388,7 +388,7 @@ describe("groups (E27-S03)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
     expect(within(list).getByTitle("Older message, scroll up to find it").textContent).toContain("Cy: ready?");   // the quote, without the label (findings S3)
-    expect(within(list).getByRole("link", { name: "Profile of Cy" }).parentElement!.textContent).toBe("ask @cy");       // a mention is just "@cy"
+    expect(within(list).getByRole("link", { name: "@cy" }).parentElement!.textContent).toBe("ask @cy");       // a mention is just "@cy"
     const box = screen.getByRole("combobox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "@c", selectionStart: 2 } });
     expect((await screen.findByRole("option", { name: /Cy/ })).textContent).toContain("Cy, Staff");

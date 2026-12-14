@@ -32,7 +32,8 @@ export function ConfirmIdentityDialog() {
   const methods = useSignInMethods(open);
   const twoFactor = useTwoFactorStatus(open);
   const hasPassword = methods.data?.passwordSet ?? me?.provider === "LOCAL";
-  const codeOn = !!twoFactor.data?.enabled;
+  // #1188: in proof mode (withProof) the action says whether it needs a code; otherwise the account's two-factor does
+  const codeOn = ask?.attempt ? !!ask.code : !!twoFactor.data?.enabled;
   const ready = !methods.isPending && !twoFactor.isPending;
 
   const [step, setStep] = useState<Step | null>(null);
@@ -63,8 +64,13 @@ export function ConfirmIdentityDialog() {
     setError(null);
     setPaused(null);
     try {
-      const body = hasPassword ? (codeOn ? { password, code: code.trim() } : { password }) : { code: code.trim() };
-      await api.POST("/api/me/confirm-identity", { body });
+      if (ask?.attempt) {
+        // proof mode: the action itself carries the proof
+        await ask.attempt({ password: hasPassword ? password : undefined, code: codeOn ? code.trim() : undefined });
+      } else {
+        const body = hasPassword ? (codeOn ? { password, code: code.trim() } : { password }) : { code: code.trim() };
+        await api.POST("/api/me/confirm-identity", { body });
+      }
       close(true);
     } catch (caught) {
       setBusy(false);
@@ -78,13 +84,15 @@ export function ConfirmIdentityDialog() {
         setStep("password");
         setError("That's not your password.");
         setTimeout(() => passwordField.current?.select(), 0);
-      } else if (why === "CODE_WRONG") {
+      } else if (codeOn && (why === "CODE_WRONG" || why === "TWO_FACTOR_CODE_WRONG" || why === "TWO_FACTOR_RECOVERY_CODE_WRONG")) {
         setCode("");
         setError("That code didn't work. Try again.");
       } else if (why === "PROOF_REQUIRED") {
         // the account changed since this opened (a password removed, two-factor turned on): ask what's missing
         if (!hasPassword) setStep("fortyTwo");
         else setStep("code");
+      } else if (ask?.fail) {
+        ask.fail(caught);                                 // proof mode: not about the proof, so the action's caller says it
       } else {
         setError(failureLine(caught, "confirm it's you"));
       }

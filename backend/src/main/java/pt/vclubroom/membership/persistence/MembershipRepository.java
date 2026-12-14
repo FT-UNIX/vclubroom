@@ -33,12 +33,37 @@ public interface MembershipRepository extends JpaRepository<Membership, UUID> {
            """)
     List<pt.vclubroom.membership.domain.MembershipStatus> findStatusesLatestFirst(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
 
+    /** #1519 (JR-1): their latest membership of the club, whatever its status (active, left or removed). */
+    @Query("""
+           select m from Membership m where m.clubId = :clubId and m.userId = :userId
+           order by m.joinedAt desc limit 1
+           """)
+    java.util.Optional<pt.vclubroom.membership.domain.Membership> findLatest(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
+
+    /**
+     * #376, #1519: whether their latest membership of the club ended in a removal for moderation (CF-2). There's no ban
+     * (#1142 adds club blocks), so this is the guard: an invite link can't bring them back, and Join in an OPEN club
+     * asks instead of admitting.
+     */
+    default boolean removedLast(UUID clubId, UUID userId) {
+        // #1519 (CF-2): only a removal for moderation bars the way back; a plain one joins again per the club's rules
+        return findLatest(clubId, userId).filter(pt.vclubroom.membership.domain.Membership::removedForModeration).isPresent();
+    }
+
     @Query("""
            select m from Membership m join m.roleIds r
            where m.clubId = :clubId and r = :roleId
              and m.status = pt.vclubroom.membership.domain.MembershipStatus.ACTIVE
            """)
     List<Membership> findActiveWithRole(@Param("clubId") UUID clubId, @Param("roleId") UUID roleId);
+
+    /** #525 (U-299 A): every role each active holder of a role holds, as (userId, roleId) pairs, in one query. */
+    @Query("""
+           select m.userId, held from Membership m join m.roleIds r join m.roleIds held
+           where m.clubId = :clubId and r = :roleId
+             and m.status = pt.vclubroom.membership.domain.MembershipStatus.ACTIVE
+           """)
+    List<Object[]> findRolesOfHolders(@Param("clubId") UUID clubId, @Param("roleId") UUID roleId);
 
     @Query("""
            select count(m) from Membership m join m.roleIds r

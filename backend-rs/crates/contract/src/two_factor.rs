@@ -108,7 +108,9 @@ pub async fn enroll(browser: &Client, password: &str) -> Option<String> {
     assert!(setup.status.is_success(), "starting the setup: {}", setup.describe());
     let secret = setup.body["secret"].as_str().expect("the setup's secret").to_owned();
     NEXT_FREE_STEP.store(now().as_secs() / PERIOD + 1, Ordering::SeqCst);
-    let confirmed = browser.post("/api/me/two-factor/confirm", json!({ "code": code(&secret) })).await;
+    // #1188 (SD-2b): a code alone never confirms: the password comes with it
+    let confirmed =
+        browser.post("/api/me/two-factor/confirm", json!({ "code": code(&secret), "password": password })).await;
     assert!(confirmed.status.is_success(), "confirming the setup: {}", confirmed.describe());
     Some(secret)
 }

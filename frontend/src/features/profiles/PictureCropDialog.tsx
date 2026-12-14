@@ -59,7 +59,7 @@ export function PictureCropDialog({ file, onCancel, onSave, saving }: {
           <DialogDescription>Drag it, or use the arrow keys, to choose what shows in the circle.</DialogDescription>
         </DialogHeader>
         {failed ? (
-          <p role="alert" className="text-sm text-destructive">This file isn't a picture we can open. Use JPG, PNG, GIF or WebP.</p>
+          <p role="alert" className="text-sm text-destructive-ink">This file isn't a picture we can open. Use JPG, PNG, GIF or WebP.</p>
         ) : (
           <div className="flex flex-col items-center gap-4">
             <div role="group" aria-roledescription="crop area" aria-label="Picture to crop. Arrow keys move it." tabIndex={0}

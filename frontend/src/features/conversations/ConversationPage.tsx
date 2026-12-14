@@ -18,6 +18,7 @@ import { cn } from "@/shared/lib/utils";
 import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
 import { ConversationAvatar } from "./ConversationAvatar";
 import type { Conversation } from "./api";
+import { Loading } from "@/shared/ui/Loading";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { ErrorState } from "@/shared/ui/ErrorState";
@@ -52,7 +53,7 @@ export function ConversationPage() {
   }, [conversation, id, stoppedAt?.id]);
 
 
-  if (isPending) return <Skeleton className="h-64 max-w-2xl" />;
+  if (isPending) return <Loading label="Loading messages…"><Skeleton className="h-64 max-w-2xl" /></Loading>;
   if (error instanceof ApiError && error.status === 404) {
     // LS-1 (NX-3): gone, or never mine, reads as not available, with the way back
     return <NotFoundState pageTitle="Conversation isn't available" icon={MessageSquareOffIcon} title="This conversation isn't available."
@@ -155,6 +156,7 @@ export function ConversationPage() {
                 // errors: Undo brings it back with the error
                 remove={{ can: mine, run: (m) => change.mutateAsync({ messageId: m.id ?? 0 }) }}
                 report="DIRECT_MESSAGE"
+                focusComposer={list.length === 0 && !!conversation.canWrite}
                 empty="No messages yet. Say hello." />
   );
 }

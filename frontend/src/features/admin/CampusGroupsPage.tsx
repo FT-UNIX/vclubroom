@@ -16,6 +16,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { Loading } from "@/shared/ui/Loading";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type CampusGroup, useAdminCampusGroups, useCampusGroupMembers, useCampusGroupMembership, useDeleteCampusGroup, useSaveCampusGroup,
@@ -37,7 +38,7 @@ export function CampusGroupsPage() {
   return (
     <>
       <PageHeader title="Campus groups" actions={<Button onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> New group</Button>} />
-  {isPending && <Skeleton className="h-24" />}
+  {isPending && <Loading label="Loading campus groups…"><Skeleton className="h-24" /></Loading>}
   {/* #1064 AC-6: a failed load never reads as "No manual groups yet" */}
   {failedLoad(groupsQuery, "the campus groups")}
   <section aria-labelledby="manual-heading" className="mb-8 space-y-3">

@@ -40,7 +40,7 @@ class AdminPlatformSettingsController {
     @Transactional
     Switched change(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody SwitchRequest request) {
         if (request == null || request.reason() == null || request.reason().isBlank()) {
-            throw new InvalidRequestException("REASON_REQUIRED", "Say why: it goes in the audit log.");
+            throw new InvalidRequestException("REASON_REQUIRED", "Add a reason. It goes in the audit log.");
         }
         String before = names.mode();
         int affected = names.switchTo(request.mode());

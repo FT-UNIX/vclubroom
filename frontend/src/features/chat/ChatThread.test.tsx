@@ -35,6 +35,11 @@ setSignedInAs("u1");                       // drafts are kept per person (F408-1
 afterEach(cleanup);
 
 describe("one chat thread (E58-S05)", () => {
+  it("opens a new conversation on its composer (R7F-21)", () => {
+    render(<Thread messages={[]} focusComposer write={{ send: () => Promise.resolve() }} />);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Write a message" }));
+  });
+
   it("leaves no trace of a deleted message; a reply to it says so in its quote (DA-1)", () => {
     render(<Thread messages={[
       { id: 1, author: carol, body: "the first take", createdAt: at(1), deleted: true, reactionCounts: { "👍": 3 } },
@@ -92,6 +97,7 @@ describe("one chat thread (E58-S05)", () => {
     render(<Thread messages={[{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }]} write={{ send, replies: true }} />);
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     expect(screen.getByText(/Replying to/).textContent).toContain("Carol Silva: who's in tonight?");
+    expect(screen.getByRole("textbox", { name: "Write a message" }).getAttribute("aria-describedby")).toBe("replying-to");   // R7F-6
     const box = screen.getByRole("textbox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "me!" } });
     fireEvent.keyDown(box, { key: "Enter" });
@@ -99,6 +105,23 @@ describe("one chat thread (E58-S05)", () => {
     const rows = messageRows(screen.getByRole("list", { name: "Messages" }));
     expect(within(rows[1]!).getByRole("button", { name: /Carol Silva: who's in tonight\?/ })).toBeTruthy();
     expect(screen.queryByText(/Replying to/)).toBeNull();
+  });
+
+  it("cancels a reply with Escape or the ×, keeping the text and focus in the field (KA-2, KA-3)", async () => {
+    render(<Thread messages={[{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }]} write={{ send: vi.fn(), replies: true }} />);
+    const box = () => screen.getByRole("textbox", { name: "Write a message" });
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.change(box(), { target: { value: "half a thought" } });
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(screen.queryByText(/Replying to/)).toBeNull();
+    expect((box() as HTMLTextAreaElement).value).toBe("half a thought");
+    expect(document.activeElement).toBe(box());
+    await waitFor(() => expect(document.querySelector("[data-announcer]")?.textContent).toBe("Reply cancelled."));   // polite
+
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel reply" }));
+    expect(screen.queryByText(/Replying to/)).toBeNull();
+    expect(document.activeElement).toBe(box());
   });
 
   it("offers reactions only where the place has them, and a paperclip only where it takes files", () => {

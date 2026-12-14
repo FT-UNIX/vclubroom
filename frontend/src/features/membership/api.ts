@@ -152,8 +152,9 @@ export function useBlockedMembers(clubId: string, enabled = true) {
 export function useRemoveMember(clubId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ userId, removal }: { userId: string; removal?: { reason?: string; note?: string } }) => {
-      // #1185: a removal by someone else carries its reason; leaving (my own) doesn't
+    mutationFn: async ({ userId, removal }: { userId: string; removal?: { moderation?: boolean; reason?: string; note?: string } }) => {
+      // #1185: a removal by someone else carries its reason; leaving (my own) doesn't. #1519 (CM2-10): and whether it's
+      // moderation, which turns off their invite links and makes them ask to join again
       await api.DELETE("/api/clubs/{clubId}/members/{userId}", { params: { path: { clubId, userId } }, body: removal });
     },
     onSuccess: () => refreshClub(queryClient, clubId),

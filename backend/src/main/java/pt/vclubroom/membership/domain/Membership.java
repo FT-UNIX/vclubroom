@@ -51,6 +51,14 @@ public class Membership {
     @Column(name = "ended_by")
     private UUID endedBy;
 
+    /** #1519 (JR-1): a removal's reason, if the remover gave one. */
+    @Column(name = "end_reason")
+    private String endReason;
+
+    /** #1519 (CF-2): whether a removal was for moderation; null (removals before it, or not said) reads as yes. */
+    @Column(name = "end_for_moderation")
+    private Boolean endForModeration;
+
     @Version
     private Long version;
 
@@ -94,6 +102,26 @@ public class Membership {
 
     public void remove(UUID by, Instant now) {
         end(MembershipStatus.REMOVED, by, now);
+    }
+
+    /** #1519 (JR-1, CF-2): removed, for moderation or not (null: not said), with why (moderation only; blank: none). */
+    public void remove(UUID by, Boolean forModeration, String reason, Instant now) {
+        end(MembershipStatus.REMOVED, by, now);
+        this.endForModeration = forModeration;
+        this.endReason = Boolean.FALSE.equals(forModeration) || reason == null || reason.isBlank() ? null : reason.strip();
+    }
+
+    /** #1519 (CF-2): a removal for moderation (or one that didn't say). */
+    public boolean removedForModeration() {
+        return status == MembershipStatus.REMOVED && !Boolean.FALSE.equals(endForModeration);
+    }
+
+    public String endReason() {
+        return endReason;
+    }
+
+    public Instant endedAt() {
+        return endedAt;
     }
 
     private void end(MembershipStatus endStatus, UUID by, Instant now) {

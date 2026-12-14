@@ -36,6 +36,8 @@ pub enum Refusal {
     Cancelled,
     RsvpClosed,
     InvalidRange,
+    /// #1142: blocked from the event's club.
+    ClubBlocked,
 }
 
 impl Refusal {
@@ -46,12 +48,15 @@ impl Refusal {
             Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found"),
             Self::SpaceNotFound => (404, "SPACE_NOT_FOUND", "Space not found"),
             Self::SpaceNotInClub => (422, "SPACE_NOT_IN_CLUB", "The space belongs to another club."),
-            Self::SpaceReadDenied => (403, "SPACE_READ_DENIED", "You cannot read this space."),
+            Self::SpaceReadDenied => {
+                (403, "SPACE_READ_DENIED", "You don't have access to this space. Ask an owner if you need it.")
+            }
             Self::PermissionDenied => (403, "PERMISSION_DENIED", "Missing club permission EVENT_MANAGE."),
             Self::InvalidTimes => (400, "INVALID_EVENT_TIMES", "The event must end after it starts."),
             Self::Cancelled => (422, "EVENT_CANCELLED", "This event was cancelled."),
             Self::RsvpClosed => (422, "RSVP_CLOSED", "This event is over or cancelled."),
             Self::InvalidRange => (400, "INVALID_RANGE", "Ask for at most 62 days, from before to."),
+            Self::ClubBlocked => (403, "CLUB_BLOCKED", "You can't answer this club's events."),
         };
         Problem::new(status, code, detail)
     }

@@ -106,8 +106,10 @@ pub async fn join(
     now: OffsetDateTime,
 ) -> Result<ConversationView, Error> {
     let id = pending(conn, me, invite).await?;
+    conversations::lock(conn, id).await?;
     let current = conversations::others(conn, me, id).await?;
-    if current.len() + 1 >= MAX_PEOPLE {
+    // #1539: I'm not among `current` (I left): back in, the group has current + 1 people
+    if current.len() >= MAX_PEOPLE {
         return Err(Refusal::GroupFull.into());
     }
     let blocks = Blocks::of(conn, me).await?;

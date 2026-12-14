@@ -68,7 +68,7 @@ class AdminUserController {
     /** U-21: these actions say why, for the audit log. */
     private static String reason(String reason) {
         if (reason == null || reason.isBlank()) {
-            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Add a reason. It goes in the audit log.");
         }
         String r = reason.strip();
         return r.length() > 300 ? r.substring(0, 300) : r;
@@ -135,7 +135,7 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     void resetPassword(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                        @Valid @RequestBody PasswordRequest request) {
-        accounts.resetPassword(userId, request.temporaryPassword());
+        accounts.resetPassword(me.actor(), userId, request.temporaryPassword());
         audit.record(me.userId(), "USER_PASSWORD_RESET", "USER", userId, login(userId));
     }
 

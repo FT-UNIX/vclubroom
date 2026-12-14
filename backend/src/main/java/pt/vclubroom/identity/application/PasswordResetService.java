@@ -25,9 +25,10 @@ import pt.vclubroom.shared.error.InvalidRequestException;
 
 /**
  * "Forgot password?" (E37-S03): a one-time link by email, valid 30 minutes, for any active account with a password and
- * an email (42-linked ones too). The answer never says whether an account exists. One link per account per two
- * minutes, 3 an hour and 6 a day (#1238), on top of the per-address rate limit; using one sets the new password, ends every session and the other
- * links, and sends a confirmation.
+ * an email (42-linked ones too). The answer never says whether an account exists. One link per two minutes, 3 an hour
+ * and 6 a day for an account from one address (#1238, #1546: so someone else naming the account can't use up the
+ * person's own), and at most 20 a day for the account from anywhere, against mail bombing; on top of the per-address
+ * rate limit. Using one sets the new password, ends every session and the other links, and sends a confirmation.
  */
 @Service
 public class PasswordResetService {
@@ -36,6 +37,8 @@ public class PasswordResetService {
     static final Duration ONE_PER = Duration.ofMinutes(2);
     static final int PER_HOUR = 3;
     static final int PER_DAY = 6;
+    /** #1546: the account's ceiling from every address together. */
+    static final int ACCOUNT_PER_DAY = 20;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final UserRepository users;
@@ -55,9 +58,12 @@ public class PasswordResetService {
         this.clock = clock;
     }
 
-    /** By login or by email; does nothing (silently) when no account can receive a link. */
+    /**
+     * By login or by email; does nothing (silently) when no account can receive a link. {@code from}: the requesting
+     * address's keyed hash ({@code AddressHasher}), which the caps count by.
+     */
     @Transactional
-    public void request(String loginOrEmail) {
+    public void request(String loginOrEmail, String from) {
         if (loginOrEmail == null || loginOrEmail.isBlank()) {
             return;
         }
@@ -69,29 +75,31 @@ public class PasswordResetService {
             if (!user.isActive() || user.passwordHash() == null || user.email() == null) {
                 continue;
             }
-            if (tooMany(user.id(), now)) {
+            if (tooMany(user.id(), from, now)) {
                 continue;                                               // the same answer either way (R8F-3)
             }
             byte[] raw = new byte[32];
             RANDOM.nextBytes(raw);
             String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
             Instant expires = now.plus(VALID);
-            jdbc.update("insert into identity.password_resets (token_hash, user_id, created_at, expires_at) values (?, ?, ?, ?)",
-                hash(token), user.id(), Timestamp.from(now), Timestamp.from(expires));
+            jdbc.update("""
+                insert into identity.password_resets (token_hash, user_id, created_at, expires_at, requested_from)
+                values (?, ?, ?, ?, ?)""", hash(token), user.id(), Timestamp.from(now), Timestamp.from(expires), from);
             events.publishEvent(new PasswordResetRequested(user.id(), token, expires));
         }
     }
 
-    /** #1238 (PF-12): one link per two minutes, 3 an hour and 6 a day per account. */
-    private boolean tooMany(UUID userId, Instant now) {
+    /** #1238 (PF-12), #1546: one link per two minutes, 3 an hour and 6 a day per account and address; 20 a day per account. */
+    private boolean tooMany(UUID userId, String from, Instant now) {
         Map<String, Object> counts = jdbc.queryForMap("""
-            select count(*) filter (where created_at > ?) as spaced, count(*) filter (where created_at > ?) as hour,
-                   count(*) as day
-            from identity.password_resets where user_id = ? and purpose = 'RESET' and created_at > ?""",
-            Timestamp.from(now.minus(ONE_PER)), Timestamp.from(now.minus(Duration.ofHours(1))), userId,
+            select count(*) filter (where mine and created_at > ?) as spaced, count(*) filter (where mine and created_at > ?) as hour,
+                   count(*) filter (where mine) as day, count(*) as everywhere
+            from (select created_at, requested_from is not distinct from ? as mine from identity.password_resets
+                  where user_id = ? and purpose = 'RESET' and created_at > ?) r""",
+            Timestamp.from(now.minus(ONE_PER)), Timestamp.from(now.minus(Duration.ofHours(1))), from, userId,
             Timestamp.from(now.minus(Duration.ofDays(1))));
         return ((Number) counts.get("spaced")).intValue() > 0 || ((Number) counts.get("hour")).intValue() >= PER_HOUR
-            || ((Number) counts.get("day")).intValue() >= PER_DAY;
+            || ((Number) counts.get("day")).intValue() >= PER_DAY || ((Number) counts.get("everywhere")).intValue() >= ACCOUNT_PER_DAY;
     }
 
     /** Sets the new password with a link's token; RESET_LINK_INVALID when it's unknown, used or expired. */

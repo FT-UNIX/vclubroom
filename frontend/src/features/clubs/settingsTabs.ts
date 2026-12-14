@@ -15,6 +15,12 @@ const SETTINGS_TABS: { path: string; label: string; visible: (membership: Member
   { path: "ownership", label: "Ownership", visible: (m) => !!m?.owner },
 ];
 
+/** A settings page's name for the tab's title: "Invite links" (· Robot Lab · Clubroom), "Club settings" for the rest. */
+export function settingsTitle(rest: string): string {
+  const path = rest.split(/[/?#]/)[1] ?? "";
+  return SETTINGS_TABS.find((tab) => tab.path === path)?.label ?? "Club settings";
+}
+
 export function visibleSettingsTabs(membership: MembershipView | undefined) {
   return SETTINGS_TABS.filter((tab) => tab.visible(membership));
 }

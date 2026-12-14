@@ -41,6 +41,31 @@ describe("AdminClubsPage", () => {
     expect((screen.getByRole("button", { name: "Make owner" }) as HTMLButtonElement).disabled).toBe(true);   // pick someone first
   });
 
+  it("makes the picked member an owner with a reason for the audit log (#496)", async () => {
+    const ana = { id: "u-ana", login: "ana", displayName: "Ana Silva" };
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/clubs/{clubId}/members"
+      ? { items: [{ userId: ana.id, login: ana.login, displayName: ana.displayName }] }
+      : { items: [{ ...chess, ownerless: true }], page: 0, size: 100, totalElements: 1 } })) as never);
+    vi.mocked(api.POST).mockResolvedValue({} as never);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/admin/clubs?ownerless=1"><AdminClubsPage /></TestRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Find an owner" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search the club's members" }), { target: { value: "ana" } });
+    fireEvent.click(await within(dialog).findByRole("button", { name: /Ana Silva/ }));
+    expect(within(dialog).getByText("They get every power in the club. Ana and Chess Club's owners are told.")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Make owner" }));
+    expect(await within(dialog).findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText(/^Reason/), { target: { value: "Nobody owns it after the founder left" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Make owner" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/owners",
+      { params: { path: { clubId: "c1" } }, body: { userId: "u-ana", reason: "Nobody owns it after the founder left" } }));
+  });
+
   it("restores a club the server says can still be restored, and only then (CM2-7, AD-1, #1206)", async () => {
     const recent = { ...chess, id: "c2", name: "Robot Lab", status: "ARCHIVED", restoreUntil: new Date(Date.now() + 28 * 86_400_000).toISOString(),
       eras: [{ number: 1, endedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }] };
@@ -72,7 +97,7 @@ describe("AdminClubsPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Archive…" }));
     const confirm = screen.getByRole("button", { name: "Archive club" }) as HTMLButtonElement;
     fireEvent.click(confirm);                                                     // a reason is required
-    expect(await screen.findByText("Add a reason.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reason (required)"), { target: { value: " Inactive for a year " } });
     fireEvent.click(confirm);
 

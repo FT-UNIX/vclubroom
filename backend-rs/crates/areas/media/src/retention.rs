@@ -19,6 +19,8 @@ use uuid::Uuid;
 pub const KEEP_DELETED: time::Duration = time::Duration::days(30);
 /// How long a notification is kept (/privacy: "removed after 90 days").
 pub const KEEP_NOTIFICATIONS: time::Duration = time::Duration::days(90);
+/// #1546: "Can't log in" requests are counted for a day; their rows hold the email in the clear, so they go after two.
+pub const KEEP_CANT_LOG_IN: time::Duration = time::Duration::days(2);
 /// #1534 (owner): how long a decided report keeps the reported text and picture; the report row itself stays.
 pub const KEEP_REPORTED: time::Duration = time::Duration::days(90);
 /// Rows per statement, so one run never holds many locks at once.
@@ -38,6 +40,7 @@ pub struct Purged {
     pub community_posts: u64,
     pub community_rooms: u64,
     pub notifications: u64,
+    pub cant_log_in_requests: u64,
     pub reports: u64,
     pub files: u64,
 }
@@ -52,6 +55,7 @@ impl Purged {
             + self.community_posts
             + self.community_rooms
             + self.notifications
+            + self.cant_log_in_requests
             + self.reports
     }
 }
@@ -68,6 +72,7 @@ pub async fn purge(pool: &PgPool, now: OffsetDateTime) -> Result<Purged, sqlx::E
         community_posts: community_posts(pool, cutoff, &mut files).await?,
         community_rooms: community_rooms(pool, cutoff, &mut files).await?,
         notifications: old_notifications(pool, now - KEEP_NOTIFICATIONS).await?,
+        cant_log_in_requests: old_cant_log_in_requests(pool, now - KEEP_CANT_LOG_IN).await?,
         reports: decided_reports(pool, now - KEEP_REPORTED).await?,
         files: 0,
     };
@@ -266,6 +271,13 @@ async fn old_notifications(pool: &PgPool, cutoff: OffsetDateTime) -> Result<u64,
         }
     }
     Ok(count)
+}
+
+/// #1546: the per-address counts of "Can't log in" requests, past the day they count for and a day's margin.
+async fn old_cant_log_in_requests(pool: &PgPool, cutoff: OffsetDateTime) -> Result<u64, sqlx::Error> {
+    let done =
+        sqlx::query!("DELETE FROM support.cant_log_in_requests WHERE created_at < $1", cutoff).execute(pool).await?;
+    Ok(done.rows_affected())
 }
 
 /// #1534: reports decided more than [`KEEP_REPORTED`] ago lose the copy of what was reported (its text and pictures,

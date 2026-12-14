@@ -73,6 +73,10 @@ pub async fn answer(
     if !found.accepts_answers(now) {
         return Err(Refusal::RsvpClosed.into());
     }
+    // #1142: someone blocked from the club can't answer its events; taking an answer back stays allowed
+    if status.is_some() && clubs::is_blocked(&mut *tx, found.club_id, actor.user).await? {
+        return Err(Refusal::ClubBlocked.into());
+    }
     match status {
         Some(status) => {
             sqlx::query!(

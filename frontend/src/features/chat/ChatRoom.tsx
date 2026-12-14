@@ -37,7 +37,7 @@ export function ChatRoom({ channel, readFrom }: {
   const [params] = useSearchParams();
   const era = params.get("era") ? Number(params.get("era")) : null;
   const viewingHistory = era !== null && era !== channel.currentEra;
-  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useChatMessages(channelId, era);
+  const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useChatMessages(channelId, era);
   const send = useSendMessage(channelId);
   const remove = useDeleteMessage(channelId);
   const { data: me } = useMe();
@@ -90,6 +90,7 @@ export function ChatRoom({ channel, readFrom }: {
   return (
     // One thread per channel (#951), not per era: an earlier era is read-only, and the channel's draft waits for it
     <ChatThread key={channelId} label="Chat" me={me ?? undefined} messages={messages} loading={isPending} resetKey={`${channelId}:${era}`} firstNewId={firstUnreadId}
+                failed={isError && !data ? { retry: refetch, retrying: isRefetching } : undefined}
                 onSeen={viewingHistory ? undefined : onSeen}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
                 announceWhere={!viewingHistory && (channel.name ? `in the ${channel.name} channel` : "in this channel")}

@@ -32,7 +32,7 @@ describe("reports (E25-S02)", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/moderators will look at it/)).toBeTruthy();
     const send = within(dialog).getByRole("button", { name: "Send report" });
-    expect(send.hasAttribute("disabled")).toBe(true);
+    expect(send.hasAttribute("disabled")).toBe(false);                            // KA-5: it says what is missing instead
 
     fireEvent.click(within(dialog).getByRole("radio", { name: "Harassment or bullying" }));
     fireEvent.change(within(dialog).getByLabelText(/Anything else/), { target: { value: " third time " } });
@@ -124,7 +124,7 @@ describe("reports (E25-S02)", () => {
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Remove picture" }) as HTMLButtonElement;
     fireEvent.click(confirm);                                                                    // a reason first
-    expect(await screen.findByText("Add a reason.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), { target: { value: "Graphic" } });
     fireEvent.click(confirm);
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/reports/{reportId}/remove-picture",
