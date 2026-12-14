@@ -146,7 +146,8 @@ export function ConversationPage() {
                   },
                 } : { note: "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
                 typing={{ names: typing.names }}
-                aboveComposer={offer}
+                // F345-12: only above a composer someone can write in (never blocked, archived or read-only)
+                aboveComposer={conversation.canWrite ? offer : undefined}
                 // errors: the thread toasts them and keeps the edit open
                 edit={{ can: (m) => mine(m) && !!conversation.canWrite, save: (m, body) => change.mutateAsync({ messageId: m.id ?? 0, body }) }}
                 // errors: the thread toasts them

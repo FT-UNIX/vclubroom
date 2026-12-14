@@ -4,9 +4,10 @@ import { api } from "@/shared/api/client";
  * Logging out ends this browser's push (#541, from the audit): its subscription belongs to the session, so a shared
  * cluster iMac never shows the previous person's notifications. The server forgets the device, the browser drops the
  * subscription, and the notifications still on screen and the app badge go (F345-1). At most 2 s, and never an error:
- * logging out must not wait on it or fail because of it. A session that only expires doesn't get here: the server
- * doesn't drop its devices on expiry yet. #1423 makes them age out instead: PushBridge re-sends the subscription on each
- * page load (resendPushDevice), and the server forgets a web device that hasn't been seen for a while.
+ * logging out must not wait on it or fail because of it. Sessions the server ends drop their devices there too
+ * (another browser's logout, a password change or reset, a disable, an expiry noticed on the next request). One that
+ * only times out in Redis doesn't yet: #1423 ages it out instead, since PushBridge re-sends the subscription on each
+ * page load (resendPushDevice) and the server forgets a web device not seen for 14 days.
  */
 export async function forgetPushDevice(): Promise<void> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
