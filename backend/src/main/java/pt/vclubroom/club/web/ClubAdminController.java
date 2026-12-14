@@ -85,14 +85,7 @@ class ClubAdminController {
     @org.springframework.transaction.annotation.Transactional
     ClubResponse restore(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                          @RequestBody(required = false) RestoreRequest body) {
-        String reason = body == null || body.reason() == null ? "" : body.reason().strip();
-        if (reason.isEmpty()) {
-            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
-        }
-        if (reason.length() > RESTORE_REASON) {
-            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_TOO_LONG",
-                "Use " + RESTORE_REASON + " characters or fewer for the reason.");
-        }
+        String reason = pt.vclubroom.shared.error.AuditReasons.require(body == null ? null : body.reason());   // A1206-1: #496's
         ClubResponse club = ClubResponse.from(clubs.restore(me.actor(), clubId, true));
         audit.record(me.userId(), "CLUB_RESTORED", "CLUB", clubId.toString(), club.name(),
             java.util.Map.of("by", "ADMIN", "reason", reason));
@@ -100,7 +93,6 @@ class ClubAdminController {
     }
 
     /** The admin console's limit for a restore's reason (CM2-7). */
-    private static final int RESTORE_REASON = 500;
 
     record RestoreRequest(String reason) { }
 

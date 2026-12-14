@@ -51,7 +51,7 @@ class ClubController {
     }
 
     /** #1393: an owner's optional reason, shown to members. */
-    record OwnerArchiveRequest(@jakarta.validation.constraints.Size(max = 1000) String reason) { }
+    record OwnerArchiveRequest(String reason) { }       // optional, up to 500 (AuditReasons, PT-31)
 
     /** #1393 (U-291 A): owners archive their own club; same effects as an admin's archival, restorable for 30 days. */
     @PostMapping("/api/clubs/{clubId}/archive")
@@ -71,9 +71,16 @@ class ClubController {
     /** #1206, #1393: owners restore the club they archived, within 30 days. */
     @PostMapping("/api/clubs/{clubId}/restore")
     @org.springframework.transaction.annotation.Transactional
-    ClubResponse restoreAsOwner(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {
+    ClubResponse restoreAsOwner(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
+                                @org.springframework.web.bind.annotation.RequestBody(required = false) OwnerArchiveRequest request) {
+        String why = pt.vclubroom.shared.error.AuditReasons.optional(request == null ? null : request.reason());   // A1206-2
         ClubResponse club = shown(clubs.restore(me.actor(), clubId, false), me);
-        audit.record(me.userId(), "CLUB_RESTORED", "CLUB", clubId.toString(), club.name(), java.util.Map.of("by", "OWNERS"));
+        var details = new java.util.LinkedHashMap<String, Object>();
+        details.put("by", "OWNERS");
+        if (why != null) {
+            details.put("reason", why);
+        }
+        audit.record(me.userId(), "CLUB_RESTORED", "CLUB", clubId.toString(), club.name(), details);
         return club;
     }
 

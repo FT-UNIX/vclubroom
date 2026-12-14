@@ -135,9 +135,6 @@ public class ClubService {
         return archive(actor, load(clubId), reason, ArchivedBy.ADMIN);
     }
 
-    /** A club's reason, from its owners, is optional and shown to members (#1393). */
-    public static final int OWNER_REASON_MAX = 300;
-
     /**
      * #1393 (U-291 A): the club's owners archive it, with the same effects as an admin's archival, and may restore it
      * for 30 days. An admin who is also an owner archives as an owner here.
@@ -146,11 +143,7 @@ public class ClubService {
     public ClubDetails archiveAsOwner(Actor actor, UUID clubId, String reason) {
         Club club = load(clubId);
         requireOwner(actor, club);
-        String why = reason == null || reason.isBlank() ? null : reason.strip();
-        if (why != null && why.codePointCount(0, why.length()) > OWNER_REASON_MAX) {
-            throw new pt.vclubroom.shared.error.InvalidRequestException("ARCHIVE_REASON_TOO_LONG",
-                "The reason can be up to " + OWNER_REASON_MAX + " characters.");
-        }
+        String why = pt.vclubroom.shared.error.AuditReasons.optional(reason);   // A1206-2 (PT-31): optional, up to 500
         return archive(actor, club, why, ArchivedBy.OWNERS);
     }
 
@@ -186,7 +179,8 @@ public class ClubService {
         club.restore(now);                                                 // CLUB_NOT_ARCHIVED; CLUB_RESTORE_EXPIRED
         // Back as it was: nobody needs to revive it any more.
         revivals.findByClubIdAndStatus(club.id(), pt.vclubroom.club.domain.RevivalStatus.PENDING)
-            .forEach(r -> r.reject(actor.userId(), "The club was restored.", now));
+            // L1206-2: not a refusal, though it closes as one
+            .forEach(r -> r.reject(actor.userId(), club.name() + " was restored, so it doesn't need reviving.", now));
         events.publishEvent(new ClubRestored(club.id(), club.name(), club.currentEra(), actor.userId(), now,
             admin ? "ADMIN" : "OWNERS"));
         events.publishEvent(profileUpdated(club, now));                    // discovery: the badge goes

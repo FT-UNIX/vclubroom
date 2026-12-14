@@ -77,7 +77,10 @@ class ArchiveClubIntegrationTests {
     org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private final UUID admin = UUID.randomUUID();
-    private final UUID founder = UUID.randomUUID();
+    private UUID founder;                                     // a real account: the admin's preview names the owners
+
+    @Autowired
+    pt.vclubroom.identity.persistence.UserRepository people;
     private final UUID member = UUID.randomUUID();
     private final UUID applicant = UUID.randomUUID();
     private String name;
@@ -97,6 +100,9 @@ class ArchiveClubIntegrationTests {
     /** A club with a post and a comment, a member, a pending join request and a pending ownership invitation. */
     @BeforeEach
     void aLivelyClub() throws Exception {
+        String login = "arc-" + TestRequests.suffix();
+        founder = people.save(pt.vclubroom.identity.domain.User.createLocal(login, "Fran Founder", login + "@example.test",
+            "{noop}x", pt.vclubroom.identity.api.PlatformRole.USER, java.time.Instant.now())).id();
         name = "Origami " + TestRequests.suffix();
         var club = clubs.requestCreation(new Actor(founder, false), new CreateClubCommand(name, null, null, "Arts", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN));
         clubId = club.id();
@@ -207,7 +213,7 @@ class ArchiveClubIntegrationTests {
             .andExpect(jsonPath("$.members").value(1))                        // the member; not the founder asking
             .andExpect(jsonPath("$.activeInviteLinks").value(1))
             .andExpect(jsonPath("$.pendingRequests").value(1))
-            .andExpect(jsonPath("$.pendingInvitations").value(0))
+            .andExpect(jsonPath("$.pendingInvitations").value(1))                // the member's, from the setup
             .andExpect(jsonPath("$.futureEvents").value(0))
             .andExpect(jsonPath("$.peopleGoing").value(0))
             .andExpect(jsonPath("$.runningGoals").value(0))
@@ -228,8 +234,8 @@ class ArchiveClubIntegrationTests {
         String token = inviteLink();
         send(post("/api/clubs/{id}/archive", clubId), member, "{}")
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_CLUB_OWNER"));
-        send(post("/api/clubs/{id}/archive", clubId), founder, "{\"reason\":\"" + "x".repeat(301) + "\"}")
-            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ARCHIVE_REASON_TOO_LONG"));
+        send(post("/api/clubs/{id}/archive", clubId), founder, "{\"reason\":\"" + "x".repeat(501) + "\"}")   // PT-31: 500
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_TOO_LONG"));
         send(post("/api/clubs/{id}/archive", clubId), founder, "{\"reason\":\"  We graduated.  \"}")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("ARCHIVED"))
@@ -252,7 +258,7 @@ class ArchiveClubIntegrationTests {
             assertThat(jdbc.queryForObject("select count(*) from membership.invite_links where club_id = ? and revoked_at is null",
                 Long.class, clubId)).isZero();
             assertThat(jdbc.queryForList("select title from notification.notifications where recipient_id = ? and type = 'CLUB_ARCHIVED_CLOSED'",
-                String.class, applicant)).containsExactly(name + " was archived, so your request to join was closed.");
+                String.class, applicant)).containsExactly(name + " was archived, so your request to join was closed");
             assertThat(jdbc.queryForList("select title from notification.notifications where recipient_id = ? and type = 'CLUB_ARCHIVED'",
                 String.class, member)).containsExactly(name + " was archived by its owners.");
         });
@@ -263,7 +269,9 @@ class ArchiveClubIntegrationTests {
             .andExpect(jsonPath("$.restorable").value(true)).andExpect(jsonPath("$.restoreUntil").value(org.hamcrest.Matchers.nullValue()));
         send(post("/api/clubs/{id}/restore", clubId), member, "")
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_CLUB_OWNER"));
-        send(post("/api/clubs/{id}/restore", clubId), founder, "")
+        send(post("/api/clubs/{id}/restore", clubId), founder, "{\"reason\":\"" + "x".repeat(501) + "\"}")   // A1206-2
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_TOO_LONG"));
+        send(post("/api/clubs/{id}/restore", clubId), founder, "{\"reason\":\"We changed our minds\"}")   // optional
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("ACTIVE"))
             .andExpect(jsonPath("$.currentEra").value(1))
@@ -347,7 +355,7 @@ class ArchiveClubIntegrationTests {
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
         // Back as it was: a revival waiting is closed, as an approved revival closes the others (BR-20).
         assertThat(jdbc.queryForList("select status || ':' || review_note from club.revival_requests where club_id = ?", String.class, clubId))
-            .containsExactly("REJECTED:The club was restored.");
+            .containsExactly("REJECTED:" + name + " was restored, so it doesn't need reviving.");
         // The timeline keeps the archival, then the restore, by the admins: who, never the console's reason (TL-4).
         await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForList(
             "select data::text from history.timeline_entries where club_id = ? and type = 'RESTORED'", String.class, clubId)

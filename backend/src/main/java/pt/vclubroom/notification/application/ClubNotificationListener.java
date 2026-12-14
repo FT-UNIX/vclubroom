@@ -112,7 +112,7 @@ class ClubNotificationListener {
         Set<UUID> members = new HashSet<>(authorization.activeMemberIds(e.clubId()));
         members.remove(e.restoredBy());
         String link = clubs.findById(e.clubId()).map(c -> AppLinks.club(c.slug())).orElse(AppLinks.clubs());
-        dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_RESTORED, e.name() + " is open again.",
+        dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_RESTORED, e.name() + " is open again",   // T8: no full stop
             "Everything is back as it was. Events cancelled by the archive stay cancelled.", link,
             Map.of("clubId", e.clubId()), "CLUB_RESTORED:" + e.clubId() + ":" + e.occurredAt().toEpochMilli()), members);
     }
@@ -124,12 +124,12 @@ class ClubNotificationListener {
         String key = "CLUB_ARCHIVED_CLOSED:" + e.clubId() + ":" + e.occurredAt().toEpochMilli();
         if (!e.requesters().isEmpty()) {
             dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_ARCHIVED_CLOSED,
-                e.clubName() + " was archived, so your request to join was closed.", null, link,
+                e.clubName() + " was archived, so your request to join was closed", null, link,
                 Map.of("clubId", e.clubId(), "closed", "JOIN_REQUEST"), key + ":JOIN_REQUEST"), Set.copyOf(e.requesters()));
         }
         if (!e.invitees().isEmpty()) {
             dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_ARCHIVED_CLOSED,
-                e.clubName() + " was archived, so your invitation to co-own it was closed.", null, link,
+                e.clubName() + " was archived, so your invitation to co-own it was closed", null, link,
                 Map.of("clubId", e.clubId(), "closed", "OWNERSHIP_INVITATION"), key + ":OWNERSHIP_INVITATION"),
                 Set.copyOf(e.invitees()));
         }
