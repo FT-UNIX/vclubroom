@@ -1,10 +1,10 @@
 {
   "repository": "the design repository (ux-data/)",
-  "commit": "local12140212-b4eedbb6",
+  "commit": "local12140239-8ae7e44d",
   "files": [
     {
       "name": "baseline.json",
-      "sha256": "3661628528f98f2c7b8f100c12926d0fdab1d12be50e61d03ec0fff7971f18e7"
+      "sha256": "18b9c93d0b6478538ae5e9404ad4be523be869826237f3c766a40ef48a2dba27"
     },
     {
       "name": "components.json",
@@ -12,7 +12,7 @@
     },
     {
       "name": "copy.json",
-      "sha256": "4db7653e947120555d323df0c03c666688b84410d26e71538fb0e34621ee9a6f"
+      "sha256": "b5bae8a79d9c08430963fe10d7f8d2ab0121c08b80b9ecdd2de67e9fb21fbbaa"
     },
     {
       "name": "patterns.json",

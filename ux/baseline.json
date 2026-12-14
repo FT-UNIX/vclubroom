@@ -1,5 +1,5 @@
 {
- "sha": "9d17e389",
+ "sha": "f64afce1",
  "rules": {
   "PT-30": {
    "kind": "pattern",
@@ -127,11 +127,8 @@
   "ON-FILL": {
    "kind": "pattern",
    "level": "error",
-   "total": 3,
-   "files": {
-    "frontend/src/features/admin/AdminLayout.tsx": 2,
-    "frontend/src/features/admin/MergeAccountsPage.tsx": 1
-   }
+   "total": 0,
+   "files": {}
   },
   "TYPE-REM": {
    "kind": "pattern",
@@ -161,10 +158,8 @@
   "W-1": {
    "kind": "words",
    "level": "error",
-   "total": 2,
-   "files": {
-    "frontend/src/features/developer/ApiReferencePage.tsx": 2
-   }
+   "total": 0,
+   "files": {}
   },
   "W-2": {
    "kind": "words",
@@ -193,11 +188,8 @@
   "W-6": {
    "kind": "words",
    "level": "error",
-   "total": 2,
-   "files": {
-    "frontend/src/features/goals/TodayStrip.tsx": 1,
-    "frontend/src/features/support/commonQuestions.ts": 1
-   }
+   "total": 0,
+   "files": {}
   },
   "W-7": {
    "kind": "words",
@@ -208,27 +200,20 @@
   "W-8": {
    "kind": "words",
    "level": "error",
-   "total": 1,
-   "files": {
-    "frontend/src/features/calendar/CampusCalendarPage.tsx": 1
-   }
+   "total": 0,
+   "files": {}
   },
   "W-9": {
    "kind": "words",
    "level": "error",
-   "total": 1,
-   "files": {
-    "frontend/src/features/admin/ApprovalQueuePage.tsx": 1
-   }
+   "total": 0,
+   "files": {}
   },
   "W-10": {
    "kind": "words",
    "level": "error",
-   "total": 3,
-   "files": {
-    "frontend/src/features/support/commonQuestions.ts": 1,
-    "frontend/src/shared/api/errors.ts": 2
-   }
+   "total": 0,
+   "files": {}
   },
   "W-11": {
    "kind": "words",
@@ -258,10 +243,8 @@
   "W-14": {
    "kind": "words",
    "level": "error",
-   "total": 1,
-   "files": {
-    "frontend/src/features/membership/JoinButton.tsx": 1
-   }
+   "total": 0,
+   "files": {}
   },
   "W-15": {
    "kind": "words",

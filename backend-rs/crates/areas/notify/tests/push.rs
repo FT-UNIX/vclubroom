@@ -189,6 +189,42 @@ async fn a_notification_queues_a_push_per_device_once() {
     assert_eq!((quiet.inserted, quiet.device_pushes), (1, 0));
 }
 
+/// #541: a browser moving to another account leaves the last one's waiting pushes behind, and a subscription its
+/// browser stopped re-sending goes after 14 days.
+#[tokio::test]
+async fn a_moved_browser_drops_waiting_pushes_and_stale_ones_are_pruned() {
+    let Some(pool) = db().await else { return };
+    let (ana, rui) = (someone(&pool, "push-m-ana").await, someone(&pool, "push-m-rui").await);
+    let (phone, endpoint) = device(&pool, ana, None).await;
+    let key = format!("push-m-{}", Uuid::now_v7());
+    dispatch::handle(&pool, &tell(Type::NewComment, &key, &[ana]), NOW).await.unwrap();
+    assert_eq!(queued(&pool, phone).await.len(), 1);
+    let mut c = pool.acquire().await.unwrap();
+    push::subscribe(&mut c, ana, None, &subscription(&endpoint), None, NOW).await.unwrap().unwrap();
+    assert_eq!(queued(&pool, phone).await.len(), 1, "the same account re-sending it keeps its pushes");
+    let later = NOW + time::Duration::days(20);
+    let moved = push::subscribe(&mut c, rui, None, &subscription(&endpoint), None, later).await.unwrap().unwrap();
+    assert_eq!(moved.id, phone, "the same row, now Rui's");
+    assert!(queued(&pool, phone).await.is_empty(), "Ana's waiting push isn't sent to Rui's browser");
+
+    let (stale, _) = device(&pool, ana, None).await;
+    sqlx::query("UPDATE notification.push_subscriptions SET seen_at = $2 WHERE id = $1")
+        .bind(stale)
+        .bind(later - time::Duration::days(20))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (sender, _) = Sender::memory();
+    push::send_due(&pool, &sender, &vapid(), later).await.unwrap(); // #1423: a web device not seen for 14 days goes
+    let left = |id: Uuid| {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM notification.push_subscriptions WHERE id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+    };
+    assert_eq!(left(stale).await.unwrap(), 0, "not seen for 20 days");
+    assert_eq!(left(phone).await.unwrap(), 1, "seen lately (the move re-sent it)");
+}
+
 #[tokio::test]
 async fn busy_holds_pushes_back_unless_they_must_get_through() {
     let Some(pool) = db().await else { return };
@@ -219,8 +255,181 @@ async fn message_text_can_stay_off_the_lock_screen() {
     let key = format!("push-text-{}", Uuid::now_v7());
     dispatch::handle(&pool, &tell(Type::NewComment, &key, &[ana]), NOW).await.unwrap();
     let payload = &queued(&pool, phone).await[0];
-    assert_eq!(payload["title"], "Carol commented on your post");
-    assert_ne!(payload["body"], "Nice photo!");
+    assert_eq!(payload["title"], "Someone commented on your post", "content goes, names stay");
+    assert_eq!(payload["body"], "Open Clubroom to read it.");
+
+    // #541: not only comments: any body someone wrote stays off; Clubroom's own words (a reminder's when and where) stay
+    let on = |kind| Choice { kind, in_app: true, email: false, push: Some(true) };
+    let kinds =
+        [Type::NewPost, Type::SupportTicketReplied, Type::GoalDueSoon, Type::EventReminder, Type::AccessTokenExpiring];
+    preferences::save(&mut c, ana, &kinds.map(on)).await.unwrap();
+    for (i, kind) in kinds.into_iter().enumerate() {
+        let mut request = tell(kind, &format!("{key}-{i}"), &[ana]);
+        if kind == Type::SupportTicketReplied {
+            request.draft.data = json!({"ticket": "T-12"});
+        }
+        dispatch::handle(&pool, &request, NOW).await.unwrap();
+    }
+    let said: Vec<(Value, Value)> =
+        queued(&pool, phone).await.iter().skip(1).map(|p| (p["title"].clone(), p["body"].clone())).collect();
+    let hidden = json!("Open Clubroom to read it.");
+    assert_eq!(
+        said,
+        [
+            (json!("Someone posted"), hidden.clone()),
+            (json!("The Clubroom team answered your request T-12"), Value::Null),
+            (json!("Something is due tomorrow"), hidden),
+            (json!("An event starts soon"), Value::Null),
+            (json!("Carol commented on your post"), json!("Nice photo!")),
+        ]
+    );
+    assert!(
+        !Type::NewPost.body_is_ours() && !Type::ClubArchived.body_is_ours() && !Type::ReportReceived.body_is_ours()
+    );
+    // content goes, names stay (push.md): notices that only name people keep their body; a goal's title and the
+    // email-only links don't
+    for kind in [Type::TwoFactorLockouts, Type::AccountMerged, Type::ClubroomNameAssigned, Type::FtLoginShownAgain] {
+        assert!(kind.body_is_ours(), "{kind:?}");
+    }
+    for kind in [Type::GoalDueSoon, Type::PasswordResetLink, Type::SignInLink, Type::EventReminder] {
+        assert!(!kind.body_is_ours(), "{kind:?}");
+    }
+
+    // A new host is told without the event's title, and with no body
+    preferences::save(&mut c, ana, &[on(Type::EventHostChanged)]).await.unwrap();
+    dispatch::handle(&pool, &tell(Type::EventHostChanged, &format!("{key}-host"), &[ana]), NOW).await.unwrap();
+    let host = queued(&pool, phone).await.pop().unwrap();
+    assert_eq!((host["title"].clone(), host["body"].clone()), (json!("You're now hosting an event"), Value::Null));
+
+    // The design lead: a post, event or goal deleted before the push goes sends none, to anyone
+    let gone = Uuid::now_v7().to_string();
+    let deleted = [
+        (Type::NewPost, "postId"),
+        (Type::EventReminder, "eventId"),
+        (Type::GoalDueSoon, "goalId"),
+        (Type::NewComment, "postId"),
+    ];
+    for (i, (kind, field)) in deleted.into_iter().enumerate() {
+        let mut request = tell(kind, &format!("{key}-gone-{i}"), &[ana]);
+        request.draft.data = json!({ field: gone });
+        assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().device_pushes, 0, "{kind:?}");
+    }
+}
+
+/// The code review on #541: posts and comments are soft-deleted (their rows stay), and a cancelled event's reminder
+/// is about nothing; none of them push, whether they went before the push was queued or while it waited.
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one story, told in order: the rows it needs, then what each kind does
+async fn deleted_posts_and_comments_and_cancelled_events_push_nothing() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-deleted-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let key = format!("push-deleted-{}", Uuid::now_v7());
+    let on = |kind| Choice { kind, in_app: true, email: false, push: Some(true) };
+    let kinds = [Type::NewPost, Type::NewComment, Type::NewReply, Type::EventReminder, Type::EventCancelled];
+    preferences::save(&mut pool.acquire().await.unwrap(), ana, &kinds.map(on)).await.unwrap();
+    let (post, comment, event) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    // A real club and space: the push's title names them, and a post whose club is missing counts as gone
+    let (club, space) = (Uuid::now_v7(), Uuid::now_v7());
+    sqlx::query(
+        "INSERT INTO club.clubs (id, slug, name, category, tags, status, join_policy, founder_id, current_era, created_at,
+                                 updated_at)
+         VALUES ($1, $2, 'Chess Club', 'Culture', '{}', 'ACTIVE', 'OPEN', $3, 1, now(), now())",
+    )
+    .bind(club)
+    .bind(format!("c{}", club.simple()))
+    .bind(ana)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO space.spaces (id, club_id, name, slug, read_level, read_group_ids, write_level, created_at)
+         VALUES ($1, $2, 'Lobby', $3, 'CLUB_MEMBERS', '{}', 'CLUB_MEMBERS', now())",
+    )
+    .bind(space)
+    .bind(club)
+    .bind(format!("s{}", space.simple()))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, body, status, created_at, last_activity_at)
+         VALUES ($1, $2, $3, $4, $5, 1, 'Hello', 'PUBLISHED', $6, $6)",
+    )
+    .bind(post)
+    .bind(Uuid::now_v7())
+    .bind(space)
+    .bind(club)
+    .bind(ana)
+    .bind(NOW)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO forum.comments (id, post_id, author_id, body, created_at) VALUES ($1, $2, $3, 'Nice', $4)",
+    )
+    .bind(comment)
+    .bind(post)
+    .bind(ana)
+    .bind(NOW)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO calendar.events (id, club_id, space_id, era, created_by, title, starts_at, ends_at, status, created_at,
+                                     updated_at)
+         VALUES ($1, $2, $3, 1, $4, 'Blitz', $5, $5 + interval '1 hour', 'CANCELLED', $5, $5)",
+    )
+    .bind(event)
+    .bind(club)
+    .bind(space)
+    .bind(ana)
+    .bind(NOW)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let request = |kind: Type, data: Value, dedup: String| {
+        let mut r = tell(kind, &dedup, &[ana]);
+        r.draft.data = data;
+        r
+    };
+    let comment_on = |kind: Type, tag: &str| request(kind, json!({"postId": post}), format!("{tag}:{comment}"));
+    let pushes = |r: Request| {
+        let pool = pool.clone();
+        async move { dispatch::handle(&pool, &r, NOW).await.unwrap().device_pushes }
+    };
+
+    // While they're there, they push: queued now, sent later
+    assert_eq!(pushes(request(Type::NewPost, json!({"postId": post}), format!("{key}-post"))).await, 1);
+    assert_eq!(pushes(comment_on(Type::NewComment, "NEW_COMMENT")).await, 1);
+    // A reminder for a cancelled event doesn't; its cancellation does
+    let about_event = |kind: Type, tag: &str| request(kind, json!({"eventId": event}), format!("{key}-{tag}"));
+    assert_eq!(pushes(about_event(Type::EventReminder, "reminder")).await, 0);
+    assert_eq!(pushes(about_event(Type::EventCancelled, "cancelled")).await, 1);
+
+    // The comment deleted, then the post: the waiting pushes go unsent, and new ones aren't queued
+    sqlx::query("UPDATE forum.comments SET deleted_at = $2, deleted_by = $3 WHERE id = $1")
+        .bind(comment)
+        .bind(NOW)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(pushes(comment_on(Type::NewReply, "NEW_REPLY")).await, 0);
+    sqlx::query("UPDATE forum.posts SET status = 'DELETED', deleted_at = $2, deleted_by = $3 WHERE id = $1")
+        .bind(post)
+        .bind(NOW)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(pushes(request(Type::NewPost, json!({"postId": post}), format!("{key}-post-again"))).await, 0);
+    let (sender, memory) = Sender::memory();
+    let outcomes = send_for(&pool, &sender, &[phone], NOW).await;
+    assert_eq!(outcomes.iter().filter(|o| **o == Outcome::Dropped).count(), 2, "{outcomes:?}");
+    assert_eq!(outcomes.iter().filter(|o| **o == Outcome::Sent).count(), 1, "the cancellation: {outcomes:?}");
+    assert_eq!(memory.lock().unwrap().sent.len(), 1);
+    assert!(queued(&pool, phone).await.len() <= 1, "dropped pushes are deleted");
 }
 
 #[tokio::test]
