@@ -3678,6 +3678,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/goals/{goalId}/announce-finishes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["announceFinishesOn"];
+        post?: never;
+        delete: operations["announceFinishesOff"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{goalId}/finish/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["shareGoalFinish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/goals/{goalId}/join": {
         parameters: {
             query?: never;
@@ -5137,6 +5169,12 @@ export interface components {
             challenge?: components["schemas"]["GoalChallenge"];
             leaderboard?: boolean;
             announceFinish?: boolean;
+            /** @description #1097 (CG-6, hand-typed from #457 until the snapshot): I chose to announce my finishes of this goal */
+            announceMyFinishes?: boolean;
+            /** @description GL-1 (#1391, hand-typed until #489's snapshot): the goal has ended before, so ending it again tells nobody */
+            endedBefore?: boolean;
+            /** @description GL-1 (#1391, hand-typed until #489's snapshot): the last day an ended goal can be reopened; null once it can't */
+            reopenUntil?: string | null;
         };
         GoalLeaderboardEntry: {
             /** Format: int32 */
@@ -9108,6 +9146,70 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["GoalTodayEntry"][];
                 };
+            };
+        };
+    };
+    announceFinishesOn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    announceFinishesOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    shareGoalFinish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
