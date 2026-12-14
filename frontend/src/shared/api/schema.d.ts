@@ -4619,6 +4619,10 @@ export interface components {
             pendingRequests?: number;
             pendingInvitations?: number;
             activeInviteLinks?: number;
+            /** @description #1206 (hand-written until the backend's snapshot): people going to the upcoming events */
+            peopleGoing?: number;
+            /** @description #1206 (hand-written until the backend's snapshot): the asking owner's co-owners, who are told */
+            coOwners?: components["schemas"]["UserSummary"][];
         };
         PublishRequest: {
             /** Format: int32 */
@@ -5369,20 +5373,6 @@ export interface components {
             editedAt?: string;
         };
         /** @description #1393: what archiving a club does, for its owners' confirm; members leaves out the asker */
-        OwnArchivePreview: {
-            /** Format: int64 */
-            members?: number;
-            /** Format: int64 */
-            upcomingEvents?: number;
-            /** Format: int64 */
-            goingToUpcoming?: number;
-            /** Format: int64 */
-            inviteLinks?: number;
-            /** Format: int64 */
-            waitingRequests?: number;
-            /** @description the other owners */
-            coOwners?: components["schemas"]["UserSummary"][];
-        };
         /** @description #1393: archive a club as its owner */
         OwnArchiveRequest: {
             reason?: string;
@@ -5773,6 +5763,11 @@ export interface components {
             uses?: number;
             /** @enum {string} */
             state?: "ACTIVE" | "EXPIRED" | "USED_UP" | "REVOKED";
+            /**
+             * Format: date-time
+             * @description #1486 (hand-written until the backend's snapshot): when Clubroom turned the link off to be safe
+             */
+            turnedOffByClubroomAt?: string | null;
         };
         GroupRequest: {
             name?: string;
@@ -6744,6 +6739,7 @@ export interface operations {
                 };
             };
         };
+    };
     archiveOwnClub: {
         parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
         requestBody?: { content: { "application/json": components["schemas"]["OwnArchiveRequest"]; }; };
@@ -6757,7 +6753,7 @@ export interface operations {
     ownArchivePreview: {
         parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
         requestBody?: never;
-        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["OwnArchivePreview"]; }; }; };
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["ArchivePreview"]; }; }; };
     };
     publish: {
         parameters: {

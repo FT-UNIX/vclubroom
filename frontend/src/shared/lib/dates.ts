@@ -8,6 +8,7 @@ const dateFormat = new Intl.DateTimeFormat(LOCALE, {
 const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {
   timeZone: TIME_ZONE, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
+const dayMonthFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, day: "numeric", month: "short" });
 const timeFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" });
 const relativeFormat = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
 
@@ -18,6 +19,11 @@ const toDate = (value: DateInput) => (value instanceof Date ? value : new Date(v
 /** "19 Oct 2026" */
 export function formatDate(value: DateInput): string {
   return dateFormat.format(toDate(value));
+}
+
+/** "19 Oct": a recent day in a sentence ("Turned off by Clubroom on 14 Dec, …"). */
+export function formatDayMonth(value: DateInput): string {
+  return dayMonthFormat.format(toDate(value));
 }
 
 /** "19 Oct 2026, 18:00" */

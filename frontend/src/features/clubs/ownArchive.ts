@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
-import { ApiError } from "@/shared/api/errors";
 import type { components } from "@/shared/api/schema";
 import { refreshPublicPages } from "@/shared/lib/publicPages";
 import type { Club } from "./api";
+import { isolate } from "@/shared/lib/bidi";
 
-export type OwnArchivePreview = components["schemas"]["OwnArchivePreview"];
+export type OwnArchivePreview = components["schemas"]["ArchivePreview"];
 
 /** CM2-11 (#1393): what archiving does, for the owners' confirm; read fresh each time it opens. */
 export function useOwnArchivePreview(clubId: string, enabled: boolean) {
@@ -20,9 +20,9 @@ export function useOwnArchivePreview(clubId: string, enabled: boolean) {
 
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** "Ana", "Ana and Rui", "Ana, Rui and Bea". */
+/** "Ana", "Ana and Rui", "Ana, Rui and Bea", each name isolated (PT-8). */
 function names(people: { displayName?: string; login?: string }[]): string {
-  const list = people.map((p) => p.displayName || p.login || "").filter(Boolean);
+  const list = people.map((p) => p.displayName || p.login || "").filter(Boolean).map(isolate);
   return list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
 }
 
@@ -32,16 +32,16 @@ export function ownArchiveLines(preview: OwnArchivePreview | undefined): string[
   const lines: string[] = [];
   const members = preview.members ?? 0;
   if (members) lines.push(`${n(members, "member is", "members are")} told.`);
-  const events = preview.upcomingEvents ?? 0;
-  const going = preview.goingToUpcoming ?? 0;
+  const events = preview.futureEvents ?? 0;
+  const going = preview.peopleGoing ?? 0;
   if (events) {
     lines.push(going
       ? `${n(events, "upcoming event is", "upcoming events are")} cancelled, and the ${n(going, "person going is", "people going are")} told.`
       : `${n(events, "upcoming event is", "upcoming events are")} cancelled.`);
   }
-  const links = preview.inviteLinks ?? 0;
+  const links = preview.activeInviteLinks ?? 0;
   if (links) lines.push(`${n(links, "invite link stops", "invite links stop")} working.`);
-  const waiting = preview.waitingRequests ?? 0;
+  const waiting = preview.pendingRequests ?? 0;
   if (waiting) lines.push(`${n(waiting, "waiting join request is", "waiting join requests are")} closed.`);
   const coOwners = preview.coOwners ?? [];
   if (coOwners.length) lines.push(`Your ${coOwners.length === 1 ? "co-owner" : "co-owners"} ${names(coOwners)} ${coOwners.length === 1 ? "is" : "are"} told.`);
@@ -77,16 +77,10 @@ function useRefreshClub() {
 export function useArchiveOwnClub(club: { id: string; name: string }) {
   const refresh = useRefreshClub();
   return useMutation({
-    mutationFn: async (reason: string | undefined) => {
-      try {
-        return (await api.POST("/api/clubs/{clubId}/archive", {
-          params: { path: { clubId: club.id } }, body: reason?.trim() ? { reason: reason.trim() } : {},
-        })).data as Club;
-      } catch (error) {
-        if (error instanceof ApiError && error.code === "CLUB_ALREADY_ARCHIVED") throw new Error(`${club.name} is already archived.`, { cause: error });
-        throw new Error(`Couldn't archive ${club.name}. Try again.`, { cause: error });                 // FC2-7
-      }
-    },
+    // errors: the confirm says them, in archiveRefusals' words or "Couldn't archive …. Try again." (FC2-7)
+    mutationFn: async (reason: string | undefined) => (await api.POST("/api/clubs/{clubId}/archive", {
+      params: { path: { clubId: club.id } }, body: reason?.trim() ? { reason: reason.trim() } : {},
+    })).data as Club,
     onSuccess: refresh,
   });
 }
@@ -95,16 +89,17 @@ export function useArchiveOwnClub(club: { id: string; name: string }) {
 export function useRestoreOwnClub(club: { id: string; name: string }) {
   const refresh = useRefreshClub();
   return useMutation({
-    mutationFn: async () => {
-      try {
-        return (await api.POST("/api/clubs/{clubId}/restore", { params: { path: { clubId: club.id } } })).data as Club;
-      } catch (error) {
-        if (error instanceof ApiError && error.code === "CLUB_RESTORE_EXPIRED") {
-          throw new Error(`It's been more than 30 days, so ${club.name} can't be restored. Anyone who was in it can ask to revive it.`, { cause: error });
-        }
-        throw new Error(`Couldn't restore ${club.name}. Try again.`, { cause: error });
-      }
-    },
+    // errors: the confirm says them, in restoreRefusals' words or "Couldn't restore …. Try again."
+    mutationFn: async () => (await api.POST("/api/clubs/{clubId}/restore", { params: { path: { clubId: club.id } } })).data as Club,
     onSuccess: refresh,
   });
 }
+
+/** CM2-11's refusals, in the design's words (failure-copy:169 for an admin's archive). */
+export const archiveRefusals = (name: string) => ({ CLUB_ALREADY_ARCHIVED: `${isolate(name)} is already archived.` });
+export const pastThirtyDays = (name: string) =>
+  `It's been more than 30 days, so ${isolate(name)} can't be restored. Anyone who was in it can ask to revive it.`;
+export const restoreRefusals = (name: string) => ({
+  CLUB_RESTORE_EXPIRED: pastThirtyDays(name),
+  CLUB_ARCHIVED_BY_ADMIN: `Clubroom's admins archived ${isolate(name)}, so only they can restore it.`,
+});

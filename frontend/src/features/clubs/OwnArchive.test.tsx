@@ -23,7 +23,7 @@ const robot = { id: "c1", slug: "robot-lab", name: "Robot Lab", status: "ACTIVE"
 
 describe("an owner archives the club (CM2-11, #1393)", () => {
   it("says only the non-zero consequences, in one, many and names", () => {
-    expect(ownArchiveLines({ members: 48, upcomingEvents: 2, goingToUpcoming: 31, inviteLinks: 3, waitingRequests: 4,
+    expect(ownArchiveLines({ members: 48, futureEvents: 2, peopleGoing: 31, activeInviteLinks: 3, pendingRequests: 4,
       coOwners: [{ displayName: "Ana" }, { displayName: "Rui" }] })).toEqual([
       "48 members are told.",
       "2 upcoming events are cancelled, and the 31 people going are told.",
@@ -31,15 +31,15 @@ describe("an owner archives the club (CM2-11, #1393)", () => {
       "4 waiting join requests are closed.",
       "Your co-owners Ana and Rui are told.",
     ]);
-    expect(ownArchiveLines({ members: 1, upcomingEvents: 1, goingToUpcoming: 1, inviteLinks: 1, waitingRequests: 1, coOwners: [{ displayName: "Ana" }] })).toEqual([
+    expect(ownArchiveLines({ members: 1, futureEvents: 1, peopleGoing: 1, activeInviteLinks: 1, pendingRequests: 1, coOwners: [{ displayName: "Ana" }] })).toEqual([
       "1 member is told.", "1 upcoming event is cancelled, and the 1 person going is told.", "1 invite link stops working.",
       "1 waiting join request is closed.", "Your co-owner Ana is told.",
     ]);
-    expect(ownArchiveLines({ members: 0, upcomingEvents: 0, inviteLinks: 0, waitingRequests: 0, coOwners: [] })).toEqual([]);
+    expect(ownArchiveLines({ members: 0, futureEvents: 0, activeInviteLinks: 0, pendingRequests: 0, coOwners: [] })).toEqual([]);
   });
 
   it("confirms with the live counts and an optional reason, then says until when it can be restored", async () => {
-    vi.mocked(api.GET).mockResolvedValue({ data: { members: 48, upcomingEvents: 0, inviteLinks: 0, waitingRequests: 0, coOwners: [] } } as never);
+    vi.mocked(api.GET).mockResolvedValue({ data: { members: 48, futureEvents: 0, activeInviteLinks: 0, pendingRequests: 0, coOwners: [] } } as never);
     vi.mocked(api.POST).mockResolvedValue({ data: { ...robot, status: "ARCHIVED", restoreUntil: "2027-01-12T12:00:00Z" } } as never);
     wrap(<ArchiveOwnClub club={robot} />);
     expect(screen.getByText(/Archiving closes Robot Lab: members can still read everything/)).toBeTruthy();
@@ -117,6 +117,55 @@ describe("owners restore within 30 days (CM2-11)", () => {
     wrap(<ArchivedBanner club={{ ...member, restorable: false }} />);
     expect(await screen.findByRole("button", { name: "Request a revival" })).toBeTruthy();
     expect(screen.queryByText(/can still restore/)).toBeNull();
+  });
+
+  it("a club Clubroom's admins archived: owners are told only they can restore it, members get no restore line", async () => {
+    const byAdmins = { ...archived, restoreUntil: null, restorable: true, archivedBy: "ADMIN" as const, archiveReason: "Spam reports",
+      eras: [{ number: 1, startedAt: "2026-01-01T00:00:00Z", endedAt: "2026-12-13T12:00:00Z" }] };
+    as(true);
+    const { unmount } = wrap(<ArchivedBanner club={byAdmins} />);
+    expect(await screen.findByText("Clubroom's admins archived Robot Lab on 13 Dec.")).toBeTruthy();
+    expect(screen.getByText("Only they can restore it. If you think this is a mistake, write to us in Help & feedback.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Help & feedback" }).getAttribute("href")).toContain("/support/new");
+    expect(screen.queryByRole("button", { name: /^Restore/ })).toBeNull();
+    expect(screen.queryByText(/can still restore/)).toBeNull();
+    unmount();
+    as(false);
+    wrap(<ArchivedBanner club={byAdmins} />);
+    await waitFor(() => expect(api.GET).toHaveBeenCalled());
+    expect(screen.queryByText(/restore/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request a revival" })).toBeNull();
+  });
+
+  it("Settings › Ownership's card says the same as the banner once archived", async () => {
+    wrap(<ArchiveOwnClub club={{ ...archived, restoreUntil: null, restorable: true, archivedBy: "ADMIN" }} />);
+    expect(await screen.findByText(/^Clubroom's admins archived Robot Lab/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Archive/ })).toBeNull();
+    cleanup();
+    wrap(<ArchiveOwnClub club={archived} />);
+    expect(await screen.findByRole("button", { name: "Restore Robot Lab…" })).toBeTruthy();
+  });
+
+  it("a stale Restore on a club the admins archived says so (CLUB_ARCHIVED_BY_ADMIN)", async () => {
+    as(true);
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(403, { status: 403, code: "CLUB_ARCHIVED_BY_ADMIN" }));
+    wrap(<ArchivedBanner club={archived} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Restore Robot Lab…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore club" }));
+    expect(await screen.findByText("Clubroom's admins archived Robot Lab, so only they can restore it.")).toBeTruthy();
+  });
+
+  it("past the 30 days, owners are told why above the revival offer; members get only the offer", async () => {
+    const past = { ...archived, restoreUntil: null, restorable: false };
+    as(true);
+    const { unmount } = wrap(<ArchivedBanner club={past} />);
+    expect(await screen.findByText("It's been more than 30 days, so Robot Lab can't be restored. Anyone who was in it can ask to revive it.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Request a revival" })).toBeTruthy();
+    unmount();
+    as(false);
+    wrap(<ArchivedBanner club={past} />);
+    expect(await screen.findByRole("button", { name: "Request a revival" })).toBeTruthy();
+    expect(screen.queryByText(/more than 30 days/)).toBeNull();
   });
 
   it("an older server without restorable keeps today's revival offer for members", async () => {

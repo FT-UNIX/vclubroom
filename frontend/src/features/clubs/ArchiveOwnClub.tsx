@@ -5,7 +5,9 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import type { Club } from "./api";
-import { formatRestoreUntil, ownArchiveLines, useArchiveOwnClub, useOwnArchivePreview } from "./ownArchive";
+import { archiveRefusals, formatRestoreUntil, ownArchiveLines, restorableUntil, useArchiveOwnClub, useOwnArchivePreview } from "./ownArchive";
+import { OwnerArchiveState } from "./ArchivedBanner";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * CM2-11 (#1393, U-291 A): Settings › Ownership's last card. Any owner archives the club; Restore (in the archived
@@ -16,6 +18,15 @@ export function ArchiveOwnClub({ club }: { club: Club }) {
   const name = club.name ?? "this club";
   const archive = useArchiveOwnClub({ id: club.id ?? "", name });
   const { data: preview, isPending: counting, isError } = useOwnArchivePreview(club.id ?? "", open);
+  // CM2-11: once archived, the card says what the banner says to owners (Restore, admins only, or past 30 days)
+  if (club.status === "ARCHIVED") {
+    return (
+      <Card>
+        <CardHeader><CardTitle>{isolate(name)} is archived</CardTitle></CardHeader>
+        <CardContent className="space-y-2 text-sm"><OwnerArchiveState club={club} owner until={restorableUntil(club)} /></CardContent>
+      </Card>
+    );
+  }
   if (club.status !== "ACTIVE") return null;
   const lines = ownArchiveLines(preview);
 
@@ -30,13 +41,13 @@ export function ArchiveOwnClub({ club }: { club: Club }) {
       <CardContent>
         <Button variant="outline" onClick={() => setOpen(true)}><ArchiveIcon /> Archive {name}…</Button>
       </CardContent>
-      <ConfirmDialog open={open} onClose={() => setOpen(false)} tone="danger" title={`Archive ${name}?`}
+      <ConfirmDialog action={`archive ${isolate(name)}`} known={archiveRefusals(name)} open={open} onClose={() => setOpen(false)} tone="danger" title={`Archive ${isolate(name)}?`}
                      description="Members can still read it, nobody can post or join, and its upcoming events are cancelled. You can restore it within 30 days."
                      reason={{ label: "Why? (optional; members see it)" }}
-                     confirmLabel={`Archive ${name}`} busyLabel="Archiving…"
+                     confirmLabel={`Archive ${isolate(name)}`} busyLabel="Archiving…"
                      onConfirm={(reason) => archive.mutateAsync(reason).then((archived) => {
                        const until = archived?.restoreUntil;
-                       toast.success(until ? `${name} is archived. You can restore it until ${formatRestoreUntil(until)}.` : `${name} is archived.`);
+                       toast.success(until ? `${isolate(name)} is archived. You can restore it until ${formatRestoreUntil(until)}.` : `${isolate(name)} is archived.`);
                      })}>
         {/* OA-1: the live counts in a polite region (non-zero lines only); the button works meanwhile, or without them */}
         <div aria-live="polite" className="text-sm text-muted-foreground">

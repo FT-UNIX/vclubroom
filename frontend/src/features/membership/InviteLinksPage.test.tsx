@@ -27,6 +27,13 @@ afterEach(() => {
 });
 
 describe("InviteLinksPage", () => {
+  it("a link Clubroom turned off to be safe says so on its row, without its maker or end (#1486)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [{ ...links[0], state: "REVOKED", turnedOffByClubroomAt: "2026-12-14T09:00:00Z" }] } as never);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter path="/" outletContext={{ id: "c1" }}><InviteLinksPage /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("Turned off by Clubroom on 14 Dec, to be safe.")).toBeTruthy();
+    expect(screen.queryByText(/^By /)).toBeNull();
+  });
+
   it("makes a link with an allowed expiry and an optional limit, and shows it once", async () => {
     renderPage();
     await choose(await screen.findByRole("combobox", { name: "Works for" }), "1 day");
