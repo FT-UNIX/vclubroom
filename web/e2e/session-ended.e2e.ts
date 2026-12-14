@@ -34,7 +34,7 @@ async function passwordLogin(page: Page, username: string) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
-/** What the page's query cache holds (the hook exists only in a browser marked for these tests). */
+/** What the page's query cache holds: the hook is in e2e builds only (E2E_HOOKS=1) and in a browser marked for these tests. */
 const cached = (page: Page) => page.evaluate(() => (window as unknown as { __clubroomCache?: () => string }).__clubroomCache?.() ?? null);
 
 test("an ended session leaves nothing readable, the next person sees none of it, and the draft comes back (U-293 A)", async ({ page }) => {
@@ -47,15 +47,15 @@ test("an ended session leaves nothing readable, the next person sees none of it,
   await expect(page.getByText(SECRET)).toBeVisible();
   await page.getByRole("textbox", { name: "Write a message" }).fill(DRAFT);
   const before = await cached(page);
-  if (before === null) test.info().annotations.push({ type: "skipped", description: "no cache hook in this build: the cache isn't checked" });
-  else expect(before, "the cache had her conversation").toContain(SECRET);
+  expect(before, "the cache hook: build the images with --build-arg E2E_HOOKS=1").not.toBeNull();
+  expect(before, "the cache had her conversation").toContain(SECRET);
 
   // 2. Her session ends (the cookie goes, as when it expires or is revoked), and the page acts
   await page.context().clearCookies({ name: "SESSION" });
   await page.getByRole("link", { name: /^People/ }).first().click();
   await expect(page.getByText("Your session ended. Log in again to carry on.")).toBeVisible();
   await expect(page.locator("body")).not.toContainText(SECRET);
-  if (before !== null) expect(await cached(page), "nothing of hers is left in the cache").not.toContain(SECRET);
+  expect(await cached(page), "nothing of hers is left in the cache").not.toContain(SECRET);
 
   // 3. Rui logs in in the same tab: none of Ada's conversations, nor her draft
   await page.getByRole("button", { name: "Log in" }).click();
@@ -65,7 +65,7 @@ test("an ended session leaves nothing readable, the next person sees none of it,
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.locator("body")).not.toContainText(SECRET);
   await expect(page.locator("body")).not.toContainText(DRAFT);
-  if (before !== null) expect(await cached(page)).not.toContain(SECRET);
+  expect(await cached(page)).not.toContain(SECRET);
 
   // 4. Ada logs back in: her draft is in that conversation's composer again
   await page.getByRole("button", { name: /^Account menu/ }).click();

@@ -30,15 +30,15 @@ export function createQueryClient(): QueryClient {
     void pausePushHere(signedInAs());                     // #1436: no more pushes for them on this browser
   });
   refuseWritesWhileEnded(client);
-  exposeForEndToEndTests(client);
   return client;
 }
 
 /**
- * U-293 A's end-to-end test (#1436) reads what the cache holds: only when the test marked the browser first
- * (localStorage clubroom:e2e-hooks), never otherwise. It gives no access a script on the page doesn't already have.
+ * U-293 A's end-to-end test (#1436) reads what the cache holds. Each app calls this only in a build made for the
+ * end-to-end tests (VITE_E2E_HOOKS / NEXT_PUBLIC_E2E_HOOKS, the E2E_HOOKS build argument), so production bundles don't
+ * contain it; and even there, only once the test marked the browser (localStorage clubroom:e2e-hooks).
  */
-function exposeForEndToEndTests(client: QueryClient) {
+export function exposeForEndToEndTests(client: QueryClient) {
   try {
     if (typeof window === "undefined" || localStorage.getItem("clubroom:e2e-hooks") !== "1") return;
     (window as unknown as { __clubroomCache?: () => string }).__clubroomCache = () =>

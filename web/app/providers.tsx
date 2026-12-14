@@ -1,7 +1,7 @@
 "use client";
 import { type DehydratedState, HydrationBoundary, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
-import { createQueryClient } from "@/app/queryClient";
+import { createQueryClient, exposeForEndToEndTests } from "@/app/queryClient";
 import { bootstrapCsrf } from "@/shared/api/client";
 import { recordServerSeeds } from "@/shared/api/serverSeeds";
 import { followSessionAcrossTabs } from "@/shared/lib/sessionTabs";
@@ -19,7 +19,11 @@ if (typeof window !== "undefined") listenForInstallPrompt();
  * shared between visitors, and what the server already knows (the root layout's ["me"]) in its cache.
  */
 export function Providers({ state, children }: { state: DehydratedState; children: ReactNode }) {
-  const [client] = useState(createQueryClient);
+  const [client] = useState(() => {
+    const made = createQueryClient();
+    if (process.env.NEXT_PUBLIC_E2E_HOOKS === "1") exposeForEndToEndTests(made);   // e2e builds only (#1436)
+    return made;
+  });
   useState(() => recordServerSeeds(state));     // the shell's counts as the server rendered them, before the cache moves on (#834)
   const theme = useThemeStore((s) => s.theme);
   useEffect(() => void bootstrapCsrf(), []);   // the XSRF-TOKEN cookie, before the first POST
