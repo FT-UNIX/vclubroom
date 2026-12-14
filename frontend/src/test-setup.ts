@@ -1,5 +1,6 @@
 import { configure } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
+import { setPerson } from "@/shared/lib/personStorage";
 import { forgetOutboxes } from "@/shared/chat/usePendingSends";
 import { loadDialog } from "@/shared/ui/dialog";
 import { loadDropdownMenu } from "@/shared/ui/dropdown-menu";
@@ -14,6 +15,9 @@ await Promise.all([loadDialog(), loadDropdownMenu(), loadSelect()]);
 configure({ asyncUtilTimeout: 3000 });
 
 // Chat places keep their outbox in memory and their drafts in sessionStorage for the tab (WA-2): each test starts afresh.
+// Someone is logged in unless a test says otherwise: person-scoped storage (#1188) works as in the app
+beforeEach(() => setPerson("u-test"));
+
 afterEach(() => {
   forgetOutboxes();
   sessionStorage.clear();

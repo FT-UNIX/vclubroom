@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { docTitle, PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { NewTicketPage } from "../../../../client/support-new";
 
-export const metadata: Metadata = { title: "New ticket · Clubroom" };
+export const metadata: Metadata = { title: docTitle(PAGE_TITLES.newRequest) };
 
 export default function Page() {
   return <NewTicketPage />;

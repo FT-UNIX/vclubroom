@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { failureText } from "@/shared/api/errors";
 import { newNonce } from "@/shared/lib/nonce";
+import { onPersonLeft } from "@/shared/lib/signedInAs";
 
 /** A message I sent that the server hasn't confirmed yet, shown at once (E58-S02). */
 export type PendingSend<P> = {
@@ -30,6 +31,20 @@ function update(place: string, change: (list: PendingSend<unknown>[]) => Pending
 function subscribe(changed: () => void) {
   listeners.add(changed);
   return () => { listeners.delete(changed); };
+}
+
+/**
+ * UP-1 (U-142 A): before a reload for an update, each place's messages that weren't sent (failed) go back into its
+ * draft (the composer's text, kept in sessionStorage), oldest first above what was being written, so no text is lost.
+ * Not those still sending: the server may already have them, and a draft would send them twice (code review, #1359).
+ * Attachments can't be kept that way; their text is.
+ */
+export function keepUnsentAsDrafts(readDraft: (place: string) => string, writeDraft: (place: string, body: string) => void) {
+  for (const [place, list] of outboxes) {
+    const bodies = list.filter((p) => p.error !== undefined).map((p) => (p.payload as { body?: unknown })?.body).filter((b): b is string => typeof b === "string" && !!b.trim());
+    if (!bodies.length) continue;
+    writeDraft(place, [...bodies, readDraft(place)].filter((b) => b.trim()).join("\n\n"));
+  }
 }
 
 /** PK-2: a send with no answer by then shows "Not sent", with Retry (the same nonce: never a second copy). */
@@ -86,13 +101,19 @@ function retryAll(place: string) {
 // PK-2: back online, every outbox sends again by itself, in order.
 if (typeof window !== "undefined") window.addEventListener("online", () => { for (const place of [...outboxes.keys()]) retryAll(place); });
 
-/** Tests only: every place's outbox empty again, as after a reload. */
-export function forgetOutboxes() {
+/** Every place's outbox empty again, as after a reload: for tests, and when the person leaves. */
+export function dropOutboxes() {
   generation++;
   outboxes.clear();
   sendOf.clear();
   sending.clear();
+  listeners.forEach((changed) => changed());
 }
+export const forgetOutboxes = dropOutboxes;
+
+// #1188 (shared computers): once this tab stops being A (a logout, or B logging in here), A's unsent messages never
+// go out as B, nor come back in B's composer
+onPersonLeft(dropOutboxes);
 
 /**
  * Optimistic sending (E58-S02, AUDIT P-3): a message shows at once, at 60% with a small clock, until the server's copy
@@ -128,7 +149,7 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
     /** The messages still sending, for useChatScroll's pendingKey: "" once each has been sent or has failed. */
     settlingKey: waiting.filter((p) => p.error === undefined).map((p) => p.nonce).join(" "),
     send: (payload: P) => deliver({ nonce: newNonce(), payload, createdAt: new Date().toISOString() }),
-    /** "3 messages not sent · Try all again" (PK-2). */
+    /** "3 messages not sent · Try all again" (PK-2, XC-6). */
     failed: waiting.filter((p) => p.error !== undefined).length,
     retryAll: () => retryAll(at),
     retry: (nonce: string) => {

@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 import type { CalendarItem } from "./api";
 import type { CalendarDeadline } from "./CalendarView";
 import { placeOf } from "./place";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * PT-15's List view (E43-S15): a month of events by day, in our own markup, so the calendar's first view needs no
@@ -46,7 +47,7 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
       ) : shown.map(([day, rows]) => (
         <section key={day} aria-labelledby={`day-${day}`}>
           {/* Sticky under the top bar (h-14 plus the notch), so the day stays named while its events scroll by */}
-          <h3 id={`day-${day}`} className="sticky top-[calc(3.5rem+var(--sa-top,0px))] z-10 bg-background py-1.5 text-[13px] font-semibold text-muted-foreground">
+          <h3 id={`day-${day}`} className="sticky top-[var(--header-offset)] z-10 bg-background py-1.5 text-[0.8125rem] font-semibold text-muted-foreground">
             {day === today ? `Today · ${dayLabel(day)}` : dayLabel(day)}
           </h3>
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
@@ -72,12 +73,14 @@ function Row({ row, showClub }: { row: Row; showClub: boolean }) {
   const second = [showClub ? row.club : undefined, row.place, row.part].filter(Boolean).join(" · ");
   return (
     <Link to={row.link} className="flex min-h-14 items-stretch gap-3 px-3 outline-hidden hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-inset">
-      <span className="w-24 shrink-0 self-center font-mono text-xs whitespace-nowrap tabular-nums text-muted-foreground">{row.time}</span>
+      {/* PW-B (#1074): the 96 px time column from 400 px; below, the time goes above the title, which gets the width */}
+      <span className="hidden w-24 shrink-0 self-center font-mono text-xs whitespace-nowrap tabular-nums text-muted-foreground min-[25rem]:block">{row.time}</span>
       <span aria-hidden="true" style={row.clubId ? clubHueStyle(row.clubId) as CSSProperties : undefined}
             className={cn("my-2 w-[3px] shrink-0 rounded-full", row.clubId ? "bg-(--club-hue-light) dark:bg-(--club-hue-dark)" : "bg-muted-foreground/50")} />
       <span className="min-w-0 flex-1 self-center py-2">
-        <span className={cn("block truncate text-[15px] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
-        {second && <span className="block truncate text-[13px] text-muted-foreground">{second}</span>}
+        <span className="block font-mono text-xs tabular-nums text-muted-foreground min-[25rem]:hidden">{row.time}</span>
+        <span className={cn("block truncate text-[0.9375rem] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
+        {second && <span className="block truncate text-[0.8125rem] text-muted-foreground">{second}</span>}
       </span>
       {(row.cancelled || row.rsvp) && (
         <span className={cn("inline-flex shrink-0 items-center gap-1 self-center rounded-md bg-muted px-2 py-0.5 text-xs font-semibold", row.cancelled ? "text-destructive" : "text-foreground")}>
@@ -117,7 +120,7 @@ export function rowsByDay(items: CalendarItem[], deadlines: CalendarDeadline[], 
     });
   }
   for (const d of deadlines) {
-    add(d.date.slice(0, 10), { key: `deadline-${d.id}`, link: d.link, time: "All day", title: `Due: ${d.title}`, cancelled: false, deadline: true, sort: "" });
+    add(d.date.slice(0, 10), { key: `deadline-${d.id}`, link: d.link, time: "All day", title: `Due: ${isolate(d.title)}`, cancelled: false, deadline: true, sort: "" });
   }
   return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))
     .map(([day, rows]) => [day, rows.sort((a, b) => a.sort.localeCompare(b.sort))]);

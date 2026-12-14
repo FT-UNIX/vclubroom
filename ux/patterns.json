@@ -1,0 +1,121 @@
+[
+ {
+  "id": "PT-30",
+  "regex": "(?<![-\\w])disabled=\\{[^}]*(?:isPending|[Pp]ending|busy|saving|loading|isFetching|isRefetching|isSubmitting|deciding|testing|sending|uploading)[^}]*\\}",
+  "message": "A busy control uses Button busy (aria-disabled), never disabled, so focus stays (a11y-journeys.md, shared-patterns.md PT-30).",
+  "level": "error",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 116,
+  "baseline_at": "7bd98e9c"
+ },
+ {
+  "id": "PT-9",
+  "regex": "(?<![-\\w])disabled=\\{\\s*!online\\s*\\}",
+  "message": "Offline controls stay focusable: aria-disabled beside the \"You're offline.\" line (PT-9, help-requests.md HR-2).",
+  "level": "warn",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 0,
+  "baseline_at": "7bd98e9c"
+ },
+ {
+  "id": "FC2-7",
+  "regex": "toast\\.error\\(\\s*\\w+\\.message\\b",
+  "message": "Failures go through toastError(error, \"do the thing\"), never the server's raw text (failure-copy.md FC2-7).",
+  "level": "error",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 10,
+  "baseline_at": "7bd98e9c"
+ },
+ {
+  "id": "AX-LIST-SEP",
+  "regex": "<li\\b[^>]*role=[\\\"']separator[\\\"']",
+  "message": "A divider inside a list is a plain list item with its text read, not role=separator (CK-3).",
+  "level": "error",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 0,
+  "baseline_at": "7bd98e9c"
+ },
+ {
+  "id": "TOKENS",
+  "regex": "\\b(?:text|bg|border|ring|fill|stroke|outline|decoration)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\\d{2,3}\\b",
+  "message": "Use theme tokens (text-destructive-ink, bg-live, text-primary…), not palette colours, so both themes keep contrast (#1515).",
+  "level": "warn",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 14,
+  "baseline_at": "7bd98e9c"
+ },
+ {
+  "id": "ON-FILL",
+  "regex": "(?:bg-(?:destructive|primary|duck)(?![\\w-])[^\"'`]*\\btext-white\\b|\\btext-white\\b[^\"'`]*\\bbg-(?:destructive|primary|duck)(?![\\w-]))",
+  "message": "Text on a filled colour uses its pair (text-on-destructive, text-primary-foreground, text-on-duck), never text-white: dark mode flips the fill (DS-1, #1515).",
+  "level": "error",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 3,
+  "baseline_at": "69aa5219"
+ },
+ {
+  "id": "TYPE-REM",
+  "regex": "text-\\[\\d+(?:\\.\\d+)?px\\]",
+  "message": "Font sizes in rem (text-xs and up, or text-[Nrem]), never px, so text follows the person's text size and layouts hold at 200 % (phone-web.md PW-A 3, WCAG 1.4.4; UXM-180). Nothing under 12 px (text-xs).",
+  "level": "error",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 28,
+  "baseline_at": "70b4f801"
+ }
+]

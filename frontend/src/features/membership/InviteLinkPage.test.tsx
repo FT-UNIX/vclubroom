@@ -6,6 +6,7 @@ import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { toast } from "sonner";
 import { InviteLinkPage } from "./InviteLinkPage";
+import { wholeText } from "@/shared/ui/wholeText";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -100,16 +101,25 @@ describe("InviteLinkPage, logged in", () => {
     let fail: (e: Error) => void = () => {};
     vi.mocked(api.POST).mockReturnValue(new Promise((_, reject) => { fail = reject; }) as never);
     fireEvent.click(await screen.findByRole("button", { name: "Join Go Club" }));
-    expect(await screen.findByRole("button", { name: "Joining…" })).toBeTruthy();
+    const joining = await screen.findByRole("button", { name: "Joining…" });
+    expect(joining.getAttribute("aria-disabled")).toBe("true");                        // IJ-2: busy, never disabled
+    expect((joining as HTMLButtonElement).disabled).toBe(false);
     fail(new ApiError(500, { status: 500, code: "INTERNAL", detail: "boom" } as never));
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't join. Try again.");
     expect(screen.getByRole("button", { name: "Join Go Club" })).toBeTruthy();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it("tells someone a suspended club can't be joined right now, with a way to see it (IJ-1)", async () => {
+    renderPage({ member: { ...base, state: "SUSPENDED" } });
+    expect(await screen.findByText(wholeText("Go Club is suspended while admins look into a problem, so nobody can join right now."))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See Go Club" }).getAttribute("href")).toBe("/clubs/go/about");
+    expect(screen.queryByRole("button", { name: /^Join/ })).toBeNull();
+  });
+
   it("gives a blocked person a way on (G-5)", async () => {
     renderPage({ member: { ...base, state: "BLOCKED" } });
-    expect(await screen.findByText("You can't join Go Club.")).toBeTruthy();
+    expect(await screen.findByText(wholeText("You can't join Go Club."))).toBeTruthy();
     expect(screen.getByRole("link", { name: "Browse clubs" })).toBeTruthy();
   });
 
@@ -139,7 +149,7 @@ describe("InviteLinkPage, logged out (#1128)", () => {
 
   it("says when a pending club opens", async () => {
     renderPage({ loggedIn: false, visitor: { state: "PENDING", club: { name: "Robot Lab", slug: "robot-lab" } } });
-    expect(await screen.findByText("Robot Lab opens soon. We'll let you in when it's approved.")).toBeTruthy();
+    expect(await screen.findByText(wholeText("Robot Lab opens soon. We'll let you in when it's approved."))).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Log in/ })).toBeNull();
   });
 

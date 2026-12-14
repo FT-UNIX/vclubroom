@@ -90,11 +90,21 @@ pub struct PresenceView {
     emoji: Option<String>,
     #[serde(with = "platform::instant::option")]
     expires_at: Option<OffsetDateTime>,
+    /// #1190 (FC-10): "Busy until {when}" and the DM composer's line; BUSY only, null until turned off.
+    #[serde(with = "platform::instant::option")]
+    busy_until: Option<OffsetDateTime>,
 }
 
 impl From<Seen> for PresenceView {
     fn from(s: Seen) -> Self {
-        Self { user_id: s.user_id, state: s.state.as_str(), text: s.text, emoji: s.emoji, expires_at: s.expires_at }
+        Self {
+            user_id: s.user_id,
+            state: s.state.as_str(),
+            text: s.text,
+            emoji: s.emoji,
+            expires_at: s.expires_at,
+            busy_until: s.busy_until,
+        }
     }
 }
 

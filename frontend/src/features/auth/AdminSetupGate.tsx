@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { logout } from "./logout";
+import { endSessionHere } from "./sessionEnd";
 import { TwoFactorPanel } from "./TwoFactorPanel";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -19,9 +20,10 @@ export function AdminSetupGate({ onDone, firstRun = false, soleAdmin = false }: 
   usePageTitle("Set up two-factor login");                 // FA-4, #1335
   const queryClient = useQueryClient();
   async function signOut() {
+    const me = queryClient.getQueryData<{ provider?: string; fortyTwoLogin?: string | null } | null>(["me"]);
     await logout().catch(() => undefined);
-    queryClient.clear();                     // as the user menu does: nothing cached for this user survives
-    queryClient.setQueryData(["me"], null);
+    // as the user menu does (#1188): every tab, then a full load of Log in, so nothing of theirs stays in memory
+    endSessionHere(!!me && (me.provider !== "LOCAL" || !!me.fortyTwoLogin));
   }
   return (
     <div className="mx-auto max-w-lg py-10">

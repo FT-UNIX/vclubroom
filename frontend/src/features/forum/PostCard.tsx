@@ -1,9 +1,10 @@
 import { MessageSquareIcon, PinIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { MediaGallery, usePostViewer } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
 import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
+import { jumpTo } from "@/shared/lib/jumpTo";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -15,14 +16,24 @@ import { type Post, useDeletePost } from "./api";
 import { Comments } from "./Comments";
 import { PostActions } from "./PostActions";
 import { Reactions } from "./Reactions";
+import { personName } from "@/shared/lib/bidi";
 
 /**
  * One post: author and time, optional title, Markdown body, players for its media, and its thread on demand.
  * context: where it was posted, for lists that mix channels (the club feed). The menu holds what the viewer may do.
+ * target: a link or a notification opened the channel at this post (#981): it comes into view, highlighted (PT-14),
+ * or, given a comment, its thread opens and that comment does.
  */
-export function PostCard({ post, context }: { post: Post; context?: ReactNode }) {
-  const author = post.author?.displayName ?? "Unknown user";
-  const [showComments, setShowComments] = useState(false);       // closed by default: no request per post on a page
+export function PostCard({ post, context, target }: { post: Post; context?: ReactNode; target?: { comment?: string } }) {
+  const author = personName(post.author);                       // PD-1
+  // Closed by default: no request per post on a page. Open when a comment of it is the target.
+  const [showComments, setShowComments] = useState(!!target?.comment);
+  const cardId = `post-${post.id}`;
+  const jumpHere = !!target && !target.comment;
+  useEffect(() => {
+    const card = jumpHere ? document.getElementById(cardId) : null;
+    if (card) jumpTo(card);
+  }, [jumpHere, cardId]);
   const count = post.commentCount ?? 0;
   const remove = useDeletePost(post.channelId ?? "");
   const undo = useUndoable();                                   // E57-S03: your own post goes at once, with Undo
@@ -30,7 +41,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
   if (undo.isHidden(post.id ?? "")) return null;
   return (
     <BlockedContent authorId={post.author?.id} kind="post">
-    <Card>
+    <Card id={cardId}>
       <CardHeader className="flex flex-row items-center gap-3">
         <ClubAvatar name={author} url={post.author?.avatarUrl} />
         <div className="min-w-0 text-sm">
@@ -44,7 +55,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {post.pinned && <Badge variant="secondary"><PinIcon aria-hidden="true" /> Pinned</Badge>}
-          <PostActions post={post} onDeleteOwn={() => undo.run(post.id ?? "", {
+          <PostActions post={post} onDeleteOwn={() => undo.run(post.id ?? "", { action: "delete the post",
             message: "Post deleted.", keepHidden: true, commit: () => remove.mutateAsync(post.id ?? ""),
           })} />
           {!post.canEdit && !post.deleted && post.id && <ReportButton targetType="POST" targetId={post.id} variant="icon" />}
@@ -58,7 +69,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
           </p>
         ) : (
           <>
-            {post.title && <h3 className="text-lg font-semibold">{post.title}</h3>}
+            {post.title && <h3 dir="auto" className="text-lg font-semibold">{post.title}</h3>}
             {post.body && <Markdown onImage={onImage}>{post.body}</Markdown>}
             {!!post.media?.length && <MediaGallery media={post.media} viewer={viewer} />}
             {viewer.element}
@@ -75,7 +86,8 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
             {count} {count === 1 ? "comment" : "comments"}
           </Button>
         </div>
-        {showComments && <Comments post={post} />}
+        {showComments && <Comments post={post} target={target?.comment}
+                                   onTargetGone={() => { const card = document.getElementById(cardId); if (card) jumpTo(card); }} />}
       </CardContent>
     </Card>
     </BlockedContent>

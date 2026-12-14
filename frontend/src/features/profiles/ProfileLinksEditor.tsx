@@ -1,12 +1,14 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { cn } from "@/shared/lib/utils";
+import { useInstantSave } from "@/shared/ui/instantSave";
+import { RadioGroup, RadioOption } from "@/shared/ui/radio-group";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { type ProfileLook, useProfileLook, useSaveProfileLook } from "./api";
 import { hostOf, LinkIcon, type LinkStyle, ProfileLinks, withScheme } from "./ProfileLinks";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { toastError } from "@/shared/ui/toastError";
 
 const MAX_LINKS = 5;
 const STYLES: { value: LinkStyle; label: string }[] = [
@@ -22,6 +24,7 @@ type Link = NonNullable<ProfileLook["links"]>[number];
 export function ProfileLinksEditor({ userId }: { userId: string }) {
   const { data: look } = useProfileLook(userId);
   const save = useSaveProfileLook(userId);
+  const styleSave = useInstantSave("Show links on my profile as");
   const links = look?.links ?? [];
   const style = look?.linkStyle ?? "ICON_AND_LABEL";
   const [editing, setEditing] = useState<number | "new" | null>(null);
@@ -40,7 +43,7 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
   function store(next: Link[], nextStyle: LinkStyle = style, onSaved?: () => void) {
     save.mutate({ bannerMediaId: look?.bannerMediaId, accent: look?.accent, links: next, linkStyle: nextStyle }, {
       onSuccess: () => onSaved?.(),
-      onError: (e) => toast.error(e.message),
+      onError: (e) => toastError(e, "save the link"),
     });
   }
 
@@ -60,7 +63,7 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
           <li key={`edit-${i}`} className="p-2">
             <LinkForm initial={link} saving={save.isPending} onCancel={() => { focusAfterSave.current = i; setEditing(null); }}
                       onSave={(changed) => store(links.map((l, j) => (j === i ? changed : l)), style,
-                        () => { focusAfterSave.current = i; setEditing(null); })} />
+                        () => { toast.success("Link saved."); focusAfterSave.current = i; setEditing(null); })} />
           </li>
         ) : (
           <li key={link.url} className="flex items-center gap-2 px-3 py-2 text-sm">
@@ -71,8 +74,9 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
                     aria-label={`Edit ${link.label || hostOf(link.url)}`} onClick={() => setEditing(i)}>
               <PencilIcon aria-hidden="true" />
             </Button>
-            <Button type="button" variant="ghost" size="icon" disabled={editing !== null || save.isPending}
-                    aria-label={`Remove ${link.label || hostOf(link.url)}`} onClick={() => remove(i)}>
+            {/* PT-30: not allowed while editing (disabled); busy while saving (aria-disabled, stays focusable) */}
+            <Button type="button" variant="ghost" size="icon" disabled={editing !== null} aria-disabled={save.isPending || undefined}
+                    aria-label={`Remove ${link.label || hostOf(link.url)}`} onClick={() => { if (!save.isPending) remove(i); }}>
               <Trash2Icon aria-hidden="true" />
             </Button>
           </li>
@@ -81,30 +85,32 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
       {editing === "new" ? (
         <div className="rounded-xl border p-2">
           <LinkForm saving={save.isPending} onCancel={() => { focusAfterSave.current = "new"; setEditing(null); }}
-                    onSave={(added) => store([...links, added], style, () => { focusAfterSave.current = "new"; setEditing(null); })} />
+                    onSave={(added) => store([...links, added], style, () => { toast.success("Link added."); focusAfterSave.current = "new"; setEditing(null); })} />
         </div>
       ) : links.length < MAX_LINKS && (
         <Button ref={addButton} type="button" variant="outline" size="sm" disabled={editing !== null} onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden="true" /> Add link
         </Button>
       )}
-      <fieldset className="space-y-2 pt-2">
-        <legend className="text-sm font-medium">Show links on my profile as</legend>
-        <div className="inline-flex rounded-lg border p-0.5">
-          {STYLES.map((s) => (
-            <button key={s.value} type="button" aria-pressed={style === s.value} disabled={save.isPending}
-                    onClick={() => style !== s.value && store(links, s.value)}
-                    className={cn("rounded-md px-3 py-1 text-sm pointer-coarse:min-h-11", style === s.value ? "bg-muted font-medium" : "text-muted-foreground")}>
-              {s.label}
-            </button>
-          ))}
+      <div className="space-y-2 pt-2">
+        {/* R7B-25: one of three, so a radio group; saved when changed, with "Saved." (SM-2) */}
+        <div className="flex items-center gap-2">
+          <span id="link-style-label" className="text-sm font-medium">Show links on my profile as</span>
+          {styleSave.note}
         </div>
+        <RadioGroup aria-labelledby="link-style-label" className="flex flex-wrap gap-x-4 gap-y-0 text-sm" value={style}
+                    // FC2-5: aria-disabled while the style saves
+                    disabled={save.isPending && !styleSave.pending} aria-disabled={styleSave.pending || undefined}
+                    // errors: useInstantSave says so, with Try again (SM-2)
+                    onValueChange={(next) => { if (next !== style && !styleSave.pending) styleSave.run(() => save.mutateAsync({ bannerMediaId: look?.bannerMediaId, accent: look?.accent, links, linkStyle: next as LinkStyle })); }}>
+          {STYLES.map((s) => <RadioOption key={s.value} value={s.value} label={s.label} />)}
+        </RadioGroup>
         {links.length > 0 && (
           <div aria-label="Preview" role="group" className="rounded-lg border border-dashed p-3">
             <ProfileLinks links={links} style={style} />
           </div>
         )}
-      </fieldset>
+      </div>
     </section>
   );
 }
@@ -115,13 +121,13 @@ function LinkForm({ initial, saving, onSave, onCancel }: { initial?: Link; savin
   const [url, setUrl] = useState(initial?.url ?? "");
   return (
     <form noValidate className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => { e.preventDefault(); if (url.trim()) onSave({ label: label.trim() || undefined, url: withScheme(url) }); }}
+          onSubmit={(e) => { e.preventDefault(); if (url.trim() && !saving) onSave({ label: label.trim() || undefined, url: withScheme(url) }); }}
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } }}>
       <Input aria-label="Label" placeholder="Label (GitHub, website…)" maxLength={30} value={label} autoFocus
              className="w-40" onChange={(e) => setLabel(e.target.value)} />
       <Input aria-label="Address" type="url" placeholder="github.com/you" value={url} className="min-w-48 flex-1"
              onChange={(e) => setUrl(e.target.value)} />
-      <Button type="submit" size="sm" disabled={!url.trim() || saving}>Save</Button>
+      <Button type="submit" size="sm" disabled={!url.trim()} aria-disabled={saving || undefined}>Save</Button>
       <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
     </form>
   );

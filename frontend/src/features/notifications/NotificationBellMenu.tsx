@@ -1,4 +1,5 @@
 import { CountBadge } from "@/shared/ui/CountBadge";
+import { noticeLink } from "./noticeLink";
 import { BellIcon } from "lucide-react";
 import { useNavigate } from "@/shared/navigation";
 import {
@@ -7,7 +8,7 @@ import {
 import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useUnreadCount } from "./api";
 import { NotificationItem } from "./NotificationItem";
 import { BELL_TRIGGER_CLASS, bellBadgeClass } from "./NotificationBell";
-import { toast } from "sonner";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * The bell's menu (08-frontend §9.3), loaded on first use (NotificationBell.tsx, E43-S03b): the unread count, live, and the five newest notifications. A click
@@ -24,7 +25,7 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
   function open(notification: Notification) {
     // errors: opening still works; if marking fails it just stays unread
     if (!notification.read && notification.id) markRead.mutate(notification.id);
-    if (notification.link) void navigate(notification.link);
+    void navigate(noticeLink(notification));                    // MS-14: never a dead tap
   }
 
   return (
@@ -36,12 +37,12 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
         <BellIcon className="size-4" />
         <CountBadge count={unread} appear={false} className={bellBadgeClass(unread)} />{/* it replaces the light trigger's, already shown */}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align="end" className="w-80" data-bell>
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center justify-between">
             Notifications
             {unread > 0 && (
-              <button type="button" className="text-xs font-normal text-link hover:underline" onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
+              <button type="button" className="text-xs font-normal text-link hover:underline" onClick={() => markAllRead.mutate(undefined, { onError: (e) => toastError(e, "mark them read") })}>
                 Mark all as read
               </button>
             )}

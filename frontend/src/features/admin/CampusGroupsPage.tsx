@@ -1,4 +1,5 @@
 import { PlusIcon, RefreshCwIcon, UsersIcon, XIcon } from "lucide-react";
+import { toastError } from "@/shared/ui/toastError";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserPicker } from "@/features/membership";
@@ -16,10 +17,12 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { Loading } from "@/shared/ui/Loading";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type CampusGroup, useAdminCampusGroups, useCampusGroupMembers, useCampusGroupMembership, useDeleteCampusGroup, useSaveCampusGroup,
 } from "./api";
+import { isolate } from "@/shared/lib/bidi";
 
 const memberCount = (n = 0) => `${n} ${n === 1 ? "member" : "members"}`;
 
@@ -37,7 +40,8 @@ export function CampusGroupsPage() {
   return (
     <>
       <PageHeader title="Campus groups" actions={<Button onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> New group</Button>} />
-  {isPending && <Skeleton className="h-24" />}
+  {isPending && <Loading label="Loading campus groups…"><Skeleton className="h-24" /></Loading>}
+  {/* #1064 AC-6: a failed load never reads as "No manual groups yet" */}
   {failedLoad(groupsQuery, "the campus groups")}
   <section aria-labelledby="manual-heading" className="mb-8 space-y-3">
   <h2 id="manual-heading" className="text-lg font-semibold">Manual groups</h2>
@@ -82,7 +86,7 @@ export function CampusGroupsPage() {
       {open && <CardContent><Members group={group} /></CardContent>}
       {/* #1251 (R9A-7): it names the group and how many are in it. F384-6: no reason asked until the backend takes one in
           a body (a reason never goes in a URL, and the server dropped it anyway) */}
-      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title={`Delete ${group.name}?`} confirmLabel="Delete group" busyLabel="Deleting…"
+      <ConfirmDialog action="delete the group" open={deleting} onClose={() => setDeleting(false)} title={`Delete ${isolate(group.name)}?`} confirmLabel="Delete group" busyLabel="Deleting…"
       description={`${memberCount(group.memberCount)}. Spaces that let this group in stop doing so; if it was a rule's only group, nobody passes that rule until it is changed.`}
       onConfirm={() => remove.mutateAsync({ groupId: group.id ?? "" })} />
       </Card>
@@ -99,14 +103,14 @@ export function CampusGroupsPage() {
 
         function add(userId: string, name?: string) {
           membership.mutate({ userId, member: true }, {
-            onSuccess: () => toast.success(`${name ?? "They"} joined ${group.name}.`),
-            onError: (error) => toast.error(error.message),
+            onSuccess: () => toast.success(`${name ?? "They"} joined ${isolate(group.name)}.`),
+            onError: (error) => toastError(error, "add them to the group"),
           });
         }
 
         function remove(userId: string, name?: string) {
-          undo.run(userId, {
-            message: `${name ?? "They"} removed from ${group.name}.`,
+          undo.run(userId, { action: "remove them from the group",
+            message: `${name ?? "They"} removed from ${isolate(group.name)}.`,
             commit: () => membership.mutateAsync({ userId, member: false }),
           });
         }
@@ -115,20 +119,22 @@ export function CampusGroupsPage() {
         if (failed) return failed;
         return (
           <div className="space-y-3">
-            {shown.length === 0
+            {/* #1064 AC-6: "Nobody yet." only once the members have loaded */}
+            {membersQuery.isPending ? <Skeleton className="h-8" />
+              : shown.length === 0
                 ? <p className="text-sm text-muted-foreground">Nobody yet.</p>
       : (
-          <ul aria-label={`Members of ${group.name}`} className="flex flex-wrap gap-2 pointer-coarse:gap-x-3 pointer-coarse:gap-y-4">
+          <ul aria-label={`Members of ${isolate(group.name)}`} className="flex flex-wrap gap-2 pointer-coarse:gap-x-3 pointer-coarse:gap-y-4">
           {shown.map(({ user }) => (
               <li key={user?.id} className="flex items-center gap-1.5 rounded-full border py-0.5 pr-1 pl-0.5 text-sm">
         <ClubAvatar name={user?.displayName ?? ""} url={user?.avatarUrl} size="sm" />
           {user?.displayName}
-        <Button variant="ghost" size="icon-xs" aria-label={`Remove ${user?.displayName} from ${group.name}`} onClick={() => remove(user?.id ?? "", user?.displayName)}><XIcon /></Button>
+        <Button variant="ghost" size="icon-xs" aria-label={`Remove ${isolate(user?.displayName)} from ${isolate(group.name)}`} onClick={() => remove(user?.id ?? "", user?.displayName)}><XIcon /></Button>
         </li>
       ))}
         </ul>
       )}
-        <UserPicker label={`Add someone to ${group.name}`} value={null}
+        <UserPicker label={`Add someone to ${isolate(group.name)}`} value={null}
         onChange={(picked) => { if (picked?.id) add(picked.id, picked.displayName); }} />
         </div>
       );
@@ -142,7 +148,7 @@ export function CampusGroupsPage() {
         function onSave() {
           save.mutate({ groupId: group?.id, name: name.trim(), description: description.trim() }, {
             onSuccess: () => onClose(),
-            onError: (error) => toast.error(error.message),
+            onError: (error) => toastError(error, "save the group"),
           });
         }
 

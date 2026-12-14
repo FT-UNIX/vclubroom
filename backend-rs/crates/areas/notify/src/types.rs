@@ -35,6 +35,8 @@ types! {
     ClubArchived = (true, true),
     ClubRevivalRequested = (true, false),
     ClubRevived = (true, true),
+    ClubRestored = (true, true),
+    ClubArchivedClosed = (true, true),
     JoinRequestReceived = (true, false),
     JoinRequestDecided = (true, true),
     OwnershipInvitationReceived = (true, true),
@@ -52,10 +54,13 @@ types! {
     SupportTicketClosed = (true, true),
     AccessTokenExpiring = (true, true),
     TwoFactorReset = (true, true),
+    SignInPaused = (true, true),
     SignInMethodChanged = (true, true),
     PasswordResetLink = (false, true),
     SignInLink = (false, true),
     AccessRestored = (true, true),
+    // #1399 (DE-1): a reset, a restore or your choice removed your tokens and app access.
+    AccessRemoved = (true, true),
     AccountMerged = (true, true),
     ClubroomNameAssigned = (true, true),
     FtLoginShownAgain = (true, false),
@@ -63,6 +68,8 @@ types! {
     FtLoginShownByAdmin = (true, true),
     ProfilePictureRemoved = (true, true),
     TwoFactorLockouts = (true, true),
+    // R9A-10/11: another admin made, removed, disabled or reset an admin (Java sends it).
+    AdminRightsChanged = (true, true),
     ReportReceived = (true, false),
     ReportHandled = (true, false),
     FriendRequestReceived = (true, false),
@@ -75,6 +82,8 @@ types! {
     EventHostChanged = (true, true),
     GroupInvited = (true, false),
     GroupRemoved = (true, false),
+    ClubMembershipRemoved = (true, true),
+    FortyTwoAppRejected = (true, true),
 }
 
 /// The areas of the preferences form (E34-S05), each switched on or off at once.
@@ -131,7 +140,10 @@ impl Type {
             | Self::ClubApproved
             | Self::ClubRejected
             | Self::ClubArchived
-            | Self::ClubRevived => Group::Clubs,
+            | Self::ClubRevived
+            | Self::ClubMembershipRemoved
+            | Self::ClubRestored
+            | Self::ClubArchivedClosed => Group::Clubs,
             Self::EventScheduled
             | Self::EventUpdated
             | Self::EventCancelled
@@ -153,16 +165,23 @@ impl Type {
             | Self::AccessTokenExpiring
             | Self::TwoFactorReset
             | Self::SignInMethodChanged
+            | Self::SignInPaused
             | Self::PasswordResetLink
             | Self::SignInLink
             | Self::AccessRestored
+            | Self::AccessRemoved
             | Self::AccountMerged
             | Self::ClubroomNameAssigned
             | Self::FtLoginShownAgain
             | Self::FtLoginHiddenByAdmin
             | Self::FtLoginShownByAdmin
             | Self::ProfilePictureRemoved => Group::Account,
-            Self::ClubCreationSubmitted | Self::ClubRevivalRequested | Self::TwoFactorLockouts => Group::Admin,
+            // #1363: the 42 app notice is about Clubroom itself, for its admins (and locked, so never in the form).
+            Self::ClubCreationSubmitted
+            | Self::ClubRevivalRequested
+            | Self::TwoFactorLockouts
+            | Self::FortyTwoAppRejected
+            | Self::AdminRightsChanged => Group::Admin,
         }
     }
 
@@ -184,9 +203,11 @@ impl Type {
             self,
             Self::TwoFactorReset
                 | Self::SignInMethodChanged
+                | Self::SignInPaused
                 | Self::PasswordResetLink
                 | Self::SignInLink
                 | Self::AccessRestored
+                | Self::AccessRemoved
                 | Self::AccountMerged
                 // #1328: an ownership offer, and SM-6's admin actions on your account, always reach you.
                 | Self::OwnershipInvitationReceived
@@ -194,7 +215,15 @@ impl Type {
                 | Self::FtLoginHiddenByAdmin
                 | Self::FtLoginShownByAdmin
                 | Self::ClubroomNameAssigned
-        )
+                | Self::ClubMembershipRemoved
+        ) || self.admin()
+    }
+
+    /// #1363: about Clubroom itself, for its admins (the `FORTY_TWO_APP_` family, #1361's expiry notices too): locked,
+    /// bell and email, never pushed, with an admin's email footer.
+    #[must_use]
+    pub fn admin(self) -> bool {
+        self.name().starts_with("FORTY_TWO_APP_")
     }
 
     /// Locked, so always in the bell and by email, but never pushed (#407): not urgent, and one admin switch would
@@ -208,7 +237,14 @@ impl Type {
     #[must_use]
     pub fn security(self) -> bool {
         let n = self.name();
-        n.starts_with("TWO_FACTOR_") || n.starts_with("SIGN_IN_")
+        n.starts_with("TWO_FACTOR_") || n.starts_with("SIGN_IN_") || matches!(self, Self::AccessRemoved)
+    }
+
+    /// #1543: its link holds a secret (a login or reset token): cleared once the email went or stopped, and its
+    /// outbox row isn't kept.
+    #[must_use]
+    pub const fn carries_secret(self) -> bool {
+        matches!(self, Self::PasswordResetLink | Self::SignInLink)
     }
 
     /// About one of your support tickets: sent as a support email, from its own address (E17-S03).
@@ -221,7 +257,36 @@ impl Type {
     /// and the confirmation of a ticket you just sent).
     #[must_use]
     pub const fn pushable(self) -> bool {
-        !matches!(self, Self::PasswordResetLink | Self::SignInLink | Self::SupportTicketReceived)
+        // #1142: a club removal is locked (bell and email) but never pushed: the lock screen shows no such news.
+        !matches!(
+            self,
+            Self::PasswordResetLink
+                | Self::SignInLink
+                | Self::SupportTicketReceived
+                | Self::ClubMembershipRemoved
+                | Self::FortyTwoAppRejected
+        )
+    }
+
+    /// #541: whether its push body is Clubroom's own words and names only, nothing anyone wrote (push.md: content
+    /// goes, names stay). It stays on the lock screen with "Show message text in push" off; every other body is
+    /// replaced then, or dropped (`hidden::drops_body`).
+    #[must_use]
+    pub const fn body_is_ours(self) -> bool {
+        matches!(
+            self,
+            Self::AccessTokenExpiring
+                | Self::TwoFactorReset
+                | Self::TwoFactorLockouts
+                | Self::SignInMethodChanged
+                | Self::AccessRestored
+                | Self::AccountMerged
+                | Self::ClubroomNameAssigned
+                | Self::FtLoginShownAgain
+                | Self::FtLoginHiddenByAdmin
+                | Self::FtLoginShownByAdmin
+                | Self::ProfilePictureRemoved
+        )
     }
 
     /// Push when nobody chose otherwise (PU-3's "On by default"). Locked types push whatever was stored.
@@ -249,10 +314,13 @@ impl Type {
                 | Self::CommunityContentRemoved
                 | Self::ProfilePictureRemoved
                 | Self::SignInMethodChanged
+                | Self::SignInPaused
                 | Self::TwoFactorReset
                 | Self::AccessRestored
+                | Self::AccessRemoved
                 | Self::AccountMerged
                 | Self::TwoFactorLockouts
+                | Self::AdminRightsChanged
         )
     }
 
@@ -268,9 +336,19 @@ impl Type {
 mod tests {
     use super::*;
 
+    /// #1363: the admin family is locked (bell and email), in no form, and never pushes.
+    #[test]
+    fn the_42_app_notice_is_an_admins_locked_email_that_never_pushes() {
+        let t = Type::FortyTwoAppRejected;
+        assert_eq!(t.name(), "FORTY_TWO_APP_REJECTED");
+        assert!(t.admin() && t.locked() && !t.pushable() && !t.pushes_from_rows() && !t.push_default());
+        assert_eq!(t.group(), Group::Admin);
+        assert_eq!(Type::ALL.iter().filter(|t| t.admin()).count(), 1);
+    }
+
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 46);
+        assert_eq!(Type::ALL.len(), 53);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -290,14 +368,23 @@ mod tests {
         assert_eq!(Type::GroupRemoved.group(), Group::Messages);
         assert_eq!(Type::CommunityRulesUpdated.group(), Group::People);
         assert_eq!(Type::AccountMerged.group(), Group::Account);
+        // #1399: a security notice, always sent, emailed even while Busy.
+        assert_eq!(Type::AccessRemoved.group(), Group::Account);
+        assert!(Type::AccessRemoved.locked() && Type::AccessRemoved.security() && Type::AccessRemoved.push_default());
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
+        assert_eq!(Type::AdminRightsChanged.name(), "ADMIN_RIGHTS_CHANGED");
+        assert!(Type::AdminRightsChanged.shown_to(true, false) && !Type::AdminRightsChanged.shown_to(false, true));
         assert!(!Type::TwoFactorLockouts.shown_to(false, true) && Type::TwoFactorLockouts.shown_to(true, false));
         assert!(Type::ReportReceived.shown_to(true, false) && Type::ReportReceived.shown_to(false, true));
         assert!(!Type::ReportReceived.shown_to(false, false));
         assert!(Type::ReportHandled.shown_to(false, false) && Type::NewPost.shown_to(false, false));
         assert_eq!(Type::NewPost.group(), Group::Clubs);
+        // NS-1, #1206: the archive's notices are the club's.
+        assert_eq!(Type::ClubRestored.group(), Group::Clubs);
+        assert_eq!(Type::ClubArchivedClosed.group(), Group::Clubs);
+        assert_eq!(Type::ClubArchivedClosed.name(), "CLUB_ARCHIVED_CLOSED");
         assert!(Type::PasswordResetLink.locked() && !Type::TwoFactorLockouts.locked());
         assert!(Type::TwoFactorLockouts.security() && Type::SignInLink.security() && !Type::AccountMerged.security());
         assert!(Type::SupportTicketReceived.support() && !Type::NewPost.support());
@@ -323,7 +410,8 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (24, 3));
+        assert_eq!((on, never.len()), (27, 5)); // #1165 sign-in paused, #1399 access removed and R9A-10/11 admin changes
+        // push; #1142 club removal, #1363 42 app: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

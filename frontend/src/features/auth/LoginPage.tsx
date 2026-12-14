@@ -1,8 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "@/shared/navigation";
 import { z } from "zod/mini";   // the tree-shakable build (E43-S15)
 import { api } from "@/shared/api/client";
 import { ApiError, failureText } from "@/shared/api/errors";
@@ -22,8 +22,9 @@ import { useSecondFactorWaiting } from "./SecondFactorPage";
 import { useMe } from "./useMe";
 import { LOGGED_OUT_ELSEWHERE } from "@/shared/lib/signedInAs";
 
+
 const loginSchema = z.object({
-  username: z.string().check(z.trim(), z.minLength(1, "Enter your username.")),
+  username: z.string().check(z.trim(), z.minLength(1, "Enter your Clubroom name.")),
   password: z.string().check(z.minLength(1, "Enter your password.")),
 });
 
@@ -39,13 +40,21 @@ export function LoginPage() {
   const { data: me, isPending } = useMe();
   const [params] = useSearchParams();
   // FD-2: back from a failed Log in with 42 (?error, no ?returnTo), the page they came for is still remembered
-  const returnTo = params.has("returnTo") ? safeReturnTo(params.get("returnTo")) : (peekReturnTo() ?? "/");
+  const asked = params.has("returnTo") ? safeReturnTo(params.get("returnTo")) : (peekReturnTo() ?? "/");
+  // PW-2 (#1613, F351-3): a redirect keeps the address's #part on Log in's own address (the server never sees it), so
+  // it goes back on: /settings/developer#tokens lands at the tokens, not the top
+  const { hash } = useLocation();
+  const returnTo = hash && !asked.includes("#") ? `${asked}${hash}` : asked;
   // FD-10 (U-179 A, #1309): someone only in the Piscine gets no account; not a fault, so a status, not an error.
   // The design lead: when it's there, it's the only notice on the page.
   const piscine = params.get("failure") === "piscine";
   const notice = loggedOutElsewhere ? "You logged out in another tab."
-    : params.get("ended") === "1" && !params.has("error") && !piscine ? "Your session ended. Log in again to carry on." : "";
+    : params.has("error") || piscine ? ""
+    // RD-2 (#1236, AN-1): only for someone whose old login the 1.5.0 cut just ended; a normal visit says nothing
+    : params.get("ended") === "update" ? "We've updated Clubroom. Log in again to carry on."
+    : params.get("ended") === "1" ? "Your session ended. Log in again to carry on." : "";
   const failure = piscine || params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
+  const loggedOut = params.get("loggedOut");                      // SD-3: "1", or "42" after Log in with 42
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
 
   if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
@@ -63,8 +72,20 @@ export function LoginPage() {
     <div className="mx-auto max-w-sm py-10">
       <div className="mb-4 flex flex-col items-center gap-2 text-center">
         <Duck pose="idle" size={80} />
-        <p className="font-display text-[34px] leading-none">Come on in</p>
+        <p className="font-display text-[2.125rem] leading-none">Come on in</p>
       </div>
+      {loggedOut && (
+        <div role="status" className="mb-4 rounded-xl border bg-card p-3 text-sm">
+          <p className="font-semibold">You've logged out.</p>
+          {/* SD-5: logging out of Clubroom leaves the browser logged in to 42, where "Log in with 42" goes straight through */}
+          {loggedOut === "42" && (
+            <p className="mt-1 text-muted-foreground">
+              Logged in on someone else's device? Also log out of{" "}
+              <a href="https://intra.42.fr" target="_blank" rel="noopener noreferrer" className="font-semibold text-link hover:underline">42 intra</a>.
+            </p>
+          )}
+        </div>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">Log in to Clubroom</CardTitle>
@@ -87,6 +108,8 @@ export function LoginPage() {
               <Link to="/clubs" className={buttonVariants({ variant: "outline", size: "sm" })}>Browse clubs</Link>
             </div>
           )}
+          {/* LG-3 (#1363): 42 itself refuses or is down: said before anyone tries */}
+          {!failure && <FortyTwoBanner />}
           {failure && (
             <div role="alert" className="space-y-1 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
               <p>{failure.line}</p>
@@ -103,18 +126,22 @@ export function LoginPage() {
             or
             <Separator className="flex-1" />
           </div>
-          <LocalLoginForm returnTo={returnTo} />
+          <LocalLoginForm returnTo={returnTo} focusPassword={!!failure?.focusPassword} />
           <p className="text-center text-sm text-muted-foreground">Can't log in? <Link to="/cant-log-in" className="text-link underline underline-offset-4">Contact support</Link></p>
+          {/* #1593: what logging in shares, before anyone does (privacy-page.md: linked from Log in) */}
+          <p className="text-center text-sm text-muted-foreground"><Link to="/privacy" className="text-link underline underline-offset-4">Privacy</Link></p>
         </CardContent>
       </Card>
     </div>
   );
 }
 
-function LocalLoginForm({ returnTo }: { returnTo: string }) {
+function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string; focusPassword?: boolean }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const form = useForm({ resolver: zodResolver(loginSchema), defaultValues: { username: "", password: "" } });
+  // LG-2: after app_rejected the password is the way in
+  useEffect(() => { if (focusPassword) form.setFocus("password"); }, [focusPassword, form]);
   const { errors, isSubmitting } = form.formState;
 
   const onSubmit = form.handleSubmit(async (credentials) => {
@@ -131,17 +158,25 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
       // offline, or our side (a 5xx)
       form.setError("root", {
         message: error instanceof ApiError && error.status === 401
-          ? "Invalid username or password."
+          ? "That Clubroom name or password isn't right."
           : failureText(error, { action: "log in" }).text,
       });
     }
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate>
+    // #1564: method="post", so a submit before the page's code has loaded never puts the password in the address (a
+    // GET /login?username=…&password=…). No action: it posts to this very address, so ?returnTo= stays, and changes
+    // nothing without code
+    <form method="post" onSubmit={onSubmit} noValidate>
+      <noscript>
+        <p className="mb-3 text-sm">
+          Clubroom needs JavaScript to log in. Use <a href="/oauth2/authorization/fortytwo" className="text-link underline underline-offset-4">Log in with 42</a>, or turn JavaScript on.
+        </p>
+      </noscript>
       <FieldGroup>
         <Field data-invalid={!!errors.username}>
-          <FieldLabel htmlFor="username">Username</FieldLabel>
+          <FieldLabel htmlFor="username">Clubroom name</FieldLabel>
           <Input id="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!errors.username} {...form.register("username")} />
           <FieldError errors={[errors.username]} />
         </Field>
@@ -163,6 +198,25 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
         <Link to="/forgot-password" className="text-link text-center text-sm underline underline-offset-4">Forgot password?</Link>
       </FieldGroup>
     </form>
+  );
+}
+
+/**
+ * LG-3 (#1363, FD-3): when the server's 42 check says 42 refuses our app or is down, the login page says so before
+ * anyone tries. Nothing while it works, or while the check can't be read.
+ */
+function FortyTwoBanner() {
+  const { data } = useQuery({
+    queryKey: ["login-status"],
+    queryFn: async () => (await api.GET("/api/public/login-status")).data,
+    staleTime: 60_000,
+    retry: false,
+  });
+  if (data?.fortyTwo !== "refused" && data?.fortyTwo !== "down") return null;
+  return (
+    <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">
+      Log in with 42 isn't working right now. We're fixing it. If you've set a password, you can use it.
+    </p>
   );
 }
 

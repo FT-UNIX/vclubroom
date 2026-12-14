@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -81,6 +83,9 @@ class OwnershipIntegrationTests {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    pt.vclubroom.identity.persistence.UserRepository users;
 
     @Autowired
     ApplicationEvents events;
@@ -232,10 +237,11 @@ class OwnershipIntegrationTests {
     void anInvitationFromSomeoneNoLongerOwnerCantBeAccepted() throws Exception {
         UUID admin = UUID.randomUUID();
         mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(admin, true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + stranger + "\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + stranger + "\",\"reason\":\"Asked by the club\"}"))
             .andExpect(status().isNoContent());                                          // another owner stays
         String invitation = invitationOf(member, false);
-        mvc.perform(delete("/api/admin/clubs/{id}/owners/{userId}", clubId, founder).with(user(admin, true)).with(xsrf(mvc)))
+        mvc.perform(delete("/api/admin/clubs/{id}/owners/{userId}", clubId, founder).with(user(admin, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Stepped away\"}"))
             .andExpect(status().isNoContent());
 
         answer(member, invitation, "accept");
@@ -243,11 +249,71 @@ class OwnershipIntegrationTests {
     }
 
     /** #1173: an owner who steps down takes back the invitations they sent; another owner's stay. */
+    private void disable(UUID who) {
+        jdbc.update("insert into membership.disabled_accounts (user_id, disabled_at) values (?, now()) on conflict do nothing", who);
+    }
+
+    /** #1253 (R9H-1, R9H-2): a disabled co-owner doesn't count as another owner, and pickers don't offer them. */
+    @Test
+    void aDisabledOwnerDoesntCountAndIsntOffered() throws Exception {
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(member, false)))
+            .andExpect(jsonPath("$.coOwners", empty()));                                // not an owner: nothing
+        answer(member, invitationOf(member, false), "accept").andExpect(status().isNoContent());
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(founder, false)))   // Step down's hint
+            .andExpect(jsonPath("$.coOwners[*].userId", contains(member.toString())));
+        disable(member);
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(founder, false)))   // OW-1: not offered as
+            .andExpect(jsonPath("$.coOwners", empty()));                                // the one who stays
+        stepDown(founder).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("LAST_OWNER"));
+        // pickers (a real account: the list shows only people identity knows)
+        String login = "own-" + pt.vclubroom.TestRequests.suffix();
+        UUID dee = users.save(pt.vclubroom.identity.domain.User.createLocal(login, "Dee Disabled", login + "@example.test", "{noop}x",
+            pt.vclubroom.identity.api.PlatformRole.USER, Instant.now())).id();
+        mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(dee, false)).with(xsrf(mvc))).andExpect(status().isCreated());
+        answer(dee, invitationOf(dee, false), "accept").andExpect(status().isNoContent());
+        jdbc.update("update identity.users set last_login_at = '2026-07-01T23:30:00Z' where id = ?", dee);
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(founder, false)))   // OW-6: 00:30 in Lisbon
+            .andExpect(jsonPath("$.coOwners[*].lastLoginOn", contains("2026-07-02")));
+        mvc.perform(get("/api/clubs/{id}/member-summary", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$.owners[*].login", hasItem(login)));
+        disable(dee);
+        mvc.perform(get("/api/clubs/{id}/member-summary", clubId).with(user(founder, false)))   // OW-1
+            .andExpect(jsonPath("$.owners[*].login", not(hasItem(login))));
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$.coOwners", empty()));
+        mvc.perform(get("/api/clubs/{id}/members", clubId).param("excludeBlocked", "true").with(user(founder, false)))
+            .andExpect(jsonPath("$.items[*].userId", not(hasItem(dee.toString()))));
+        mvc.perform(get("/api/clubs/{id}/members", clubId).with(user(founder, false)))   // the list itself shows everyone
+            .andExpect(jsonPath("$.items[*].userId", hasItem(dee.toString())));
+    }
+
+    /** #1253 (R9H-4, R9H-6): a disabled owner's invitation can't be accepted, nor one by someone owner already. */
+    @Test
+    void anInvitationFromADisabledOwnerOrToAnOwnerCantBeAccepted() throws Exception {
+        UUID third = UUID.randomUUID();
+        mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(third, false)).with(xsrf(mvc))).andExpect(status().isCreated());
+        answer(member, invitationOf(member, false), "accept").andExpect(status().isNoContent());
+        String fromMember = JsonPath.read(invite(member, third, false).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.invitationId");
+        disable(member);
+        answer(third, fromMember, "accept").andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.code").value("INVITATION_NO_LONGER_VALID"));
+
+        UUID fourth = UUID.randomUUID();
+        mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(fourth, false)).with(xsrf(mvc))).andExpect(status().isCreated());
+        String pending = invitationOf(fourth, true);
+        mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(UUID.randomUUID(), true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + fourth + "\",\"reason\":\"The club needs an owner\"}"))
+            .andExpect(status().isNoContent());
+        answer(fourth, pending, "accept").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ALREADY_OWNER"));
+        assertThat(authorization.isOwner(clubId, founder)).isTrue();                      // the transfer didn't happen
+    }
+
     @Test
     void steppingDownTakesBackTheInvitationsYouSent() throws Exception {
         UUID admin = UUID.randomUUID();
         mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(admin, true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + stranger + "\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + stranger + "\",\"reason\":\"Asked by the club\"}"))
             .andExpect(status().isNoContent());
         invitationOf(member, false);
         mvc.perform(get("/api/me/ownership-invitations").with(user(member, false))).andExpect(jsonPath("$.length()").value(1));
@@ -260,20 +326,22 @@ class OwnershipIntegrationTests {
     void adminsAssignAndRemoveOwners() throws Exception {
         UUID admin = UUID.randomUUID();
         mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(admin, true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + stranger + "\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + stranger + "\",\"reason\":\"Asked by the club\"}"))
             .andExpect(status().isNoContent());
         assertThat(authorization.isOwner(clubId, stranger)).isTrue();                   // admitted, then made owner
         mvc.perform(get("/api/clubs/{id}/member-summary", clubId).with(user(founder, false)))
             .andExpect(jsonPath("$.memberCount").value(3));
 
-        mvc.perform(delete("/api/admin/clubs/{id}/owners/{userId}", clubId, founder).with(user(admin, true)).with(xsrf(mvc)))
+        mvc.perform(delete("/api/admin/clubs/{id}/owners/{userId}", clubId, founder).with(user(admin, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Stepped away\"}"))
             .andExpect(status().isNoContent());
         assertThat(events.stream(OwnerRemoved.class).filter(e -> e.clubId().equals(clubId)))
             .singleElement().satisfies(e -> assertThat(e.reason()).isEqualTo("ADMIN"));
-        mvc.perform(delete("/api/admin/clubs/{id}/owners/{userId}", clubId, stranger).with(user(admin, true)).with(xsrf(mvc)))
+        mvc.perform(delete("/api/admin/clubs/{id}/owners/{userId}", clubId, stranger).with(user(admin, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Stepped away\"}"))
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("LAST_OWNER"));
         mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(founder, false)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + founder + "\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + founder + "\",\"reason\":\"The club needs an owner\"}"))
             .andExpect(status().isForbidden());
     }
 }

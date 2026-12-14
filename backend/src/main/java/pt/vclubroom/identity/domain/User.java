@@ -90,6 +90,12 @@ public class User {
     @Column(nullable = false)
     private UserStatus status;
 
+    @Column(name = "disabled_as_admin", nullable = false)
+    private boolean disabledAsAdmin;
+
+    @Column(name = "update_card_dismissed_at")
+    private Instant updateCardDismissedAt;
+
     @Column(name = "ft_pool_year")
     private Integer ftPoolYear;
 
@@ -314,14 +320,19 @@ public class User {
     }
 
     public void disable(Instant now) {
+        this.disabledAsAdmin = isAdmin();                    // #1251 (AF-10): U-242 A then ends the rights
         this.status = UserStatus.DISABLED;
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
     public void enable(Instant now) {
+        this.disabledAsAdmin = false;
         this.status = UserStatus.ACTIVE;
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
+
+    /** #1251 (AF-10): disabled while an admin; their admin rights ended with it and don't come back on Enable. */
+    public boolean disabledAsAdmin() { return disabledAsAdmin; }
 
     /** E37-S01: links this account to a 42 account; its snapshot comes along. The login stays the account's own. */
     public void linkFortyTwo(FortyTwoProfile p, Instant now) {
@@ -416,6 +427,15 @@ public class User {
 
     public void welcomeSeen() { this.welcomePending = false; }
 
+    /** #1236 RD-5: the update card's Dismiss, kept once. */
+    public void dismissUpdateCard(Instant now) {
+        if (updateCardDismissedAt == null) {
+            this.updateCardDismissedAt = now.truncatedTo(ChronoUnit.MICROS);
+        }
+    }
+
+    public Instant updateCardDismissedAt() { return updateCardDismissedAt; }
+
     /** E37-S06: a temporary password from an admin; the person picks their own right after logging in. */
     public void temporaryPassword(String hash, Instant now) {
         changePasswordHash(hash, now);
@@ -462,6 +482,19 @@ public class User {
             this.handleChangedAt = now.truncatedTo(ChronoUnit.MICROS);
         }
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** #1172: a prepared account's first 42 link: it goes by its 42 login, as a new 42 account does from the start. */
+    public void takeOwnLogin(String login, Instant now) {
+        this.handle = login;
+        this.handleAuto = false;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** FD-12: their name went to the 42 student it's the login of; a made-up one, and they may pick another now. */
+    public void loseHandle(String newHandle, Instant now) {
+        changeHandle(newHandle, true, now);
+        this.handleChangedAt = null;
     }
 
     public void overrideFtLoginVisibility(String override, Instant now) {

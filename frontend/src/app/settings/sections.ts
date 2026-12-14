@@ -16,7 +16,7 @@ export const SECTIONS: { group: string; items: { path: string; title: string; ab
     items: [
       { path: "notifications", title: "Notifications", about: "In app and email, by area", icon: BellIcon },
       { path: "appearance", title: "Appearance", about: "Theme and emoji", icon: SunMoonIcon },
-      { path: "security", title: "Account and security", about: "Two-factor sign-in, password", icon: LockIcon },
+      { path: "security", title: "Account and security", about: "Password, two-factor login, login methods and devices", icon: LockIcon },
     ],
   },
   {
@@ -28,6 +28,12 @@ export const SECTIONS: { group: string; items: { path: string; title: string; ab
     ],
   },
 ];
+
+/** PW-1 (#1613): a section's title, "Settings › Account and security", the same in the SPA and the Next app. */
+export function sectionTitle(path: string): string {
+  const item = SECTIONS.flatMap((group) => group.items).find((i) => i.path === path);
+  return item ? `Settings › ${item.title}` : "Settings";
+}
 
 /** Where the old one-page anchors (/settings#tokens, still in older notifications and emails) live now. */
 export const OLD_ANCHORS: Record<string, string> = {

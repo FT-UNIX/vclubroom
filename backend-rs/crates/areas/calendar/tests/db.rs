@@ -467,3 +467,140 @@ async fn leaving_lists_the_events_i_host() {
     let theirs = rsvps::upcoming_in_club(&mut tx, w.member.user, w.club, now).await.unwrap();
     assert_eq!((theirs.first[0].hosting, theirs.hosted_count), (false, 0));
 }
+
+/// #1142: someone blocked from a club can't answer its events or write in it, even where anyone may; taking an answer
+/// back stays allowed. A stranger who isn't blocked still can.
+#[tokio::test]
+async fn someone_blocked_from_the_club_can_t_answer_or_write_there() {
+    let Some(w) = world().await else { return };
+    let open = clubs::testing::space(&w.pool, w.club, "PUBLIC", &[]).await;
+    sqlx::query("UPDATE space.spaces SET write_level = 'PUBLIC' WHERE id = $1")
+        .bind(open)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let now = OffsetDateTime::now_utc();
+    let mut tx = w.pool.begin().await.unwrap();
+    let event = events::schedule(
+        &mut tx,
+        &files(),
+        w.owner,
+        w.club,
+        open,
+        form("Open day", now + Duration::hours(3), 2),
+        None,
+        now,
+    )
+    .await
+    .unwrap()
+    .id;
+    let blocked = Actor { user: identity::test_person(&w.pool, "blocked", None).await, admin: false };
+    let stranger = Actor { user: identity::test_person(&w.pool, "stranger", None).await, admin: false };
+    rsvps::answer(&mut tx, blocked, event, Some(Answer::Going), now).await.unwrap();
+    sqlx::query(
+        "INSERT INTO membership.club_blocks (club_id, user_id, blocked_by, blocked_at) VALUES ($1, $2, $3, now())",
+    )
+    .bind(w.club)
+    .bind(blocked.user)
+    .bind(w.owner.user)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(
+        refused(rsvps::answer(&mut tx, blocked, event, Some(Answer::Interested), now).await),
+        Refusal::ClubBlocked
+    );
+    rsvps::answer(&mut tx, blocked, event, None, now).await.unwrap();
+    rsvps::answer(&mut tx, stranger, event, Some(Answer::Going), now).await.unwrap();
+    let theirs = clubs::spaces::access(&mut tx, open, blocked).await.unwrap().unwrap();
+    assert_eq!((theirs.can_read, theirs.can_write), (true, false));
+    assert!(clubs::spaces::access(&mut tx, open, stranger).await.unwrap().unwrap().can_write);
+}
+
+/// #1549: leaving a club hands that club's upcoming events you host to its longest-standing owner, as a disable does,
+/// and only that club's; past ones stay yours.
+#[tokio::test]
+async fn leaving_hands_your_upcoming_events_to_an_owner() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let senior = identity::test_person(&w.pool, "leave-senior", None).await;
+    sqlx::query("INSERT INTO membership.memberships (id, club_id, user_id, status, joined_at) VALUES ($1, $2, $3, 'ACTIVE', now())")
+        .bind(Uuid::now_v7())
+        .bind(w.club)
+        .bind(senior)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    make_owner(&w.pool, w.club, senior, now - Duration::days(20)).await;
+    let upcoming = schedule(&w, "Robot night", now + Duration::days(2), now).await;
+    let past = schedule(&w, "Last week", now + Duration::hours(1), now).await;
+    sqlx::query("UPDATE membership.memberships SET status = 'LEFT' WHERE club_id = $1 AND user_id = $2")
+        .bind(w.club)
+        .bind(w.owner.user)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let later = now + Duration::hours(2);
+    let left = bridge::MemberLeft { club_id: w.club, user_id: w.owner.user };
+    bridge::member_left(&w.pool, left, later).await.unwrap();
+    assert_eq!(host_of(&w.pool, upcoming).await, senior);
+    assert_eq!(host_of(&w.pool, past).await, w.owner.user);
+    assert_eq!(host_notices(&w.pool, upcoming).await, 1);
+    bridge::member_left(&w.pool, bridge::MemberLeft { club_id: w.club, user_id: w.owner.user }, later).await.unwrap();
+    assert_eq!(host_notices(&w.pool, upcoming).await, 1, "once");
+}
+
+/// #1119 (CE-2, HC-5): a club that isn't public (waiting, rejected, later hidden) shows its events to its members and
+/// administrators only; to anyone else, even with the link and a public space, they read exactly as missing ones.
+#[tokio::test]
+async fn a_club_not_to_be_known_keeps_its_events_unknown() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let open_space = clubs::testing::space(&w.pool, w.club, "PUBLIC", &[]).await;
+    let mut tx = w.pool.begin().await.unwrap();
+    let event = events::schedule(
+        &mut tx,
+        &files(),
+        w.owner,
+        w.club,
+        open_space,
+        form("Quiet night", now + Duration::hours(30), 2),
+        None,
+        now,
+    )
+    .await
+    .unwrap()
+    .id;
+    tx.commit().await.unwrap();
+    let outsider = Actor { user: identity::test_person(&w.pool, "hidden-out", None).await, admin: false };
+    let mut conn = w.pool.acquire().await.unwrap();
+    assert!(events::get(&mut conn, &files(), outsider, event, now).await.is_ok(), "a public club's: readable");
+
+    sqlx::query("UPDATE club.clubs SET status = 'PENDING_APPROVAL' WHERE id = $1")
+        .bind(w.club)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let missing = Uuid::now_v7();
+    assert_eq!(refused(events::get(&mut conn, &files(), outsider, missing, now).await), Refusal::EventNotFound);
+    assert_eq!(
+        refused(events::get(&mut conn, &files(), outsider, event, now).await),
+        Refusal::EventNotFound,
+        "as a missing one"
+    );
+    assert_eq!(refused(rsvps::attendees(&mut conn, outsider, event, &[Answer::Going]).await), Refusal::EventNotFound);
+    assert_eq!(
+        refused(rsvps::answer(&mut conn, outsider, event, Some(Answer::Going), now).await),
+        Refusal::EventNotFound
+    );
+    let from = now - Duration::days(1);
+    let listed = calendars::campus(&mut conn, outsider, from, from + Duration::days(7), false).await.unwrap();
+    assert!(listed.iter().all(|i| i.id != event), "not in the campus calendar");
+    let club = calendars::club(&mut conn, outsider, w.club, from, from + Duration::days(7)).await.unwrap();
+    assert!(club.is_empty(), "nor in the club's");
+
+    assert!(events::get(&mut conn, &files(), w.member, event, now).await.is_ok(), "its members still see it");
+    let admin = Actor { user: outsider.user, admin: true };
+    assert!(events::get(&mut conn, &files(), admin, event, now).await.is_ok(), "and administrators");
+    sqlx::query("UPDATE club.clubs SET status = 'ACTIVE' WHERE id = $1").bind(w.club).execute(&w.pool).await.unwrap();
+}

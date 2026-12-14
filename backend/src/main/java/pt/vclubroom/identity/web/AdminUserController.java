@@ -1,5 +1,6 @@
 package pt.vclubroom.identity.web;
 
+import pt.vclubroom.identity.events.AdminRightsChanged;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -38,10 +39,16 @@ class AdminUserController {
     private final pt.vclubroom.audit.api.AuditTrail audit;
     private final pt.vclubroom.identity.api.UserDirectory users;
 
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final java.time.Clock clock;
+
     AdminUserController(LocalAccountService accounts, AccessTokenService tokens, TwoFactorService twoFactor,
                         pt.vclubroom.audit.api.AuditTrail audit, pt.vclubroom.identity.api.UserDirectory users,
-                        pt.vclubroom.identity.application.AccessRestoreService restore) {
+                        pt.vclubroom.identity.application.AccessRestoreService restore,
+                        org.springframework.context.ApplicationEventPublisher events, java.time.Clock clock) {
         this.restore = restore;
+        this.events = events;
+        this.clock = clock;
         this.audit = audit;
         this.users = users;
         this.accounts = accounts;
@@ -60,18 +67,18 @@ class AdminUserController {
     @ResponseStatus(HttpStatus.CREATED)
     @org.springframework.transaction.annotation.Transactional
     AdminUserView create(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody CreateLocalAccountRequest request) {
+        String reason = request.admin() ? pt.vclubroom.shared.error.AuditReasons.require(request.reason()) : null;   // R9A-1
         AdminUserView created = accounts.create(request.toAccount());
-        audit.record(me.userId(), "USER_CREATED", "USER", created.id(), created.login());              // E35
-        return created;
-    }
-
-    /** U-21: these actions say why, for the audit log. */
-    private static String reason(String reason) {
-        if (reason == null || reason.isBlank()) {
-            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+        java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
+        details.put("role", String.valueOf(created.role()));
+        if (reason != null) {
+            details.put("reason", reason);
         }
-        String r = reason.strip();
-        return r.length() > 300 ? r.substring(0, 300) : r;
+        audit.record(me.userId(), "USER_CREATED", "USER", created.id().toString(), created.login(), details);   // E35
+        if (request.admin()) {                                  // #1251: an account made as an admin is a grant, told as one
+            tellAdmins(me, created.id(), AdminRightsChanged.Change.GRANTED, reason);
+        }
+        return created;
     }
 
     private String login(UUID userId) {
@@ -82,21 +89,49 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     AdminUserView update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                          @RequestBody UpdateUserRequest request) {
-        boolean needsReason = request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED
-            || request.platformRole() == pt.vclubroom.identity.api.PlatformRole.USER;           // U-21: disable, remove admin
-        String reason = needsReason ? reason(request.reason()) : null;
+        // U-21, #1251 (R9A-10/11): Make admin, Remove admin, Disable and Enable each say why, and each is its own
+        // entry, written only when it changed something (pressing Make admin twice is one grant)
+        if (me.userId().equals(userId)) {                                       // before the lookup: said the same way
+            throw new pt.vclubroom.shared.error.BusinessRuleException("CANNOT_CHANGE_SELF",
+                "Ask another admin to change your own role or status.");
+        }
+        AdminUserView before = accounts.find(userId);
+        // U-242 A: a disable ends admin rights, so granting them in the same change is refused; only an actual grant and
+        // an actual disable together (a client echoing an admin's current role while disabling them is fine)
+        if (request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN && before.role() != request.platformRole()
+            && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED && before.status() != request.status()) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("INVALID_REQUEST",
+                "Make someone an admin or disable their account, not both at once.");
+        }
+        boolean roleChanges = request.platformRole() != null && request.platformRole() != before.role();
+        boolean statusChanges = request.status() != null && request.status() != before.status();
+        String reason = roleChanges || statusChanges ? pt.vclubroom.shared.error.AuditReasons.require(request.reason()) : null;
         AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status(), request.removePosts());
-        if (request.platformRole() != null || request.status() != null) {
-            java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
-            details.put("role", String.valueOf(updated.role()));
-            details.put("status", String.valueOf(updated.status()));
-            if (reason != null) {
-                details.put("reason", reason);
+        if (roleChanges) {
+            boolean granted = request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN;
+            audit.record(me.userId(), granted ? "ADMIN_GRANTED" : "ADMIN_REMOVED",
+                "USER", userId.toString(), updated.login(), java.util.Map.of("reason", reason));
+            boolean disables = statusChanges && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED;
+            if (!disables) {                                                // one notice: the DISABLED one says it all
+                tellAdmins(me, userId, granted ? AdminRightsChanged.Change.GRANTED : AdminRightsChanged.Change.REMOVED, reason);
             }
+        }
+        if (statusChanges) {
+            java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
+            details.put("reason", reason);
             if (request.removePosts() != null && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED) {
                 details.put("removePosts", request.removePosts());                      // #1215 (MO-4)
             }
-            audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), details);
+            audit.record(me.userId(), request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED ? "ACCOUNT_DISABLED" : "ACCOUNT_ENABLED",
+                "USER", userId.toString(), updated.login(), details);
+            if (request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED
+                && before.role() == pt.vclubroom.identity.api.PlatformRole.ADMIN) {
+                if (!roleChanges) {                                         // U-242 A: the disable removed admin rights too
+                    audit.record(me.userId(), "ADMIN_REMOVED", "USER", userId.toString(), updated.login(),
+                        java.util.Map.of("reason", reason, "withDisable", "true"));
+                }
+                tellAdmins(me, userId, AdminRightsChanged.Change.DISABLED, reason);   // one notice covers both
+            }
         }
         if (request.labelOverride() != null) {                                               // U-16: "" back to automatic
             updated = accounts.overrideLabel(userId, request.labelOverride());
@@ -116,7 +151,8 @@ class AdminUserController {
         return updated;
     }
 
-    record RestoreRequest(String method, String ticket) { }
+    /** reason (#1525): optional until the restore dialog asks for it, then required (AF-10's pattern). */
+    record RestoreRequest(String method, String ticket, String reason) { }
 
     /** E37-S06: restore someone's access after checking it's them; never an admin's. */
     @PostMapping("/{userId}/restore-access")
@@ -124,9 +160,15 @@ class AdminUserController {
     pt.vclubroom.identity.application.AccessRestoreService.Restored restoreAccess(@AuthenticationPrincipal AuthenticatedUser me,
                                                                                 @PathVariable("userId") UUID userId,
                                                                                 @RequestBody RestoreRequest request) {
+        String why = pt.vclubroom.shared.error.AuditReasons.optional(request.reason());   // #1525: recorded when given
         var restored = restore.restore(userId, request.method());
-        audit.record(me.userId(), "ACCESS_RESTORED", "USER", userId.toString(), null, java.util.Map.of(
-            "method", restored.method(), "ticket", request.ticket() == null || request.ticket().isBlank() ? "-" : request.ticket().strip()));
+        var details = new java.util.LinkedHashMap<String, Object>();
+        details.put("method", restored.method());
+        details.put("ticket", request.ticket() == null || request.ticket().isBlank() ? "-" : request.ticket().strip());
+        if (why != null) {
+            details.put("reason", why);
+        }
+        audit.record(me.userId(), "ACCESS_RESTORED", "USER", userId.toString(), null, details);
         return restored;
     }
 
@@ -135,8 +177,9 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     void resetPassword(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                        @Valid @RequestBody PasswordRequest request) {
-        accounts.resetPassword(userId, request.temporaryPassword());
-        audit.record(me.userId(), "USER_PASSWORD_RESET", "USER", userId, login(userId));
+        String reason = pt.vclubroom.shared.error.AuditReasons.require(request.reason());   // #1251: the reset says why
+        accounts.resetPassword(me.actor(), userId, request.temporaryPassword());            // #1525: never another admin's
+        audit.record(me.userId(), "USER_PASSWORD_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", reason));
     }
 
     /** Every personal access token of this person stops working (E20-S02). */
@@ -144,8 +187,9 @@ class AdminUserController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @org.springframework.transaction.annotation.Transactional
     void revokeTokens(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
+                      @RequestBody(required = false) ReasonRequest body,
                       @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
-        String why = reason(reason);                                                          // U-21
+        String why = pt.vclubroom.shared.error.AuditReasons.require(reasonOf(body, reason));   // U-21, F384-7
         tokens.revokeAll(userId);
         audit.record(me.userId(), "USER_TOKENS_REVOKED", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
     }
@@ -155,9 +199,26 @@ class AdminUserController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @org.springframework.transaction.annotation.Transactional
     void resetTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
+                        @RequestBody(required = false) ReasonRequest body,
                         @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
-        String why = reason(reason);                                                          // U-21
+        String why = pt.vclubroom.shared.error.AuditReasons.require(reasonOf(body, reason));   // U-21, F384-7
         twoFactor.resetByAdmin(me.actor(), userId);
         audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
+    }
+
+    /** R9A-10/11: the other admins hear of it, after the commit, with the reason. */
+    private void tellAdmins(AuthenticatedUser me, UUID userId, AdminRightsChanged.Change change, String reason) {
+        events.publishEvent(new AdminRightsChanged(me.userId(), userId, change, reason, clock.instant()));
+    }
+
+    /** #496 (R9A-7): a reason goes in the body, never the URL (access logs keep URLs). */
+    record ReasonRequest(String reason) { }
+
+    /**
+     * The body's reason; the ?reason= query only while the app still sends it that way, for one release, so the two
+     * can merge in either order. Drop the query once the app sends the body.
+     */
+    private static String reasonOf(ReasonRequest body, String query) {
+        return body != null && body.reason() != null && !body.reason().isBlank() ? body.reason() : query;
     }
 }

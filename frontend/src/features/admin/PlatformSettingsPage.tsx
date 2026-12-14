@@ -2,9 +2,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { PageHeader } from "@/shared/ui/PageHeader";
-import { useFortyTwoLoginsSetting, useSwitchFortyTwoLogins } from "./api";
+import { useFortyTwoLoginsReach, useFortyTwoLoginsSetting, useSwitchFortyTwoLogins } from "./api";
 import { Radio, RadioFieldset } from "@/shared/ui/radio-group";
-import { ErrorState } from "@/shared/ui/ErrorState";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 type Mode = "SHOWN" | "HIDDEN";
@@ -15,18 +15,9 @@ export function PlatformSettingsPage() {
   const { data } = setting;
   const switchTo = useSwitchFortyTwoLogins();
   const [asking, setAsking] = useState<Mode | null>(null);
-  // FA-5 (#1338): never a blank page while it loads, or when it couldn't
-  if (setting.isPending) {
-    return <><PageHeader title="Settings" level={2} description="Choices that apply to everyone." /><Skeleton className="h-40 max-w-xl" /></>;
-  }
-  if (!data) {
-    return (
-      <>
-        <PageHeader title="Settings" level={2} description="Choices that apply to everyone." />
-        <ErrorState what="the settings" retrying={setting.isRefetching} onRetry={() => setting.refetch()} />
-      </>
-    );
-  }
+  const header = <PageHeader title="Settings" level={2} description="Choices that apply to everyone." />;
+  // AD-2 (#1430): the heading always, then the choice once it's in, or why it isn't
+  if (!data) return <>{header}{failedLoad(setting, "the settings") ?? <Skeleton className="h-40 max-w-xl" aria-hidden="true" />}</>;
 
   const options: { mode: Mode; label: string; hint: string }[] = [
     { mode: "SHOWN", label: "Shown to everyone", hint: "People can't hide their 42 login." },
@@ -35,7 +26,7 @@ export function PlatformSettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" level={2} description="Choices that apply to everyone." />
+      {header}
       {/* The choice asks first (SwitchDialog), so the group shows the saved mode until it's confirmed */}
       <RadioFieldset legend="42 logins on profiles" legendClassName="mb-2 text-lg font-bold" className="max-w-xl" groupClassName="gap-3"
                      value={data.mode} onValueChange={(mode) => { if (mode !== data.mode) setAsking(mode as typeof options[number]["mode"]); }}>
@@ -59,14 +50,17 @@ export function PlatformSettingsPage() {
 function SwitchDialog({ mode, toRename, onConfirm, onClose }: {
   mode: Mode; toRename: number; onConfirm: (reason: string) => Promise<void>; onClose: () => void;
 }) {
+  const { data: emails } = useFortyTwoLoginsReach(mode);
+  // NT-7: a change that emails many people says so before Save
+  const reach = emails === undefined ? "" : emails === 0 ? " Nobody gets an email." : ` This emails ${emails.toLocaleString("en-US")} ${emails === 1 ? "person" : "people"}.`;
   return (
-    <ConfirmDialog open onClose={onClose} withReason
+    <ConfirmDialog action="change the setting" open onClose={onClose} withReason
                    // hiding renames people and breaks old profile links: danger; showing them again is harmless
                    tone={mode === "HIDDEN" ? "danger" : "default"}
                    title={mode === "HIDDEN" ? "Hide 42 logins for everyone?" : "Show 42 logins for everyone?"}
-                   description={mode === "HIDDEN"
+                   description={(mode === "HIDDEN"
                      ? `${toRename === 1 ? "1 person whose Clubroom name is their 42 login gets" : `${toRename} people whose Clubroom name is their 42 login get`} one made from their display name, like ana.lopes. They can change it. Old profile links like /u/alopes stop working. You can switch back any time.`
-                     : "Every 42 login shows on profiles again, and people can't hide theirs. Clubroom names stay."}
+                     : "Every 42 login shows on profiles again, and people can't hide theirs. Clubroom names stay.") + reach}
                    confirmLabel={mode === "HIDDEN" ? "Hide 42 logins" : "Show 42 logins"} busyLabel="Switching…"
                    onConfirm={(reason) => onConfirm(reason ?? "")} />
   );

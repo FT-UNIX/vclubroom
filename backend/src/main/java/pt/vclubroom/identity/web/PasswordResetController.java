@@ -18,15 +18,17 @@ class PasswordResetController {
     record NewPassword(String token, String newPassword) { }
 
     private final PasswordResetService resets;
+    private final pt.vclubroom.shared.web.AddressHasher addresses;
 
-    PasswordResetController(PasswordResetService resets) {
+    PasswordResetController(PasswordResetService resets, pt.vclubroom.shared.web.AddressHasher addresses) {
         this.resets = resets;
+        this.addresses = addresses;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void request(@RequestBody ResetRequest request) {
-        resets.request(request.loginOrEmail());
+    void request(@RequestBody ResetRequest request, jakarta.servlet.http.HttpServletRequest http) {
+        resets.request(request.loginOrEmail(), addresses.hash(http.getRemoteAddr()));   // #1546: kept only as a keyed hash
     }
 
     @PostMapping("/confirm")

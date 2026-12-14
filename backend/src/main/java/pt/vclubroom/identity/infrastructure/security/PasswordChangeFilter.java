@@ -50,7 +50,7 @@ class PasswordChangeFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI().substring(request.getContextPath().length());
+        String path = RequestPaths.of(request);                          // decoded: "/%61pi/…" is the API too
         return !path.startsWith("/api/") || allowed(request.getMethod(), path);
     }
 

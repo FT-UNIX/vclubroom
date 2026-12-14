@@ -1,7 +1,7 @@
+import { toast } from "sonner";
 import { CopyIcon, LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
-import { toast } from "sonner";
 import { formatDateTime } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -12,8 +12,10 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type InviteLink, useCreateInviteLink, useInviteLinks, useRevokeInviteLink } from "./api";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { copyText } from "@/shared/lib/copyText";
+import { personName } from "@/shared/lib/bidi";
 
 /** 1, 7 or 30 days, never "no expiry" (E07-S05; the design lead's check against owner decisions). */
 const EXPIRIES = [
@@ -26,7 +28,7 @@ const STATE: Record<NonNullable<InviteLink["state"]>, { label: string; variant: 
   ACTIVE: { label: "Working", variant: "secondary" },
   EXPIRED: { label: "Expired", variant: "outline" },
   USED_UP: { label: "Used up", variant: "outline" },
-  REVOKED: { label: "Revoked", variant: "destructive" },
+  REVOKED: { label: "Turned off", variant: "outline" },           // SR-1 (PT-29): a normal end, like Expired
 };
 
 /**
@@ -48,18 +50,26 @@ export function InviteLinksPage() {
   const maxUses = limit.trim() ? Number(limit) : undefined;
   const limitInvalid = maxUses !== undefined && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 1000);
 
+  const [tried, setTried] = useState(false);                     // SR-2 (PT-30): the limit's problem shows once pressed
+
   function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (create.isPending) return;
+    if (limitInvalid) {
+      setTried(true);
+      document.getElementById("invite-limit")?.focus();
+      return;
+    }
     create.mutate({ expiresInHours: hours, maxUses }, {
       onSuccess: (created) => { setMade(window.location.origin + (created.path ?? "")); setLimit(""); },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "make the link"),
     });
   }
 
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        Anyone signed in who opens one of these links joins the club at once, even if the club asks for approval.
+        Anyone logged in who opens one of these links joins the club at once, even if the club asks for approval.
         Share them only with people you'd approve.
       </p>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
@@ -70,10 +80,12 @@ export function InviteLinksPage() {
         </Field>
         <Field className="w-36">
           <FieldLabel htmlFor="invite-limit">Use limit (optional)</FieldLabel>
-          <Input id="invite-limit" inputMode="numeric" placeholder="No limit" value={limit} aria-invalid={limitInvalid}
+          <Input id="invite-limit" inputMode="numeric" placeholder="No limit" value={limit} aria-invalid={(tried && limitInvalid) || undefined}
+                 aria-describedby={tried && limitInvalid ? "invite-limit-error" : undefined}
                  onChange={(event) => setLimit(event.target.value)} />
+          {tried && limitInvalid && <p id="invite-limit-error" className="text-xs font-medium text-destructive-ink">Use a whole number from 1 to 1,000, or leave it empty.</p>}
         </Field>
-        <Button type="submit" disabled={limitInvalid || create.isPending}><LinkIcon aria-hidden="true" /> Make a link</Button>
+        <Button type="submit" aria-disabled={create.isPending || undefined}><LinkIcon aria-hidden="true" /> Make a link</Button>
       </form>
       {/* DV2-9 (R8B-8): a link posted in a channel gets opened for weeks */}
       <p className="-mt-3 text-xs text-muted-foreground">Posting it on Discord or WhatsApp? Choose 30 days.</p>
@@ -102,20 +114,26 @@ export function InviteLinksPage() {
                     <span>{link.uses ?? 0}{link.maxUses ? ` of ${link.maxUses}` : ""} {(link.uses ?? 0) === 1 && !link.maxUses ? "use" : "uses"}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    By {link.createdBy?.displayName ?? "someone"} · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}
+                    By <bdi>{personName(link.createdBy)}</bdi> · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}
                   </p>
                 </div>
                 {link.state === "ACTIVE" && (
-                  <Button variant="outline" size="sm" onClick={() => setRevoking(link)}>Revoke…</Button>
+                  // on a phone it sits under the link's lines, 44 px on touch
+                  <div className="max-sm:basis-full">
+                    <Button variant="outline" size="sm" onClick={() => setRevoking(link)}>Turn off…</Button>
+                  </div>
                 )}
               </li>
             );
           })}
         </ul>
       ))}
-      <ConfirmDialog open={revoking !== null} title="Revoke this invite link?"
-                     description="It stops working at once. People who joined through it stay members."
-                     confirmLabel="Revoke" onConfirm={() => revoke.mutateAsync(revoking?.id ?? "")} onClose={() => setRevoking(null)} />
+      {/* SR-1 (club-management.md:124, PT-29): invite links are turned off, never revoked */}
+      <ConfirmDialog action="turn off the link" open={revoking !== null} title="Turn off this invite link?"
+                     description="People who have it can't use it to join any more. Anyone already in stays."
+                     confirmLabel="Turn off" busyLabel="Turning off…"
+                     onConfirm={() => revoke.mutateAsync(revoking?.id ?? "").then(() => { toast.success("Invite link turned off."); })}
+                     onClose={() => setRevoking(null)} />
     </div>
   );
 }

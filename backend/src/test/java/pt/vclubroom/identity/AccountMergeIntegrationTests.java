@@ -54,6 +54,9 @@ class AccountMergeIntegrationTests {
     MockMvc mvc;
 
     @Autowired
+    pt.vclubroom.calendar.application.FeedTokenService feeds;
+
+    @Autowired
     UserRepository users;
 
     @Autowired
@@ -80,6 +83,49 @@ class AccountMergeIntegrationTests {
 
     private ResultActions admin(MockHttpServletRequestBuilder request, String body) throws Exception {
         return mvc.perform(request.with(user(ADMIN, true)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    @Autowired
+    pt.vclubroom.identity.application.TwoFactorService twoFactor;
+
+    /** #1458: a second factor merged into an account without one still answers its codes there (it's re-sealed). */
+    @Test
+    void aMergedInSecondFactorWorksForTheAccountThatStays() throws Exception {
+        User keep = local("Mo Keep");
+        User dup = local("Mo Dup");
+        while (Instant.now().getEpochSecond() % pt.vclubroom.identity.domain.Totp.PERIOD_SECONDS
+            > pt.vclubroom.identity.domain.Totp.PERIOD_SECONDS - 10) {
+            Thread.sleep(500);                                           // well inside a step
+        }
+        byte[] secret = base32Decode(twoFactor.start(dup.id()).secret());
+        long step = pt.vclubroom.identity.domain.Totp.stepAt(Instant.now());
+        twoFactor.confirm(dup.id(), pt.vclubroom.identity.domain.Totp.codeAt(secret, step - 1));
+        jdbc.update("update identity.two_factor set failed_attempts = 3 where user_id = ?", dup.id());
+
+        admin(post("/api/admin/users/{id}/merge", keep.id()),
+            "{\"mergeInId\":\"" + dup.id() + "\",\"confirmLogin\":\"" + keep.login() + "\",\"reason\":\"same person\"}")
+            .andExpect(status().isOk());
+
+        assertThat(twoFactor.isOn(keep.id())).isTrue();
+        assertThat(jdbc.queryForObject("select failed_attempts from identity.two_factor where user_id = ?", Integer.class, keep.id()))
+            .isZero();
+        twoFactor.verify(keep.id(), pt.vclubroom.identity.domain.Totp.codeAt(secret, step), null);   // no 500: it opens
+    }
+
+    private static byte[] base32Decode(String text) {
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int buffer = 0;
+        int bits = 0;
+        for (char c : text.replace("=", "").toUpperCase(java.util.Locale.ROOT).toCharArray()) {
+            buffer = (buffer << 5) | alphabet.indexOf(c);
+            bits += 5;
+            if (bits >= 8) {
+                out.write((buffer >> (bits - 8)) & 0xff);
+                bits -= 8;
+            }
+        }
+        return out.toByteArray();
     }
 
     private User local(String name) {
@@ -148,17 +194,26 @@ class AccountMergeIntegrationTests {
         befriend(keep, dup);
         talk(dup, cy, "from the other account");
         String kept = talk(keep, cy, "from the kept account");
+        feeds.rotate(dup.id());                            // #1114: the duplicate's calendar link ends with it
         talk(keep, dup, "talking to myself");
         as(dup, put("/api/me/blocks/{id}", eve.id()), "").andExpect(status().is2xxSuccessful());
         report(cy, "USER", dup, null);                     // reports about both accounts, and dup's picture, follow to keep
         report(cy, "USER", keep, null);
         report(cy, "PROFILE_PICTURE", dup, "https://cdn.intra.42.fr/users/dup.jpg");
-        // E46-S01: dup's phone keeps getting pushes, as keep; keep's own settings win.
+        // #1458: dup's browsers stop getting pushes (they'd get keep's); keep's own settings win.
         jdbc.update("""
             insert into notification.push_subscriptions (id, user_id, platform, endpoint, p256dh, auth, created_at)
             values (gen_random_uuid(), ?, 'web', ?, 'k', 'a', now())""", dup.id(), "https://fcm.googleapis.com/fcm/send/" + dup.id());
         jdbc.update("insert into notification.settings (user_id, show_message_text) values (?, false)", dup.id());
         jdbc.update("insert into notification.settings (user_id, show_message_text) values (?, true)", keep.id());
+        // #1142: dup's club blocks carry over (not from a club keep will own), and blocks dup gave are keep's.
+        UUID blockedFrom = club(cy, keep);                 // keep is in it: dup's block ends that, as a removal does
+        String clubBlock = "insert into membership.club_blocks (club_id, user_id, blocked_by, blocked_at) values (?, ?, ?, now())";
+        jdbc.update(clubBlock, blockedFrom, dup.id(), cy.id());
+        jdbc.update(clubBlock, owned, dup.id(), cy.id());
+        jdbc.update(clubBlock, both, eve.id(), dup.id());
+        UUID ownedBlocked = club(dup);                     // keep was blocked from a club dup owns: keep owns it now, unblocked
+        jdbc.update(clubBlock, ownedBlocked, keep.id(), dup.id());
 
         admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", dup.id().toString()), "")
             .andExpect(status().isOk())
@@ -166,8 +221,8 @@ class AccountMergeIntegrationTests {
             .andExpect(jsonPath("$.keep.login").value(keep.login()))
             .andExpect(jsonPath("$.mergeIn.fortyTwoLogin").value(dup.login()))
             .andExpect(jsonPath("$.moves[?(@.key == 'CLUBS_BOTH')].count", hasItem(2)))
-            .andExpect(jsonPath("$.moves[?(@.key == 'OWNED_CLUBS')].count", hasItem(1)))
-            .andExpect(jsonPath("$.moves[?(@.key == 'RESTRICTIONS')].count", hasItem(1)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'OWNED_CLUBS')].count", hasItem(2)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'RESTRICTIONS')].count", hasItem(2)))   // the removal and the block
             .andExpect(jsonPath("$.moves[?(@.key == 'CONVERSATIONS_JOINED')].count", hasItem(1)))
             .andExpect(jsonPath("$.moves[?(@.key == 'CONVERSATIONS_BETWEEN')].count", hasItem(1)))
             .andExpect(jsonPath("$.moves[?(@.key == 'SIGN_IN_42')].names[0]").value(dup.login()));
@@ -183,6 +238,7 @@ class AccountMergeIntegrationTests {
             .andExpect(status().isOk());
 
         assertThat(jdbc.queryForObject("select merged_into from identity.users where id = ?", UUID.class, dup.id())).isEqualTo(keep.id());
+        assertThat(feeds.hasCalendarLink(keep.id()) || feeds.hasCalendarLink(dup.id())).as("#1114: not moved, ended").isFalse();
         assertThat(jdbc.queryForList("select target_type from report.reports where reporter_id = ? and target_id = ? order by target_type",
             String.class, cy.id(), keep.id().toString())).containsExactly("PROFILE_PICTURE", "USER");
         assertThat(jdbc.queryForObject("select count(*) from report.reports where target_id = ?", Integer.class, dup.id().toString())).isZero();
@@ -201,7 +257,16 @@ class AccountMergeIntegrationTests {
         assertThat(count("select count(*) from conversation.messages where conversation_id = ?::uuid", kept)).isEqualTo(2);
         assertThat(count("select count(*) from conversation.conversations where direct_key like ?", "%" + dup.id() + "%")).isZero();
         assertThat(count("select count(*) from identity.blocks where blocker_id = ? and blocked_id = ?", keep.id(), eve.id())).isEqualTo(1);
-        assertThat(count("select count(*) from notification.push_subscriptions where user_id = ?", keep.id())).isEqualTo(1);
+        assertThat(count("select count(*) from notification.push_subscriptions where user_id in (?, ?)", keep.id(), dup.id())).isZero();
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? and club_id = ?", keep.id(), blockedFrom)).isEqualTo(1);
+        assertThat(activeMemberships(keep.id(), blockedFrom)).isZero();
+        assertThat(count("select count(*) from membership.memberships where user_id = ? and club_id = ? and status = 'REMOVED' and ended_by = ?",
+            keep.id(), blockedFrom, cy.id())).isEqualTo(1);
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? and club_id = ?", keep.id(), owned)).isZero();
+        assertThat(authorization.isOwner(ownedBlocked, keep.id())).isTrue();
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? and club_id = ?", keep.id(), ownedBlocked)).isZero();
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? and blocked_by = ?", eve.id(), keep.id())).isEqualTo(1);
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? or blocked_by = ?", dup.id(), dup.id())).isZero();
         assertThat(jdbc.queryForObject("select show_message_text from notification.settings where user_id = ?", Boolean.class, keep.id())).isTrue();
         assertThat(count("select count(*) from notification.settings where user_id = ?", dup.id())).isZero();
         assertThat(jdbc.queryForObject("""
@@ -212,10 +277,39 @@ class AccountMergeIntegrationTests {
             .andExpect(status().isOk()).andExpect(jsonPath("$.person.login").value(keep.login()));     // old links lead on
         admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", dup.id().toString()), "")
             .andExpect(jsonPath("$.blockers[0]").value("ALREADY_MERGED"));
-        admin(patch("/api/admin/users/{id}", dup.id()), "{\"status\":\"ACTIVE\"}")
+        admin(patch("/api/admin/users/{id}", dup.id()), "{\"status\":\"ACTIVE\",\"reason\":\"Back\"}")
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ACCOUNT_MERGED"));
         admin(get("/api/admin/users").param("query", dup.login()), "")
             .andExpect(jsonPath("$.items[0].mergedIntoHandle").value(keep.login()));
+    }
+
+    /**
+     * #1525 (#1458): nothing merges into an admin. A disabled duplicate merged into the last admin would disable them
+     * (past LAST_ADMIN), and a password account merged into a 42-only admin would give them a password someone knows.
+     */
+    @Test
+    void nothingMergesIntoAnAdmin() throws Exception {
+        String words = "Login methods can't move into an admin account. Close the duplicate account instead.";
+        User onlyAdmin = users.save(User.createLocal("adm-" + TestRequests.suffix(), "Only Admin", null, "{noop}x-password-1",
+            PlatformRole.ADMIN, Instant.now()));
+        User duplicate = local("Disabled Dup");
+        duplicate.disable(Instant.now());
+        users.save(duplicate);
+        admin(get("/api/admin/users/{id}/merge", onlyAdmin.id()).param("mergeIn", duplicate.id().toString()), "")
+            .andExpect(jsonPath("$.blockers").value(org.hamcrest.Matchers.hasItem("MERGE_INTO_ADMIN")));
+        admin(post("/api/admin/users/{id}/merge", onlyAdmin.id()),
+            "{\"mergeInId\":\"" + duplicate.id() + "\",\"confirmLogin\":\"" + onlyAdmin.login() + "\",\"reason\":\"x\"}")
+            .andExpect(jsonPath("$.code").value("MERGE_INTO_ADMIN")).andExpect(jsonPath("$.detail").value(words));
+        assertThat(users.findById(onlyAdmin.id()).orElseThrow().isActive()).isTrue();
+
+        User fortyTwoAdmin = student("Ft Admin");
+        fortyTwoAdmin.changeRole(PlatformRole.ADMIN, Instant.now());
+        users.save(fortyTwoAdmin);
+        User withPassword = local("Has Password");
+        admin(post("/api/admin/users/{id}/merge", fortyTwoAdmin.id()),
+            "{\"mergeInId\":\"" + withPassword.id() + "\",\"confirmLogin\":\"" + fortyTwoAdmin.login() + "\",\"reason\":\"x\"}")
+            .andExpect(jsonPath("$.code").value("MERGE_INTO_ADMIN"));
+        assertThat(users.findById(fortyTwoAdmin.id()).orElseThrow().passwordHash()).isNull();
     }
 
     @Test
@@ -232,5 +326,22 @@ class AccountMergeIntegrationTests {
             .andExpect(jsonPath("$.blockers").value(org.hamcrest.Matchers.contains("MERGE_IN_ADMIN")));
         admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", keep.id().toString()), "")
             .andExpect(jsonPath("$.blockers[0]").value("SAME_ACCOUNT"));
+
+        // #1458: never into an admin account, and never into your own
+        User dup = local("Ad Dup");
+        admin(get("/api/admin/users/{id}/merge", admin.id()).param("mergeIn", dup.id().toString()), "")
+            .andExpect(jsonPath("$.blockers").value(org.hamcrest.Matchers.contains("MERGE_INTO_ADMIN")));
+        admin(post("/api/admin/users/{id}/merge", admin.id()),
+            "{\"mergeInId\":\"" + dup.id() + "\",\"confirmLogin\":\"" + admin.login() + "\",\"reason\":\"x\"}")
+            .andExpect(jsonPath("$.code").value("MERGE_INTO_ADMIN"))
+            .andExpect(jsonPath("$.detail").value("Login methods can't move into an admin account. Close the duplicate account instead."));
+        mvc.perform(get("/api/admin/users/{id}/merge", admin.id()).param("mergeIn", dup.id().toString()).with(user(admin.id(), true)))
+            .andExpect(jsonPath("$.blockers").value(org.hamcrest.Matchers.contains("MERGE_OWN_ACCOUNT")));
+        mvc.perform(post("/api/admin/users/{id}/merge", admin.id()).with(user(admin.id(), true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mergeInId\":\"" + dup.id() + "\",\"confirmLogin\":\"" + admin.login() + "\",\"reason\":\"x\"}"))
+            .andExpect(jsonPath("$.code").value("MERGE_OWN_ACCOUNT"))
+            .andExpect(jsonPath("$.detail").value("You can't merge an account into your own."));
+        assertThat(jdbc.queryForObject("select merged_into from identity.users where id = ?", UUID.class, dup.id())).isNull();
     }
 }

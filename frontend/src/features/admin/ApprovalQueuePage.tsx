@@ -1,4 +1,5 @@
 import { InboxIcon } from "lucide-react";
+import { toastError } from "@/shared/ui/toastError";
 import { useState } from "react";
 import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
@@ -12,6 +13,8 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type AdminClub, useAdminClubs, useApproveClub, useRejectClub } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * /admin/approvals (E04-S02-T4): pending club requests, oldest first, to approve or reject with a reason. The
@@ -24,7 +27,7 @@ export function ApprovalQueuePage() {
   return (
     <>
       <PageHeader title="Club approvals" description="Requests are listed oldest first." />
-      {isPending && <Skeleton className="h-32" />}
+      {isPending && <Loading label="Loading club requests…"><Skeleton className="h-32" /></Loading>}
       {isError && <ErrorState what="the requests" onRetry={refetch} retrying={isRefetching} />}
       {data?.items?.length === 0 && (
         <EmptyState icon={InboxIcon} title="Nothing to review" description="New club requests appear here." />
@@ -43,8 +46,8 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
 
   function onApprove() {
     approve.mutate(club.id!, {
-      onSuccess: () => toast.success(`${club.name} is now active.`),
-      onError: (error) => toast.error(error.message),
+      onSuccess: () => toast.success(`${isolate(club.name)} is now active.`),
+      onError: (error) => toastError(error, "approve the club"),
     });
   }
 
@@ -57,7 +60,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
             {club.tagline && <CardDescription>{club.tagline}</CardDescription>}
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onReject}>Reject</Button>
+            <Button variant="outline" onClick={onReject}>Turn down</Button>
             <Button onClick={onApprove} disabled={approve.isPending}>Approve</Button>
           </div>
         </div>
@@ -82,11 +85,14 @@ function RejectDialog({ club, onClose }: { club: AdminClub | null; onClose: () =
   const reject = useRejectClub();
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={club !== null} onClose={onClose} title={`Reject ${shown?.name}?`}
-                   description="A rejection is final."
+    <ConfirmDialog action="turn down the club" open={club !== null} onClose={onClose} title={`Turn down ${isolate(shown?.name)}?`}
+                   description="The founder sees your reason and can change the request and ask again."
                    reason={{ label: "Reason", hint: "The founder sees it in “My requests”.", required: true }}
-                   confirmLabel="Reject club" busyLabel="Rejecting…"
-                   onConfirm={(reason) => reject.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                     .then(() => { toast.success(`${shown?.name} was rejected.`); })} />
+                   confirmLabel="Turn down" busyLabel="Turning down…"
+                   onConfirm={(reason) => {
+                     const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
+                     return reject.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
+                       .then(() => { toast.success(`${name} was turned down.`); });
+                   }} />
   );
 }

@@ -5,6 +5,15 @@ import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { ReactionPicker } from "@/shared/ui/ReactionBar";
 
+/** Apple devices, where the shortcut is ⌘E and Ctrl+E means end of line. */
+export const appleKeys = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** R7F-10: what the emoji shortcut is called here, Cmd+E on Apple devices (AO-2, PT-11). */
+const EMOJI_SHORTCUT = appleKeys() ? "Meta+E" : "Control+E";
+
+/** The emoji popover's height with its search and tabs: less room above the button than this, and it's a sheet. */
+const POPOVER_ROOM_PX = 440;
+
 /** Enter, not while an input method is composing (there Enter confirms a character; Safari reports keyCode 229). */
 export function isPlainEnter(event: KeyboardEvent) {
   return event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229;
@@ -56,13 +65,18 @@ export function insertAtCaret(field: HTMLTextAreaElement | HTMLInputElement | nu
   });
 }
 
-const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
+// PW-72 (#1074): 44 px on touch, so neighbouring buttons' hit areas don't overlap (a tap meant for Send opened emoji)
+const iconButton = "inline-flex size-9 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
 export type EmojiInsert = (emoji: string, options: { focus: boolean }) => void;
 
-/** Ctrl+E (⌘E on a Mac) opens the composer's emoji picker. */
-function isEmojiShortcut(event: KeyboardEvent) {
-  return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "e";
+/**
+ * Ctrl+E (⌘E on Apple devices) opens the composer's emoji picker. Only the platform's own key: on a Mac, Ctrl+E is the
+ * text field's end of line and keeps that meaning.
+ */
+export function isEmojiShortcut(event: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "key">, apple = appleKeys()) {
+  const modifier = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  return modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "e";
 }
 
 /**
@@ -96,7 +110,12 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
   const field = () => fieldBox.current?.querySelector<HTMLElement>("textarea, input");
 
   function open() {
-    setPicker(window.matchMedia?.("(pointer: coarse)").matches ? "sheet" : "popover");
+    // TL-10 (#1089): the popover opens above the button, inside the chat's frame; where it wouldn't fit there (a
+    // short screen, 200% zoom, a chat scrolled low) it's the sheet, as on touch
+    const box = button.current?.getBoundingClientRect();
+    const room = box && box.height > 0 ? box.top : Infinity;       // no layout (not drawn yet): assume room
+    const touch = !!window.matchMedia?.("(pointer: coarse)").matches;
+    setPicker(touch || room < POPOVER_ROOM_PX ? "sheet" : "popover");
   }
   function close(how: "escape" | "outside" | "picked") {
     setPicker(null);
@@ -125,7 +144,7 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
           }}>
       {above}
       {picker === "popover" && (
-        <ReactionPicker write autoFocus anchor={button} className="absolute right-0 bottom-full z-50 mb-2" onClose={close} onPick={pick} />
+        <ReactionPicker write autoFocus anchor={button} float={button} onClose={close} onPick={pick} />
       )}
       <div className="rounded-xl border border-input bg-background p-1.5 transition-colors focus-within:border-ring">
         {tray}
@@ -133,7 +152,7 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
           {attach}
           <div ref={fieldBox} className="min-w-0 flex-1">{children}</div>
           {onEmoji && (
-            <button ref={button} type="button" aria-label="Add an emoji" aria-keyshortcuts="Control+E" aria-expanded={!!picker}
+            <button ref={button} type="button" aria-label="Add an emoji" aria-keyshortcuts={EMOJI_SHORTCUT} aria-expanded={!!picker}
                     onClick={() => (picker ? close("outside") : open())} className={cn(HIT_AREA_44, iconButton)}>
               <SmilePlusIcon aria-hidden="true" className="size-[18px]" />
             </button>

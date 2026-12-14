@@ -33,6 +33,18 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 public class SecondFactorSessions {
 
     public static final String AUTH_TIME = "vclubroom.authTime";
+    /** #1188 (SD-2): when this session last confirmed it's its person (POST /api/me/confirm-identity). */
+    public static final String CONFIRMED_AT = "vclubroom.confirmedAt";
+
+    /** #1188 (SD-2): the later of this session's sign-in and its last confirmation; null without either. */
+    public static java.time.Instant lastProof(jakarta.servlet.http.HttpSession session) {
+        if (session == null) {
+            return null;
+        }
+        java.time.Instant signedIn = session.getAttribute(AUTH_TIME) instanceof java.time.Instant at ? at : null;
+        java.time.Instant confirmed = session.getAttribute(CONFIRMED_AT) instanceof java.time.Instant at ? at : null;
+        return signedIn == null ? confirmed : confirmed == null || signedIn.isAfter(confirmed) ? signedIn : confirmed;
+    }
     public static final String AMR = "vclubroom.amr";
 
     private final TwoFactorService twoFactor;
@@ -55,8 +67,7 @@ public class SecondFactorSessions {
             return true;
         }
         save(full, request, response);
-        request.getSession().setAttribute(AUTH_TIME, clock.instant());
-        request.getSession().setAttribute(AMR, firstFactor(full));
+        signedIn(request, firstFactor(full));
         return false;
     }
 
@@ -82,8 +93,23 @@ public class SecondFactorSessions {
     public void complete(SecondFactorPending pending, HttpServletRequest request, HttpServletResponse response) {
         rotateSessionId.onAuthentication(pending.completed(), request, response);
         save(pending.completed(), request, response);
-        request.getSession().setAttribute(AUTH_TIME, clock.instant());
-        request.getSession().setAttribute(AMR, firstFactor(pending.completed()) + " otp");
+        signedIn(request, firstFactor(pending.completed()) + " otp");
+    }
+
+    /**
+     * The sign-in's moment and how, and #1188's clocks starting again with it: a second sign-in on the same session
+     * never inherits the first one's start, last activity or device.
+     */
+    private void signedIn(HttpServletRequest request, String amr) {
+        java.time.Instant now = clock.instant();
+        jakarta.servlet.http.HttpSession session = request.getSession();
+        session.setAttribute(AUTH_TIME, now);
+        session.setAttribute(AMR, amr);
+        session.setAttribute(SessionClockFilter.STARTED, now);
+        session.setAttribute(SessionClockFilter.LAST_ACTIVE, now);
+        String agent = request.getHeader("User-Agent");
+        session.setAttribute(pt.vclubroom.identity.application.SessionRevocationService.USER_AGENT,
+            agent == null ? null : agent.substring(0, Math.min(agent.length(), 300)));
     }
 
     /** RFC 8176: "ext" for Login with 42 (another provider), "pwd" for a password. */

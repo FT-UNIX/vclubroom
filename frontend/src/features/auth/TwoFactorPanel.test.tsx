@@ -3,6 +3,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
+import { answerConfirm, confirmAsked } from "@/shared/lib/confirmIdentity";
+import { ConfirmIdentityDialog } from "./ConfirmIdentityDialog";
 import { TwoFactorPanel } from "./TwoFactorPanel";
 
 let router: TestRouterHandle;
@@ -29,12 +32,32 @@ function backend() {
   }) as never);
 }
 
+/** An account with a password (#1188: its password is the proof, with a code once two-factor is on). */
+function withPassword() {
+  vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+    data: path === "/api/me" ? { id: "u1", login: "ada", provider: "LOCAL" }
+      : path === "/api/me/sign-in-methods" ? { fortyTwoLinked: false, passwordSet: true }
+      : status,
+  })) as never);
+}
+
+/** "Confirm it's you": the password, Continue, then a code (or a recovery code), Confirm. */
+async function confirmWith(password: string, code: string, recovery = false) {
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(await within(dialog).findByLabelText("Password"), { target: { value: password } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
+  if (recovery) fireEvent.click(await within(dialog).findByRole("button", { name: "Use a recovery code instead" }));
+  fireEvent.change(await within(dialog).findByLabelText(recovery ? "Recovery code" : "Code"), { target: { value: code } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+}
+
 function renderPanel() {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/settings" path="/settings" routes={{ "/elsewhere": <p>elsewhere</p> }} onReady={(handle) => { router = handle; }}><TwoFactorPanel /></TestRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/settings" path="/settings" routes={{ "/elsewhere": <p>elsewhere</p> }} onReady={(handle) => { router = handle; }}><TwoFactorPanel /><ConfirmIdentityDialog /></TestRouter></QueryClientProvider>);
   return router;
 }
 
 afterEach(() => {
+  if (confirmAsked()) act(() => answerConfirm(false));              // no prompt left open for the next test
   cleanup();
   vi.clearAllMocks();
 });
@@ -44,7 +67,7 @@ describe("TwoFactorPanel", () => {
     status = { available: true, enabled: false, recoveryCodesLeft: 0 };
     backend();
     const router = renderPanel();
-    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor sign-in" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor login" }));
     fireEvent.change(await screen.findByLabelText("Enter the 6-digit code it shows"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await screen.findByRole("list", { name: "Recovery codes" });
@@ -69,9 +92,11 @@ describe("TwoFactorPanel", () => {
     })) as never);
     renderPanel();
     const field = await screen.findByLabelText("Your password, to confirm it's you");
-    expect(screen.getByRole("button", { name: "Turn on two-factor sign-in" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor login" }));                  // #404: empty, stopped here
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter your password.");
+    expect(api.POST).not.toHaveBeenCalled();
     fireEvent.change(field, { target: { value: "s3cret" } });
-    fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor login" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor", expect.objectContaining({ body: expect.objectContaining({ password: "s3cret" }) })));
   });
 
@@ -80,7 +105,7 @@ describe("TwoFactorPanel", () => {
     backend();
     renderPanel();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor sign-in" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor login" }));
     expect((await screen.findByRole("img", { name: "QR code for your authenticator app" })).getAttribute("src"))
       .toBe("data:image/png;base64,QR");
     expect(screen.getByText("JBSW Y3DP EHPK 3PXP")).toBeTruthy();
@@ -91,7 +116,7 @@ describe("TwoFactorPanel", () => {
     fireEvent.change(screen.getByLabelText("Enter the 6-digit code it shows"), { target: { value: "123 456" } });
     fireEvent.click(turnOn);
 
-    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/confirm", { body: { code: "123 456" } }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/confirm", { body: { code: "123456" } }));
     expect(within(await screen.findByRole("list", { name: "Recovery codes" })).getAllByRole("listitem").map((li) => li.textContent))
       .toEqual(CODES);
     fireEvent.click(screen.getByRole("button", { name: "I've saved them" }));
@@ -100,47 +125,78 @@ describe("TwoFactorPanel", () => {
     expect(screen.queryByText(CODES[0])).toBeNull();
   });
 
-  it("turns off with a current code", async () => {
-    status = { available: true, enabled: true, enabledAt: "2026-11-01T10:00:00Z", recoveryCodesLeft: 2 };
+  it("sends the start step's password with the first code (#1188)", async () => {
+    status = { available: true, enabled: false, recoveryCodesLeft: 0 };
     backend();
+    withPassword();
     renderPanel();
-
-    fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
-    fireEvent.change(screen.getByLabelText("A code from your app, to turn it off"), { target: { value: "654321" } });
-    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
-
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/two-factor", { body: { code: "654321" } }));
-    expect(await screen.findByRole("button", { name: "Turn on two-factor sign-in" })).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText("Your password, to confirm it's you"), { target: { value: "s3cret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor login" }));
+    fireEvent.change(await screen.findByLabelText("Enter the 6-digit code it shows"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/confirm", { body: { code: "123456", password: "s3cret" } }));
+    expect(await screen.findByRole("list", { name: "Recovery codes" })).toBeTruthy();
   });
 
-  it("turns off with a recovery code when the phone is lost, and makes new codes with one (#957, #1147)", async () => {
+  it("asks for the password again on PROOF_REQUIRED, never as an error, and sends the same code with it (#1188)", async () => {
+    status = { available: true, enabled: false, recoveryCodesLeft: 0 };
+    backend();
+    withPassword();
+    const post = vi.mocked(api.POST).getMockImplementation()! as unknown as (path: string, init: unknown) => Promise<unknown>;
+    vi.mocked(api.POST).mockImplementation(((path: string, init: { body?: { password?: string } }) =>
+      path === "/api/me/two-factor/confirm" && init.body?.password !== "fresh"
+        ? Promise.reject(new ApiError(403, { status: 403, code: "PROOF_REQUIRED" }))
+        : post(path, init)) as never);
+    renderPanel();
+    fireEvent.change(await screen.findByLabelText("Your password, to confirm it's you"), { target: { value: "s3cret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor login" }));
+    fireEvent.change(await screen.findByLabelText("Enter the 6-digit code it shows"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByLabelText("Code")).toBeNull();               // the code is the setup's own
+    fireEvent.change(await within(dialog).findByLabelText("Password"), { target: { value: "fresh" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(api.POST).toHaveBeenLastCalledWith("/api/me/two-factor/confirm", { body: { code: "123456", password: "fresh" } }));
+    expect(await screen.findByRole("list", { name: "Recovery codes" })).toBeTruthy();
+  });
+
+  it("turns off with the password and a current code, asked in Confirm it's you; a wrong code is said there (#1188)", async () => {
     status = { available: true, enabled: true, enabledAt: "2026-11-01T10:00:00Z", recoveryCodesLeft: 2 };
     backend();
+    withPassword();
+    vi.mocked(api.DELETE).mockRejectedValueOnce(new ApiError(400, { status: 400, code: "TWO_FACTOR_CODE_WRONG" }));
     renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
+    // SS-2: the action's own question and what it does, before what the dialog asks
+    const asked = await screen.findByRole("dialog");
+    expect(within(asked).getByRole("heading", { name: "Turn off two-factor login?" })).toBeTruthy();
+    expect(await within(asked).findByText("After this, your password alone logs you in. Enter your password.")).toBeTruthy();
+    await confirmWith("s3cret", "000000");
+    expect((await within(screen.getByRole("dialog")).findByRole("alert")).textContent).toBe("That code didn't work. Try again.");
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Code"), { target: { value: "654321" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenLastCalledWith("/api/me/two-factor", { body: { code: "654321", password: "s3cret" } }));
+    expect(await screen.findByRole("button", { name: "Turn on two-factor login" })).toBeTruthy();
+  });
 
+  it("makes new codes and turns off with a recovery code when the phone is lost (#957, #1147, #1188)", async () => {
+    status = { available: true, enabled: true, enabledAt: "2026-11-01T10:00:00Z", recoveryCodesLeft: 2 };
+    backend();
+    withPassword();
+    renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: "New recovery codes" }));
-    // PW-C: the number keypad by default (#329 had dropped it), the recovery code one tap away
-    expect(screen.getByRole("textbox", { name: /A code from your app/ }).getAttribute("inputmode")).toBe("numeric");
-    expect(screen.getByRole("link", { name: "Lost your phone and codes?" }).getAttribute("href")).toBe("/cant-log-in");
-    fireEvent.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
-    const field = () => screen.getByRole("textbox", { name: /A recovery code/ });
-    expect(field().getAttribute("inputmode")).toBe("text");
-    expect(field().getAttribute("autocorrect")).toBe("off");
-    fireEvent.change(field(), { target: { value: "abcde-fgh" } });             // not all of it yet: says why
-    fireEvent.click(screen.getByRole("button", { name: "Make new codes" }));
-    expect(screen.getByRole("alert").textContent).toBe("Enter the whole recovery code: 10 letters and digits.");
-    expect(api.POST).not.toHaveBeenCalledWith("/api/me/two-factor/recovery-codes", expect.anything());
-    fireEvent.change(field(), { target: { value: "abcde-fghjk" } });
-    fireEvent.click(screen.getByRole("button", { name: "Make new codes" }));
-    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/recovery-codes", { body: { code: "abcde-fghjk" } }));
+    const asked = await screen.findByRole("dialog");
+    expect(within(asked).getByRole("heading", { name: "Make new recovery codes?" })).toBeTruthy();       // SS-2
+    expect(await within(asked).findByText("Your old codes stop working. Enter your password.")).toBeTruthy();
+    await confirmWith("s3cret", "abcde-fghjk", true);
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/recovery-codes", { body: { code: "abcde-fghjk", password: "s3cret" } }));
+    expect(await screen.findByText(/Each one logs you in once if you lose your phone\./)).toBeTruthy();      // SS-1
     fireEvent.click(await screen.findByRole("button", { name: "I've saved them" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
-    fireEvent.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
-    fireEvent.change(field(), { target: { value: "KMNPQ RSTUV" } });            // typed loosely: the server reads it so
-    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/two-factor", { body: { code: "KMNPQ RSTUV" } }));
-    expect(await screen.findByRole("button", { name: "Turn on two-factor sign-in" })).toBeTruthy();
+    await confirmWith("s3cret", "KMNPQ RSTUV", true);
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/two-factor", { body: { code: "KMNPQ RSTUV", password: "s3cret" } }));
+    expect(await screen.findByRole("button", { name: "Turn on two-factor login" })).toBeTruthy();
   });
 
   it("says so when the server has no key for it", async () => {
@@ -148,7 +204,7 @@ describe("TwoFactorPanel", () => {
     backend();
     renderPanel();
 
-    expect(await screen.findByText("Two-factor sign-in isn't available on this server yet.")).toBeTruthy();
+    expect(await screen.findByText("Two-factor login isn't available yet.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 });

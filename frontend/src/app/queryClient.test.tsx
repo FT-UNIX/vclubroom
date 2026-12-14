@@ -27,12 +27,12 @@ function Page({ status, code = "X" }: { status: number; code?: string }) {
   return <p>{error ? `error ${status}` : "loading"}</p>;
 }
 
-function renderPage(status: number) {
+function renderPage(status: number, code?: string) {
   const client = createQueryClient();
   client.setQueryData(["me"], student);                   // logged in when the page opened
   render(
     <QueryClientProvider client={client}>
-      <TestRouter url="/clubs/new?draft=1" routes={{ "/login": <LoginProbe /> }}><RequireAuth><SessionEndedBanner /><Page status={status} /></RequireAuth></TestRouter>
+      <TestRouter url="/clubs/new?draft=1" routes={{ "/login": <LoginProbe /> }}><RequireAuth><SessionEndedBanner /><Page status={status} code={code} /></RequireAuth></TestRouter>
     </QueryClientProvider>,
   );
   return client;
@@ -55,6 +55,15 @@ describe("queryClient", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Log in" }));
     // a full load: nothing of the ended session (who they blocked…) stays in memory for the next person
     expect(assign).toHaveBeenCalledWith("/login?ended=1&returnTo=%2Fclubs%2Fnew%3Fdraft%3D1");
+    vi.unstubAllGlobals();
+  });
+
+  it("logs in again with ?ended=update when the update cut ended the session (RD-2, #1236)", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    renderPage(401, "SESSION_ENDED_BY_UPDATE");
+    fireEvent.click(await screen.findByRole("button", { name: "Log in" }));
+    expect(assign).toHaveBeenCalledWith("/login?ended=update&returnTo=%2Fclubs%2Fnew%3Fdraft%3D1");
     vi.unstubAllGlobals();
   });
 

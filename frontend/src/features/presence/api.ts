@@ -86,11 +86,23 @@ export function useMyStatusLive() {
 
 export type BusyDuration = NonNullable<MyStatus["duration"]>;
 
-/** "until 4:00", or "until you turn it off" when Busy has no end. */
-export function busyUntilText(status?: MyStatus): string {
+const LISBON = "Europe/Lisbon";
+const lisbonDay = (at: Date) => at.toLocaleDateString("en-CA", { timeZone: LISBON });          // 2026-12-13
+const busyTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: LISBON });
+const busyDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: LISBON });
+
+/**
+ * BB-1, PT-28: "until 18:00" today, "until 08:00 tomorrow", later "until Fri 18 Dec, 08:00"; "until you turn it off"
+ * when Busy has no end.
+ */
+export function busyUntilText(status?: { busyUntil?: string | null }, now: Date = new Date()): string {
   if (!status?.busyUntil) return "until you turn it off";
   const at = new Date(status.busyUntil);
-  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
-  const sameDay = at.toLocaleDateString("en-GB", { timeZone: "Europe/Lisbon" }) === new Date().toLocaleDateString("en-GB", { timeZone: "Europe/Lisbon" });
-  return sameDay ? `until ${time}` : `until ${time} tomorrow`;
+  const time = busyTime.format(at);
+  const day = lisbonDay(at);
+  if (day === lisbonDay(now)) return `until ${time}`;
+  const [y, m, d] = lisbonDay(now).split("-").map(Number);
+  const tomorrow = new Date(Date.UTC(y!, m! - 1, d! + 1)).toISOString().slice(0, 10);
+  if (day === tomorrow) return `until ${time} tomorrow`;
+  return `until ${busyDay.format(at).replace(",", "")}, ${time}`;
 }

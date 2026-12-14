@@ -16,6 +16,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { type Club, useCategories, useRequestClub } from "./api";
 import { clubFormResolver, emptyClubForm, parseTags, toCreateClubRequest, type ClubFormValues } from "./clubForm";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { isolate } from "@/shared/lib/bidi";
 
 const STEPS = [
   { title: "Basics", fields: ["name", "tagline", "category"] },
@@ -37,7 +38,7 @@ const JOIN_STEP = 2;
 export function CreateClubWizard() {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState<Club | null>(null);
-  const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onTouched" });
+  const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onSubmit" });
   const requestClub = useRequestClub();
   const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("APPROVAL");      // D-10: Ask to join unless chosen
   // OJ-1 (#1392): a step change moves focus to the new step's heading, so it's heard ("Step 2 of 4, Description and
@@ -66,6 +67,7 @@ export function CreateClubWizard() {
       form.setError("root", {
         message: error instanceof ApiError && error.code === "TOO_MANY_PENDING_REQUESTS"
           ? "You already have 3 clubs waiting for approval. You can ask for another once one is decided."
+          // KC-2: never the server's raw text; #1222's failureText takes over the rest
           : "Couldn't send your club. Try again.",
       });
     }
@@ -77,7 +79,7 @@ export function CreateClubWizard() {
         icon={CircleCheckIcon}
         title="Request sent"
         titleId="request-sent-title"
-        description={`${submitted.name} is waiting for an admin's approval. Until then only you and the admins can see it.`}
+        description={`${isolate(submitted.name)} is waiting for an admin's approval. Until then only you and the admins can see it. You'll get a notice when an admin decides. Follow it in My requests below.`}
         action={
           <div className="flex flex-col items-center gap-3">
             <StatusBadge status={submitted.status as ClubStatus} />
@@ -98,13 +100,13 @@ export function CreateClubWizard() {
     <Card>
       <CardHeader>
         {/* the name as heard, exactly (a hidden comma between the spans gave different spacing in different engines) */}
-        <h2 ref={heading} tabIndex={-1} className="grid gap-1 outline-hidden" aria-label={`Step ${step + 1} of ${STEPS.length}, ${STEPS[step].title}`}>
+        <h2 ref={heading} tabIndex={-1} className="grid gap-1 outline-hidden" aria-label={`Step ${step + 1} of ${STEPS.length}, ${isolate(STEPS[step].title)}`}>
           <span className="text-sm font-normal text-muted-foreground">Step {step + 1} of {STEPS.length}</span>
-          <span className="font-heading text-[17px] leading-snug font-bold">{STEPS[step].title}</span>
+          <span className="font-heading text-[1.0625rem] leading-snug font-bold">{STEPS[step].title}</span>
         </h2>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submit} noValidate className="space-y-6">
+        <form method="post" onSubmit={submit} noValidate className="space-y-6">   {/* #1564: never a GET before hydration */}
           {step === 0 && <BasicsStep form={form} />}
           {step === 1 && <DescriptionStep form={form} />}
           {step === JOIN_STEP && <JoinStep value={joinPolicy} onChange={setJoinPolicy} />}

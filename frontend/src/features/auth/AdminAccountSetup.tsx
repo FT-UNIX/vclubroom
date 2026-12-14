@@ -19,7 +19,7 @@ const WORDS: Record<string, [Fields, string]> = {
   NAME_BLANK: ["displayName", "Enter your name."],
   NAME_TOO_LONG: ["displayName", "Use 60 characters or fewer."],
   EMAIL_INVALID: ["email", "Enter an email address, like ana@example.com."],
-  PASSWORD_TOO_SHORT: ["newPassword", `At least ${MIN} characters.`],
+  PASSWORD_TOO_SHORT: ["newPassword", `Use at least ${MIN} characters.`],
 };
 
 /** Whether the email is shaped like one; the server checks it properly. */
@@ -60,7 +60,7 @@ export function AdminAccountSetup({ me }: { me: Me }) {
       if (error instanceof ApiError && error.status === 400) {
         for (const { field, code } of error.problem?.errors ?? []) {
           const [at, words]: [Fields | "form", string] = (code ? WORDS[code] : undefined)
-            ?? (field === "newPassword" ? ["newPassword", `At least ${MIN} characters.`]
+            ?? (field === "newPassword" ? ["newPassword", `Use at least ${MIN} characters.`]
               // F445-3: a field or code this form doesn't know is said at the form, in failureLine's words for a 400
               // (failureLine(error, "save your account") once #1222's helper is on main), never "Check this."
               : ["form", "Couldn't save your account. Check the form and try again."]);
@@ -118,7 +118,7 @@ export function AdminAccountSetup({ me }: { me: Me }) {
           <form className="space-y-4" noValidate onSubmit={submit}>
             {field("displayName", "Your name", { autoComplete: "name" })}
             {field("email", "Email", { type: "email", autoComplete: "email" }, "We'll send a link to confirm it.")}
-            {field("newPassword", "New password", { type: "password", autoComplete: "new-password" }, `At least ${MIN} characters.`)}
+            {field("newPassword", "New password", { type: "password", autoComplete: "new-password" }, `Use at least ${MIN} characters.`)}
             {field("again", "New password again", { type: "password", autoComplete: "new-password" })}
             {errors.form && <p role="alert" className="text-sm text-destructive-ink">{errors.form}</p>}
             <div className="flex flex-wrap items-center gap-3">

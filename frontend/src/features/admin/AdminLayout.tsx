@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
-import { useAdminClubContentReports } from "@/features/reports";
+import { useAdminClubContentReports, useAdminReports, useCommunityReports } from "@/features/reports";
 import { cn } from "@/shared/lib/utils";
 import { useOwnerlessClubs, usePendingClubCount, usePendingRevivalCount } from "./api";
 import { useHealthState } from "./OpsCard";
@@ -36,12 +36,16 @@ export function AdminLayout() {
   const approvals = usePendingClubCount();
   const revivals = usePendingRevivalCount();
   const { data: reports } = useAdminClubContentReports();
+  const { data: peopleReports } = useAdminReports();
+  const { data: communityReports } = useCommunityReports();
   const { data: ownerless } = useOwnerlessClubs();
   const health = useHealthState();
   const orphans = ownerless?.items?.length ?? 0;
+  // #1064 AC-7: Reports adds up every queue on its page (AC-13); Clubs counts what waits for a decision, so it
+  // matches To approve and Revivals (AC-12): clubs with no owner keep their count on All clubs
   const counts: Record<string, number> = {
-    clubs: approvals + revivals + orphans,
-    reports: reports?.totalElements ?? reports?.items?.length ?? 0,
+    clubs: approvals + revivals,
+    reports: (reports?.totalElements ?? reports?.items?.length ?? 0) + (peopleReports?.length ?? 0) + (communityReports?.length ?? 0),
   };
   const clubCounts: Record<string, number> = { approvals, revivals, clubs: orphans };
   const current = SECTIONS.find(({ path, also }) => path === page || also?.includes(page))?.path ?? "";
@@ -49,7 +53,7 @@ export function AdminLayout() {
   return (
     <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
       <nav aria-label="Admin" className="-mx-4 mb-6 overflow-x-auto border-b px-4 lg:mx-0 lg:mb-0 lg:border-0 lg:px-0">
-        <p className="hidden px-3 pb-3 font-display text-[28px] leading-none lg:block">Admin</p>
+        <p className="hidden px-3 pb-3 font-display text-[1.75rem] leading-none lg:block">Admin</p>
         <ul className="flex gap-1 lg:flex-col">
           {SECTIONS.map(({ path, label }) => {
             const n = counts[path] ?? 0;
@@ -65,8 +69,8 @@ export function AdminLayout() {
                              : "text-muted-foreground hover:text-foreground lg:hover:bg-muted",
                          )}>
                   {label}
-                  {n > 0 && <span aria-hidden="true" className="ml-auto min-w-5 rounded-sm bg-destructive px-1 text-center text-[11px] leading-5 font-bold text-white">{n}</span>}
-                  {warn && <span aria-hidden="true" className="ml-auto rounded-sm bg-destructive px-1.5 text-[11px] leading-5 font-bold text-white">!</span>}
+                  {n > 0 && <span aria-hidden="true" className="ml-auto min-w-5 rounded-sm bg-destructive px-1 text-center text-xs leading-5 font-bold text-on-destructive">{n}</span>}
+                  {warn && <span aria-hidden="true" className="ml-auto rounded-sm bg-destructive px-1.5 text-xs leading-5 font-bold text-on-destructive">!</span>}
                 </Link>
               </li>
             );

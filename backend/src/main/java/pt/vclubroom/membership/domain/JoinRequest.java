@@ -86,5 +86,6 @@ public class JoinRequest {
     public UUID userId() { return userId; }
     public String message() { return message; }
     public JoinRequestStatus status() { return status; }
+    public Instant decidedAt() { return decidedAt; }
     public Instant createdAt() { return createdAt; }
 }

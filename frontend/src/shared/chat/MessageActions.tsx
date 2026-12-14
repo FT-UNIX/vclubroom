@@ -8,6 +8,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { QUICK_REACTIONS, ReactionPicker } from "@/shared/ui/ReactionBar";
+import { announce, reactionLine } from "@/shared/lib/announce";
 import { copyText } from "@/shared/lib/copyText";
 
 /**
@@ -168,6 +169,13 @@ const toolButton = "inline-flex h-8 w-8 items-center justify-center rounded-md t
  * Desktop: at the message's top right on hover or keyboard focus, and while its picker or menu is open. On touch it
  * stays hidden; a screen-reader user still gets one button that opens the sheet.
  */
+/** Toggles my reaction and says what happened (R7F-5). */
+function reactTo(spec: MessageActionSpec, emoji: string) {
+  const add = !spec.react!.mine?.includes(emoji);
+  spec.react!.onToggle(emoji, add);
+  announce(reactionLine(emoji, add));
+}
+
 function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; name: string; onOpenSheet: () => void }) {
   const [picking, setPicking] = useState<"up" | "down" | false>(false);
   const [menu, setMenu] = useState(false);
@@ -212,8 +220,8 @@ function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; 
               <SmilePlusIcon aria-hidden="true" />
             </button>
             {picking && (
-              <ReactionPicker autoFocus className={cn("absolute right-0 z-50", picking === "up" ? "bottom-full mb-1" : "top-full mt-1")} onClose={(how) => { setPicking(false); if (how === "escape") reactButton.current?.focus(); }}
-                              onPick={(emoji) => { spec.react!.onToggle(emoji, !spec.react!.mine?.includes(emoji)); setPicking(false); }} />
+              <ReactionPicker autoFocus float={reactButton} anchor={reactButton} onClose={(how) => { setPicking(false); if (how === "escape") reactButton.current?.focus(); }}
+                              onPick={(emoji) => { reactTo(spec, emoji); setPicking(false); reactButton.current?.focus(); }} />
             )}
           </span>
         )}
@@ -289,13 +297,13 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
         {spec.react && (full ? (
           <div className="flex justify-center border-b px-2 pb-2">
             <ReactionPicker className="border-0 shadow-none" onClose={() => setFull(false)}
-                            onPick={(emoji) => { spec.react!.onToggle(emoji, !spec.react!.mine?.includes(emoji)); close(); }} />
+                            onPick={(emoji) => { reactTo(spec, emoji); close(); }} />
           </div>
         ) : (
           <div role="group" aria-label="React" className="flex justify-around border-b px-3 pb-2">
             {QUICK_REACTIONS.slice(0, 5).map((emoji) => (
               <button key={emoji} type="button" aria-label={`React with ${emoji}`} aria-pressed={spec.react!.mine?.includes(emoji)}
-                      onClick={then(() => spec.react!.onToggle(emoji, !spec.react!.mine?.includes(emoji)))}
+                      onClick={then(() => reactTo(spec, emoji))}
                       className="flex size-12 items-center justify-center rounded-full text-2xl outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-pressed:bg-duck-soft">
                 {emoji}
               </button>

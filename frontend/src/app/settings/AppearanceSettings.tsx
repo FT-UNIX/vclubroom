@@ -10,7 +10,7 @@ function AnimatedEmojiSetting() {
     <div className="flex max-w-xl items-start justify-between gap-4">
       <div>
         <p id="play-animated-emoji" className="text-sm font-medium">Play animated emoji</p>
-        <p className="text-sm text-muted-foreground">When off, animated emoji show still and play when you hover over or focus them.</p>
+        <p className="text-sm text-muted-foreground">When off, animated emoji show still and play when you point at, tap or focus them.</p>
       </div>
       <Switch aria-labelledby="play-animated-emoji" checked={on} onCheckedChange={(value) => setPlayAnimatedEmoji(value)} />
     </div>
@@ -20,7 +20,7 @@ function AnimatedEmojiSetting() {
 export function AppearanceSettings() {
   return (
     <>
-      <PageHeader title="Appearance" />
+      <PageHeader section="Settings" title="Appearance" />
       <div className="space-y-8">
         <ThemeToggle />
         <AnimatedEmojiSetting />

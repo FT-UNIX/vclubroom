@@ -37,7 +37,7 @@ describe("Settings (E34-S05)", () => {
       expect(screen.getByRole("link", { name: new RegExp(`^${title}`) }).getAttribute("href")).toMatch(/^\/settings\//);
     }
     expect(screen.getByText("Follows your device")).toBeTruthy();
-    expect(await screen.findByText("Two-factor sign-in is on")).toBeTruthy();
+    expect(await screen.findByText("Two-factor login is on")).toBeTruthy();
   });
 
   it("sends old one-page anchors to their new page", async () => {
@@ -46,6 +46,7 @@ describe("Settings (E34-S05)", () => {
     expect(router.location.hash).toBe("#tokens");
     expect(screen.getByRole("heading", { name: "Tokens" })).toBeTruthy();       // E20-S02
     expect(screen.getByRole("heading", { name: "Your apps" })).toBeTruthy();    // E20-S04
+    await waitFor(() => expect(document.title).toBe("Settings › Developer · Clubroom"));        // R7F-14
   });
 
   it("sends old friend links to People's requests (E59-S04)", async () => {
@@ -67,10 +68,10 @@ describe("Settings (E34-S05)", () => {
   it("offers a password change to accounts with a password only (E37-S01)", async () => {
     renderAt("/settings/security", "LOCAL");
     expect(await screen.findByRole("heading", { name: "Change password" }, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Sign-in methods" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "How you log in" })).toBeTruthy();
     cleanup();
     renderAt("/settings/security", "FORTY_TWO");
-    expect(await screen.findByRole("heading", { name: "Two-factor sign-in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Two-factor login" })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole("heading", { name: "Change password" })).toBeNull();
   });

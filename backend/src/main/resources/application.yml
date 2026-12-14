@@ -141,7 +141,14 @@ springdoc:
       enabled: true      # Try it out sends X-XSRF-TOKEN from the XSRF-TOKEN cookie, like the app (E19-S01)
 
 app:
+  release:
+    # #1236 RD-5, #597 UD-2, AN-1: the 1.5.0 cut-over moment, an ISO instant (2026-12-20T10:00:00Z). Unset: none yet, so
+    # no update card and no session cut. Set at the 1.5.0 deploy.
+    cutover-at: ${CLUBROOM_CUTOVER_AT:}
   public-url: ${APP_PUBLIC_URL:http://localhost:5173}
+  session:                             # #1188 (R5C-2): what a person does keeps them signed in, not an open tab
+    idle: 14d                          # without their doing anything (U-175 sets the numbers)
+    absolute: 14d                      # however busy
   oidc:                                # E28-S01: OpenID Connect for first-party platforms (off without a key)
     signing-key: ${APP_OIDC_SIGNING_KEY:}            # PKCS#8 PEM (\n allowed) or a file path
     next-signing-key: ${APP_OIDC_NEXT_SIGNING_KEY:}  # published in the JWKS before switching to it

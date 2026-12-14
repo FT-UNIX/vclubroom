@@ -1,4 +1,5 @@
 import { cn } from "@/shared/lib/utils";
+import { busyUntilText } from "./api";
 import type { Presence } from "./api";
 
 type State = NonNullable<Presence["state"]> | "INVISIBLE";
@@ -16,14 +17,17 @@ const LOOK: Record<State, { label: string; colour: string }> = {
  * Online a filled dot, Away a crescent, Busy a dot with a bar, Offline (or my own Invisible) a hollow ring. Named for
  * screen readers and on hover; label overrides the name (my own badge says "Busy until 16:00").
  */
-export function PresenceDot({ presence, state, label, className }: {
+export function PresenceDot({ presence, state, label, className, silent = false }: {
   presence?: Presence; state?: State; label?: string; className?: string;
+  /** R7F-19: the same word is written next to it, so a screen reader skips the dot. */
+  silent?: boolean;
 }) {
   const s: State = state ?? presence?.state ?? "OFFLINE";
   const look = LOOK[s];
-  const name = label ?? look.label;
+  // FC-10 (#1190): "Busy until 18:00" to the people allowed to see it (the server sends the end only to them)
+  const name = label ?? (s === "BUSY" && presence?.busyUntil ? `Busy ${busyUntilText(presence)}` : look.label);
   return (
-    <span role="img" aria-label={name} title={name} data-state={s}
+    <span {...(silent ? { "aria-hidden": true } : { role: "img", "aria-label": name })} title={name} data-state={s}
           className={cn("inline-block size-2.5 shrink-0 rounded-full bg-background ring-2 ring-background", className)}>
       <svg viewBox="0 0 10 10" aria-hidden="true" className="block size-full">
         {s === "OFFLINE" || s === "INVISIBLE" ? (
@@ -47,5 +51,6 @@ export function CustomStatus({ presence, className }: { presence?: Presence; cla
 }
 
 export function presenceLabel(presence?: Presence) {
+  if (presence?.state === "BUSY" && presence.busyUntil) return `Busy ${busyUntilText(presence)}`;   // FC-10
   return LOOK[presence?.state ?? "OFFLINE"].label;
 }

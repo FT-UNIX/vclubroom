@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { goalKeys } from "./keys";
+import { ApiError } from "@/shared/api/errors";
 
 export type Goal = components["schemas"]["GoalView"];
 export type GoalItem = components["schemas"]["GoalItemView"];
@@ -56,9 +57,25 @@ export function useCreateGoal(clubId: string) {
     "Couldn't create the goal.");
 }
 
+/** The key every change of one goal runs under, so a page can tell whether one is still out (GL-1). */
+export const changeGoalKey = (goalId: string) => ["goal", goalId, "change"];
+
 export function useChangeGoal(goalId: string) {
-  return useGoalAction((change: components["schemas"]["GoalChange"]) =>
-    api.PATCH("/api/goals/{goalId}", { params: { path: { goalId } }, body: change }), "Couldn't change the goal.");
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: changeGoalKey(goalId),
+    mutationFn: async (change: components["schemas"]["GoalChange"]) => {
+      const { data, error } = await api.PATCH("/api/goals/{goalId}", { params: { path: { goalId } }, body: change });
+      if (error) throw problem(error, "Couldn't change the goal.");
+      return data as Goal | undefined;
+    },
+    // GL-1 review: the answer is the goal, so its page (End goal or Reopen goal) changes at once; the lists refetch
+    // behind it, without holding the change (and its button) until they're back
+    onSuccess: (goal) => {
+      if (goal?.id) queryClient.setQueryData(goalKeys.one(goalId), goal);
+      void queryClient.invalidateQueries({ queryKey: goalKeys.all });
+    },
+  });
 }
 
 export function useDeleteGoal(goalId: string) {
@@ -163,3 +180,30 @@ export function useShowBadges(userId: string) {
 }
 
 export { goalKeys } from "./keys";
+
+/** #1097 (CG-6): my own "Announce my finishes" switch for this goal, off until I turn it on. */
+export function useAnnounceMyFinishes(goalId: string) {
+  return useGoalAction((on: boolean) => on
+    ? api.PUT("/api/goals/{goalId}/announce-finishes", { params: { path: { goalId } } })
+    : api.DELETE("/api/goals/{goalId}/announce-finishes", { params: { path: { goalId } } }),
+  "Couldn't change that. Try again.");
+}
+
+/**
+ * #1097 (CG-6): share my finish in the club's chat, once; sharing again does nothing. GOAL_ANNOUNCE_OFF: the goal's
+ * managers stopped sharing since the page loaded.
+ */
+export function useShareFinish(goalId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      try {
+        await api.POST("/api/goals/{goalId}/finish/share", { params: { path: { goalId } } });
+      } catch (error) {
+        // the card says it (FinishedCard's known GOAL_ANNOUNCE_OFF); the goal is read again, now without the offer
+        if (error instanceof ApiError && error.problem?.code === "GOAL_ANNOUNCE_OFF") void queryClient.invalidateQueries({ queryKey: goalKeys.all });
+        throw error;
+      }
+    },
+  });
+}

@@ -30,7 +30,7 @@ function useUserSearch(query: string) {
 function Person({ person, presence, me }: { person: PersonSummary; presence?: Presence; me?: string }) {
   const name = person.displayName ?? person.login ?? "";
   return (
-    <PersonRow avatar={<PresenceAvatar name={name} url={person.avatarUrl} presence={presence} />} name={name} login={person.login}
+    <PersonRow avatar={<PresenceAvatar name={name} url={person.avatarUrl} presence={presence} withLine />} name={name} login={person.login}
                tags={<AccountLabel label={person.label} className="ml-0" />} line={presenceLine(presence)}
                actionsBelow actions={person.id && person.id !== me && <>
                  <FollowButton userId={person.id} name={name} />
@@ -61,6 +61,8 @@ export function PeopleView() {
         <Input aria-label="Find people" placeholder="Find people by name or login" value={query}
                onChange={(e) => setQuery(e.target.value)} className="pl-8" />
       </div>
+      {/* SE-2: one letter searches nothing yet, so it says so (always there, so it's heard) */}
+      <p role="status" className="text-xs text-muted-foreground empty:hidden">{query.trim().length === 1 ? "Type at least 2 letters." : ""}</p>
       {searching ? (
         searchFailed && found.length === 0 ? <ErrorState compact what="the people found" onRetry={retrySearch} /> :
         found.length === 0 ? (isFetching ? <Skeleton className="h-16" />

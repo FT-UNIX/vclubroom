@@ -5,7 +5,7 @@ import { useMyMembership } from "@/features/membership";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { Button, buttonVariants } from "@/shared/ui/button";
+import { buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
@@ -13,6 +13,7 @@ import { Markdown } from "@/shared/ui/Markdown";
 import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type PublicClub, usePublicClub } from "./api";
 import { ClubNotFoundPage } from "./ClubNotFoundPage";
+import { rememberJoinIntent } from "@/shared/lib/joinIntent";
 
 /** /clubs/:slug/about, public (R-24): what a visitor may know about a club, and the way in. */
 export function PublicClubProfilePage() {
@@ -107,7 +108,8 @@ function JoinCta({ club }: { club: PublicClub }) {
   // Nothing until we know who is looking: a member must not see "Join" flash before "Open club page".
   if (meLoading || (me && !membership)) return null;
   if (!me) {
-    return <Link to={`/login?returnTo=${encodeURIComponent(`${clubPage}?intent=join`)}`} className={buttonVariants()}>{joinLabel}</Link>;
+    return <Link to={`/login?returnTo=${encodeURIComponent(`${clubPage}?intent=join`)}`} className={buttonVariants()}
+                 onClick={() => rememberJoinIntent(clubPage)}>{joinLabel}</Link>;
   }
   if (membership?.member) {
     return <Link to={clubPage} className={buttonVariants()}>Open club page</Link>;
@@ -115,8 +117,9 @@ function JoinCta({ club }: { club: PublicClub }) {
   return (
     <>
       {membership?.pendingRequest
-        ? <Button variant="secondary" disabled>Request sent</Button>
-        : <Link to={`${clubPage}?intent=join`} className={buttonVariants()}>{joinLabel}</Link>}
+        // R7F-24: text, not a disabled button Tab can't reach; Cancel request lives on the club page
+        ? <p className="self-center text-sm text-muted-foreground">Request sent.</p>
+        : <Link to={`${clubPage}?intent=join`} className={buttonVariants()} onClick={() => rememberJoinIntent(clubPage)}>{joinLabel}</Link>}
       <Link to={clubPage} className={buttonVariants({ variant: "outline" })}>Open club page</Link>
     </>
   );

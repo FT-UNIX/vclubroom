@@ -20,7 +20,9 @@ services:
 
   redis:
     image: redis:8.8-alpine
-    command: ["redis-server", "--appendonly", "yes"]   # keep sessions across restarts
+    # appendonly: sessions survive restarts. notify-keyspace-events (#1522): Spring Session sets it with CONFIG SET when the
+    # backend starts, which a Redis-only restart forgets; without it, logging out leaves live connections open.
+    command: ["redis-server", "--appendonly", "yes", "--notify-keyspace-events", "Egx"]
     volumes:
       - redisdata:/data
     healthcheck:
