@@ -553,4 +553,26 @@ mod tests {
             assert!(!email.text.contains("Choose which emails"), "{kind:?}");
         }
     }
+
+    /// #1543: the SQL above clears links of the secret-carrying types by name; each list is `Type::carries_secret()`.
+    #[test]
+    fn the_queries_clear_exactly_the_secret_types() {
+        let want: std::collections::BTreeSet<String> =
+            Type::ALL.iter().filter(|t| t.carries_secret()).map(|t| t.name()).collect();
+        let source = include_str!("email.rs");
+        let needle = ["type IN", " ("].concat();
+        let lists: Vec<&str> = source
+            .match_indices(&needle)
+            .map(|(at, found)| {
+                let rest = &source[at + found.len()..];
+                &rest[..rest.find(')').unwrap_or(0)]
+            })
+            .collect();
+        assert_eq!(lists.len(), 4, "every query that clears a link");
+        for list in lists {
+            let got: std::collections::BTreeSet<String> =
+                list.split(',').map(|n| n.trim().trim_matches('\'').to_owned()).collect();
+            assert_eq!(got, want, "{list}");
+        }
+    }
 }
