@@ -35,8 +35,9 @@ export type PreparedEmoji = { file: File; poster?: File; animated: boolean; prev
 
 /** A problem with the file, in words for people, or null. */
 export function problemWith(file: File): string | null {
-  if (!EMOJI_TYPES.includes(file.type)) return "Emoji can be PNG, GIF or WebP.";
-  if (file.size > MAX_EMOJI_BYTES) return "Emoji can be up to 256 KB.";
+  // IV14-3 (PT-32): name the file
+  if (!EMOJI_TYPES.includes(file.type)) return `${file.name} can't be an emoji. Use PNG, GIF or WebP.`;
+  if (file.size > MAX_EMOJI_BYTES) return `${file.name} is too big. Emoji can be up to 256 KB.`;
   return null;
 }
 

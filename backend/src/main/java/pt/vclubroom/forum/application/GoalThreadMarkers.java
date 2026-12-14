@@ -4,7 +4,10 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.goals.events.GoalMilestoneReached;
 
-/** E36-S03: a goal's milestone, marked in its linked discussion thread as a system row ("Ana finished Chapters 1–5"). */
+/**
+ * E36-S03: a goal's milestone, marked in its linked discussion thread as a system row ("Ana finished Chapters 1–5"); only
+ * in a post of the goal's own club (#1518: links made before the check may point anywhere).
+ */
 @Component
 class GoalThreadMarkers {
 
@@ -21,7 +24,7 @@ class GoalThreadMarkers {
         if (e.threadPostId() == null) {
             return;
         }
-        comments.addSystemComment(e.threadPostId(), e.by(), MILESTONE,
+        comments.addSystemComment(e.clubId(), e.threadPostId(), e.by(), MILESTONE,
             e.shared() ? "ticked " + e.itemTitle() + " for the club" : "finished " + e.itemTitle());
     }
 }

@@ -55,4 +55,19 @@ describe("typing indicators (E40-S01)", () => {
     expect(screen.getByText("Ana").className).toContain("truncate");
     expect(screen.getByTestId("typing-line").querySelectorAll(".typing-dot")).toHaveLength(3);
   });
+
+  it("never shows someone I blocked, and drops them at once when I block them (R9V-13, #1247)", () => {
+    let hidden = new Set(["r"]);
+    const { result, rerender } = renderHook(() => useTypists("me", hidden));
+    act(() => result.current.typing({ id: "r", displayName: "Rui" }));
+    act(() => result.current.typing({ id: "a", displayName: "Ana" }));
+    expect(result.current.names).toEqual(["Ana"]);
+    const before = result.current.typing;
+    hidden = new Set(["r"]);                                   // the same people, a new Set: the same callback
+    rerender();
+    expect(result.current.typing).toBe(before);
+    hidden = new Set(["r", "a"]);
+    rerender();
+    expect(result.current.names).toEqual([]);
+  });
 });

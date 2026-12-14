@@ -5,7 +5,7 @@ import { useMyMembership } from "@/features/membership";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { Button, buttonVariants } from "@/shared/ui/button";
+import { buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
@@ -115,7 +115,8 @@ function JoinCta({ club }: { club: PublicClub }) {
   return (
     <>
       {membership?.pendingRequest
-        ? <Button variant="secondary" disabled>Request sent</Button>
+        // R7F-24: text, not a disabled button Tab can't reach; Cancel request lives on the club page
+        ? <p className="self-center text-sm text-muted-foreground">Request sent.</p>
         : <Link to={`${clubPage}?intent=join`} className={buttonVariants()}>{joinLabel}</Link>}
       <Link to={clubPage} className={buttonVariants({ variant: "outline" })}>Open club page</Link>
     </>

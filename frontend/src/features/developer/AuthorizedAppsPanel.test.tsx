@@ -35,7 +35,7 @@ describe("AuthorizedAppsPanel", () => {
   it("says when no app was let in", async () => {
     renderPanel([]);
 
-    expect(await screen.findByText("You haven't let any app in.", {}, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText("No apps can use your account.", {}, { timeout: 3000 })).toBeTruthy();
   });
 
   it("lists a scope it can't word by its name, never leaving it out (#1026)", async () => {

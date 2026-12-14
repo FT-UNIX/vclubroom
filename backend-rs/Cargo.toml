@@ -24,9 +24,11 @@ goals = { path = "crates/areas/goals" }
 history = { path = "crates/areas/history" }
 identity = { path = "crates/areas/identity" }
 media = { path = "crates/areas/media" }
+messages = { path = "crates/areas/messages" }
 moderation = { path = "crates/areas/moderation" }
 notify = { path = "crates/areas/notify" }
 ops = { path = "crates/areas/ops" }
+posts = { path = "crates/areas/posts" }
 social = { path = "crates/areas/social" }
 
 axum = { version = "0.8.9", default-features = false }

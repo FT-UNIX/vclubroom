@@ -130,6 +130,80 @@ class ReportIntegrationTests {
             .andExpect(jsonPath("$.items[*].type", hasItem("REPORT_HANDLED"))));
     }
 
+    private int noticesOf(User who, String title) {
+        return jdbcTemplate.queryForObject("select count(*) from notification.notifications where recipient_id = ? and title = ?",
+            Integer.class, who.id(), title);
+    }
+
+    /**
+     * #1215 (MO-1, MO-9): a report about the club's only moderator skips them and reaches the admins at once; they
+     * never see or decide it. A moderator can send a report on to the admins, once.
+     */
+    @Test
+    void reportsAlwaysReachSomeoneButNeverThePersonTheyAreAbout() throws Exception {
+        User admin = person("Ada Admin", PlatformRole.ADMIN);
+        String foundersPost = JsonPath.read(send(post("/api/channels/{id}/posts", forum), founder, "{\"title\":\"Mine\",\"body\":\"x\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String aboutFounder = JsonPath.read(report(member, "POST", foundersPost).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbcTemplate.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and data->>'reportId' = ?", Integer.class,
+            admin.id(), aboutFounder) == 1);
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and data->>'reportId' = ?", Integer.class,
+            founder.id(), aboutFounder)).isZero();
+        send(get("/api/clubs/{id}/reports", clubId), founder, "").andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.not(hasItem(aboutFounder))));
+        send(post("/api/reports/{id}/dismiss", aboutFounder), founder, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("REPORT_ABOUT_YOU"));
+
+        String membersPost = JsonPath.read(send(post("/api/channels/{id}/posts", forum), member, "{\"title\":\"Ads\",\"body\":\"x\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String aboutMember = JsonPath.read(report(founder, "POST", membersPost).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        send(post("/api/reports/{id}/send-to-admins", aboutMember), member, "").andExpect(status().isForbidden());
+        send(post("/api/reports/{id}/send-to-admins", aboutMember), founder, "").andExpect(status().isNoContent());
+        send(post("/api/reports/{id}/send-to-admins", aboutMember), founder, "")
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REPORT_ALREADY_SENT"));
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[?(@.id == '" + aboutMember + "')].sentToAdmins").value(hasItem(true)));
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbcTemplate.queryForObject("select count(*) from notification.notifications where recipient_id = ? and body = ?", Integer.class, admin.id(), "A moderator sent it to admins.") == 1);
+    }
+
+    /** #1237: handlers see what was reported as it was then, and whether it was edited or deleted since. */
+    @Test
+    void aReportKeepsACopyOfWhatWasReported() throws Exception {
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", forum), member, "{\"title\":\"Meet me\",\"body\":\"at the door, or else\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        report(founder, "POST", postId).andExpect(status().isCreated());
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[0].snapshot.text").value("Meet me\n\nat the door, or else"))
+            .andExpect(jsonPath("$[0].snapshot.at").isNotEmpty())
+            .andExpect(jsonPath("$[0].snapshot.changed").doesNotExist());
+
+        jdbcTemplate.update("update forum.posts set body = 'hello', edited_at = now() + interval '1 second' where id = ?::uuid", postId);
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[0].excerpt").value("Meet me — hello"))
+            .andExpect(jsonPath("$[0].snapshot.text").value("Meet me\n\nat the door, or else"))
+            .andExpect(jsonPath("$[0].snapshot.changed").value("EDITED"));
+
+        jdbcTemplate.update("update forum.posts set status = 'DELETED', deleted_at = now(), deleted_by = author_id where id = ?::uuid", postId);
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[0].deleted").value(true))
+            .andExpect(jsonPath("$[0].snapshot.text").value("Meet me\n\nat the door, or else"))
+            .andExpect(jsonPath("$[0].snapshot.changed").value("DELETED"));
+
+        // #365 (F365-1): a moderator's removal is told apart from the author's delete.
+        jdbcTemplate.update("update forum.posts set deleted_by = ? where id = ?::uuid", founder.id(), postId);
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[0].deleted").value(true))
+            .andExpect(jsonPath("$[0].snapshot.changed").value("REMOVED"));
+
+        String person = JsonPath.read(report(founder, "USER", member.id().toString()).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(
+            "select snapshot_at from report.reports where id = ?::uuid", java.sql.Timestamp.class, person)).isNull();
+    }
+
     /**
      * #376: a report whose channel no longer exists (only a database change can do that: channels are archived, never
      * deleted) stays in the moderators' queue as gone, and they can close it.
@@ -205,6 +279,27 @@ class ReportIntegrationTests {
         // A moderator who can't read the channel doesn't see what's in it through the queue.
         send(get("/api/clubs/{id}/reports", clubId), mod, "").andExpect(status().isOk())
             .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(hasItem("Treasurer — secret budget talk"))));
+
+        // #1425: nor once the channel is gone: the report shows (to be closed), without the copy taken at report time;
+        // the owner, who reads every space, still has it.
+        jdbcTemplate.update("delete from space.channels where id = ?::uuid", minutes);
+        String row = "$[?(@.targetId == '" + postId + "')]";
+        send(get("/api/clubs/{id}/reports", clubId), mod, "").andExpect(status().isOk())
+            .andExpect(jsonPath(row + ".deleted").value(org.hamcrest.Matchers.contains(true)))
+            .andExpect(jsonPath(row + ".snapshot").value(org.hamcrest.Matchers.contains((Object) null)));
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath(row + ".snapshot.text").value(org.hamcrest.Matchers.contains("Treasurer\n\nsecret budget talk")));
+    }
+
+    /** #1425: like deciding it, nobody sends a report about themselves to the admins. */
+    @Test
+    void nobodySendsAReportAboutThemselvesToTheAdmins() throws Exception {
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", forum), founder, "{\"title\":\"Mine\",\"body\":\"x\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String reportId = JsonPath.read(report(member, "POST", postId).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        send(post("/api/reports/{id}/send-to-admins", reportId), founder, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("REPORT_ABOUT_YOU"));
     }
 
     /**

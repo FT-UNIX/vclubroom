@@ -142,6 +142,13 @@ class RsvpIntegrationTests {
             .andExpect(jsonPath("$[*].user.displayName", contains("Ada Lopes", "Bob Martins")));              // going and interested
         mvc.perform(get("/api/events/{id}/attendees?status=NOT_GOING", id).with(user(ada, false)))
             .andExpect(jsonPath("$[*].user.displayName", contains("Dan Founder")));
+        // #1334 (VS-1): across a block the list leaves the person out, either way; the counts don't move.
+        send(put("/api/me/blocks/{id}", founder), ada, "").andExpect(status().isNoContent());
+        mvc.perform(get("/api/events/{id}/attendees", id).with(user(founder, false)))
+            .andExpect(jsonPath("$[*].user.displayName", contains("Bob Martins")))
+            .andExpect(jsonPath("$[*].user.displayName", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("Ada Lopes"))));
+        mvc.perform(get("/api/events/{id}", id).with(user(founder, false))).andExpect(jsonPath("$.going").value(2));
+        send(delete("/api/me/blocks/{id}", founder), ada, "").andExpect(status().isNoContent());
         String from = start.minus(Duration.ofDays(1)).toString();
         String to = start.plus(Duration.ofDays(1)).toString();
         mvc.perform(get("/api/clubs/{id}/events", clubId).param("from", from).param("to", to).with(user(ada, false)))
@@ -184,7 +191,9 @@ class RsvpIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ada, false)))
             .andExpect(jsonPath("$.items[*].type", hasItem("EVENT_UPDATED")))
             .andExpect(jsonPath("$.items[0].type").value("EVENT_CANCELLED"))
-            .andExpect(jsonPath("$.items[0].body").value("Room unavailable")));
+            .andExpect(jsonPath("$.items[0].body").value(org.hamcrest.Matchers.allOf(   // #1019: says when it was, then why
+                org.hamcrest.Matchers.startsWith("It was on "), org.hamcrest.Matchers.containsString("(Lisbon time)"),
+                org.hamcrest.Matchers.endsWith(". Reason: Room unavailable")))));
         assertThat(jdbc.queryForObject("""
             select email_requested from notification.notifications where recipient_id = ? and type = 'EVENT_CANCELLED'""",
             Boolean.class, ada)).as("going: emailed through Busy").isTrue();

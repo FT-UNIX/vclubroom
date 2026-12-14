@@ -24,6 +24,7 @@ import { PersonRow } from "@/shared/ui/PersonRow";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useUndoable } from "@/shared/ui/useUndoable";
+import { toastError } from "@/shared/ui/toastError";
 
 type Person = NonNullable<Friend["person"]>;
 type Request = NonNullable<FriendRequests["received"]>[number];
@@ -32,13 +33,13 @@ type Request = NonNullable<FriendRequests["received"]>[number];
 const SEARCH_FROM = 10;
 
 /** The tabs, in order, with their titles (the path is the tab's id, Friends at /people). */
-const TITLES = { friends: "Friends", requests: "Friend requests", following: "Following", followers: "Followers", discover: "Discover" } as const;
+const TITLES = { friends: "Friends", requests: "Friend requests", following: "Following", followers: "Followers", discover: "Find people" } as const;
 type Tab = keyof typeof TITLES;
 
 /**
  * /people (E59-S01, U-30): friends and friend requests in one place, out of Settings. Friends online first, each with
  * presence, custom status, Message and "…" (Remove friend, Block). Requests: those for me with the clubs we share,
- * and those I sent. E59-S02: my own Following and Followers, and Discover (who's around now, and search), which is
+ * and those I sent. E59-S02: my own Following and Followers, and Find people (who's around now, and search), which is
  * what Community's People view was.
  */
 export function PeoplePage() {
@@ -58,7 +59,7 @@ export function PeoplePage() {
     { path: "requests", id: "requests", label: "Requests", extra: <CountBadge count={received.length} /> },
     { path: "following", id: "following", label: "Following", extra: count(stats?.following) },
     { path: "followers", id: "followers", label: "Followers", extra: count(stats?.followers) },
-    { path: "discover", id: "discover", label: "Discover", extra: null },
+    { path: "discover", id: "discover", label: "Find people", extra: null },
   ];
   return (
     <>
@@ -114,7 +115,7 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   if (friends.isError && !friends.data) return <ErrorState what="your friends" onRetry={friends.refetch} retrying={friends.isRefetching} />;
   if (list.length === 0) {
     return (
-      <EmptyState icon={UsersIcon} title="No friends yet" description="Find people from your clubs in Discover, or send a request from someone's profile."
+      <EmptyState icon={UsersIcon} title="No friends yet" description="Find people from your clubs, or send a request from someone's profile."
                   action={<Link to="/people/discover" className={cn(buttonVariants({ variant: "outline" }))}>Find people</Link>} />
     );
   }
@@ -129,10 +130,10 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   return (
     <div className="min-w-0 space-y-4">
       {list.length >= SEARCH_FROM && (
-        <label className="flex h-10 max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground focus-within:border-ring">
+        <label className="flex h-10 max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground focus-within:border-ring focus-within:outline-2 focus-within:outline-solid focus-within:outline-ring">
           <SearchIcon aria-hidden="true" className="size-4" />
           <input type="search" aria-label="Find a friend" placeholder="Find a friend" value={query} onChange={(e) => setQuery(e.target.value)}
-                 className="min-w-0 flex-1 bg-transparent text-foreground outline-none" />
+                 className="min-w-0 flex-1 bg-transparent text-foreground outline-hidden placeholder:text-muted-foreground" />
         </label>
       )}
       {shown.length === 0 && <p className="text-sm text-muted-foreground">No friend matches “{query.trim()}”.</p>}
@@ -148,8 +149,8 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   );
 }
 
-function PersonAvatar({ person, presence, size = 40 }: { person?: Person; presence?: Presence; size?: number }) {
-  return <PresenceAvatar name={person?.displayName ?? person?.login ?? "?"} url={person?.avatarUrl} presence={presence} size={size} />;
+function PersonAvatar({ person, presence, size = 40, withLine = false }: { person?: Person; presence?: Presence; size?: number; withLine?: boolean }) {
+  return <PresenceAvatar name={person?.displayName ?? person?.login ?? "?"} url={person?.avatarUrl} presence={presence} size={size} withLine={withLine} />;
 }
 
 /** Name, @login and a line under: one person at the start of a row, linking to their profile. `wrap` lets the line take
@@ -175,7 +176,7 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
   const block = useBlock();
   const queryClient = useQueryClient();
   return (
-    <PersonRow avatar={<PersonAvatar person={person} presence={presence} />} name={name} login={person.login} line={presenceLine(presence)}
+    <PersonRow avatar={<PersonAvatar person={person} presence={presence} withLine />} name={name} login={person.login} line={presenceLine(presence)}
                tags={<AccountLabel label={person.label} className="ml-0" />} actions={<>
       <MessageButton userId={person.id!} friend name={name} className="max-sm:hidden" />
       <MessageButton userId={person.id!} friend iconOnly name={name} className="sm:hidden" />
@@ -188,11 +189,11 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
           <DropdownMenuItem variant="destructive" onClick={() => setAsking("block")}>Block</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ConfirmDialog open={asking === "unfriend"} title={`Remove ${name} as a friend?`}
+      <ConfirmDialog action="remove the friend" open={asking === "unfriend"} title={`Remove ${name} as a friend?`}
                      description="They aren't told. You can send them a friend request again later."
                      confirmLabel="Remove friend" busyLabel="Removing…" onClose={() => setAsking(null)}
                      onConfirm={() => act.mutateAsync({ kind: "unfriend", userId: person.id! }).then(() => { toast.success(`${name} is no longer your friend.`); })} />
-      <ConfirmDialog open={asking === "block"} title={`Block ${name}?`}
+      <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${name}?`}
                      description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
                      confirmLabel="Block" busyLabel="Blocking…" onClose={() => setAsking(null)}
                      onConfirm={() => block.mutateAsync({ userId: person.id!, block: true }).then(() => {
@@ -218,8 +219,8 @@ function ReceivedRow({ request: r, undo, compact = false }: { request: Request; 
   const act = useFriendAction();
   const name = r.person?.displayName ?? r.person?.login ?? "they";
   const accept = () => act.mutate({ kind: "accept", requestId: r.id ?? "" },
-                                  { onSuccess: () => toast.success(`You and ${name} are friends.`), onError: (e) => toast.error(e.message) });
-  const decline = () => undo.run(r.id ?? "", {
+                                  { onSuccess: () => toast.success(`You and ${name} are friends.`), onError: (e) => toastError(e, "accept the request") });
+  const decline = () => undo.run(r.id ?? "", { action: "decline the friend request",
     message: `Request from ${name} declined.`, commit: () => act.mutateAsync({ kind: "decline", requestId: r.id ?? "" }),
   });
   return (
@@ -269,7 +270,7 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
                          tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <>Sent <span suppressHydrationWarning>{formatRelative(r.sentAt)}</span></> : "Sent"} actions={<>
                 <Button variant="outline" size="sm" disabled={act.isPending} className="pointer-coarse:h-11"
                         onClick={() => act.mutate({ kind: "cancel", requestId: r.id ?? "" },
-                                                  { onSuccess: () => toast.success("Friend request cancelled."), onError: (e) => toast.error(e.message) })}>
+                                                  { onSuccess: () => toast.success("Friend request cancelled."), onError: (e) => toastError(e, "cancel the request") })}>
                   Cancel
                 </Button>
               </>} />

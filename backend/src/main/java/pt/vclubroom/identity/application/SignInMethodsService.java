@@ -38,8 +38,12 @@ public class SignInMethodsService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
+    private final PasswordCheck passwordCheck;
+
     SignInMethodsService(UserRepository users, PasswordEncoder passwords, LocalAccountService accounts,
-                         SessionRevocationService sessions, ApplicationEventPublisher events, Clock clock) {
+                         SessionRevocationService sessions, ApplicationEventPublisher events, Clock clock,
+                         PasswordCheck passwordCheck) {
+        this.passwordCheck = passwordCheck;
         this.users = users;
         this.passwords = passwords;
         this.accounts = accounts;
@@ -98,16 +102,18 @@ public class SignInMethodsService {
 
     /**
      * Sets a first password (proof: a recent sign-in) or changes it (proof: the current one). Other browsers are logged
-     * out on a change; this one stays.
+     * out on a change, and on a first password unless logOutOthers is false (#1188, SD-1: on by default, since a
+     * forgotten session on a shared computer could otherwise go on); this one stays.
      */
     @Transactional
-    public SignInMethods setPassword(UUID userId, String currentPassword, String newPassword, Instant signedInAt, String keptSessionId) {
+    public SignInMethods setPassword(UUID userId, String currentPassword, String newPassword, Instant signedInAt, String keptSessionId,
+                                     boolean logOutOthers) {
         User user = load(userId);
         boolean first = user.passwordHash() == null;
         prove(user, currentPassword, signedInAt);
         Instant now = clock.instant();
         user.changePasswordHash(accounts.encodeForSignInMethods(newPassword), now);   // WEAK_PASSWORD, PASSWORD_TOO_LONG
-        if (!first) {
+        if (!first || logOutOthers) {
             sessions.revokeAllExcept(userId, keptSessionId);
         }
         events.publishEvent(new SignInMethodChanged(userId, first ? "PASSWORD_SET" : "PASSWORD_CHANGED", user.ftLogin(), now));
@@ -126,9 +132,7 @@ public class SignInMethodsService {
 
     private void prove(User user, String password, Instant signedInAt) {
         if (user.passwordHash() != null) {
-            if (password == null || password.isEmpty() || !passwords.matches(password, user.passwordHash())) {
-                throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");
-            }
+            passwordCheck.check(user, password);                    // #1331: counts toward the throttle
         } else if (signedInAt == null || signedInAt.isBefore(clock.instant().minus(FRESH_SIGN_IN))) {
             throw new ForbiddenException("SIGN_IN_AGAIN", "Sign in again first: this needs a sign-in from the last 10 minutes.");
         }

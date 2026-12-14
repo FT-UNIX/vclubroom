@@ -49,7 +49,32 @@ pub const TAKING_LONGER: &str = "This update is taking longer than usual.";
 pub const SLOWER: &str = "Slower than usual.";
 pub const ARRIVING_LATE: &str = "Notifications and emails are arriving late.";
 pub const NOT_DELIVERED: &str = "Some emails aren't being delivered.";
-pub const REPLIES_SLOW: &str = "Replies to tickets may be slow.";
+pub const REPLIES_SLOW: &str = "Replies to requests may be slow.";
+/// #1200: a ticket the tracker refused waits for the team (it no longer counts as late, but isn't fine either).
+/// #1363 (LG-5): 42 is a soft dependency of logging in: refused or down makes the row Partly working, never Down.
+pub const FORTY_TWO_LOGIN: &str = "Log in with 42 isn't working right now. If you've set a password, you can use it.";
+pub const TICKETS_NEED_ATTENTION: &str = "Requests may take longer to reach the team, and topic statuses may be late.";
+
+/// #1363: what Java's 42 app check says, worst last (so `max` is the worst said).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FortyTwoLogin {
+    Working,
+    Down,
+    Refused,
+}
+
+impl FortyTwoLogin {
+    #[must_use]
+    pub fn parse(said: &str) -> Option<Self> {
+        match said {
+            "working" => Some(Self::Working),
+            "down" => Some(Self::Down),
+            "refused" => Some(Self::Refused),
+            _ => None,
+        }
+    }
+}
 
 /// What a row needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,7 +157,7 @@ pub const ROWS: [Row; 7] = [
         name: "Help and feedback",
         group: "outside",
         needs: &[Process("java"), Database],
-        down: "You can't send tickets or feedback right now.",
+        down: "You can't send requests or feedback right now.",
     },
 ];
 
@@ -165,6 +190,9 @@ pub struct DbSignals {
     /// changes were last read.
     pub tracker_oldest_unsent: Option<OffsetDateTime>,
     pub tracker_read_until: Option<OffsetDateTime>,
+    /// #1200: tickets the tracker refused (a missing label…): how many, and the latest reason.
+    pub tracker_refused: i64,
+    pub tracker_refused_error: Option<String>,
     pub oldest_pending_upload_secs: Option<f64>,
     pub connections: i64,
     pub max_connections: i64,
@@ -237,6 +265,16 @@ impl Snapshot {
             .filter_map(|b| b.signals.get("storageReachable").and_then(serde_json::Value::as_bool))
             .collect();
         if said.is_empty() { None } else { Some(said.contains(&true)) }
+    }
+
+    /// #1363 (FD-3, LG-5): whether 42 accepts Clubroom's app, from Java's beats' `fortyTwoLogin`: the worst said
+    /// ("refused", then "down", then "working"); None while no live beat knows.
+    #[must_use]
+    pub fn forty_two_login(&self) -> Option<FortyTwoLogin> {
+        self.alive()?
+            .filter_map(|b| b.signals.get("fortyTwoLogin").and_then(serde_json::Value::as_str))
+            .filter_map(FortyTwoLogin::parse)
+            .max()
     }
 
     /// The largest of a numeric signal over the live beats.
@@ -321,8 +359,18 @@ impl Snapshot {
                 let late = self.now - TRACKER_LATE;
                 let slow = db.tracker_oldest_unsent.is_some_and(|t| t < late)
                     || db.tracker_read_until.is_some_and(|t| t < late);
-                Some(if slow { Signal::Degraded(REPLIES_SLOW) } else { Signal::Fine })
+                Some(if slow {
+                    Signal::Degraded(REPLIES_SLOW)
+                } else if db.tracker_refused > 0 {
+                    Signal::Degraded(TICKETS_NEED_ATTENTION)
+                } else {
+                    Signal::Fine
+                })
             }
+            "signing-in" => Some(match self.forty_two_login() {
+                Some(FortyTwoLogin::Refused | FortyTwoLogin::Down) => Signal::Degraded(FORTY_TWO_LOGIN),
+                _ => Signal::Fine, // unknown: a soft dependency doesn't make the row unknown
+            }),
             _ => Some(Signal::Fine),
         }
     }
@@ -419,7 +467,7 @@ pub fn legacy(snapshot: &Snapshot) -> [(&'static str, &'static str, State); 5] {
         ("sessions", "Logins and live updates", up(snapshot.beats.is_some())),
         (
             "storage",
-            "Images and files",
+            "Pictures and files",
             match snapshot.storage() {
                 Some(ok) => up(ok),
                 None => State::Degraded,
@@ -616,6 +664,26 @@ mod tests {
         assert_eq!(states(&s).0, State::Operational);
     }
 
+    /// #1363 (LG-5): 42 refusing our app, or down, leaves Signing in Partly working (passwords still work), never Down.
+    #[test]
+    fn forty_two_trouble_leaves_signing_in_partly_working() {
+        for said in ["refused", "down"] {
+            let mut s = healthy();
+            s.beats.as_mut().unwrap()[0].signals.insert("fortyTwoLogin".into(), said.into());
+            assert_eq!(row(&s, "signing-in"), (State::Degraded, Some(FORTY_TWO_LOGIN)), "{said}");
+            assert_eq!(row(&s, "clubs").0, State::Operational);
+        }
+        assert_eq!(
+            FORTY_TWO_LOGIN,
+            "Log in with 42 isn't working right now. If you've set a password, you can use it."
+        );
+        let mut s = healthy();
+        assert_eq!(row(&s, "signing-in").0, State::Operational); // unknown: fine
+        s.beats.as_mut().unwrap()[0].signals.insert("fortyTwoLogin".into(), "working".into());
+        assert_eq!(row(&s, "signing-in").0, State::Operational);
+        assert_eq!(s.forty_two_login(), Some(FortyTwoLogin::Working));
+    }
+
     #[test]
     fn storage_unreachable_takes_pictures() {
         let mut s = healthy();
@@ -685,6 +753,41 @@ mod tests {
         assert_eq!(row(&s, "tickets").0, State::Operational);
         s.db.as_mut().unwrap().tracker_oldest_unsent = Some(NOW - time::Duration::minutes(11));
         assert_eq!(row(&s, "tickets"), (State::Degraded, Some(REPLIES_SLOW)));
+        assert_eq!(REPLIES_SLOW, "Replies to requests may be slow."); // #1352 (RC-2, SP-4)
+    }
+
+    /// #1200: a ticket the tracker refused doesn't make the sync late, but the row needs attention.
+    #[test]
+    fn a_refused_ticket_needs_attention() {
+        let mut s = healthy();
+        s.db.as_mut().unwrap().tracker_refused = 1;
+        assert_eq!(row(&s, "tickets"), (State::Degraded, Some(TICKETS_NEED_ATTENTION)));
+        assert_eq!(
+            TICKETS_NEED_ATTENTION,
+            "Requests may take longer to reach the team, and topic statuses may be late."
+        );
+    }
+
+    /// #1352 (RC-2): help is "requests", never "tickets", on the status page.
+    #[test]
+    fn help_and_feedback_speaks_of_requests() {
+        let help = ROWS.iter().find(|r| r.id == "tickets").unwrap();
+        assert_eq!(help.down, "You can't send requests or feedback right now.");
+        for row in &ROWS {
+            assert!(!row.down.contains("ticket"), "{}", row.down);
+        }
+    }
+
+    /// #1352 (RC-3): "They'll be sent when this is fixed" is true only because every sender works from a queue
+    /// that keeps what it couldn't send: the worker the notice rows, the mail and push roles their outboxes. A new
+    /// sender on this row must keep one too, or the sentence has to change.
+    #[test]
+    fn notifications_promise_rests_on_the_notice_queue() {
+        let row = ROWS.iter().find(|r| r.id == "notifications").unwrap();
+        assert!(row.down.ends_with(" They'll be sent when this is fixed."), "{}", row.down);
+        let senders: Vec<_> =
+            row.needs.iter().filter_map(|n| if let Need::Process(p) = n { Some(*p) } else { None }).collect();
+        assert_eq!(senders, ["worker", "mail", "push", "java"], "queued senders (java's listeners write rows)");
     }
 
     #[test]
@@ -767,6 +870,7 @@ mod tests {
         let mut s = healthy();
         s.db.as_mut().unwrap().emails_retrying = 1;
         let legacy = legacy(&s);
+        assert_eq!(legacy[3].1, "Pictures and files", "#1352 (RC-4): the row's own name");
         assert_eq!(
             legacy.map(|l| l.2),
             [State::Operational, State::Operational, State::Operational, State::Operational, State::Degraded]

@@ -3,21 +3,25 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { ChatThread } from "@/features/chat";
+import { PushOffer } from "@/features/notifications";
 import { ApiError } from "@/shared/api/errors";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { buttonVariants } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/EmptyState";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
   useSendDirectMessage } from "./api";
-import { GroupPanel } from "./GroupPanel";
+import { GroupPanel, LeaveGroupDialog } from "./GroupPanel";
 import { conversationName, othersIn } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { cn } from "@/shared/lib/utils";
 import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
 import { ConversationAvatar } from "./ConversationAvatar";
 import type { Conversation } from "./api";
+import { Loading } from "@/shared/ui/Loading";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -26,7 +30,8 @@ import type { Conversation } from "./api";
  */
 export function ConversationPage() {
   const { id = "" } = useParams();
-  const { data: conversation, error, isPending } = useConversation(id);
+  const conversationQuery = useConversation(id);
+  const { data: conversation, error, isPending } = conversationQuery;
   const messages = useDirectMessages(id);
   const { data: me } = useMe();
   const besideList = useMediaQuery("(min-width: 64rem)");                 // lg: the list is on screen too
@@ -35,10 +40,11 @@ export function ConversationPage() {
   const change = useChangeDirectMessage(id);
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
-  usePageTitle(error instanceof ApiError && error.status === 404 ? "Conversation not found" : conversationName(conversation, me?.id), "Messages");
+  const [leaving, setLeaving] = useState(false);
+  const [sentHere, setSentHere] = useState(false);
+  usePageTitle(conversationName(conversation, me?.id), "Messages");          // MG-2: a 404's title is NotFoundState's
 
   const list = flatten(messages.data);
-  const lastId = list.at(-1)?.id;
   const react = useReactToDirectMessage(id);
 
   // Where I had stopped, captured once per conversation before anything marks it read.
@@ -46,16 +52,18 @@ export function ConversationPage() {
     if (conversation && stoppedAt?.id !== id) setStoppedAt({ id, at: conversation.lastReadMessageId ?? null });
   }, [conversation, id, stoppedAt?.id]);
 
-  // What's on screen is read: the newest message shown, now and whenever a new one arrives.
-  useEffect(() => {
-    if (typeof lastId === "number") markRead(lastId);
-  }, [lastId, markRead]);
 
-  if (isPending) return <Skeleton className="h-64 max-w-2xl" />;
+  if (isPending) return <Loading label="Loading messages…"><Skeleton className="h-64 max-w-2xl" /></Loading>;
   if (error instanceof ApiError && error.status === 404) {
-    return <EmptyState icon={MessageSquareOffIcon} title="Conversation not found" description="It doesn't exist, or you're not in it." />;
+    // LS-1 (NX-3): gone, or never mine, reads as not available, with the way back
+    return <NotFoundState pageTitle="Conversation isn't available" icon={MessageSquareOffIcon} title="This conversation isn't available."
+                          action={<Link to="/messages" className={buttonVariants({ variant: "outline" })}>Back to Messages</Link>} />;
   }
-  if (!conversation) return <EmptyState icon={MessageSquareOffIcon} title="Couldn't load this conversation" description="Please try again." />;
+  // IV2-2: anything but a 404 says it couldn't load, with Try again; so do its messages
+  const failed = failedLoad([conversationQuery, messages], "this conversation");
+  if (failed) return failed;
+  // LS-1: no conversation and no error is still a failed load, said the one way
+  if (!conversation) return <ErrorState what="this conversation" retrying={conversationQuery.isRefetching} onRetry={() => conversationQuery.refetch()} />;
 
   const stopped = stoppedAt?.id === id ? stoppedAt.at : undefined;
   const firstNewId = stopped === undefined ? undefined
@@ -76,7 +84,7 @@ export function ConversationPage() {
         <GroupPanel conversation={conversation} meId={me?.id} trigger={(open) => (
           // E58-S06: the stacked avatars and the name open the group panel
           <button type="button" onClick={open} aria-haspopup="dialog"
-                  className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+                  className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
             <ConversationAvatar conversation={conversation} meId={me?.id} size={36} stack={28} ring="ring-card group-hover/head:ring-muted" />
             <span className="min-w-0 flex-1">
               <span role="heading" aria-level={level} className="block truncate text-base leading-tight font-semibold">{name}</span>
@@ -94,26 +102,53 @@ export function ConversationPage() {
       )}
     </header>
   );
+  // PF-1 (#1203): only I see this; their messages are collapsed and don't count as unread
+  const withBanner = group && conversation.hasBlockedParticipant ? (
+    <>
+      {header}
+      <div role="note" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
+        <p className="min-w-0 flex-1">Someone you blocked is in this group. They can still see what you write here.</p>
+        <Button variant="outline" size="sm" onClick={() => setLeaving(true)}>Leave group</Button>
+      </div>
+      <LeaveGroupDialog open={leaving} onClose={() => setLeaving(false)} conversationId={id} meId={me?.id} />
+    </>
+  ) : header;
 
   const mine = (m: { author?: { id?: string } }) => !!me?.id && m.author?.id === me.id;
   const people = conversation.people ?? [];
+  // PU-1: after I send here, or when I open it with something new; once per account and device
+  const firstName = (others[0]?.displayName || others[0]?.login || "").split(/\s+/)[0];
+  const offer = (
+    <PushOffer moment="messages" when={sentHere || firstNewId !== undefined}
+               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${firstName} replies?`} />
+  );
 
   return (
-    <ChatThread label={`Conversation: ${name}`} hideTabsOnPhone header={header}
+    // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
+    <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={withBanner}
+                // #1223: DMs and groups were silent for screen readers
+                announceWhere={group ? `in ${name}` : `from ${name}`}
+                // #1084 (LU-9): read only once seen, at the bottom of a visible tab; never behind the pill
+                onSeen={markRead}
                 me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}
                 older={{ has: !!messages.hasNextPage, loading: messages.isFetchingNextPage, load: messages.fetchNextPage }}
                 // E27-S03: who joined, left, was removed, or renamed it
                 system={(m) => m.system ? <li className="py-1 text-center text-xs text-muted-foreground italic">{m.body}</li> : null}
                 write={conversation.canWrite ? {
                   replies: true, attachments: true, onTyping: typing.typed,
-                  people: conversation.kind === "GROUP" ? people.filter((p) => p.id !== me?.id) : undefined,
+                  // #1212: only people I may mention (nobody across a block, either way), when the server says
+                  people: conversation.kind === "GROUP"
+                    ? people.filter((p) => p.id !== me?.id && (!conversation.mentionable || conversation.mentionable.includes(p.id ?? "")))
+                    : undefined,
                   send: ({ body, mediaIds, replyTo }, clientNonce) => {
                     typing.stop();
                     // errors: the thread shows "Not sent" with Retry
-                    return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
+                    return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id }).then((sent) => { setSentHere(true); return sent; });
                   },
-                } : { note: "You can't send messages here anymore. You can still read the conversation and remove your own messages." }}
+                } : { note: "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
                 typing={{ names: typing.names }}
+                // F345-12: only above a composer someone can write in (never blocked, archived or read-only)
+                aboveComposer={conversation.canWrite ? offer : undefined}
                 // errors: the thread toasts them and keeps the edit open
                 edit={{ can: (m) => mine(m) && !!conversation.canWrite, save: (m, body) => change.mutateAsync({ messageId: m.id ?? 0, body }) }}
                 // errors: the thread toasts them
@@ -121,6 +156,7 @@ export function ConversationPage() {
                 // errors: Undo brings it back with the error
                 remove={{ can: mine, run: (m) => change.mutateAsync({ messageId: m.id ?? 0 }) }}
                 report="DIRECT_MESSAGE"
+                focusComposer={list.length === 0 && !!conversation.canWrite}
                 empty="No messages yet. Say hello." />
   );
 }
@@ -141,8 +177,8 @@ function PersonHeader({ person, conversation, meId, level }: { person?: NonNulla
       </span>
     </>
   );
-  const look = "-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 outline-none";
+  const look = "-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 outline-hidden";
   return person?.login
-    ? <Link to={`/u/${person.login}`} className={cn(look, "hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50")}>{body}</Link>
+    ? <Link to={`/u/${person.login}`} className={cn(look, "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}>{body}</Link>
     : <div className={look}>{body}</div>;
 }

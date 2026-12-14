@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { NoResults } from "@/shared/ui/NoResults";
 import { useDebounce } from "@/shared/lib/useDebounce";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -35,14 +36,14 @@ export function UserPicker({ value, onChange, label = "Search people", clubId, i
     <div className="space-y-2">
       <Input type="search" aria-label={label} placeholder="Login or name…" value={text} onChange={(event) => setText(event.target.value)} />
       {query.trim().length >= 2 && (users.length === 0
-        ? <p className="text-sm text-muted-foreground">{isFetching ? "Searching…" : "Nobody found."}</p>
+        ? (isFetching ? <p className="text-sm text-muted-foreground">Searching…</p> : <NoResults compact query={query} onClear={() => setText("")} />)
         : (
           <ul className="divide-y rounded-lg border" aria-label="People found">
             {users.map((user) => (
               <li key={user.id}>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-3 p-2 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="flex w-full items-center gap-3 p-2 text-left outline-hidden hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
                   onClick={() => {
                     onChange(user);
                     setText("");

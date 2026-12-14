@@ -149,11 +149,11 @@ class ReminderIntegrationTests {
         scheduler.sendDueReminders();                                                 // already sent: nothing more
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ada, false)))
-            .andExpect(jsonPath("$.items[*].title", hasItem("Tomorrow: Go night"))));
+            .andExpect(jsonPath("$.items[*].title", hasItem("Reminder: Go night"))));
         assertThat(jdbc.queryForObject("select count(*) from notification.notifications where recipient_id = ? and type = 'EVENT_REMINDER'",
             Integer.class, ada)).isOne();
         mvc.perform(get("/api/notifications").with(user(bob, false)))                // didn't answer
-            .andExpect(jsonPath("$.items[*].title", not(hasItem("Tomorrow: Go night"))));
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Reminder: Go night"))));
         assertThat(reminders.findByEventIdOrderByRemindAtAsc(UUID.fromString(id))).extracting(EventReminder::sentAt)
             .satisfiesExactly(sent -> assertThat(sent).isNotNull(), unsent -> assertThat(unsent).isNull());
     }
@@ -178,6 +178,22 @@ class ReminderIntegrationTests {
 
         assertThat(jdbc.queryForList("select type from notification.notifications where recipient_id = ? and type in ('EVENT_UPDATED', 'EVENT_REMINDER')",
             String.class, ada)).as("notices to someone removed from the club").isEmpty();
+    }
+
+    /** #1257 (R9E): a reminder whose moment passed while the backends were down is skipped, not sent late. */
+    @Test
+    void aReminderMissedDuringDowntimeIsSkipped() throws Exception {
+        String id = schedule(inHours(30));
+        send(put("/api/events/{id}/rsvp", id), ada, "{\"status\":\"GOING\"}").andExpect(status().isOk());
+        jdbc.update("update calendar.event_reminders set remind_at = now() - interval '20 minutes' where event_id = ?::uuid and kind = 'DAY_BEFORE'", id);
+
+        scheduler.sendDueReminders();
+
+        assertThat(jdbc.queryForObject("select count(*) from calendar.event_reminders where event_id = ?::uuid and kind = 'DAY_BEFORE' and sent_at is null",
+            Integer.class, id)).isZero();
+        Thread.sleep(500);
+        assertThat(jdbc.queryForObject("select count(*) from notification.notifications where recipient_id = ? and type = 'EVENT_REMINDER'",
+            Integer.class, ada)).isZero();
     }
 
     @Test

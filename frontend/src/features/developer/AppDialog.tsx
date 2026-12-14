@@ -1,5 +1,4 @@
 import { type FormEvent, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -9,6 +8,8 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { type App, type RegisteredApp, useRegisterApp, useUpdateApp } from "./api";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * Registering an OAuth app, or editing one (E20-S04). What people see when asked to let it in: its name, what it is
@@ -23,6 +24,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
   const update = useUpdateApp();
   const [name, setName] = useState(app?.name ?? "");
   const [description, setDescription] = useState(app?.description ?? "");
+  const [long, setLong] = useState(false);                 // FM-1: tried to save a description over the limit
   const [homepageUrl, setHomepageUrl] = useState(app?.homepageUrl ?? "");
   const [redirectUris, setRedirectUris] = useState((app?.redirectUris ?? []).join("\n"));
   const [confidential, setConfidential] = useState(app?.confidential ?? true);
@@ -31,6 +33,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (textLength(description) > 500) { setLong(true); document.getElementById("app-description")?.focus(); return; }   // FM-1
     const input = { name: name.trim(), description, homepageUrl, redirectUris: uris, confidential };
     try {
       if (app?.id) {
@@ -40,7 +43,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
         onRegistered(await register.mutateAsync(input));
       }
     } catch (error) {
-      toast.error((error as Error).message);
+      toastError(error, "save the app");
     }
   }
 
@@ -58,7 +61,10 @@ export function AppDialog({ app, onClose, onRegistered }: {
           </Field>
           <Field>
             <FieldLabel htmlFor="app-description">What it does</FieldLabel>
-            <Textarea id="app-description" maxLength={500} rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <Textarea id="app-description" rows={2} value={description} onChange={(e) => setDescription(e.target.value)}
+                      aria-invalid={(long && textLength(description) > 500) || undefined} aria-describedby={long && textLength(description) > 500 ? "app-description-count app-description-error" : "app-description-count"} />
+            <CharacterCount id="app-description-count" length={textLength(description)} limit={500} />
+            {long && textLength(description) > 500 && <span id="app-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 500)}</span>}
           </Field>
           <Field>
             <FieldLabel htmlFor="app-homepage">Homepage</FieldLabel>
@@ -66,7 +72,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
           </Field>
           <Field>
             <FieldLabel htmlFor="app-redirects">Redirect URIs</FieldLabel>
-            <Textarea id="app-redirects" rows={3} className="font-mono text-xs" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={redirectUris}
+            <Textarea id="app-redirects" rows={3} className="font-mono text-base sm:pointer-fine:text-xs" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={redirectUris}
                       placeholder="https://myapp.example/callback" onChange={(e) => setRedirectUris(e.target.value)} />
             <FieldDescription>
               One per line, up to five: where people come back after logging in. https://, http://localhost while you

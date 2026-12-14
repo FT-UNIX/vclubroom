@@ -116,6 +116,23 @@ class SignInMethodsIntegrationTests {
             .andExpect(jsonPath("$.code").value("LAST_SIGN_IN_METHOD"));
     }
 
+    /** #1188 (SD-1): a first password logs other browsers out, unless the person keeps them. */
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void aFirstPasswordLogsOtherDevicesOutUnlessKept() throws Exception {
+        for (boolean keep : new boolean[] {false, true}) {
+            UUID me = users.save(User.registerFromFortyTwo(profile(System.nanoTime(), "stu-" + TestRequests.suffix()), Instant.now(), false)).id();
+            org.springframework.session.Session other = sessions.createSession();       // a forgotten iMac
+            other.setAttribute(org.springframework.session.FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, me.toString());
+            sessions.save(other);
+            mvc.perform(put("/api/me/sign-in-methods/password").with(user(me, false)).with(xsrf(mvc)).cookie(signedInNow())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"newPassword\":\"brand-new-pass-1\"" + (keep ? ",\"logOutOtherDevices\":false" : "") + "}"))
+                .andExpect(status().isOk());
+            org.assertj.core.api.Assertions.assertThat(sessions.findById(other.getId()) != null).as("kept: " + keep).isEqualTo(keep);
+        }
+    }
+
     @Autowired
     @SuppressWarnings("rawtypes")
     org.springframework.session.SessionRepository sessions;
@@ -128,5 +145,28 @@ class SignInMethodsIntegrationTests {
         sessions.save(session);
         return new jakarta.servlet.http.Cookie("SESSION",
             java.util.Base64.getEncoder().encodeToString(session.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    /** #1331 (F369-7, AW-3): ten wrong passwords pause password checks for that username; the right one then waits too. */
+    @Test
+    void tenWrongPasswordsPauseThePasswordChecks() throws Exception {
+        String login = "pause-" + TestRequests.suffix();
+        UUID me = users.save(User.createLocal(login, "Pat", null, passwords.encode("right-password-1"), PlatformRole.USER, Instant.now())).id();
+        for (int i = 0; i < 3; i++) {                                    // F404-4: empty ones don't count
+            send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+        }
+        for (int i = 0; i < 10; i++) {                                   // all ten are answered: no pause before the tenth
+            send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"nope\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+        }
+        send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"right-password-1\"}")
+            .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("PASSWORD_PAUSED"))
+            .andExpect(jsonPath("$.detail").value("Too many tries. Wait 15 minutes and try again, or reset your password."))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));;
+        // F404-3: keyed by the account, so a new name neither resets nor hands on the pause.
+        jdbc.update("UPDATE identity.users SET login = ?, handle = ? WHERE id = ?", login + "x", login + "x", me);
+        send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"right-password-1\"}")
+            .andExpect(status().isTooManyRequests());
     }
 }

@@ -17,7 +17,7 @@ import { Shell } from "./shell";
 export const instant = false;
 
 /** What the landing page says about the site: the default description of every page (E43-S04). */
-const SITE_DESCRIPTION = "Discover the clubs on campus, join in one click, and follow their posts, chats and events in one place.";
+const SITE_DESCRIPTION = "Find clubs on campus, join them, and follow their posts, chats and events in one place.";
 
 /**
  * Metadata every page starts from. Share previews need absolute addresses (E43-S04): the site's own, APP_PUBLIC_URL,

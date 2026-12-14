@@ -4,7 +4,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use contract::{Client, Person, cast, person, run};
+use contract::{Client, Mode, Person, SETTINGS, cast, person, run};
 use reqwest::Method;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
@@ -36,7 +36,7 @@ async fn people() -> &'static People {
 
 /// An instant `hours` from now, to the second, as Java writes it.
 #[allow(clippy::many_single_char_names)] // the algorithm's own names
-fn at(hours: i64) -> String {
+pub(crate) fn at(hours: i64) -> String {
     let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())).unwrap_or(0);
     let t = now + hours * 3600;
     let (days, secs) = (t.div_euclid(86_400), t.rem_euclid(86_400));
@@ -167,6 +167,11 @@ fn an_event_is_scheduled_answered_changed_and_cancelled() {
         let going = member.browser.put(&format!("/api/events/{event}/rsvp"), json!({"status": "GOING"})).await;
         going.status(200).matches_schema("/api/events/{eventId}/rsvp");
         assert_eq!((going.body["going"].clone(), going.body["myRsvp"].clone()), (json!(1), json!("GOING")));
+        if SETTINGS.mode == Mode::Routed {
+            // #1119 (CE-1): the meeting link only once going (Rust only; Java showed it to every reader).
+            assert_eq!((seen.body["onlineUrl"].clone(), seen.body["hasOnlineUrl"].clone()), (Value::Null, json!(true)));
+            assert_eq!(going.body["onlineUrl"], "https://meet.example/x");
+        }
         member.browser.put(&format!("/api/events/{event}/rsvp"), json!({})).await.problem(400, "VALIDATION_FAILED");
         let interested = owner.browser.put(&format!("/api/events/{event}/rsvp"), json!({"status": "INTERESTED"})).await;
         assert_eq!((interested.body["going"].clone(), interested.body["interested"].clone()), (json!(1), json!(1)));
@@ -178,6 +183,12 @@ fn an_event_is_scheduled_answered_changed_and_cancelled() {
         assert_eq!(who.body[0]["user"]["id"], member.id.as_str());
         let only_going = owner.browser.get(&format!("/api/events/{event}/attendees?status=GOING")).await;
         assert_eq!(only_going.body.as_array().map(Vec::len), Some(1));
+        // #1334 (VS-1): across a block, the list leaves the person out; the counts stay the same for everyone.
+        member.browser.send(Method::PUT, &format!("/api/me/blocks/{}", owner.id), None).await.status(204);
+        let blocked = owner.browser.get(&format!("/api/events/{event}/attendees?status=GOING")).await;
+        assert_eq!(blocked.body.as_array().map(Vec::len), Some(0), "{}", blocked.body);
+        assert_eq!(owner.browser.get(&format!("/api/events/{event}")).await.body["going"], 1);
+        member.browser.send(Method::DELETE, &format!("/api/me/blocks/{}", owner.id), None).await.status(204);
 
         calendars(member, &club, &event).await;
 

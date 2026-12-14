@@ -5,14 +5,24 @@
 
 #[path = "scenarios/calendar.rs"]
 mod calendar;
+#[path = "scenarios/chat.rs"]
+mod chat;
+#[path = "scenarios/conversations.rs"]
+mod conversations;
 #[path = "scenarios/discovery.rs"]
 mod discovery;
 #[path = "scenarios/edge.rs"]
 mod edge;
 #[path = "scenarios/emoji.rs"]
 mod emoji;
+#[path = "scenarios/forum.rs"]
+mod forum;
 #[path = "scenarios/goals.rs"]
 mod goals;
+#[path = "scenarios/joining.rs"]
+mod joining;
+#[path = "scenarios/leaving.rs"]
+mod leaving;
 #[path = "scenarios/media.rs"]
 mod media;
 #[path = "scenarios/moderation.rs"]

@@ -3,4 +3,5 @@ export { MediaPicker } from "./MediaPicker";
 export { useChatAttachments } from "./ChatAttachments";
 export { type MediaItem, MediaView } from "./MediaView";
 export { MediaGallery, usePostViewer } from "./MediaGallery";
-export { type MediaPurpose, uploadMedia } from "./uploadMedia";
+export { isAborted, type MediaPurpose, uploadMedia, UploadTooLarge } from "./uploadMedia";
+export { fileProblem, IMAGE_ACCEPT, PICTURE_HINT, tooBig } from "./limits";

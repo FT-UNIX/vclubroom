@@ -11,6 +11,7 @@ import { logout, useMe } from "@/features/auth";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { cn } from "@/shared/lib/utils";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 function hostOf(url: string): string {
   try {
@@ -29,7 +30,8 @@ export function ConsentPage() {
   const [params] = useSearchParams();
   const clientId = params.get("client_id") ?? "";
   const state = params.get("state") ?? "";
-  const { data: request, isPending, error } = useConsentRequest(clientId, params.get("scope") ?? "");
+  const requestQuery = useConsentRequest(clientId, params.get("scope") ?? "");
+  const { data: request, isPending, error } = requestQuery;
   const { data: me } = useMe();
   const [busy, setBusy] = useState(false);
   const [nothing, setNothing] = useState(false);              // F1026-1: Allow pressed with nothing to allow
@@ -41,6 +43,10 @@ export function ConsentPage() {
   }
   if (loggedOut) return <Notice>You're logged out. Go back to the app and log in again with your own account.</Notice>;
   if (isPending) return <FullPageSpinner />;
+  // EO-25: an app that's gone or a request that can't be allowed says why; any other failure couldn't load, with Try again
+  const known = error instanceof ApiError && (error.status === 404 || error.status === 400 || error.code === "UNKNOWN_SCOPE");
+  const failed = known ? null : failedLoad(requestQuery, "this app's request");
+  if (failed) return failed;
   if (error || !request) return <Notice>{consentFailure(error)}</Notice>;
 
   const scopes = request.scopes ?? [];

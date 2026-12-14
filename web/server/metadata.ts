@@ -5,13 +5,13 @@ export const SITE_NAME = "Clubroom";
 /**
  * A page's title and description for the tab, search results and share previews (E43-S04, release-1-5-gaps.md NX-4):
  * "Chess Club · Clubroom". Next replaces a parent's openGraph and twitter objects rather than merging them, so each
- * page gets whole ones. Their image is the site's (app/opengraph-image.tsx), which a page with its own replaces
+ * page gets whole ones. Their image is the site's share card (public/share-card.png, #1128), which a page with its own replaces
  * ({ ownImage: true }: a club profile's opengraph-image file next to it).
  */
 export function pageMetadata(title: string | null, description: string, { ownImage = false } = {}): Metadata {
   const full = title ? `${title} · ${SITE_NAME}` : SITE_NAME;
   // Left out, not undefined, for a page with its own: a present key, even undefined, hides the file's image
-  const images = ownImage ? {} : { images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: SITE_NAME, type: "image/png" }] };
+  const images = ownImage ? {} : { images: [{ url: "/share-card.png", width: 1200, height: 630, alt: SITE_NAME, type: "image/png" }] };
   return {
     title: full,
     description,

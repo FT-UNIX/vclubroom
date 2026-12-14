@@ -14,6 +14,8 @@ path = "src/main.rs"
 [dependencies]
 axum = { workspace = true, features = ["json", "tokio", "http1"] }
 calendar.workspace = true
+posts.workspace = true
+messages.workspace = true
 discovery.workspace = true
 domain = { workspace = true, features = ["serde"] }
 # musl's own malloc is slow and contended under tokio's thread pool; mimalloc replaces it (server only, never domain).

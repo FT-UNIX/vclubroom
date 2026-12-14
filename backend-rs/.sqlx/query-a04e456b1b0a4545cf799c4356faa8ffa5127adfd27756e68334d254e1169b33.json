@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE forum.posts SET status = 'DELETED', deleted_by = $2, deleted_at = $3, pinned = false,\n                                version = version + 1\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a04e456b1b0a4545cf799c4356faa8ffa5127adfd27756e68334d254e1169b33"
+}

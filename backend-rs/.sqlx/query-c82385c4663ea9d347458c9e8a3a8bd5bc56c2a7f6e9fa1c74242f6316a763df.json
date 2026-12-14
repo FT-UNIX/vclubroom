@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO chat.read_positions (user_id, channel_id, last_read_message_id)\n         VALUES ($1, $2, (SELECT coalesce(least($3::bigint, max(id)), max(id), 0) FROM chat.messages WHERE channel_id = $2))\n         ON CONFLICT (user_id, channel_id) DO UPDATE\n         SET last_read_message_id = greatest(chat.read_positions.last_read_message_id, EXCLUDED.last_read_message_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c82385c4663ea9d347458c9e8a3a8bd5bc56c2a7f6e9fa1c74242f6316a763df"
+}

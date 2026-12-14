@@ -73,6 +73,10 @@ pub async fn answer(
     if !found.accepts_answers(now) {
         return Err(Refusal::RsvpClosed.into());
     }
+    // #1142: someone blocked from the club can't answer its events; taking an answer back stays allowed
+    if status.is_some() && clubs::is_blocked(&mut *tx, found.club_id, actor.user).await? {
+        return Err(Refusal::ClubBlocked.into());
+    }
     match status {
         Some(status) => {
             sqlx::query!(
@@ -113,7 +117,8 @@ pub fn statuses(param: Option<&str>) -> Result<Vec<Answer>, ApiProblem> {
 }
 
 /// Who answered, by name, for readers of the space: going first, then interested, then not going, each by name
-/// without regard to case. People whose account is gone are left out.
+/// without regard to case. People whose account is gone are left out, and so is anyone across a block from the reader
+/// either way (#1334, VS-1); the event's counts stay the same for everyone.
 pub async fn attendees(
     conn: &mut PgConnection,
     actor: Actor,
@@ -122,7 +127,12 @@ pub async fn attendees(
 ) -> Result<Vec<AttendeeView>, Error> {
     let found = load(conn, event, false).await?;
     require_read(conn, found.space_id, actor).await?;
-    let names: Vec<String> = wanted.iter().map(|a| a.as_str().to_owned()).collect();
+    // #1119 (CE-3): who can't go is for the host (while still in the club) and the club's event managers only.
+    let sees_not_going = (found.created_by == actor.user
+        && clubs::is_active_member(&mut *conn, found.club_id, actor.user).await?)
+        || clubs::has_permission(&mut *conn, found.club_id, actor, clubs::Permission::EventManage).await?;
+    let names: Vec<String> =
+        wanted.iter().filter(|a| sees_not_going || **a != Answer::NotGoing).map(|a| a.as_str().to_owned()).collect();
     let rows = sqlx::query!(
         "SELECT user_id, status, updated_at FROM calendar.rsvps WHERE event_id = $1 AND status = ANY($2)",
         found.id,
@@ -130,6 +140,8 @@ pub async fn attendees(
     )
     .fetch_all(&mut *conn)
     .await?;
+    let hidden = identity::blocked_either_way(&mut *conn, actor.user).await?;
+    let rows: Vec<_> = rows.into_iter().filter(|r| !hidden.contains(&r.user_id)).collect();
     let ids: Vec<Uuid> = rows.iter().map(|r| r.user_id).collect();
     let mut people = identity::summaries(&mut *conn, &ids).await?;
     let mut out: Vec<AttendeeView> = rows
@@ -156,6 +168,67 @@ fn java_case_insensitive(a: &str, b: &str) -> Ordering {
         })
     };
     a.encode_utf16().map(fold).cmp(b.encode_utf16().map(fold))
+}
+
+/// How many of the first answers [`upcoming_in_club`] lists.
+pub const FIRST: i64 = 3;
+
+/// My GOING and INTERESTED answers to the club's scheduled events still to come: what leaving the club removes, as
+/// the hosts see it (`bridge::member_left` deletes every answer to a future event; a `NOT_GOING` one changes nothing
+/// anyone sees, and a cancelled event has no hosts waiting). Soonest first.
+///
+/// # Errors
+/// The database's.
+pub async fn upcoming_in_club(
+    conn: &mut PgConnection,
+    user: Uuid,
+    club: Uuid,
+    now: OffsetDateTime,
+) -> Result<crate::http::MyUpcomingRsvps, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"SELECT e.id, e.title, e.starts_at, r.status, e.created_by = $1 AS "hosting!", count(*) OVER () AS "total!"
+           FROM calendar.rsvps r JOIN calendar.events e ON e.id = r.event_id
+           WHERE r.user_id = $1 AND e.club_id = $2 AND e.status = 'SCHEDULED' AND e.starts_at > $3
+             AND r.status IN ('GOING', 'INTERESTED')
+           ORDER BY e.starts_at, e.id
+           LIMIT $4"#,
+        user,
+        club,
+        now,
+        FIRST
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let count = rows.first().map_or(0, |r| r.total);
+    let hosted_rows = sqlx::query!(
+        r#"SELECT id, title, starts_at, count(*) OVER () AS "total!" FROM calendar.events
+           WHERE created_by = $1 AND club_id = $2 AND status = 'SCHEDULED' AND starts_at > $3
+           ORDER BY starts_at, id LIMIT $4"#,
+        user,
+        club,
+        now,
+        FIRST
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let hosted_count = hosted_rows.first().map_or(0, |r| r.total);
+    let hosted = hosted_rows
+        .into_iter()
+        .map(|r| crate::http::HostedEvent { event_id: r.id, title: r.title, starts_at: r.starts_at })
+        .collect();
+    let first = rows
+        .into_iter()
+        .filter_map(|r| {
+            Some(crate::http::UpcomingRsvp {
+                event_id: r.id,
+                title: r.title,
+                starts_at: r.starts_at,
+                status: Answer::parse(&r.status)?,
+                hosting: r.hosting,
+            })
+        })
+        .collect();
+    Ok(crate::http::MyUpcomingRsvps { count, first, hosted_count, hosted })
 }
 
 #[cfg(test)]

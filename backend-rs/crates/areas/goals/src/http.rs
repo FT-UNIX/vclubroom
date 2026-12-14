@@ -194,9 +194,11 @@ pub struct TodayEntry {
 #[serde(rename_all = "camelCase")]
 pub struct Badge {
     pub kind: String,
-    pub club_id: Uuid,
-    pub club_slug: String,
-    pub club_name: String,
+    /// The club, and the goal's title, only when the viewer may know the club (#1092): otherwise all null, "A club
+    /// badge".
+    pub club_id: Option<Uuid>,
+    pub club_slug: Option<String>,
+    pub club_name: Option<String>,
     #[serde(with = "platform::instant")]
     pub earned_at: OffsetDateTime,
     pub goal_title: Option<String>,
@@ -244,4 +246,20 @@ mod tests {
             assert_eq!(date::parse(bad), None, "{bad}");
         }
     }
+}
+
+/// What leaving a club would remove from its goals (E81-S15, #985): the goals where I have something of my own,
+/// how many and the first few.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MyGoalProgress {
+    pub count: i64,
+    pub first: Vec<GoalRef>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoalRef {
+    pub goal_id: Uuid,
+    pub title: String,
 }

@@ -105,12 +105,22 @@ final class RateLimitFilter extends OncePerRequestFilter {
             if (!anonymous || !path.startsWith("/api/public/") || isLoopback(request.getRemoteAddr())) {
                 return List.of();
             }
-            if (path.startsWith("/api/public/password-reset") || path.startsWith("/api/public/support/")) {   // E37-S03, E37-S06                     // E37-S03: far fewer, per address
-                return List.of(new Bucket("ip:" + request.getRemoteAddr(), limits.anonymous()),
-                    new Bucket("password-resets:" + request.getRemoteAddr(), limits.passwordResets()));
+            String recovery = recoveryBucket(path);
+            if (recovery != null) {         // #1238: each form its own campus-sized bucket, refused while Redis is down
+                String address = pt.vclubroom.shared.web.ClientAddress.key(request.getRemoteAddr());   // #1546: IPv6 by /64
+                return List.of(new Bucket("ip:" + address, limits.anonymous(), true),
+                    new Bucket(recovery + address, limits.passwordResets(), true));
             }
-            return List.of(new Bucket("ip:" + request.getRemoteAddr(), limits.anonymous()));
+            return List.of(new Bucket("ip:" + pt.vclubroom.shared.web.ClientAddress.key(request.getRemoteAddr()), limits.anonymous()));
         });
+    }
+
+    /** The recovery form a public path belongs to, as its bucket's key prefix; null for any other path. */
+    static String recoveryBucket(String path) {
+        if (path.startsWith("/api/public/password-reset")) return "password-resets:";                  // E37-S03
+        if (path.startsWith("/api/public/support/")) return "cant-log-in:";                            // E37-S06
+        if (path.startsWith("/api/public/sign-in-link")) return "sign-in-link:";                       // #1221's links
+        return null;
     }
 
     @Override

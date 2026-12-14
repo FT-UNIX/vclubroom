@@ -4,11 +4,12 @@
  * marks a read scope that reaches other people's messages.
  */
 export const AREAS = [
+  // DE-10 (#1026): what each scope lets an app do, word for word on the consent page and in the token dialog
   { id: "profile", label: "Profile", description: "Your profile, and the people directory",
-    read: "See your name, picture, 42 login and status", write: "Change your profile and status" },
+    read: "See your profile and other people's profiles", write: "Change your profile and status" },
   { id: "clubs", label: "Clubs", description: "Spaces, channels, members, roles and invitations",
     read: "See the clubs you're in, their members, goals, emoji and badges",
-    write: "Change clubs you manage, including members, roles, invites and goals; check in to goals as you" },
+    write: "Act in your clubs as you: join and leave clubs, accept ownership invitations, change spaces, members, roles and invitations where you're allowed, and file and decide reports" },
   { id: "forum", label: "Forum", description: "Posts, comments and reactions",
     read: "Read posts and comments in clubs and Community you can see, including other people's",
     write: "Post and comment as you", note: "Includes other people's messages" },
@@ -18,9 +19,9 @@ export const AREAS = [
   { id: "events", label: "Events", description: "Events, RSVPs and calendars",
     read: "See events and your RSVPs", write: "Create events you're allowed to, and RSVP as you" },
   { id: "notifications", label: "Notifications", description: "Notifications and their preferences",
-    read: "See your notifications", write: "Mark them read" },
-  { id: "support", label: "Support", description: "Help & feedback requests",
-    read: "See your Help & feedback requests", write: "Send and reply to requests as you" },
+    read: "See your notifications and their settings, except Admin and Messages notifications", write: "Mark them read" },
+  { id: "support", label: "Support", description: "Help requests",
+    read: "See your help requests", write: "Send and reply to help requests as you" },
   { id: "media", label: "Uploads", description: "Pictures and files you've uploaded",
     read: "See pictures and files you uploaded", write: "Upload pictures and files as you" },
 ] as const satisfies readonly { id: string; label: string; description: string; read: string; write: string; note?: string }[];
@@ -34,9 +35,9 @@ export const NO_DIRECT_MESSAGES = "Apps can never read your direct messages.";
  */
 const FIRST_PARTY: Record<string, { area: string; description: string; access: string }> = {
   openid: {
-    area: "Sign-in",
+    area: "Log in with Clubroom",
     access: "know who you are",
-    description: "Your account id, Clubroom name and name, and how you logged in. Nothing in your clubs or messages.",
+    description: "Your account ID, Clubroom name and name, and how you logged in. Nothing in your clubs or messages.",
   },
   "clubs:roles": {
     area: "Your clubs",
@@ -49,9 +50,9 @@ const FIRST_PARTY: Record<string, { area: string; description: string; access: s
     description: "Whether your account is linked to 42 and active there, your 42 login (even if it's hidden on your profile) and your account status.",
   },
   "uc-os:connect": {
-    area: "Sign-in",
+    area: "Log in with Clubroom",
     access: "know who you are",
-    description: "Your account id, login and status, whether it's linked to 42, and how you signed in. Nothing in your clubs or messages.",
+    description: "Your account ID, Clubroom name and status, whether it's linked to 42, and how you logged in. Nothing in your clubs or messages.",
   },
 };
 
@@ -77,7 +78,7 @@ export function expiresAt(choice: ExpiryChoice, date: string, now = new Date()):
   return new Date(now.getTime() + Number(choice) * 24 * 60 * 60 * 1000).toISOString();
 }
 
-/** "Forum: read, write · Profile: read", in the areas' order, then first-party sign-in ("Sign-in: know who you are"). */
+/** "Forum: read, write · Profile: read", in the areas' order, then first-party sign-in ("Log in with Clubroom: know who you are"). */
 export function describeScopes(scopes: readonly string[]): string {
   return [
     ...AREAS.flatMap((area) => {

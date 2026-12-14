@@ -36,6 +36,8 @@ type Fonts = Awaited<ReturnType<typeof assets>>["fonts"];
 function render(element: React.ReactElement, fonts: Fonts) {
   return new ImageResponse(element, {
     ...OG_SIZE,
+    // #1467: an hour, as the share card: a renamed club, or one no longer public, doesn't linger in caches
+    headers: { "Cache-Control": "public, max-age=3600" },
     fonts: [
       { name: "Jersey 10", data: fonts.display, weight: 400, style: "normal" },
       { name: "Figtree", data: fonts.body, weight: 400, style: "normal" },
@@ -53,16 +55,13 @@ function Wordmark({ duck, size }: { duck: string; size: number }) {
   );
 }
 
-/** The preview of every public page that has no own: the wordmark, large, on the night background. */
-export async function siteImage(): Promise<ImageResponse> {
-  const { fonts, duck } = await assets();
-  return render(
-    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: NIGHT, fontFamily: "Jersey 10" }}>
-      <Wordmark duck={duck} size={168} />
-      <div style={{ marginTop: 40, width: 160, height: 10, background: DUCK }} />
-    </div>,
-    fonts,
-  );
+/** #1128: the design lead's share card (public/share-card.png, 1200 × 630), the site's preview image. */
+export const SHARE_CARD = "/share-card.png";
+
+/** The share card's bytes, for an image route that has nothing of its own to show (a club that isn't there). */
+export async function shareCard(): Promise<Response> {
+  const png = await readFile(path.join(process.cwd(), "public/share-card.png"));
+  return new Response(new Uint8Array(png), { headers: { "Content-Type": OG_TYPE, "Cache-Control": "public, max-age=3600" } });
 }
 
 /**

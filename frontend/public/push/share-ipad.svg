@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="The Safari toolbar at the top of an iPad, with the Share button ringed at the top right">
+  <!-- PU-2 step 1, iPad: Share is at the top right, next to the address field. -->
+  <rect x="8" y="8" width="224" height="104" rx="12" opacity=".35"/>
+  <rect x="8" y="8" width="224" height="30" rx="12" fill="currentColor" fill-opacity=".08" stroke="none"/>
+  <rect x="62" y="15" width="104" height="16" rx="5" fill="currentColor" fill-opacity=".1" stroke-opacity=".25"/>
+  <path d="M24 23h-6 M18 23l3-3 M18 23l3 3 M36 23h6 M42 23l-3-3 M42 23l-3 3" opacity=".6"/>
+  <g transform="translate(186 23)">
+    <circle r="13" stroke-width="5.5"/><circle r="13" stroke="#ffd23f" stroke-width="3"/>
+    <path d="M-4.5 -0.5h-2v8h13v-8h-2 M0 3v-10 M-3 -4.5l3-3 3 3"/>
+  </g>
+  <path d="M206 19h8 M206 23h8 M206 27h8" opacity=".6"/>
+  <rect x="24" y="50" width="192" height="50" rx="6" fill="currentColor" fill-opacity=".05" stroke-opacity=".2"/>
+</svg>

@@ -17,6 +17,9 @@ pub enum Caller {
     Anonymous,
     /// A session whose password step is done, waiting for the second factor: it can do nothing here.
     SecondFactorPending { user: UserId },
+    /// A session or token of someone still on a temporary password (#1081): until they choose their own, nothing
+    /// served here is for them (the change screen's routes are Java's).
+    PasswordChangeRequired { user: UserId },
     /// A signed-in browser. `admin` is false for an administrator held back until their second factor is set up,
     /// and `admin_held_back` says so.
     Session { user: UserId, admin: bool, admin_held_back: bool },
@@ -51,6 +54,7 @@ impl Caller {
             Some("anonymous") => Ok(Self::Anonymous),
             Some("invalid-token") => Ok(Self::InvalidToken),
             Some("second-factor-pending") => Ok(Self::SecondFactorPending { user: user()? }),
+            Some("password-change-required") => Ok(Self::PasswordChangeRequired { user: user()? }),
             Some("session") => Ok(Self::Session {
                 user: user()?,
                 admin: flag("x-vc-admin")?,
@@ -97,6 +101,27 @@ impl<S: Send + Sync> FromRequestParts<S> for Me {
     }
 }
 
+/// #1188 (SD-2, DE-1): for a handler of something sensitive (showing or resetting the calendar feed link): a session
+/// whose last sign-in or confirmation is under 10 minutes old. Otherwise a 403 `SIGN_IN_AGAIN`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecentProof(pub time::OffsetDateTime);
+
+/// How recent [`RecentProof`] must be (Java's `IdentityConfirmation.FRESH`).
+pub const FRESH_PROOF: time::Duration = time::Duration::minutes(10);
+
+impl<S: Send + Sync> FromRequestParts<S> for RecentProof {
+    type Rejection = EdgeError;
+
+    fn from_request_parts(parts: &mut Parts, _: &S) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
+        let at = parts.extensions.get::<RequestContext>().and_then(|c| c.last_proof);
+        std::future::ready(
+            at.filter(|at| *at + FRESH_PROOF >= time::OffsetDateTime::now_utc())
+                .map(RecentProof)
+                .ok_or(EdgeError::SignInAgain),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,6 +143,13 @@ mod tests {
         assert_eq!(
             Caller::from_trusted_headers(&headers(&[("x-vc-auth", "second-factor-pending"), ("x-vc-user-id", USER)])),
             Ok(Caller::SecondFactorPending { user })
+        );
+        assert_eq!(
+            Caller::from_trusted_headers(&headers(&[
+                ("x-vc-auth", "password-change-required"),
+                ("x-vc-user-id", USER)
+            ])),
+            Ok(Caller::PasswordChangeRequired { user })
         );
         assert_eq!(
             Caller::from_trusted_headers(&headers(&[

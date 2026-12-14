@@ -7,7 +7,8 @@ describe("safeReturnTo", () => {
     expect(safeReturnTo("/c/chess?tab=events")).toBe("/c/chess?tab=events");
   });
 
-  it.each([null, "", "https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)", "clubs"])(
+  it.each([null, "", "https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)", "clubs",
+    "/\t/evil.example", "/\n/evil.example", "/\r\\evil.example", "/\\\t\\evil.example"])(
     "falls back to / for %j",
     (value) => expect(safeReturnTo(value)).toBe("/"),
   );

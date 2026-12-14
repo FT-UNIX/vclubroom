@@ -1,7 +1,8 @@
 //! Who may read, post and moderate in a space: Java's `SpaceAccessEvaluator`, read-only over the `space`, `membership`
 //! and `groups` tables, for the areas that ask it (calendar from E61-S07). Java's rules, in order:
-//! - a space's read rule is `PUBLIC` (anyone signed in), `CLUB_MEMBERS` (the club's active members) or `GROUPS` (members
-//!   of any of its groups; a `GROUPS` rule without groups lets no one in);
+//! - a space's read rule is `PUBLIC` (anyone signed in), `CLUB_MEMBERS` (the club's active members) or `GROUPS` (the
+//!   club's active members who are in any of its groups: a rule only narrows who reads among members, #1082; a
+//!   `GROUPS` rule without groups lets no one in);
 //! - `SPACE_ACCESS_ALL` passes every rule, and administrators hold every permission (R-08);
 //! - an archived space is read only by administrators, the club's owners and those with `SPACE_MANAGE` (E47-S03);
 //! - writing needs an active club and a space that isn't archived (BR-02), then the write rule as well as the read
@@ -16,6 +17,7 @@ use crate::Actor;
 
 /// The answer to "what may this person do in this space?" (Java's `SpaceAccess`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // Java's record, answer for answer
 pub struct SpaceAccess {
     pub space: Uuid,
     pub club: Uuid,
@@ -24,6 +26,146 @@ pub struct SpaceAccess {
     pub can_read: bool,
     pub can_write: bool,
     pub can_moderate: bool,
+    /// Administrators, the club's owners and `SPACE_MANAGE` see what was archived (E47-S03).
+    pub sees_archived: bool,
+}
+
+/// A channel's kind (Java's `ChannelType`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelKind {
+    Forum,
+    Chat,
+}
+
+impl ChannelKind {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Forum => "FORUM",
+            Self::Chat => "CHAT",
+        }
+    }
+}
+
+/// The answer to "what may this person do in this channel?" (Java's `ChannelAccess`): its space's access, narrowed by
+/// the channel's own archival. An archived channel is read only by those who see archived spaces, and written by no
+/// one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelAccess {
+    pub channel: Uuid,
+    /// "FORUM" or "CHAT", as stored.
+    pub kind: String,
+    pub space: Uuid,
+    pub club: Uuid,
+    pub current_era: i32,
+    pub can_read: bool,
+    pub can_write: bool,
+    pub can_moderate: bool,
+}
+
+impl ChannelAccess {
+    #[must_use]
+    pub fn is(&self, kind: ChannelKind) -> bool {
+        self.kind == kind.as_str()
+    }
+
+    /// BR-15: content of earlier eras is read-only.
+    #[must_use]
+    pub fn is_current_era(&self, era: i32) -> bool {
+        era == self.current_era
+    }
+}
+
+/// The access of one channel; None when there's no such channel or space (Java's `CHANNEL_NOT_FOUND`,
+/// `SPACE_NOT_FOUND`: the channel's space always exists).
+///
+/// # Errors
+/// The database's.
+pub async fn channel(
+    conn: &mut PgConnection,
+    channel: Uuid,
+    actor: Actor,
+) -> Result<Option<ChannelAccess>, sqlx::Error> {
+    let Some(row) = sqlx::query!(
+        r#"SELECT space_id, type AS kind, archived_at IS NOT NULL AS "archived!" FROM space.channels WHERE id = $1"#,
+        channel
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let Some(space) = access(conn, row.space_id, actor).await? else {
+        return Ok(None);
+    };
+    Ok(Some(narrowed(channel, row.kind, row.archived, &space)))
+}
+
+/// A space's access narrowed by its channel's own archival: an archived channel is read only by those who see
+/// archived things, and written and moderated by no one.
+fn narrowed(channel: Uuid, kind: String, archived: bool, space: &SpaceAccess) -> ChannelAccess {
+    let can_read = space.can_read && (!archived || space.sees_archived);
+    ChannelAccess {
+        channel,
+        kind,
+        space: space.space,
+        club: space.club,
+        current_era: space.current_era,
+        can_read,
+        can_write: can_read && space.can_write && !archived,
+        can_moderate: can_read && space.can_moderate && !archived,
+    }
+}
+
+/// The access of each of these channels, with one evaluation of their spaces; a channel that doesn't exist is left
+/// out.
+///
+/// # Errors
+/// The database's.
+pub async fn channels(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+    actor: Actor,
+) -> Result<HashMap<Uuid, ChannelAccess>, sqlx::Error> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = sqlx::query!(
+        r#"SELECT id, space_id, type AS kind, archived_at IS NOT NULL AS "archived!" FROM space.channels
+           WHERE id = ANY($1)"#,
+        ids
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let spaces: Vec<Uuid> = rows.iter().map(|r| r.space_id).collect::<HashSet<_>>().into_iter().collect();
+    let access = evaluate_all(conn, &spaces, actor).await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| access.get(&r.space_id).map(|space| (r.id, narrowed(r.id, r.kind, r.archived, space))))
+        .collect())
+}
+
+/// The club's channels of this kind this person can read (Java's `readableChannels`): an archived channel only for
+/// those who see archived things (#1078).
+///
+/// # Errors
+/// The database's.
+pub async fn readable_channels(
+    conn: &mut PgConnection,
+    club: Uuid,
+    actor: Actor,
+    kind: ChannelKind,
+) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let ids: Vec<Uuid> = sqlx::query_scalar!(
+        "SELECT c.id FROM space.channels c JOIN space.spaces s ON s.id = c.space_id
+         WHERE s.club_id = $1 AND c.type = $2",
+        club,
+        kind.as_str()
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    // #1078: the channel's own archival counts, not only its space's.
+    Ok(channels(conn, &ids, actor).await?.into_values().filter(|c| c.can_read).map(|c| c.channel).collect())
 }
 
 /// The permissions someone holds in a club through an active membership's roles.
@@ -31,6 +173,8 @@ pub struct SpaceAccess {
 struct Held {
     member: bool,
     owner: bool,
+    /// #1142: blocked from the club, so nothing there is writable to them, whatever the space's rule.
+    blocked: bool,
     permissions: HashSet<String>,
 }
 
@@ -123,18 +267,26 @@ fn evaluate(space: &Space, actor: Actor, held: &Held, groups: &HashSet<Uuid>) ->
     let passes = |rule: Rule<'_>| match rule.level {
         "PUBLIC" => true,
         "CLUB_MEMBERS" => held.member,
-        "GROUPS" => rule.groups.iter().any(|g| groups.contains(g)),
+        "GROUPS" => held.member && rule.groups.iter().any(|g| groups.contains(g)),
         _ => false,
     };
     let bypass = held.has(actor, "SPACE_ACCESS_ALL");
     let sees_archived = actor.admin || held.owner || held.has(actor, "SPACE_MANAGE");
     let can_read =
         (bypass || passes(Rule { level: &space.read.0, groups: &space.read.1 })) && (!space.archived || sees_archived);
-    let writable = space.club_active && !space.archived;
+    let writable = space.club_active && !space.archived && !held.blocked;
     let can_write =
         writable && (bypass || (can_read && passes(Rule { level: &space.write.0, groups: &space.write.1 })));
     let can_moderate = writable && can_read && held.has(actor, "CONTENT_MODERATE");
-    SpaceAccess { space: space.id, club: space.club, current_era: space.current_era, can_read, can_write, can_moderate }
+    SpaceAccess {
+        space: space.id,
+        club: space.club,
+        current_era: space.current_era,
+        can_read,
+        can_write,
+        can_moderate,
+        sees_archived,
+    }
 }
 
 /// What someone holds in each of these clubs, through active memberships.
@@ -151,9 +303,19 @@ async fn held(conn: &mut PgConnection, user: Uuid, clubs: &[Uuid]) -> Result<Has
         user,
         clubs
     )
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     let mut held: HashMap<Uuid, Held> = HashMap::new();
+    let blocked = sqlx::query_scalar!(
+        "SELECT club_id FROM membership.club_blocks WHERE user_id = $1 AND club_id = ANY($2)",
+        user,
+        clubs
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for club in blocked {
+        held.entry(club).or_default().blocked = true;
+    }
     for r in rows {
         let h = held.entry(r.club_id).or_default();
         h.member = true;
@@ -199,7 +361,24 @@ mod tests {
     }
 
     fn member(permissions: &[&str]) -> Held {
-        Held { member: true, owner: false, permissions: permissions.iter().map(|p| (*p).to_owned()).collect() }
+        Held {
+            member: true,
+            owner: false,
+            blocked: false,
+            permissions: permissions.iter().map(|p| (*p).to_owned()).collect(),
+        }
+    }
+
+    /// #1142 (#493): someone blocked from the club still reads its public spaces, but writes nowhere in it.
+    #[test]
+    fn a_club_block_leaves_public_spaces_readable_and_nothing_writable() {
+        let none = HashSet::new();
+        let mut open = space("PUBLIC", vec![], false);
+        open.write = ("PUBLIC".to_owned(), vec![]);
+        let blocked = Held { blocked: true, ..Held::default() };
+        assert!(evaluate(&open, person(false), &Held::default(), &none).can_write, "public write: anyone logged in");
+        let seen = evaluate(&open, person(false), &blocked, &none);
+        assert!(seen.can_read && !seen.can_write, "blocked: reads, can't write");
     }
 
     #[test]
@@ -213,6 +392,8 @@ mod tests {
         assert!(evaluate(&space("CLUB_MEMBERS", vec![], false), person(false), &member(&[]), &none).can_read);
         assert!(!evaluate(&space("GROUPS", vec![g], false), person(false), &member(&[]), &none).can_read);
         assert!(evaluate(&space("GROUPS", vec![g], false), person(false), &member(&[]), &in_g).can_read);
+        // #1082: a campus group doesn't let someone who isn't in the club in.
+        assert!(!evaluate(&space("GROUPS", vec![g], false), person(false), &outsider, &in_g).can_read);
         // A GROUPS rule without groups lets no one in, but SPACE_ACCESS_ALL and administrators pass every rule.
         assert!(!evaluate(&space("GROUPS", vec![], false), person(false), &member(&[]), &in_g).can_read);
         assert!(
@@ -227,7 +408,7 @@ mod tests {
         let archived = space("PUBLIC", vec![], true);
         assert!(!evaluate(&archived, person(false), &member(&[]), &none).can_read);
         assert!(evaluate(&archived, person(false), &member(&["SPACE_MANAGE"]), &none).can_read);
-        let owner = Held { member: true, owner: true, permissions: HashSet::new() };
+        let owner = Held { member: true, owner: true, ..Held::default() };
         let seen = evaluate(&archived, person(false), &owner, &none);
         assert!(seen.can_read && !seen.can_write && !seen.can_moderate, "archived: read-only");
         assert!(evaluate(&archived, person(true), &Held::default(), &none).can_read);

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO forum.read_positions (user_id, channel_id, read_at) VALUES ($1, $2, now())\n         ON CONFLICT (user_id, channel_id)\n         DO UPDATE SET read_at = greatest(forum.read_positions.read_at, excluded.read_at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e5628ca99ed0cb80128b5f3a184f3e14a5c459e2bea6de5ae238006c8228521a"
+}

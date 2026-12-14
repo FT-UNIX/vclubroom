@@ -100,6 +100,47 @@ class PresenceIntegrationTests {
         as(ana, put("/api/me/status"), "{\"mode\":\"AUTO\",\"emoji\":\"ab\"}").andExpect(jsonPath("$.code").value("STATUS_EMOJI_INVALID"));
     }
 
+    /** #1190 (FC-10), as Rust's presence: only friends see when Busy ends, and Busy with the app closed. */
+    @Test
+    void friendsSeeWhenBusyEnds() throws Exception {
+        User rui = person("Rui");
+        User ana = person("Ana");
+        User eva = person("Eva");
+        String asked = as(rui, post("/api/me/friend-requests"), "{\"userId\":\"" + ana.id() + "\"}")
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String request = com.jayway.jsonpath.JsonPath.read(asked, "$.requestId");
+        as(ana, post("/api/me/friend-requests/" + request + "/accept"), "{}").andExpect(status().isNoContent());
+        String set = as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\"}").andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String until = com.jayway.jsonpath.JsonPath.read(set, "$.busyUntil");
+
+        presenceOf(ana, rui).andExpect(jsonPath("$[0].state").value("BUSY"))        // no heartbeat: a friend still sees it
+            .andExpect(jsonPath("$[0].busyUntil").value(until));
+        presenceOf(eva, rui).andExpect(jsonPath("$[0].state").value("OFFLINE"))
+            .andExpect(jsonPath("$[0].busyUntil").doesNotExist());
+        as(rui, put("/api/me/presence"), "{\"active\":true}").andExpect(status().isNoContent());
+        presenceOf(eva, rui).andExpect(jsonPath("$[0].state").value("BUSY"))
+            .andExpect(jsonPath("$[0].busyUntil").doesNotExist());                     // not a friend: Busy, no end
+        presenceOf(rui, rui).andExpect(jsonPath("$[0].busyUntil").value(until));       // my own
+    }
+
+    /** #1575: "Until tomorrow at 18:00" works, and saving Busy again (a new status text) keeps its end. */
+    @Test
+    void busyUntilTomorrowAtSixAndSavingAgainKeepsTheEnd() throws Exception {
+        User rui = person("Rui");
+        java.time.ZoneId lisbon = java.time.ZoneId.of("Europe/Lisbon");
+        java.time.LocalDate clubDay = Instant.now().atZone(lisbon).toLocalDateTime().minusHours(4).toLocalDate();   // turns at 04:00
+        Instant expected = clubDay.plusDays(1).atTime(18, 0).atZone(lisbon).toInstant();
+        String set = as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\",\"duration\":\"TOMORROW_18\"}").andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertThat(Instant.parse(com.jayway.jsonpath.JsonPath.read(set, "$.busyUntil"))).isEqualTo(expected);
+        String again = as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\",\"text\":\"Exams\"}").andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertThat(Instant.parse(com.jayway.jsonpath.JsonPath.read(again, "$.busyUntil"))).isEqualTo(expected);   // not 04:00
+        as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\",\"duration\":\"FOREVER\"}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("Choose For 1 hour, For 4 hours, Until 04:00, Until tomorrow at 18:00 or Until I turn it off."));
+    }
+
     @Test
     void busyPeopleGetNotificationsInTheAppButNotByEmail() throws Exception {
         User ana = person("Ana");
@@ -126,6 +167,7 @@ class PresenceIntegrationTests {
             .andExpect(jsonPath("$.mode").value("BUSY")).andExpect(jsonPath("$.busyUntil").isNotEmpty());
         as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\",\"duration\":\"UNTIL_TURNED_OFF\"}")
             .andExpect(jsonPath("$.busyUntil").doesNotExist());
+        as(rui, put("/api/me/status"), "{\"mode\":\"AUTO\"}").andExpect(status().isOk());   // #1575: only a new Busy gets 4 a.m.
         String body = as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\"}").andReturn().getResponse().getContentAsString();
         java.time.Instant until = java.time.Instant.parse(com.jayway.jsonpath.JsonPath.read(body, "$.busyUntil"));
         org.assertj.core.api.Assertions.assertThat(until.atZone(java.time.ZoneId.of("Europe/Lisbon")).getHour()).isEqualTo(4);

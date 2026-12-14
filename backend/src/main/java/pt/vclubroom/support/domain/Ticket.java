@@ -32,6 +32,9 @@ public class Ticket {
     @Column(name = "contact_email")
     private String contactEmail;
 
+    @Column(name = "cant_log_in_reason")
+    private String cantLogInReason;                               // #1251: LOST_42, NO_PASSWORD, FORGOT_PASSWORD or OTHER
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TicketType type;
@@ -64,6 +67,9 @@ public class Ticket {
     @Column(name = "tracker_last_error")
     private String trackerLastError;
 
+    @Column(name = "tracker_refused_at")
+    private Instant trackerRefusedAt;                         // #1200: the tracker refused this ticket (not the tracker down)
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -92,9 +98,11 @@ public class Ticket {
     }
 
     /** E37-S06: from someone who can't sign in; the team answers by email. */
-    public static Ticket openCantLogIn(long number, String title, String description, String contactEmail, Instant now) {
+    public static Ticket openCantLogIn(long number, String title, String description, String contactEmail, String reason,
+                                       Instant now) {
         Ticket t = open(number, null, TicketType.CANT_LOG_IN, title, description, null, null, now);
         t.contactEmail = contactEmail;
+        t.cantLogInReason = reason;
         return t;
     }
 
@@ -122,6 +130,7 @@ public class Ticket {
     public void sentToTracker(int issue, Instant now) {
         this.trackerIssue = issue;
         this.trackerLastError = null;
+        this.trackerRefusedAt = null;
         this.trackerNextAttemptAt = null;
         if (status == TicketStatus.RECEIVED) {
             this.status = TicketStatus.OPEN;
@@ -149,6 +158,12 @@ public class Ticket {
 
     /** One more failed attempt; the next one waits 1, 2, 4… minutes, at most an hour. */
     public void trackerFailed(String error, Instant now) {
+        trackerFailed(error, now, false);
+    }
+
+    /** #1200: refused, it keeps being tried (hourly) but no longer counts as the sync being late; Health lists it. */
+    public void trackerFailed(String error, Instant now, boolean refused) {
+        this.trackerRefusedAt = refused ? now : null;
         this.trackerAttempts++;
         this.trackerLastError = error;
         long minutes = Math.min(MAX_BACKOFF_MINUTES, 1L << Math.min(trackerAttempts - 1, 6));

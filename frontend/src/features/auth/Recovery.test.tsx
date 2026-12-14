@@ -28,14 +28,21 @@ describe("Recovery through support (E37-S06)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/public/support/cant-log-in",
       { body: expect.objectContaining({ fortyTwoLogin: "alogin", email: "ana@example.test", what: "FORGOT_PASSWORD" }) }));
-    expect(await screen.findByText(/will email ana@example.test/)).toBeTruthy();
+    // HS-2 (#1200): the reference to quote
+    expect((await screen.findByRole("status")).textContent).toBe("Request sent. We'll email you at ana@example.test.");   // #1546: no number
+  });
+
+  it("comes from the second-factor page's lost-phone link with that reason chosen (SR-1b)", () => {
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/cant-log-in?what=LOST_2FA"><CantLogInPage /></TestRouter></QueryClientProvider>);
+    expect((screen.getByRole("radio", { name: "I lost my phone and my recovery codes" }) as HTMLInputElement).getAttribute("aria-checked")
+      ?? String((screen.getByRole("radio", { name: "I lost my phone and my recovery codes" }) as HTMLInputElement).checked)).toBe("true");
   });
 
   it("after a temporary password, the person picks their own before anything else", async () => {
     vi.mocked(api.PUT).mockResolvedValue({ data: {} } as never);
     wrap(<ChooseNewPasswordGate me={{ id: "u1", passwordChangeRequired: true }} />);
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "my-own-password-1" } });
-    fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "my-own-password-1" } });
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "my-own-password-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/sign-in-methods/temporary-password", { body: { newPassword: "my-own-password-1" } }));
   });

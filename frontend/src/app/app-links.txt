@@ -5,6 +5,7 @@
 /
 /login
 /login/two-factor
+/sign-in-link
 /reset-password
 /oauth/consent
 /posts/:postId
@@ -12,6 +13,7 @@
 /c/:slug
 /c/:slug/settings/requests
 /c/:slug/settings/reports
+/c/:slug/settings/invites
 /c/:slug/goals/:goalId
 /clubs
 /clubs/new
@@ -19,6 +21,7 @@
 /invite/:token
 /u/:handle
 /people/:tab
+/messages
 /messages/:id
 /support/:number
 /community
@@ -28,8 +31,10 @@
 /admin/revivals
 /admin/reports
 /admin/people/:id
+/admin/settings
 /settings/profile
 /settings/notifications
 /rules
 /settings/security
 /settings/developer
+/settings/calendar

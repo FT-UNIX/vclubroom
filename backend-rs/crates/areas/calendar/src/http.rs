@@ -20,7 +20,10 @@ pub struct EventView {
     pub title: String,
     pub description: Option<String>,
     pub location: Option<String>,
+    /// #1119: only for people going, the host and event managers; the others see `hasOnlineUrl`.
     pub online_url: Option<String>,
+    /// Whether the event has a meeting link, shown or not (#1119: "Answer Going to see the link").
+    pub has_online_url: bool,
     #[serde(with = "platform::instant")]
     pub starts_at: OffsetDateTime,
     #[serde(with = "platform::instant")]
@@ -157,6 +160,14 @@ pub struct AnswerRequest {
 pub struct RangeParams {
     pub from: Option<String>,
     pub to: Option<String>,
+    pub scope: Option<String>,
+}
+
+/// #1180: a "next events" lookup's start (`after`, default now), `limit` (1 to 10, default 3) and `scope`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct NextParams {
+    pub after: Option<String>,
+    pub limit: Option<String>,
     pub scope: Option<String>,
 }
 
@@ -374,4 +385,38 @@ mod tests {
         assert!(!web_address_or_empty("https://") && !web_address_or_empty("https://a\nb"));
         assert!(!web_address_or_empty(" https://a") && !web_address_or_empty("HTTPS://a"));
     }
+}
+
+/// What leaving a club would remove from the calendar (E81-S15, #985): my answers to its events still to come, how
+/// many and the first few, soonest first.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MyUpcomingRsvps {
+    pub count: i64,
+    pub first: Vec<UpcomingRsvp>,
+    /// #985 (LC-1): the club's events still to come that I host (answered or not), how many and the first few,
+    /// soonest first: leaving gives them to another host.
+    pub hosted_count: i64,
+    pub hosted: Vec<HostedEvent>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostedEvent {
+    pub event_id: Uuid,
+    pub title: String,
+    #[serde(with = "platform::instant")]
+    pub starts_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpcomingRsvp {
+    pub event_id: Uuid,
+    pub title: String,
+    #[serde(with = "platform::instant")]
+    pub starts_at: OffsetDateTime,
+    pub status: Answer,
+    /// #985: I host this event.
+    pub hosting: bool,
 }

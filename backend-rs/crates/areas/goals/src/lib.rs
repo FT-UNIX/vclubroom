@@ -55,8 +55,12 @@ impl Refusal {
             Self::ClubNotActive => (422, "CLUB_NOT_ACTIVE", "This club is archived: its goals can't change."),
             Self::Ended => (422, "GOAL_ENDED", "This goal has ended."),
             Self::Title => (400, "GOAL_TITLE", "A goal needs a title of up to 120 characters."),
-            Self::KindInvalid => (400, "GOAL_KIND_INVALID", "A goal has milestones, a checklist, or is a challenge."),
-            Self::CadenceInvalid => (400, "GOAL_CADENCE_INVALID", "A challenge is daily or weekly."),
+            Self::KindInvalid => {
+                (400, "GOAL_KIND_INVALID", "Pick what kind of goal this is: milestones, a checklist or a challenge.")
+            }
+            Self::CadenceInvalid => {
+                (400, "GOAL_CADENCE_INVALID", "Pick how often people check in: every day or every week.")
+            }
             Self::ProgressInvalid => (400, "GOAL_PROGRESS_INVALID", "Progress is personal or shared."),
             Self::Items => (400, "GOAL_ITEMS", "A goal has 1 to 50 items."),
             Self::ItemTitle => (400, "GOAL_ITEM_TITLE", "Each item needs a title of up to 160 characters."),
@@ -67,7 +71,7 @@ impl Refusal {
                 (400, "GOAL_LEADERBOARD_CHALLENGES_ONLY", "Only challenges can have a leaderboard.")
             }
             Self::LeaderboardOff => (422, "GOAL_LEADERBOARD_OFF", "This challenge has no leaderboard."),
-            Self::NotJoined => (422, "GOAL_NOT_JOINED", "Join the challenge first."),
+            Self::NotJoined => (422, "GOAL_NOT_JOINED", "Join this challenge first."),
         };
         Problem::new(status, code, detail)
     }
@@ -77,6 +81,8 @@ impl Refusal {
 pub enum Error {
     Db(sqlx::Error),
     Refused(Refusal),
+    /// #1518: the discussion thread isn't one of this club's posts that the manager reads; the club's name.
+    ThreadInvalid(String),
 }
 
 impl From<sqlx::Error> for Error {
@@ -96,6 +102,10 @@ impl From<Error> for ApiProblem {
         match e {
             Error::Db(e) => e.into(),
             Error::Refused(r) => r.problem().into(),
+            Error::ThreadInvalid(club) => {
+                Problem::new(400, "THREAD_INVALID", format!("That post isn't in {club}. Pick one of {club}'s posts."))
+                    .into()
+            }
         }
     }
 }
@@ -120,6 +130,7 @@ pub fn routes() -> ApiRoutes<AppState> {
         .put("/api/goal-items/{itemId}/done", ClubsWrite, tick)
         .delete("/api/goal-items/{itemId}/done", ClubsWrite, untick)
         .get("/api/clubs/{clubId}/goal-deadlines", ClubsRead, club_deadlines)
+        .get("/api/clubs/{clubId}/my-goal-progress", ClubsRead, my_goal_progress)
         .get("/api/me/goal-deadlines", ClubsRead, my_deadlines)
         .get("/api/me/goals/today", ClubsRead, today)
         .get("/api/users/{userId}/badges", ProfileRead, badges_of)
@@ -294,6 +305,16 @@ async fn my_deadlines(
     let (from, to) = range(&r)?;
     let mut conn = state.pool.acquire().await?;
     Ok(Json(calendar::mine(&mut conn, me.0, from, to).await?))
+}
+
+/// What leaving the club would remove from my goals (#985): zero for a club I have nothing in, or none at all.
+async fn my_goal_progress(
+    State(state): State<AppState>,
+    Me(me): Me,
+    PathParam(club): PathParam<Uuid>,
+) -> Answer<http::MyGoalProgress> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(events::progress_in_club(&mut conn, me.0, club).await?))
 }
 
 async fn today(State(state): State<AppState>, Me(me): Me) -> Answer<Vec<http::TodayEntry>> {

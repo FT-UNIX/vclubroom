@@ -86,7 +86,7 @@ class EventIntegrationTests {
     @BeforeEach
     void aClubWithTwoSpaces() throws Exception {
         clubId = clubs.requestCreation(new Actor(founder, false),
-            new CreateClubCommand("Chess " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+            new CreateClubCommand("Chess " + TestRequests.suffix(), null, null, "Games", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
         await().atMost(Duration.ofSeconds(10)).until(() ->
             authorization.isOwner(clubId, founder) && !spaces.findByClubIdOrderByPositionAsc(clubId).isEmpty());
@@ -111,6 +111,27 @@ class EventIntegrationTests {
         String body = send(post("/api/clubs/{id}/events", clubId), founder, eventJson(spaceId, start, start.plus(Duration.ofHours(3))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return JsonPath.read(body, "$.id");
+    }
+
+    @Autowired
+    pt.vclubroom.calendar.application.RsvpService rsvpService;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** #1142 review: someone blocked from the club can't answer its events, even in a PUBLIC space; withdrawing stays. */
+    @Test
+    void someoneBlockedFromTheClubCantAnswerItsEvents() throws Exception {
+        UUID id = UUID.fromString(schedule(general));
+        Actor them = new Actor(stranger, false);
+        rsvpService.answer(them, id, pt.vclubroom.calendar.api.RsvpStatus.GOING);
+        jdbc.update("insert into membership.club_blocks (club_id, user_id, blocked_by, blocked_at) values (?, ?, ?, now())",
+            clubId, stranger, founder);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> rsvpService.answer(them, id, pt.vclubroom.calendar.api.RsvpStatus.INTERESTED))
+            .isInstanceOf(pt.vclubroom.shared.error.ForbiddenException.class)
+            .hasMessage("You can't answer this club's events.");
+        rsvpService.withdraw(them, id);
     }
 
     @Test
@@ -148,7 +169,7 @@ class EventIntegrationTests {
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_EVENT_TIMES"));
 
         UUID otherClub = clubs.requestCreation(new Actor(founder, false),
-            new CreateClubCommand("Go " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+            new CreateClubCommand("Go " + TestRequests.suffix(), null, null, "Games", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), otherClub);
         await().atMost(Duration.ofSeconds(10)).until(() -> !spaces.findByClubIdOrderByPositionAsc(otherClub).isEmpty());
         UUID foreignSpace = spaces.findByClubIdOrderByPositionAsc(otherClub).getFirst().id();

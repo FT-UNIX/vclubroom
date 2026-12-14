@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, messageKeys } from "./Composer";
+import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, isEmojiShortcut, messageKeys } from "./Composer";
 
 // The full picker, cut down to two emoji: what matters here is what the composer does with a pick.
 vi.mock("emoji-picker-react", () => ({
@@ -52,6 +52,44 @@ describe("the chat composer (E58-S04)", () => {
     expect(onSend).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: "Enter" });
     expect(onSend).toHaveBeenCalledWith("row 3");
+  });
+
+  it("on a phone's own keyboard, Return is a new line and only Send sends; a hardware keyboard still sends (MS-5, #1176)", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList);
+    const screenHeight = window.screen.height;
+    const innerHeight = window.innerHeight;
+    try {
+      const onSend = vi.fn();
+      render(<Box onSend={onSend} />);
+      const box = screen.getByRole("textbox");
+      fireEvent.change(box, { target: { value: "row 3" } });
+      Object.defineProperty(window, "innerHeight", { value: 400, configurable: true });       // the keyboard took the rest
+      Object.defineProperty(window.screen, "height", { value: 800, configurable: true });
+      expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(true);                             // not prevented: a new line
+      expect(onSend).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(onSend).toHaveBeenCalledWith("row 3");
+
+      fireEvent.change(box, { target: { value: "row 4" } });
+      Object.defineProperty(window, "innerHeight", { value: 780, configurable: true });       // a tablet with a keyboard case
+      fireEvent.keyDown(box, { key: "Enter" });
+      expect(onSend).toHaveBeenCalledWith("row 4");
+    } finally {
+      vi.unstubAllGlobals();
+      Object.defineProperty(window, "innerHeight", { value: innerHeight, configurable: true });
+      Object.defineProperty(window.screen, "height", { value: screenHeight, configurable: true });
+    }
+  });
+
+  it("keeps the cursor in the field when Send is pressed while writing (#1176)", () => {
+    render(<Box onSend={() => {}} />);
+    const box = screen.getByRole("textbox");
+    box.focus();
+    fireEvent.change(box, { target: { value: "row 3" } });
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(fireEvent.pointerDown(send)).toBe(false);                         // the press doesn't take focus
+    fireEvent.click(send);
+    expect(document.activeElement).toBe(box);
   });
 
   it("says Send waits for uploads", () => {
@@ -110,5 +148,28 @@ describe("the chat composer (E58-S04)", () => {
     } finally {
       window.matchMedia = matchMedia;
     }
+  });
+
+  it("is the sheet too where the popover wouldn't fit above the button (TL-10, #1089)", async () => {
+    render(<Box onSend={() => {}} />);
+    const button = screen.getByRole("button", { name: "Add an emoji" });
+    button.getBoundingClientRect = () => ({ top: 200, bottom: 236, height: 36, left: 0, right: 36, width: 36, x: 0, y: 200, toJSON() {} });
+    fireEvent.click(button);
+    const sheet = await screen.findByRole("dialog", { name: "Pick an emoji" });
+    expect(sheet.hasAttribute("data-emoji-sheet")).toBe(true);
+  });
+});
+
+describe("the emoji shortcut (R7F-10)", () => {
+  const key = (mods: { ctrlKey?: boolean; metaKey?: boolean }) => ({ ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, key: "e", ...mods });
+
+  it("is ⌘E on Apple devices, where Ctrl+E stays end of line", () => {
+    expect(isEmojiShortcut(key({ metaKey: true }), true)).toBe(true);
+    expect(isEmojiShortcut(key({ ctrlKey: true }), true)).toBe(false);
+  });
+
+  it("is Ctrl+E elsewhere", () => {
+    expect(isEmojiShortcut(key({ ctrlKey: true }), false)).toBe(true);
+    expect(isEmojiShortcut(key({ metaKey: true }), false)).toBe(false);
   });
 });

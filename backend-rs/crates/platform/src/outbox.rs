@@ -147,6 +147,16 @@ pub async fn claim(pool: &PgPool, target: Target, batch: i64, lease: Duration) -
     Ok(rows.into_iter().map(|r| Delivery { id: r.id, kind: r.kind, payload: r.payload, attempt: r.attempts }).collect())
 }
 
+/// #1543: removes a handled row at once instead of keeping it for the cleanup's retention, for payloads that carry a
+/// secret (a login or reset link's token). [`settle`] then finds nothing to mark.
+///
+/// # Errors
+/// The database's.
+pub async fn forget(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM outbox.messages WHERE id = $1", id).execute(pool).await?;
+    Ok(())
+}
+
 /// Records a handler's result.
 pub async fn settle(
     pool: &PgPool,

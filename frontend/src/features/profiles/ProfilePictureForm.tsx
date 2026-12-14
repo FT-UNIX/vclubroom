@@ -2,13 +2,16 @@ import { Link } from "@/shared/navigation";
 import { ChevronDownIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useMe } from "@/features/auth";
-import { uploadMedia } from "@/features/media";
+import { fileProblem, IMAGE_ACCEPT, PICTURE_HINT, tooBig, uploadMedia, UploadTooLarge } from "@/features/media";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useChoosePicture, useDeleteUploadedPicture, useMyPicture, useUploadPicture } from "./api";
 import { PictureCropDialog } from "./PictureCropDialog";
+import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { toastError } from "@/shared/ui/toastError";
 
 const SOURCE_TEXT = { FORTY_TWO: "From your 42 profile", UPLOAD: "Uploaded by you", INITIALS: "Initials" } as const;
 
@@ -26,8 +29,11 @@ export function ProfilePictureForm() {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);     // IV14-1: at the picker, before anything uploads
   const source = picture?.source ?? "INITIALS";
-  const failed = (e: Error) => toast.error(e.message);
+  const failed = (e: Error) => toastError(e, "change your picture");
+  const changed = () => toast.success("Picture changed.");
+  const [deleting, setDeleting] = useState(false);
 
   /** Initials now, with Undo back to what showed before (as links do). */
   function removePicture() {
@@ -35,7 +41,7 @@ export function ProfilePictureForm() {
     choose.mutate("INITIALS", {
       onError: failed,
       onSuccess: () => toast("Picture removed.", {
-        duration: 5000, action: { label: "Undo", onClick: () => choose.mutate(before, { onError: failed }) },
+        duration: UNDO_MS, action: { label: "Undo", onClick: () => choose.mutate(before, { onError: failed }) },
       }),
     });
   }
@@ -46,9 +52,9 @@ export function ProfilePictureForm() {
       const mediaId = await uploadMedia(cropped, "PROFILE_PICTURE");
       await upload.mutateAsync(mediaId);
       setFile(null);
-      toast.success("Picture updated.");
+      toast.success("Picture changed.");                         // SM-2's wording for every picture choice
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't upload the picture.");
+      toast.error(e instanceof UploadTooLarge ? tooBig(cropped.name, "image") : "Couldn't upload the picture. Try again.");
     } finally {
       setUploading(false);
     }
@@ -72,17 +78,16 @@ export function ProfilePictureForm() {
             <DropdownMenuContent align="start">
               <DropdownMenuItem onClick={() => input.current?.click()}>Upload a picture</DropdownMenuItem>
               {picture?.fortyTwoUrl && source !== "FORTY_TWO" && (
-                <DropdownMenuItem onClick={() => choose.mutate("FORTY_TWO", { onError: failed })}>Use my 42 picture</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => choose.mutate("FORTY_TWO", { onError: failed, onSuccess: changed })}>Use my 42 picture</DropdownMenuItem>
               )}
               {picture?.uploadedUrl && source !== "UPLOAD" && (
-                <DropdownMenuItem onClick={() => choose.mutate("UPLOAD", { onError: failed })}>Use my uploaded picture</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => choose.mutate("UPLOAD", { onError: failed, onSuccess: changed })}>Use my uploaded picture</DropdownMenuItem>
               )}
               {picture?.uploadedUrl && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onClick={() => deleteUpload.mutate(undefined, {
-                    onSuccess: () => toast.success("Uploaded picture deleted."), onError: failed,
-                  })}>Delete uploaded picture</DropdownMenuItem>
+                  {/* R7B-7: never on one click; it's gone for good */}
+                  <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>Delete uploaded picture…</DropdownMenuItem>
                 </>
               )}
             </DropdownMenuContent>
@@ -93,12 +98,24 @@ export function ProfilePictureForm() {
           )}
         </div>
       </div>
+      {problem && <p role="alert" className="text-sm text-destructive-ink">{problem}</p>}
       <p className="text-xs text-muted-foreground">
-        Pictures follow the <Link to="/rules" className="text-link underline underline-offset-4">community rules</Link>.
+        {PICTURE_HINT} Pictures follow the <Link to="/rules" className="text-link underline underline-offset-4">community rules</Link>.
       </p>
-      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Picture file"
-             onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+      <input ref={input} type="file" accept={IMAGE_ACCEPT} className="hidden" aria-label="Picture file"
+             onChange={(e) => {
+               const picked = e.target.files?.[0] ?? null;
+               e.target.value = "";
+               // IV14-1 (PT-32): a too-big or wrong file is refused here, never uploaded in full on a phone first
+               const wrong = picked && fileProblem(picked, true);
+               setProblem(wrong || null);
+               setFile(wrong ? null : picked);
+             }} />
       <PictureCropDialog file={file} saving={uploading} onCancel={() => setFile(null)} onSave={(cropped) => void save(cropped)} />
+      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title="Delete your uploaded picture?"
+                     description="It's removed for good. To use it again, upload it again."
+                     confirmLabel="Delete picture" busyLabel="Deleting…" action="delete the picture"
+                     onConfirm={() => deleteUpload.mutateAsync(undefined).then(() => { toast.success("Picture deleted."); })} />
     </section>
   );
 }

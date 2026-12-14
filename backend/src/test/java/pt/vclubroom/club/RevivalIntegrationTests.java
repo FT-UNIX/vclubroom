@@ -72,6 +72,9 @@ class RevivalIntegrationTests {
     @Autowired
     TransactionTemplate tx;
 
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private UUID admin;
     private UUID founder;
     private UUID carol;
@@ -90,6 +93,19 @@ class RevivalIntegrationTests {
 
     private ResultActions read(String path, UUID as, Object... vars) throws Exception {
         return mvc.perform(get(path, vars).with(user(as, as.equals(admin))));
+    }
+
+    /** #1174: page and size out of range are brought in, not a 500, and the answer says what was used. */
+    @Test
+    void theAdminListsTakeAnyPageAndSize() throws Exception {
+        for (String path : List.of("/api/admin/revival-requests", "/api/admin/clubs")) {
+            mvc.perform(get(path).param("page", "-1").param("size", "0").with(user(admin, true)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.page").value(0))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.size").value(1));
+            mvc.perform(get(path).param("size", "100000").with(user(admin, true)))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.size").value(100));
+        }
     }
 
     private String requestRevival(UUID as) throws Exception {
@@ -113,6 +129,26 @@ class RevivalIntegrationTests {
         tx.executeWithoutResult(s -> clubRepository.findById(clubId).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
         send(post("/api/clubs/{id}/join", clubId), carol, "{}").andExpect(status().isCreated());
         clubs.archive(new Actor(admin, true), clubId, "The founders graduated");
+    }
+
+    /** #1142 (design lead): someone blocked from the club can't ask to revive it nor be approved; the queue and the page say so. */
+    @Test
+    void someoneBlockedCantReviveTheClub() throws Exception {
+        String block = "insert into membership.club_blocks (club_id, user_id, blocked_by, blocked_at) values (?, ?, ?, now())";
+        String davesRequest = requestRevival(dave);
+        jdbc.update(block, clubId, dave, founder);                                         // blocked after asking
+        read("/api/admin/revival-requests", admin)
+            .andExpect(jsonPath("$.items[?(@.id == '" + davesRequest + "')].requesterBlocked", contains(true)));
+        send(post("/api/admin/revival-requests/{id}/approve", davesRequest), admin, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_BLOCKED"))
+            .andExpect(jsonPath("$.detail", startsWith("You can't revive ")));
+
+        jdbc.update(block, clubId, carol, founder);
+        send(post("/api/clubs/{id}/revival-requests", clubId), carol, "{\"motivation\":\"Again\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_BLOCKED"));
+        read("/api/clubs/{id}", carol, clubId).andExpect(jsonPath("$.blocked").value(true));
+        read("/api/clubs/{id}", founder, clubId).andExpect(jsonPath("$.blocked").value(false))
+            .andExpect(jsonPath("$.status").value("ARCHIVED"));
     }
 
     @Test

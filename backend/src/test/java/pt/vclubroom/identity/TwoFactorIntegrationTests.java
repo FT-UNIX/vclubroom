@@ -71,7 +71,7 @@ class TwoFactorIntegrationTests {
     }
 
     private static String code(byte[] secret, long stepOffset) {
-        return "{\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now()) + stepOffset) + "\"}";
+        return "{\"password\":\"x\",\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now()) + stepOffset) + "\"}";
     }
 
     /** Starts the setup, returns the secret as the app would read it from the QR code. */
@@ -97,7 +97,7 @@ class TwoFactorIntegrationTests {
             .andExpect(jsonPath("$.enabled").value(false));
         byte[] secret = start();
         assertThat(service.isOn(me.id())).isFalse();
-        send(post("/api/me/two-factor/confirm"), "{\"code\":\"000000\"}".replace("000000", wrongCode(secret)))
+        send(post("/api/me/two-factor/confirm"), "{\"password\":\"x\",\"code\":\"000000\"}".replace("000000", wrongCode(secret)))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TWO_FACTOR_CODE_WRONG"));
 
         List<String> recovery = confirm(secret);
@@ -137,11 +137,30 @@ class TwoFactorIntegrationTests {
     }
 
     @Test
+    void aRecoveryCodeMakesNewCodesOrTurnsItOffWithThePhoneLost() throws Exception {   // #957
+        byte[] secret = start();
+        List<String> recovery = confirm(secret);
+        String body = send(post("/api/me/two-factor/recovery-codes"), "{\"password\":\"x\",\"code\":\"" + recovery.getFirst() + "\"}")
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<String> fresh = JsonPath.read(body, "$.recoveryCodes");
+        send(post("/api/me/two-factor/recovery-codes"), "{\"password\":\"x\",\"code\":\"" + recovery.get(1) + "\"}")   // the old set is gone
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TWO_FACTOR_RECOVERY_CODE_WRONG"));
+
+        service.verify(me.id(), null, fresh.getFirst());                                   // used at sign-in
+        send(delete("/api/me/two-factor"), "{\"password\":\"x\",\"code\":\"" + fresh.getFirst() + "\"}")    // so spent here
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TWO_FACTOR_RECOVERY_CODE_WRONG"));
+        assertThat(service.isOn(me.id())).isTrue();
+        send(delete("/api/me/two-factor"), "{\"password\":\"x\",\"code\":\"" + fresh.get(1).toUpperCase().replace("-", " ") + "\"}")   // typed loosely
+            .andExpect(status().isNoContent());
+        assertThat(service.isOn(me.id())).isFalse();
+    }
+
+    @Test
     void fiveWrongCodesInARowLockTheChecksForFifteenMinutes() throws Exception {
         byte[] secret = start();
         confirm(secret);
         for (int i = 0; i < 5; i++) {
-            send(delete("/api/me/two-factor"), "{\"code\":\"" + wrongCode(secret) + "\"}")
+            send(delete("/api/me/two-factor"), "{\"password\":\"x\",\"code\":\"" + wrongCode(secret) + "\"}")
                 .andExpect(status().isBadRequest());
         }
         send(delete("/api/me/two-factor"), code(secret, 0))                          // right, but too late
@@ -152,9 +171,9 @@ class TwoFactorIntegrationTests {
 
     @Test
     void turningItOffOrNewCodesNeedItOn() throws Exception {
-        send(delete("/api/me/two-factor"), "{\"code\":\"123456\"}").andExpect(status().isConflict())
+        send(delete("/api/me/two-factor"), "{\"password\":\"x\",\"code\":\"123456\"}").andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("TWO_FACTOR_NOT_ON"));
-        send(post("/api/me/two-factor/confirm"), "{\"code\":\"123456\"}").andExpect(status().isConflict())
+        send(post("/api/me/two-factor/confirm"), "{\"password\":\"x\",\"code\":\"123456\"}").andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("TWO_FACTOR_NOT_STARTED"));
     }
 
@@ -195,6 +214,28 @@ class TwoFactorIntegrationTests {
         return out.toByteArray();
     }
 
+    /**
+     * #1188 (SD-2b): a code alone never changes two-factor login. Finishing the setup, new recovery codes and turning it
+     * off take the password too (or, without one, a 42 login from the last 10 minutes).
+     */
+    @Test
+    void aCodeAloneNeverChangesTwoFactorLogin() throws Exception {
+        byte[] secret = start();
+        String codeOnly = "{\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now()) - 1) + "\"}";
+        send(post("/api/me/two-factor/confirm"), codeOnly).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("PROOF_REQUIRED"));
+        assertThat(service.isOn(me.id())).isFalse();
+        confirm(secret);
+        String now = "{\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now())) + "\"}";
+        send(post("/api/me/two-factor/recovery-codes"), now).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("PROOF_REQUIRED"));
+        send(delete("/api/me/two-factor"), now).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("PROOF_REQUIRED"));
+        send(delete("/api/me/two-factor"), now.replace("{", "{\"password\":\"nope\","))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+        assertThat(service.isOn(me.id())).isTrue();
+    }
+
     /** #376: starting a setup needs the password (or, without one, a recent sign-in), so an open browser isn't enough. */
     @Test
     void startingASetupNeedsThePasswordOrARecentSignIn() throws Exception {
@@ -229,7 +270,7 @@ class TwoFactorIntegrationTests {
         byte[] secret = start();
         confirm(secret);
         for (int i = 0; i < 5; i++) {
-            send(delete("/api/me/two-factor"), "{\"code\":\"" + wrongCode(secret) + "\"}").andExpect(status().isBadRequest());
+            send(delete("/api/me/two-factor"), "{\"password\":\"x\",\"code\":\"" + wrongCode(secret) + "\"}").andExpect(status().isBadRequest());
         }
         org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() ->
             mvc.perform(get("/api/notifications").with(user(admin.id(), true)))
