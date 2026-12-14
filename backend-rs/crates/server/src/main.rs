@@ -39,9 +39,48 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+        Some("leaked-invites") => leaked_invites(std::env::args().nth(2).as_deref() == Some("--revoke")),
         Some(other) => {
-            eprintln!("unknown command {other:?}: `serve [--role <role>]…` (bare: every role), or `healthcheck`");
+            eprintln!(
+                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, or \
+                 `leaked-invites [--revoke]`"
+            );
             ExitCode::from(2)
+        }
+    }
+}
+
+/// #1486's one-off (SI-3), run by an admin: reports the invite links whose tokens help requests stored in their page
+/// address, and with `--revoke` revokes the live ones. Reporting changes nothing; revoking needs the owner's word.
+fn leaked_invites(revoke: bool) -> ExitCode {
+    let var = |k: &str| std::env::var(k).ok();
+    let work = async {
+        let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
+        let pool = platform::db::connect_lazy(&db);
+        admin::leaked_invites::run(&pool, revoke, time::OffsetDateTime::now_utc()).await.map_err(|e| e.to_string())
+    };
+    let result = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime.block_on(work),
+        Err(error) => Err(format!("couldn't start the runtime: {error}")),
+    };
+    match result {
+        Ok(found) => {
+            println!(
+                "help requests with an invite token in their page: {}; links still working: {}; revoked now: {}; \
+                 with another token= (sign-in or reset codes, short-lived): {}",
+                found.tickets_with_invites, found.live_links, found.revoked, found.tickets_with_other_tokens
+            );
+            if !revoke && found.live_links > 0 {
+                println!(
+                    "nothing changed: run `leaked-invites --revoke` to revoke the {} working links",
+                    found.live_links
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("stopped: {error}");
+            ExitCode::FAILURE
         }
     }
 }
