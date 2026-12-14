@@ -142,7 +142,7 @@ async fn create_token(
     }
     // Java's requireFresh: a sign-in or "Confirm it's you" from the last 10 minutes
     if context.last_proof.is_none_or(|at| at + platform::http::caller::FRESH_PROOF < now()) {
-        return Err(platform::http::problem::EdgeError::SignInAgain.into());
+        return Err(Problem::new(403, "SIGN_IN_AGAIN", "Confirm it's you first.").into());
     }
     scopes.dedup();
     let mut tx = state.pool.begin().await?;

@@ -63,7 +63,7 @@ async fn every_session_ends_in_both_stores_but_the_one_kept() {
     assert_eq!(ended, Ended { java: 1, rust: 2 });
     assert!(exists(&redis, &keys::java_session(&here)).await, "this browser stays");
     assert!(!exists(&redis, &keys::java_session(&there)).await && !exists(&redis, &keys::java_expires(&there)).await);
-    assert_eq!(members(&redis, &keys::java_index(user)).await, [here.clone()]);
+    assert_eq!(members(&redis, &keys::java_index(user)).await, std::slice::from_ref(&here));
     for hash in [&phone, &tablet] {
         assert!(!exists(&redis, &keys::rust_session(hash)).await, "Rust's records end too");
     }

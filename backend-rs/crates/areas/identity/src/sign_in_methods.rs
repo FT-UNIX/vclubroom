@@ -107,6 +107,7 @@ impl From<password_check::Error> for Error {
 /// Java's `SignInMethods` (#1332: with what still works after a password change).
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_excessive_bools)] // Java's record, field for field
 pub struct SignInMethods {
     pub forty_two_linked: bool,
     pub forty_two_login: Option<String>,

@@ -6,6 +6,7 @@
 //! administrators. The count, the lock and the alert are kept even though the request answers 400 (Java's
 //! `noRollbackFor = WrongCode`): [`Refusal::keeps_changes`] says the caller commits before answering.
 
+use std::fmt::Write as _;
 use std::sync::OnceLock;
 
 use domain::problem::Problem;
@@ -224,7 +225,7 @@ struct Account {
 
 async fn account(conn: &mut PgConnection, user: Uuid) -> Result<Account, Error> {
     let found = sqlx::query!(
-        r#"SELECT login, password_hash, role = 'ADMIN' AS "admin!" FROM identity.users WHERE id = $1"#,
+        r#"SELECT login, password_hash, platform_role = 'ADMIN' AS "admin!" FROM identity.users WHERE id = $1"#,
         user
     )
     .fetch_optional(&mut *conn)
@@ -261,6 +262,9 @@ pub async fn status(conn: &mut PgConnection, user: Uuid) -> Result<Status, sqlx:
 /// # Errors
 /// `USER_NOT_FOUND`, `PASSWORD_PAUSED`, `PASSWORD_WRONG`, `SIGN_IN_AGAIN`, `TWO_FACTOR_UNAVAILABLE`,
 /// `TWO_FACTOR_ALREADY_ON`; the database's, Redis's.
+///
+/// # Panics
+/// When the system has no random numbers to give.
 pub async fn start(
     conn: &mut PgConnection,
     redis: &ConnectionManager,
@@ -327,7 +331,7 @@ fn url_encode(s: &str) -> String {
         if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'*' | b'_') {
             out.push(char::from(b));
         } else {
-            out.push_str(&format!("%{b:02X}"));
+            let _ = write!(out, "%{b:02X}");
         }
     }
     out
@@ -441,7 +445,7 @@ pub async fn admin_needs_setup(conn: &mut PgConnection, admins_must: bool, user:
         return Ok(false);
     }
     sqlx::query_scalar!(
-        r#"SELECT u.role = 'ADMIN' AND NOT EXISTS (SELECT 1 FROM identity.two_factor t
+        r#"SELECT u.platform_role = 'ADMIN' AND NOT EXISTS (SELECT 1 FROM identity.two_factor t
                                                   WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS "needs!"
              FROM identity.users u WHERE u.id = $1"#,
         user
@@ -473,7 +477,7 @@ async fn app_or_recovery_code(
         return app_code(conn, key, user, row, code, now).await;
     }
     locked(row, now)?;
-    let used = sqlx::query!(
+    let spent = sqlx::query!(
         "UPDATE identity.two_factor_recovery_codes SET used_at = $3
           WHERE id = (SELECT id FROM identity.two_factor_recovery_codes
                        WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL LIMIT 1)",
@@ -483,7 +487,7 @@ async fn app_or_recovery_code(
     )
     .execute(&mut *conn)
     .await?;
-    if used.rows_affected() == 0 {
+    if spent.rows_affected() == 0 {
         return wrong(conn, user, row, Refusal::RecoveryCodeWrong, now).await;
     }
     sqlx::query!("UPDATE identity.two_factor SET failed_attempts = 0, locked_until = NULL WHERE user_id = $1", user)
@@ -572,7 +576,7 @@ async fn tell_admins_of_lockouts(
         .await?
         .map_or_else(|| "An account".to_owned(), |u| format!("{} (@{})", u.display_name, u.handle));
     let admins: Vec<Uuid> =
-        sqlx::query_scalar!("SELECT id FROM identity.users WHERE role = 'ADMIN' AND status = 'ACTIVE'")
+        sqlx::query_scalar!("SELECT id FROM identity.users WHERE platform_role = 'ADMIN' AND status = 'ACTIVE'")
             .fetch_all(&mut *conn)
             .await?;
     let notice = Notice {
