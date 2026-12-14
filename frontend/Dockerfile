@@ -8,8 +8,10 @@ COPY package.json package-lock.json ./
 COPY frontend/package.json frontend/
 RUN --mount=type=cache,target=/root/.npm npm ci -w frontend
 COPY frontend/ frontend/
+# UP-1: the release (v1.5.0) the code is built for, so an open tab can tell when the server has moved on
+ARG APP_VERSION=""
 # src/shared/api/schema.d.ts is committed (generated from the backend's OpenAPI during development).
-RUN npm run build -w frontend
+RUN APP_VERSION="$APP_VERSION" npm run build -w frontend
 
 # One container serves the SPA and is the reverse proxy for the API, WebSocket and media (09-deployment §5).
 FROM nginx:1.31-alpine
