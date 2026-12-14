@@ -262,6 +262,9 @@ fn comments_and_replies_have_one_level_and_tell_the_author() {
 
         // #1482: the notices say what the comments say now: the edit, then nothing of the deleted one
         assert_eq!(said(&arrived(owner, "NEW_COMMENT").await), ["Agreed", "This comment isn't available."]);
+        let titles: Vec<String> =
+            arrived(owner, "NEW_COMMENT").await.iter().filter_map(|n| n["title"].as_str().map(str::to_owned)).collect();
+        assert!(titles.iter().any(|t| t.starts_with("A comment in ")), "a deleted comment's notice: {titles:?}");
         patch(&owner.browser, &format!("/api/posts/{post}"), json!({"title": "Renamed", "body": "Went"}))
             .await
             .status(200);
@@ -274,8 +277,15 @@ fn comments_and_replies_have_one_level_and_tell_the_author() {
         owner.browser.delete(&format!("/api/posts/{post}")).await.status(204);
         let gone = arrived(member, "NEW_POST").await;
         let gone = gone.iter().find(mine).expect("the notice stays");
-        assert!(gone["title"].as_str().is_some_and(|t| t.starts_with("New post in ")), "{gone}"); // the club, not the post
+        assert!(gone["title"].as_str().is_some_and(|t| t.starts_with("A post in ")), "{gone}"); // the club, not the post
         assert_eq!(gone["body"], "This post isn't available.");
+        // the comment that stays loses the post's title too (NT-1 quotes it)
+        let comments_now = arrived(owner, "NEW_COMMENT").await;
+        assert!(
+            comments_now.iter().any(|n| n["title"].as_str().is_some_and(|t| t.contains(" commented on a post in "))
+                && n["body"] == "This post isn't available."),
+            "{comments_now:?}"
+        );
         let feed = member.browser.get("/api/me/feed").await;
         assert!(!feed.body.to_string().contains(&post), "a deleted post leaves the feed: {}", feed.body);
     });

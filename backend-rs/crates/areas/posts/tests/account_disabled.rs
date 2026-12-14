@@ -110,11 +110,13 @@ async fn only_what_they_wrote_inside_the_window_goes_and_a_replay_changes_nothin
     let old_comment = comment(&pool, old, spammer, now - Duration::days(3)).await;
     let someone_elses = post(&pool, club, other, now - Duration::hours(1)).await;
     let reply = comment(&pool, someone_elses, other, now - Duration::hours(1)).await;
+    let others_on_recent = comment(&pool, recent, other, now - Duration::hours(1)).await; // stays: not theirs
     for (p, author, key) in [
         (recent, spammer, format!("NEW_POST:{recent}")),
         (recent, spammer, format!("NEW_COMMENT:{theirs_on_old}")),
         (someone_elses, other, format!("NEW_POST:{someone_elses}")),
         (someone_elses, other, format!("NEW_REPLY:{reply}")),
+        (recent, other, format!("NEW_COMMENT:{others_on_recent}")),
     ] {
         echoes(&pool, p, author, club, &key).await;
     }
@@ -136,11 +138,17 @@ async fn only_what_they_wrote_inside_the_window_goes_and_a_replay_changes_nothin
     assert!(!activity(&pool, recent).await);
     assert_eq!(
         notice(&pool, &format!("NEW_POST:{recent}")).await,
-        ("New post".into(), Some("This post isn't available.".into()))
+        ("A post".into(), Some("This post isn't available.".into())),
+        "the design lead's words; no club row in this test, so it isn't named"
     );
     assert_eq!(
         notice(&pool, &format!("NEW_COMMENT:{theirs_on_old}")).await,
-        ("t".into(), Some("This comment isn't available.".into()))
+        ("A comment".into(), Some("This comment isn't available.".into()))
+    );
+    assert_eq!(
+        notice(&pool, &format!("NEW_COMMENT:{others_on_recent}")).await,
+        ("Someone commented on a post".into(), Some("This post isn't available.".into())),
+        "a comment that stays loses the gone post's title (NT-1 quotes it)"
     );
     assert!(activity(&pool, someone_elses).await);
     assert_eq!(notice(&pool, &format!("NEW_POST:{someone_elses}")).await.1.as_deref(), Some("the original text"));
