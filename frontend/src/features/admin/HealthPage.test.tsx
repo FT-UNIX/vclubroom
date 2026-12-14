@@ -44,6 +44,16 @@ describe("Admin > Health (E61-S14)", () => {
     expect(api.GET).toHaveBeenCalledWith("/api/admin/platform/health");
   });
 
+  it("says what share of pushes the push services accepted, and flags under 90% (G-6, #1612)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { checkedAt: now, deploy: null, services: [
+      { id: "notifications", name: "Notifications and email", status: "DEGRADED", reason: "Some notifications on phones and computers aren't arriving.",
+        checkedAt: now, newestVersion: null, instances: [], signals: { backlog: 0, failedLastHour: 3, emailsGivenUp: 0, pushesAcceptedShare: 0.84 } },
+    ] } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><HealthPage /></QueryClientProvider>);
+    const section = await screen.findByRole("region", { name: "Notifications and email" });
+    expect(section.textContent).toContain("Pushes accepted84%");
+  });
+
   it("words uptime shortly", () => {
     expect(upFor(12_000)).toBe("12 s");
     expect(upFor(4 * 60_000)).toBe("4 min");

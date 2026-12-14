@@ -179,6 +179,9 @@ function signalLines(service: HealthService): [string, string, boolean][] {
       out.push(["Backlog", n("backlog") == null ? null : `${n("backlog")}${n("oldestSeconds") != null ? `, oldest ${secs(n("oldestSeconds"))}` : ""}`, (n("oldestSeconds") ?? 0) > 120]);
       out.push(["Failed in the last hour", n("failedLastHour")?.toString() ?? null, (n("failedLastHour") ?? 0) > 0]);
       out.push(["Emails given up", n("emailsGivenUp")?.toString() ?? null, (n("emailsGivenUp") ?? 0) > 0]);
+      // G-6 (#1612, status-page.md:79): the share of pushes the push services took in the last hour; under 90% needs a look
+      out.push(["Pushes accepted", n("pushesAcceptedShare") == null ? null : `${Math.round(n("pushesAcceptedShare")! * 100)}%`,
+        (n("pushesAcceptedShare") ?? 1) < 0.9]);
       break;
     case "pictures":
       out.push(["Storage", typeof s.storageReachable === "boolean" ? (s.storageReachable ? "reachable" : "unreachable") : null, s.storageReachable === false]);
