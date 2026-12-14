@@ -18,7 +18,7 @@ vi.mock("@/features/chat", () => ({ useChatUnread: () => ({ data: [] }) }));
 vi.mock("@/features/forum", () => ({ useForumUnread: () => ({ data: [] }) }));
 vi.mock("@/features/feed", () => ({ ForYou: () => null }));
 vi.mock("@/features/goals", () => ({ TodayStrip: () => null }));
-vi.mock("@/features/presence", () => ({ BusyHomeCard: () => null }));             // Busy on Home: BusyBanner.test
+vi.mock("./HomeCards", () => ({ HomeCards: () => null }));                     // invitations and Busy: HomeCards.test
 
 afterEach(cleanup);
 

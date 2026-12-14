@@ -36,6 +36,35 @@ describe("BusyHomeCard (FC-2, #1190)", () => {
   });
 });
 
+describe("Home's status card without an end (R10R-1, #1208)", () => {
+  const now = Date.parse("2026-12-13T12:00:00Z");
+  const show = async (data: object) => {
+    vi.mocked(api.GET).mockResolvedValue({ data } as never);
+    render(<QueryClientProvider client={new QueryClient()}><BusyHomeCard now={now} /></QueryClientProvider>);
+  };
+
+  it("shows Busy with no end once it has been on for a day", async () => {
+    await show({ mode: "BUSY", modeSince: "2026-12-07T09:00:00Z" });
+    expect((await screen.findByRole("region", { name: "Busy" })).textContent)
+      .toContain("You've been Busy since Mon 7 Dec. Notifications wait until you turn it off.");
+    expect(screen.getByRole("button", { name: "End now" })).toBeTruthy();
+  });
+
+  it("shows Invisible after 7 days, with Be online, and neither sooner", async () => {
+    await show({ mode: "INVISIBLE", modeSince: "2026-12-05T09:00:00Z" });
+    expect((await screen.findByRole("region", { name: "Invisible" })).textContent).toContain("You've looked offline since Sat 5 Dec.");
+    expect(screen.getByRole("button", { name: "Be online" })).toBeTruthy();
+    cleanup();
+    await show({ mode: "INVISIBLE", modeSince: "2026-12-08T09:00:00Z" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("region")).toBeNull();
+    cleanup();
+    await show({ mode: "BUSY", modeSince: "2026-12-13T09:00:00Z" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+});
+
 describe("BusyBanner", () => {
   it("says what Busy does to email and turns it off, keeping the custom status", async () => {
     renderWith("BUSY");

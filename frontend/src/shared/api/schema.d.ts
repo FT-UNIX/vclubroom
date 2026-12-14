@@ -4729,6 +4729,11 @@ export interface components {
             duration?: "UNTIL_4AM" | "1H" | "4H" | "TOMORROW_18" | "UNTIL_TURNED_OFF";
             /** @enum {string} */
             mode?: "AUTO" | "BUSY" | "INVISIBLE";
+            /**
+             * Format: date-time
+             * @description R10R-1 (#1208): when the current mode was turned on; Home's card for Busy with no end and long Invisible
+             */
+            modeSince?: string;
             text?: string;
             emoji?: string;
             /** Format: date-time */
