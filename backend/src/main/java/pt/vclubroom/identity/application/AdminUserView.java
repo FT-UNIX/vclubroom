@@ -14,5 +14,6 @@ public record AdminUserView(UUID id, String login, String displayName, String em
                             PlatformRole role, UserStatus status, Instant createdAt, Instant lastLoginAt,
                             boolean twoFactorEnabled, String fortyTwoLogin, String expectedFortyTwoLogin,
                             pt.vclubroom.identity.api.AccountLabel label, String labelOverride, String handle,
-                            String fortyTwoLoginVisibility, String mergedIntoHandle, boolean onlyAdmin) {
+                            String fortyTwoLoginVisibility, String mergedIntoHandle, boolean onlyAdmin,
+                            boolean disabledAsAdmin) {   // #1251 (AF-10): disabled while an admin; false again after Enable
 }
