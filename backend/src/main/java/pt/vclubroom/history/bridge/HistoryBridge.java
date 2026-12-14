@@ -22,6 +22,7 @@ class HistoryBridge {
 
     static final String CREATION_REQUESTED = "club.creation_requested";
     static final String REVIVED = "club.revived";
+    static final String RESTORED = "club.restored";
     static final String OWNER_ADDED = "membership.owner_added";
     static final String OWNER_STEPPED_DOWN = "membership.owner_stepped_down";
     static final String OWNER_REMOVED = "membership.owner_removed";
@@ -40,6 +41,11 @@ class HistoryBridge {
     @ApplicationModuleListener
     void on(ClubRevived e) {
         outbox.write(OutboxWriter.Target.RUST, REVIVED, e);
+    }
+
+    @ApplicationModuleListener
+    void on(pt.vclubroom.club.events.ClubRestored e) {
+        outbox.write(OutboxWriter.Target.RUST, RESTORED, e);
     }
 
     @ApplicationModuleListener
