@@ -1,0 +1,49 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { setSignedInAs } from "@/shared/lib/signedInAs";
+import { TestRouter } from "@/shared/navigation/testing";
+import { SessionEndBanner, sessionEndBannerDue } from "./SessionEndBanner";
+
+const END = "2027-01-12T10:00:00Z";                    // Tue 12 Jan, 10:00 in Lisbon (winter: UTC)
+const before = (hours: number) => Date.parse(END) - hours * 3_600_000;
+
+function renderBanner(now: number, url = "/", me: object = { id: "u1", login: "ana", sessionEndsAt: END }) {
+  const client = new QueryClient();
+  client.setQueryData(["me"], me);
+  render(<QueryClientProvider client={client}><TestRouter url={url}><SessionEndBanner now={now} /></TestRouter></QueryClientProvider>);
+}
+
+afterEach(() => { cleanup(); localStorage.clear(); setSignedInAs(undefined); });
+
+describe("the session-end banner (AN-1, #1236)", () => {
+  it("shows in the 24 h before carried-over logins end, saying when", () => {
+    setSignedInAs("u1");
+    renderBanner(before(3));
+    expect(screen.getByRole("status").textContent?.replace(/\s+/g, " "))
+      .toBe("On Tue 12 Jan at 10:00, everyone needs to log in again once. Your messages, clubs and settings stay.");
+  });
+
+  it("isn't there before the 24 h, after the end, without the date, or on /status and Log in", () => {
+    expect(sessionEndBannerDue(END, before(25))).toBe(false);
+    expect(sessionEndBannerDue(END, before(-1))).toBe(false);
+    renderBanner(before(3), "/", { id: "u1", login: "ana" });
+    expect(screen.queryByRole("status")).toBeNull();
+    cleanup();
+    renderBanner(before(3), "/status");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("hides until tomorrow on this device once dismissed", () => {
+    setSignedInAs("u1");
+    renderBanner(before(20));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("status")).toBeNull();
+    cleanup();
+    renderBanner(before(19));                            // the same Lisbon day
+    expect(screen.queryByRole("status")).toBeNull();
+    cleanup();
+    renderBanner(before(3));                             // the next day (12 Jan)
+    expect(screen.getByRole("status")).toBeTruthy();
+  });
+});

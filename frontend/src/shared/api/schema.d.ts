@@ -5791,6 +5791,11 @@ export interface components {
             provider?: string;
             admin?: boolean;
             twoFactorSetupRequired?: boolean;
+            /**
+             * Format: date-time
+             * @description AN-1 (#1236; hand-written until the backend's snapshot): when this carried-over login ends (U-219 A), else absent
+             */
+            sessionEndsAt?: string | null;
         };
         LoginRequest: {
             username: string;
