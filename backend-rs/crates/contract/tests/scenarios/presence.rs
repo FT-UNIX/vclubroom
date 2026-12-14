@@ -1,6 +1,6 @@
 //! Presence and status (social's `PresenceController`), moving in E61-S05.
 
-use contract::{Client, cast, run};
+use contract::{Client, cast, person, run};
 use serde_json::json;
 
 #[test]
@@ -27,27 +27,32 @@ fn heartbeats_make_people_online_or_away_and_silence_offline() {
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
 fn a_custom_status_shows_and_busy_ends_by_itself() {
     run(async {
-        let c = cast().await;
-        let set = c.rui.browser.put("/api/me/status", json!({"mode": "BUSY", "text": "Exams", "emoji": "📚"})).await;
+        // #1190's interim rule: only friends see when Busy ends. #1246 widens it to the status's audience (FC-10),
+        // and this scenario's viewer becomes a clubmate then.
+        let (rui, ana) = (person("bsr").await, person("bsa").await);
+        let asked = rui.browser.post("/api/me/friend-requests", json!({"userId": ana.id})).await;
+        let request = asked.status(200).body["requestId"].as_str().expect("a request id").to_owned();
+        ana.browser.post(&format!("/api/me/friend-requests/{request}/accept"), json!({})).await.status(204);
+        let set = rui.browser.put("/api/me/status", json!({"mode": "BUSY", "text": "Exams", "emoji": "📚"})).await;
         set.status(200).matches_schema("/api/me/status");
         assert_eq!((set.body["mode"].as_str(), set.body["text"].as_str()), (Some("BUSY"), Some("Exams")));
         assert!(set.body["busyUntil"].is_string(), "Busy defaults to the next 4 a.m.: {}", set.body);
 
-        let mine = c.rui.browser.get("/api/me/status").await;
+        let mine = rui.browser.get("/api/me/status").await;
         mine.status(200).matches_schema("/api/me/status");
         assert_eq!(mine.body["emoji"], "📚");
 
-        c.rui.browser.put("/api/me/presence", json!({"active": true})).await.status(204);
-        let seen = c.ana.browser.get(&format!("/api/presence?userIds={}", c.rui.id)).await;
+        rui.browser.put("/api/me/presence", json!({"active": true})).await.status(204);
+        let seen = ana.browser.get(&format!("/api/presence?userIds={}", rui.id)).await;
         assert_eq!((seen.body[0]["state"].as_str(), seen.body[0]["text"].as_str()), (Some("BUSY"), Some("Exams")));
         // #1190 (FC-10): others see when Busy ends, to say "Busy until …".
         assert_eq!(seen.body[0]["busyUntil"], set.body["busyUntil"], "{}", seen.body);
 
-        let hour = c.rui.browser.put("/api/me/status", json!({"mode": "BUSY", "duration": "UNTIL_TURNED_OFF"})).await;
+        let hour = rui.browser.put("/api/me/status", json!({"mode": "BUSY", "duration": "UNTIL_TURNED_OFF"})).await;
         assert!(hour.status(200).body["busyUntil"].is_null(), "{}", hour.body);
-        let seen = c.ana.browser.get(&format!("/api/presence?userIds={}", c.rui.id)).await;
+        let seen = ana.browser.get(&format!("/api/presence?userIds={}", rui.id)).await;
         assert!(seen.body[0]["busyUntil"].is_null(), "until turned off: no end: {}", seen.body);
-        c.rui.browser.put("/api/me/status", json!({"mode": "AUTO"})).await.status(200);
+        rui.browser.put("/api/me/status", json!({"mode": "AUTO"})).await.status(200);
     });
 }
 
