@@ -1,4 +1,5 @@
 import { CountBadge } from "@/shared/ui/CountBadge";
+import { clearPushTag } from "@/shared/lib/useClearPushTag";
 import { BellIcon } from "lucide-react";
 import { useNavigate } from "@/shared/navigation";
 import {
@@ -24,6 +25,7 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
   function open(notification: Notification) {
     // errors: opening still works; if marking fails it just stays unread
     if (!notification.read && notification.id) markRead.mutate(notification.id);
+    if (notification.id) clearPushTag(`n:${notification.id}`);   // PN-1: its own push, if it had no other tag
     if (notification.link) void navigate(notification.link);
   }
 

@@ -19,3 +19,14 @@ export function useClearPushTag(tag: string | undefined, { prefix = false }: { p
     return () => document.removeEventListener("visibilitychange", clear);
   }, [tag, prefix]);
 }
+
+/**
+ * PN-1: a push tagged by its own notice ("n:{notificationId}": a channel message, a goal reminder, a join request…)
+ * goes when that notice is opened from the bell or the Notifications page.
+ */
+export function clearPushTag(tag: string): void {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  void navigator.serviceWorker.ready
+    .then((registration) => registration.active?.postMessage({ type: "clubroom:clear", tag }))
+    .catch(() => undefined);
+}

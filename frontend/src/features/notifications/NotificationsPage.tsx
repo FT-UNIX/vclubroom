@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { clearPushTag } from "@/shared/lib/useClearPushTag";
 import { useNavigate } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -28,6 +29,7 @@ export function NotificationsPage() {
   function open(notification: Notification) {
     // errors: opening still works; if marking fails it just stays unread
     if (!notification.read && notification.id) markRead.mutate(notification.id);
+    if (notification.id) clearPushTag(`n:${notification.id}`);   // PN-1: its own push, if it had no other tag
     if (notification.link) void navigate(notification.link);
   }
 
