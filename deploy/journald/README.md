@@ -12,8 +12,21 @@ journalctl --disk-usage            # how much the journal holds now
 ```
 
 `MaxRetentionSec=14day` drops entries older than 14 days; `SystemMaxUse=2G` caps the journal's size so a noisy day
-can't fill the disk (the oldest entries go first). The containers switch to journald the next time they are created,
-so the first `deploy/deploy.sh` after this change does it: no separate step.
+can't fill the disk (the oldest entries go first).
+
+## Which containers switch when
+
+A container uses journald once it is created again:
+
+- The app's services (backend, backend-rs-*, proxy, frontend) are created anew by every `deploy/deploy.sh`.
+- **postgres** is recreated by the first deploy after this change, because its settings changed: the database
+  restarts once, for a few seconds, mid-deploy. Deploy when a short pause is fine.
+- **redis, seaweedfs, forgejo, cloudflared and mailpit** aren't touched by a deploy. Until they're recreated they keep
+  Docker's own log files. To switch them now (each restarts briefly):
+
+  ```sh
+  docker compose -p <project> -f compose.yaml -f compose.prod.yaml up -d --no-build redis seaweedfs forgejo cloudflared mailpit
+  ```
 
 ## Reading logs
 
