@@ -75,7 +75,7 @@ export function LoginPage() {
     <div className="mx-auto max-w-sm py-10">
       <div className="mb-4 flex flex-col items-center gap-2 text-center">
         <Duck pose="idle" size={80} />
-        <p className="font-display text-[34px] leading-none">Come on in</p>
+        <p className="font-display text-[2.125rem] leading-none">Come on in</p>
       </div>
       {loggedOut && (
         <div role="status" className="mb-4 rounded-xl border bg-card p-3 text-sm">

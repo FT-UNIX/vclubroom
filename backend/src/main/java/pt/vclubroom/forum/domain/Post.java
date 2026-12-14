@@ -139,7 +139,8 @@ public class Post {
     }
 
     public String excerpt() {
-        return body.length() <= 140 ? body : body.substring(0, 137) + "...";
+        return body.codePointCount(0, body.length()) <= 140 ? body          // PT-12: one ellipsis, 140 in all; never half an emoji
+            : body.substring(0, body.offsetByCodePoints(0, 139)) + "…";
     }
 
     private static String textOf(String body, List<UUID> mediaIds) {

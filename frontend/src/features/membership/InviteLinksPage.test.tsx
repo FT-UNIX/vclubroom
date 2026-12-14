@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { toast } from "sonner";
 import { InviteLinksPage } from "./InviteLinksPage";
 import { choose, optionsOf } from "@/shared/ui/selectTesting";
 
@@ -41,8 +42,14 @@ describe("InviteLinksPage", () => {
 
   it("refuses a use limit outside 1-1000", async () => {
     renderPage();
-    fireEvent.change(await screen.findByLabelText("Use limit (optional)"), { target: { value: "0" } });
-    expect(screen.getByRole("button", { name: "Make a link" }).hasAttribute("disabled")).toBe(true);
+    const limit = await screen.findByLabelText("Use limit (optional)");
+    fireEvent.change(limit, { target: { value: "0" } });
+    const make = screen.getByRole("button", { name: "Make a link" });
+    expect(make.hasAttribute("disabled")).toBe(false);                               // SR-2 (PT-30): pressable, says why
+    fireEvent.click(make);
+    expect(screen.getByText("Use a whole number from 1 to 1,000, or leave it empty.")).toBeTruthy();
+    expect(document.activeElement).toBe(limit);
+    expect(api.POST).not.toHaveBeenCalled();
   });
 
   it("lists the links with their uses, and revokes a working one after confirming", async () => {
@@ -51,11 +58,14 @@ describe("InviteLinksPage", () => {
     const [working, expired] = within(list).getAllByRole("listitem");
     expect(within(working).getByText("3 of 10 uses")).toBeTruthy();
     expect(within(expired).getByText("Expired")).toBeTruthy();
-    expect(within(expired).queryByRole("button", { name: "Revoke…" })).toBeNull();
+    expect(within(expired).queryByRole("button", { name: "Turn off…" })).toBeNull();
 
-    fireEvent.click(within(working).getByRole("button", { name: "Revoke…" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(working).getByRole("button", { name: "Turn off…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Turn off this invite link?" });
+    expect(within(dialog).getByText("People who have it can't use it to join any more. Anyone already in stays.")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/invite-links/{linkId}",
       { params: { path: { clubId: "c1", linkId: "l1" } } }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Invite link turned off."));
   });
 });

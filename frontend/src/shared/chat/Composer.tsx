@@ -144,7 +144,7 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
           }}>
       {above}
       {picker === "popover" && (
-        <ReactionPicker write autoFocus anchor={button} className="absolute right-0 bottom-full z-50 mb-2" onClose={close} onPick={pick} />
+        <ReactionPicker write autoFocus anchor={button} float={button} onClose={close} onPick={pick} />
       )}
       <div className="rounded-xl border border-input bg-background p-1.5 transition-colors focus-within:border-ring">
         {tray}

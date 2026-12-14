@@ -108,7 +108,7 @@ export function CreateClubWizard() {
         {/* the name as heard, exactly (a hidden comma between the spans gave different spacing in different engines) */}
         <h2 ref={heading} tabIndex={-1} className="grid gap-1 outline-hidden" aria-label={`Step ${step + 1} of ${STEPS.length}, ${isolate(STEPS[step].title)}`}>
           <span className="text-sm font-normal text-muted-foreground">Step {step + 1} of {STEPS.length}</span>
-          <span className="font-heading text-[17px] leading-snug font-bold">{STEPS[step].title}</span>
+          <span className="font-heading text-[1.0625rem] leading-snug font-bold">{STEPS[step].title}</span>
         </h2>
       </CardHeader>
       <CardContent>

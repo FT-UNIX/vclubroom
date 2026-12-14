@@ -31,8 +31,9 @@ class AdminAccountMergeController {
     }
 
     @GetMapping("/api/admin/users/{userId}/merge")
-    AccountMergeService.Preview preview(@PathVariable("userId") UUID keepId, @RequestParam("mergeIn") UUID mergeInId) {
-        return merges.preview(keepId, mergeInId);
+    AccountMergeService.Preview preview(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID keepId,
+                                        @RequestParam("mergeIn") UUID mergeInId) {
+        return merges.preview(me.userId(), keepId, mergeInId);
     }
 
     @PostMapping("/api/admin/users/{userId}/merge")
