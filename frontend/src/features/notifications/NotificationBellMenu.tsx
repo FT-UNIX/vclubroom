@@ -36,7 +36,7 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
         <BellIcon className="size-4" />
         <CountBadge count={unread} appear={false} className={bellBadgeClass(unread)} />{/* it replaces the light trigger's, already shown */}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align="end" className="w-80" data-bell>
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center justify-between">
             Notifications

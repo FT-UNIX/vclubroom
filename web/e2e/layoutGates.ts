@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContextOptions, expect, type Page, test } from "@playwright/test";
-import { adminSession } from "./session";
+import { adminSession, sessionAs } from "./session";
 
 /**
  * #1371, the 1.5.0 release check: the main routes of an app at 360 px, 1280 px and 200% zoom, light and dark, with
@@ -23,7 +23,8 @@ const SIZES: { name: string; options: BrowserContextOptions }[] = [
 ];
 const SCHEMES = ["light", "dark"] as const;
 const PUBLIC = ["/", "/login", "/clubs", "/status", "/whats-new", "/privacy", "/rules"];
-const MEMBER = ["/", "/messages", "/calendar", "/notifications", "/people", "/settings/profile", "/settings/security"];
+const MEMBER = ["/", "/messages", "/calendar", "/notifications", "/people", "/settings/profile", "/settings/security",
+  "/admin/health", "/admin/audit"];                                  // the signed-in account is the admin (G-8, AL-1)
 
 /** A public club to open (/c/{slug}), if the stack has one. */
 async function someClub(baseURL: string): Promise<string | null> {
@@ -49,7 +50,7 @@ const ALLOWED_CUTS = ["header [data-club-title]"];
  * Two-line clamps by design: the bell's notice bodies (NT-1:23; NM-8's security notice shows two lines there, and the
  * Notifications page shows every body in full). Only the bell's rows, nothing else.
  */
-const ALLOWED_CLAMPS = [...ALLOWED_CUTS, "[role=menuitem] *"];
+const ALLOWED_CLAMPS = [...ALLOWED_CUTS, "[data-bell] [role=menuitem] *"];
 const CUT_PAGES_ALLOWED = ["/admin/people"];
 
 /**
@@ -128,6 +129,11 @@ async function checkPage(page: Page, path: string, phone = false) {
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   const response = await page.goto(path, { waitUntil: "networkidle" });
   expect(response?.status() ?? 200, `${path} answers`).toBeLessThan(400);
+  await checkHere(page, path, phone, errors);
+}
+
+/** The same checks on the page as it is now (after picking something on it, say). */
+async function checkHere(page: Page, path: string, phone = false, errors: string[] = []) {
   await expect(page.locator("h1").first(), `${path} has its h1`).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, `${path} is no wider than the window`).toBeLessThanOrEqual(1);
@@ -257,4 +263,67 @@ export function defineLayoutGates() {
     if (await revoke.count()) { await revoke.click(); await inView("a confirm with a reason", "Revoke tokens"); }
     await ctx.close();
   });
+
+  /**
+   * LY-9's flagged pages at 360 px, on fixtures made here, as names that are long on purpose: Admin › Merge accounts
+   * with both sides' names in full (AP-1), a 45-character club name on its card and in its header (CD-1, CL-3), the
+   * club's chat with three files waiting (PH-1), and the bell with a notice open (NM-8's two lines are its clamp).
+   */
+  test("LY-9's flagged pages at 360 px: long names wrap, never cut", async ({ browser, baseURL }) => {
+    const admin = await adminSession(baseURL!);
+    const stamp = Date.now().toString(36);
+    const PASSWORD = "Layout-gates-1-5-0!";
+    const keep = { username: `ly9keep${stamp}`, displayName: "Maria Constança Albuquerque de Vasconcelos Sampaio" };
+    const twin = { username: `ly9twin${stamp}`, displayName: "Maria Constança Albuquerque de Vasconcelos (old account)" };
+    const made: Record<string, string> = {};
+    for (const person of [keep, twin]) {
+      made[person.username] = (await admin.send("POST", "/api/admin/users", { ...person, temporaryPassword: PASSWORD })).id;
+    }
+    const founder = await sessionAs(baseURL!, keep.username, PASSWORD);
+    const requested = await founder.send("POST", "/api/clubs", { name: "Associação de Robótica e Eletrónica de Lisboa", category: "Tech" });
+    const slug: string = (await admin.send("POST", `/api/admin/clubs/${requested.id}/approve`, {})).slug;
+
+    const ctx = await context(browser, baseURL!, { ...SIZES[0]!.options, reducedMotion: "reduce" }, true);
+    const page = await ctx.newPage();
+
+    // AP-1: both accounts in full, and the picker's rows too
+    await checkPage(page, `/admin/people/${made[keep.username]}/merge`, true);
+    await page.getByRole("textbox", { name: "Find the account to merge in" }).fill(twin.username);
+    const pick = page.getByRole("list", { name: "Accounts" }).getByRole("button").first();
+    await expect(pick, "the picker finds the other account").toBeVisible();
+    expect(await cutWords(page), "Merge accounts: the picker's rows aren't cut").toEqual([]);
+    await pick.click();
+    await expect(page.getByText(twin.displayName).first()).toBeVisible();
+    await checkHere(page, "Merge accounts, both sides", true);
+
+    // CD-1, CL-3: the long name wraps on its card and in the big header
+    await checkPage(page, "/clubs", true);
+    await checkPage(page, `/c/${slug}`, true);
+
+    // PH-1: the club's chat with three files waiting; the text keeps its width
+    const chatLink = page.getByRole("link", { name: /chat/i }).first();
+    if (await chatLink.count()) {
+      await chatLink.click();
+      await page.waitForLoadState("networkidle");
+      const files = page.locator("input[type=file]").first();
+      if (await files.count()) {
+        await files.setInputFiles(["one", "two", "three"].map((name) => ({ name: `${name}-a-rather-long-file-name.png`, mimeType: "image/png", buffer: PNG })));
+        const composer = page.getByRole("textbox", { name: "Write a message" });
+        const box = await composer.boundingBox();
+        expect(box && box.width >= 200, "the composer's text keeps its width with three files waiting").toBeTruthy();
+      }
+      await checkHere(page, "the club's chat", true);
+    }
+
+    // NM-8: the bell's rows clamp at two lines (allowed only there); nothing else in the menu is cut
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /^Notifications/ }).first().click();
+    await expect(page.locator("[data-bell]")).toBeVisible();
+    expect(await cutWords(page), "the bell: nothing cut but its two-line bodies").toEqual([]);
+    await ctx.close();
+  });
 }
+
+/** A 1×1 PNG for the attachment row. */
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
