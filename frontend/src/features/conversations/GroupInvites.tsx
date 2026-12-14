@@ -1,6 +1,6 @@
-import { toast } from "sonner";
 import { useNavigate } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
+import { toastError } from "@/shared/ui/toastError";
 import { type ConversationInvite, useAnswerInvite, useConversationInvites } from "./api";
 
 /**
@@ -14,12 +14,15 @@ export function GroupInvites() {
   const invites = Array.isArray(data) ? data : [];
   if (invites.length === 0) return null;
 
-  const reply = (invite: ConversationInvite, join: boolean) => answer.mutate({ inviteId: invite.id ?? "", join }, {
+  // GC-2, GC-3: one answer at a time, the pressed button busy (focus stays), a failure in our words
+  const reply = (invite: ConversationInvite, join: boolean) => !answer.isPending && answer.mutate({ inviteId: invite.id ?? "", join }, {
     onSuccess: (group) => {
       if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`);
     },
-    onError: (error) => toast.error(error.message || "Couldn't answer. Try again."),
+    onError: (error) => toastError(error, "answer the invitation"),
   });
+  const pressed = (invite: ConversationInvite, join: boolean) =>
+    answer.isPending && answer.variables?.inviteId === invite.id && answer.variables?.join === join;
 
   return (
     <ul aria-label="Invitations" className="mx-3 mb-2 space-y-2">
@@ -27,8 +30,8 @@ export function GroupInvites() {
         <li key={invite.id} className="rounded-lg border bg-background p-3 text-sm">
           <p>{invite.invitedBy?.displayName ?? invite.invitedBy?.login ?? "Someone"} wants to add you back to <span className="font-semibold">{invite.title || "a group"}</span>.</p>
           <div className="mt-2 flex gap-2">
-            <Button size="sm" disabled={answer.isPending} onClick={() => reply(invite, true)}>Join</Button>
-            <Button size="sm" variant="outline" disabled={answer.isPending} onClick={() => reply(invite, false)}>No thanks</Button>
+            <Button size="sm" busy={pressed(invite, true)} onClick={() => reply(invite, true)}>Join</Button>
+            <Button size="sm" variant="outline" busy={pressed(invite, false)} onClick={() => reply(invite, false)}>No thanks</Button>
           </div>
         </li>
       ))}
@@ -47,14 +50,15 @@ export function GroupInviteActions({ link }: { link: string }) {
   const navigate = useNavigate();
   const invite = inviteId ? (Array.isArray(data) ? data : []).find((i) => i.id === inviteId) : undefined;
   if (!invite) return null;
-  const reply = (join: boolean) => answer.mutate({ inviteId: invite.id ?? "", join }, {
+  const reply = (join: boolean) => !answer.isPending && answer.mutate({ inviteId: invite.id ?? "", join }, {
     onSuccess: (group) => { if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`); },
-    onError: (error) => toast.error(error.message || "Couldn't answer. Try again."),
+    onError: (error) => toastError(error, "answer the invitation"),               // GC-2
   });
+  const pressed = (join: boolean) => answer.isPending && answer.variables?.join === join;   // GC-3
   return (
     <div className="flex gap-2 px-3 pb-3 pl-7">
-      <Button size="sm" disabled={answer.isPending} onClick={() => reply(true)}>Join</Button>
-      <Button size="sm" variant="outline" disabled={answer.isPending} onClick={() => reply(false)}>No thanks</Button>
+      <Button size="sm" busy={pressed(true)} onClick={() => reply(true)}>Join</Button>
+      <Button size="sm" variant="outline" busy={pressed(false)} onClick={() => reply(false)}>No thanks</Button>
     </div>
   );
 }
