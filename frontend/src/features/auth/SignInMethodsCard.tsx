@@ -9,9 +9,9 @@ import { Input } from "@/shared/ui/input";
 import { confirmed } from "@/shared/lib/confirmIdentity";
 import { toastError } from "@/shared/ui/toastError";
 import { ConfirmResumeNote } from "./confirmResume";
+import { useNewPassword } from "./newPassword";
 import { aboutThePassword, PasswordLine } from "./PasswordPaused";
 
-const MIN = 10;
 const KEY = ["sign-in-methods"] as const;
 
 /** My sign-in methods: 42 linked, a password set (E37-S01). Two-factor setup asks for the password when there is one. */
@@ -42,8 +42,8 @@ export function SignInMethodsCard() {
   const [pending, setPending] = useState<Action | null>(null);         // asking for the password before this
   const [password, setPassword] = useState("");
   const [empty, setEmpty] = useState(false);                             // #404: an empty password is stopped here
-  const [next, setNext] = useState("");
-  const [again, setAgain] = useState("");
+  const pw = useNewPassword({ next: "new-sign-in-password", again: "new-sign-in-password-again" });
+  const next = pw.next;
 
   useEffect(() => {                                                      // back from 42
     if (params.get("linked") === "forty-two") toast.success("42 is linked. You can log in with it from now on.");
@@ -70,8 +70,7 @@ export function SignInMethodsCard() {
       queryClient.setQueryData(KEY, result);
       setPending(null);
       setPassword("");
-      setNext("");
-      setAgain("");
+      pw.clear();
       toast.success({ unlink: "42 is unlinked.", remove: "Your password is removed.", set: "Your password is set.", link: "" }[action]);
     },
     // a cancelled confirm says nothing (FC2-7); a paused password shows under its field, not as a toast
@@ -88,8 +87,6 @@ export function SignInMethodsCard() {
 
   if (!methods) return null;
   const restored = params.get("restored") === "1";                     // E37-S06: back in through support
-  const tooShort = next.length > 0 && next.length < MIN;
-  const mismatch = again.length > 0 && again !== next;
 
   return (
     <div className="max-w-xl space-y-4">
@@ -146,16 +143,14 @@ export function SignInMethodsCard() {
       )}
 
       {!methods.passwordSet && (
-        <form className="max-w-sm space-y-2" onSubmit={(e) => { e.preventDefault(); run.mutate({ action: "set" }); }}>
+        <form className="max-w-sm space-y-2" onSubmit={(e) => { e.preventDefault(); if (pw.check()) run.mutate({ action: "set" }); }}>
           <p className="text-sm font-medium">Set a password</p>
           <p className="text-xs text-muted-foreground">Then you can also log in with your Clubroom name and this password.</p>
-          <Input id="new-sign-in-password" type="password" autoComplete="new-password" placeholder="New password" aria-label="New password"
-                 value={next} onChange={(e) => setNext(e.target.value)} />
-          <Input id="new-sign-in-password-again" type="password" autoComplete="new-password" placeholder="New password again" aria-label="New password again"
-                 value={again} onChange={(e) => setAgain(e.target.value)} />
-          {tooShort && <p className="text-xs text-destructive">At least {MIN} characters.</p>}
-          {mismatch && <p className="text-xs text-destructive">The two passwords don't match.</p>}
-          <Button type="submit" size="sm" disabled={next.length < MIN || again !== next || run.isPending}>Set password</Button>
+          <Input {...pw.nextInput} placeholder="New password" aria-label="New password" />
+          {pw.nextError}
+          <Input {...pw.againInput} placeholder="New password again" aria-label="New password again" />
+          {pw.againError}
+          <Button type="submit" size="sm" busy={run.isPending}>Set password</Button>
         </form>
       )}
 
