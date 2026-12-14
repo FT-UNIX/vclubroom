@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { GroupsSettings } from "./GroupsSettings";
+import { ApiError } from "@/shared/api/errors";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn(), PATCH: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -13,10 +14,10 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 const board = { id: "g1", name: "Board", slug: "board", memberCount: 1, description: "Runs the club" };
 const ada = { id: "u1", login: "ada", displayName: "Ada Lopes" };
 
-function backend(permissions: string[]) {
+function backend(permissions: string[], groups: object[] = [board]) {
   vi.mocked(api.GET).mockImplementation(((path: string) => {
     if (path === "/api/clubs/{clubId}/membership/me") return Promise.resolve({ data: { member: true, permissions, roles: [] } });
-    if (path === "/api/clubs/{clubId}/groups") return Promise.resolve({ data: [board] });
+    if (path === "/api/clubs/{clubId}/groups") return Promise.resolve({ data: groups });
     if (path === "/api/clubs/{clubId}/groups/{groupId}/members") return Promise.resolve({ data: [{ user: ada }] });
     if (path === "/api/clubs/{clubId}/members") {                                       // the picker: owners included
       return Promise.resolve({ data: { items: [{ userId: "u9", login: "dan", displayName: "Dan Founder", owner: true }] } });
@@ -66,6 +67,8 @@ describe("GroupsSettings", () => {
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/groups/{groupId}/members/{userId}",
       { params: { path: { clubId: "c1", groupId: "g1", userId: "u1" } } }));
 
+    fireEvent.change(within(card).getByLabelText("Add a member to Board"), { target: { value: "d" } });
+    expect(within(card).getByText("Type at least 2 letters.")).toBeTruthy();                // SE-2, in every member picker
     fireEvent.change(within(card).getByLabelText("Add a member to Board"), { target: { value: "dan" } });
     fireEvent.click(await within(card).findByRole("button", { name: /Dan Founder/ }, { timeout: 3000 }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/clubs/{clubId}/groups/{groupId}/members/{userId}",
@@ -82,6 +85,28 @@ describe("GroupsSettings", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete group" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/groups/{groupId}",
       { params: { path: { clubId: "c1", groupId: "g1" } } }));
+  });
+
+  it("shows a group that opens spaces I can't see read-only, saying why (#1519)", async () => {
+    backend(["GROUP_MANAGE"], [{ ...board, name: "Leads", canEdit: false }]);
+    renderPage();
+    const card = (await screen.findByText("Leads", {}, { timeout: 3000 })).closest('[data-slot="card"]') as HTMLElement;
+    expect(within(card).getByText("Leads opens spaces you can't see, so only an owner or someone who manages spaces can change it.")).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Delete…" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Members" }));
+    expect(await within(card).findByText("Ada Lopes")).toBeTruthy();                        // still readable
+    expect(within(card).queryByRole("button", { name: /Remove Ada Lopes/ })).toBeNull();
+    expect(within(card).queryByLabelText("Add a member to Leads")).toBeNull();
+  });
+
+  it("says GROUP_GIVES_MORE_THAN_YOU_HAVE in its own words when the server refuses (#1519)", async () => {
+    backend(["GROUP_MANAGE"], [{ ...board, name: "Leads" }]);
+    vi.mocked(api.DELETE).mockRejectedValue(new ApiError(403, { status: 403, code: "GROUP_GIVES_MORE_THAN_YOU_HAVE" }));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete…" }, { timeout: 3000 }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete group" }));
+    expect(await within(dialog).findByText("Leads opens spaces you can't see, so only an owner or someone who manages spaces can change it.")).toBeTruthy();
   });
 
   it("is for group managers only", async () => {

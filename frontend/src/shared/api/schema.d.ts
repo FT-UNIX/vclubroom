@@ -5708,6 +5708,8 @@ export interface components {
             description?: string;
             /** Format: int64 */
             memberCount?: number;
+            /** @description #1519 (hand-written until the backend's snapshot): false when the group opens spaces I can't see */
+            canEdit?: boolean;
         };
         ScheduleEventRequest: {
             /** Format: uuid */

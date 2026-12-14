@@ -16,6 +16,11 @@ import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { isolate } from "@/shared/lib/bidi";
 
+/** #1519: a group that opens spaces I can't see is someone else's to change (GROUP_GIVES_MORE_THAN_YOU_HAVE). */
+const beyondMe = (group?: ClubGroup | null) =>
+  `${isolate(group?.name ?? "This group")} opens spaces you can't see, so only an owner or someone who manages spaces can change it.`;
+const refusals = (group?: ClubGroup | null) => ({ GROUP_GIVES_MORE_THAN_YOU_HAVE: beyondMe(group) });
+
 /**
  * Club settings › Groups (E13-S03, GROUP_MANAGE): named sets of members, like "Board". Groups grant no permissions:
  * they only open spaces to some members (Settings › Spaces). The club comes from the outlet context.
@@ -79,27 +84,29 @@ export function GroupsSettings() {
 function GroupCard({ clubId, group, onDelete }: { clubId: string; group: ClubGroup; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
   const count = group.memberCount ?? 0;
+  const readOnly = group.canEdit === false;                        // #1519: the server says so per group
   return (
     <Card size="sm">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <div>
           <CardTitle>{group.name}</CardTitle>
           <CardDescription>{count} {count === 1 ? "member" : "members"}{group.description && ` · ${group.description}`}</CardDescription>
+          {readOnly && <p className="mt-1 text-xs text-muted-foreground">{beyondMe(group)}</p>}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? "Hide members" : "Members"}
           </Button>
-          <Button variant="outline" size="sm" onClick={onDelete}>Delete…</Button>
+          {!readOnly && <Button variant="outline" size="sm" onClick={onDelete}>Delete…</Button>}
         </div>
       </CardHeader>
-      {open && <CardContent><GroupMembers clubId={clubId} group={group} /></CardContent>}
+      {open && <CardContent><GroupMembers clubId={clubId} group={group} readOnly={readOnly} /></CardContent>}
     </Card>
   );
 }
 
 /** The group's members, each removable, and a member search to add more (owners included). */
-function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
+function GroupMembers({ clubId, group, readOnly }: { clubId: string; group: ClubGroup; readOnly: boolean }) {
   const groupId = group.id ?? "";
   const { data: members } = useGroupMembers(clubId, groupId);
   const membership = useGroupMembership(clubId, groupId);
@@ -108,14 +115,14 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
   function add(userId: string, name?: string) {
     membership.mutate({ userId, add: true }, {
       onSuccess: () => toast.success(`${name} added to ${isolate(group.name)}.`),
-      onError: (error) => toastError(error, "add them to the group"),
+      onError: (error) => toastError(error, "add them to the group", { known: refusals(group) }),
     });
   }
 
   function remove(userId: string, name?: string) {
     undo.run(userId, { action: "remove them from the group",
       message: `${name} removed from ${isolate(group.name)}.`,
-      commit: () => membership.mutateAsync({ userId, add: false }),
+      commit: () => membership.mutateAsync({ userId, add: false }), known: refusals(group),
     });
   }
   const shown = (members ?? []).filter(({ user }) => !undo.isHidden(user?.id ?? ""));
@@ -128,14 +135,14 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
             <li key={user?.id} className="flex items-center gap-3 p-2 text-sm">
               <ClubAvatar name={user?.displayName ?? ""} url={user?.avatarUrl} size="sm" />
               <span className="min-w-0 flex-1 truncate">{user?.displayName} <span className="text-muted-foreground">@{user?.login}</span></span>
-              <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(user?.displayName)} from the group`}
-                      onClick={() => remove(user?.id ?? "", user?.displayName)}>Remove from group</Button>
+              {!readOnly && <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(user?.displayName)} from the group`}
+                      onClick={() => remove(user?.id ?? "", user?.displayName)}>Remove from group</Button>}
             </li>
           ))}
         </ul>
       )}
-      <UserPicker clubId={clubId} includeOwners label={`Add a member to ${isolate(group.name)}`} value={null}
-                  onChange={(picked) => { if (picked?.id) add(picked.id, picked.displayName); }} />
+      {!readOnly && <UserPicker clubId={clubId} includeOwners label={`Add a member to ${isolate(group.name)}`} value={null}
+                  onChange={(picked) => { if (picked?.id) add(picked.id, picked.displayName); }} />}
     </div>
   );
 }
@@ -146,7 +153,7 @@ function DeleteGroupDialog({ clubId, group, onClose }: { clubId: string; group: 
   return (
     <ConfirmDialog action="delete the group" open={group !== null} onClose={onClose} title={`Delete ${isolate(shown?.name)}?`}
                    description="Spaces open only to this group close for its members, until you choose another audience in Settings › Spaces."
-                   confirmLabel="Delete group" busyLabel="Deleting…"
+                   confirmLabel="Delete group" busyLabel="Deleting…" known={refusals(shown)}
                    onConfirm={() => remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); })} />
   );
 }
