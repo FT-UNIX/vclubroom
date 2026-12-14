@@ -14,7 +14,8 @@ import { isolate } from "@/shared/lib/bidi";
 export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onChange }: {
   purpose?: MediaPurpose; max?: number; onChange: (mediaIds: string[], uploading: boolean) => void;
 }) {
-  const { items, addFiles, remove, retry, clear, full } = useMediaUploads({ purpose, onChange, max });
+  const { items, addFiles, remove, retry, clear, full, leftOut } = useMediaUploads({ purpose, onChange, max });
+  const failed = items.filter((item) => item.status === "error");
   const input = useRef<HTMLInputElement>(null);
 
   const button = (
@@ -29,7 +30,10 @@ export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onCha
     </>
   );
 
-  const tray = items.length > 0 && (
+  const tray = (items.length > 0 || leftOut) && (
+    <>
+    {leftOut && <p role="status" className="px-1 pb-1 text-xs text-destructive-ink">{leftOut}</p>}
+    {items.length > 0 && (
     <ul aria-label="Attachments" className="flex flex-wrap gap-2 px-1 pb-2">
       {items.map((item) => (
         <li key={item.key} className="relative">
@@ -60,7 +64,19 @@ export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onCha
         </li>
       ))}
     </ul>
+    )}
+    </>
   );
 
-  return { button, tray, clear };
+  /** #963: put focus on the first failed file's Try again (or its Remove), so it can be fixed before sending. */
+  function focusFailed() {
+    const first = failed[0];
+    if (!first) return;
+    const name = isolate(first.file.name);
+    const target = document.querySelector<HTMLElement>(`[aria-label="Try again: ${CSS.escape(name)}"]`)
+      ?? document.querySelector<HTMLElement>(`[aria-label="Remove ${CSS.escape(name)}"]`);
+    target?.focus();
+  }
+
+  return { button, tray, clear, failed: failed.length, focusFailed };
 }
