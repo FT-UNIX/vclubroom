@@ -3,7 +3,6 @@ import { discoveryKeys } from "@/features/discovery";
 import { RootPage } from "../client/root-page";
 import { publicData } from "../server/public";
 import { getMe } from "../server/session";
-import { redirect } from "next/navigation";
 
 /**
  * `/`: members get their Home (U-07), visitors the landing page. The server knows which, so each downloads only its
@@ -14,7 +13,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const me = await getMe();
   const visit = me === undefined ? "unknown" : me ? "member" : "visitor";
   // RD-3 (#1236, PA-2): the installed app (start_url /?source=app) opens on Log in when its session has ended
-  if (visit === "visitor" && (await searchParams).source === "app") redirect("/login?ended=1");
+  // R1236-2: only the browser knows whether this device had a login, so IndexPage decides there
+  if (visit === "visitor" && (await searchParams).source === "app") return <RootPage visit="unknown" />;
   if (visit !== "visitor") return <RootPage visit={visit} />;
   const data = await publicData([[discoveryKeys.landing(), "/api/public/landing"]]);
   return <HydrationBoundary state={data?.state}><RootPage visit={visit} /></HydrationBoundary>;
