@@ -79,13 +79,22 @@ describe("MergeAccountsPage", () => {
     expect(await screen.findByText("People list")).toBeTruthy();
   });
 
-  it("says why a merge isn't possible and offers no button", async () => {
+  it("says before any press what's in the way; Merge stays enabled and points at it, sending nothing (AJ-2)", async () => {
     renderPage((mergeIn) => mergeIn === "u-keep"
       ? { keep, mergeIn: keep, moves: [], blockers: ["SAME_ACCOUNT"] }
-      : { keep, mergeIn: dup, moves: [], blockers: ["DIFFERENT_42"] });
+      : { keep, mergeIn: dup, moves: [], blockers: ["DIFFERENT_42", "MERGE_INTO_ADMIN"] });
     await pick();
 
-    expect((await screen.findByRole("alert")).textContent).toContain("probably different people");
-    expect(screen.queryByRole("button", { name: /Merge @/ })).toBeNull();
+    expect(await screen.findByText("This merge can't happen:")).toBeTruthy();
+    expect(screen.getByText(/probably different people/)).toBeTruthy();
+    expect(screen.getByText("Login methods can't move into an admin account. Close the duplicate account instead.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();                                         // not yet: nothing was pressed
+    const mergeButton = screen.getByRole("button", { name: /Merge @/ }) as HTMLButtonElement;
+    expect(mergeButton.disabled).toBe(false);
+    fireEvent.click(mergeButton);
+    const box = await screen.findByRole("alert");
+    expect(box.textContent).toContain("This merge can't happen:");
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect(api.POST).not.toHaveBeenCalled();
   });
 });
