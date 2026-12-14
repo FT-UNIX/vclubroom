@@ -12,11 +12,13 @@ vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { login: "ana" } }) })
 vi.mock("@/features/calendar", () => ({
   useCampusCalendar: () => ({ data: [], isPending: false, isError: false }),
   useNextEvents: () => ({ data: [], isPending: false, isError: false, isSuccess: true }),
+  placeOf: (event: { location?: string; online?: boolean }) => event.location || (event.online ? "Online" : undefined),
 }));
 vi.mock("@/features/chat", () => ({ useChatUnread: () => ({ data: [] }) }));
 vi.mock("@/features/forum", () => ({ useForumUnread: () => ({ data: [] }) }));
 vi.mock("@/features/feed", () => ({ ForYou: () => null }));
 vi.mock("@/features/goals", () => ({ TodayStrip: () => null }));
+vi.mock("@/features/presence", () => ({ BusyHomeCard: () => null }));             // Busy on Home: BusyBanner.test
 
 afterEach(cleanup);
 

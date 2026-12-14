@@ -1,9 +1,7 @@
 import { ImageIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { type MediaPurpose, uploadMedia, UploadTooLarge } from "@/features/media";
-import { ApiError } from "@/shared/api/errors";
+import { fileProblem, IMAGE_ACCEPT, type MediaPurpose, PICTURE_HINT, tooBig, uploadMedia, UploadTooLarge } from "@/features/media";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -13,11 +11,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/shared/ui/switch";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Club, type UpdateClubInput, useCategories, useUpdateClub } from "./api";
-import { clubFormResolver, parseTags, type ClubFormValues } from "./clubForm";
+import { parseTags, type ClubFormValues } from "./clubForm";
+import { useClubProfileForm } from "./useClubProfileForm";
 import { ClubAddressForm } from "./ClubAddressForm";
 import { useCurrentClub } from "./currentClub";
+import { showServerErrors } from "@/shared/api/formErrors";
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;                 // app.media.limits for images (R-12)
 
 function formValues(club: Club): ClubFormValues {
   return {
@@ -44,14 +43,15 @@ function changes(club: Club, values: ClubFormValues): UpdateClubInput {
  */
 export function ClubSettingsProfile() {
   const club = useCurrentClub();
+  // load-state: picker options in a form
   const { data: categories = [] } = useCategories();
   const update = useUpdateClub(club.id!);
-  const form = useForm({ resolver: clubFormResolver, values: formValues(club), mode: "onTouched" });
+  const form = useClubProfileForm(formValues(club));
   const [open, setOpen] = useState(club.joinPolicy === "OPEN");
   const [avatar, setAvatar] = useState<Picked | null>(null);
   const [banner, setBanner] = useState<Picked | null>(null);
   const uploading = avatar?.uploading || banner?.uploading;
-  const { errors } = form.formState;
+  const { errors } = form;
 
   const save = form.handleSubmit(async (values) => {
     const body = changes(club, values);
@@ -68,7 +68,7 @@ export function ClubSettingsProfile() {
       setBanner(null);
       toast.success(body.joinPolicy === "OPEN" ? "Saved. Anyone can join now, and everyone waiting is in." : "Saved.");
     } catch (error) {
-      form.setError("root", { message: error instanceof ApiError && error.problem?.detail ? error.problem.detail : "Saving failed. Please try again." });
+      showServerErrors<ClubFormValues>(form, error, "save the profile");  // #1146 (FC2-4): on the fields where they belong, else at the form
     }
   });
 
@@ -97,25 +97,19 @@ export function ClubSettingsProfile() {
           <Input id="tagline" aria-invalid={!!errors.tagline} {...form.register("tagline")} />
           <FieldError errors={[errors.tagline]} />
         </Field>
-        <Controller
-          control={form.control}
-          name="category"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="category">Category</FieldLabel>
-              <Select value={field.value || null} onValueChange={(value) => field.onChange(value ?? "")}
-                items={categories.map((category) => ({ value: category, label: category }))}>
-                <SelectTrigger id="category" className="w-full" aria-invalid={fieldState.invalid} onBlur={field.onBlur}>
-                  <SelectValue placeholder="Choose a category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              <FieldError errors={[fieldState.error]} />
-            </Field>
-          )}
-        />
+        <Field data-invalid={!!errors.category}>
+          <FieldLabel htmlFor="category">Category</FieldLabel>
+          <Select value={form.values.category || null} onValueChange={(value) => form.setValue("category", value ?? "")}
+            items={categories.map((category) => ({ value: category, label: category }))}>
+            <SelectTrigger id="category" className="w-full" aria-invalid={!!errors.category} onBlur={form.register("category").onBlur}>
+              <SelectValue placeholder="Choose a category" />
+            </SelectTrigger>
+            <SelectContent>
+              {categories.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <FieldError errors={[errors.category]} />
+        </Field>
         <Field data-invalid={!!errors.description}>
           <FieldLabel htmlFor="description">Description</FieldLabel>
           <Textarea id="description" rows={8} aria-invalid={!!errors.description} {...form.register("description")} />
@@ -144,8 +138,8 @@ export function ClubSettingsProfile() {
       </section>
 
       <FieldError errors={[errors.root]} />
-      <Button type="submit" disabled={form.formState.isSubmitting || !!uploading}>
-        {uploading ? "Uploading…" : form.formState.isSubmitting ? "Saving…" : "Save changes"}
+      <Button type="submit" disabled={form.isSubmitting || !!uploading}>
+        {uploading ? "Uploading…" : form.isSubmitting ? "Saving…" : "Save changes"}
       </Button>
     </form>
     {club.status === "ACTIVE" && <ClubAddressForm club={club} />}
@@ -169,8 +163,9 @@ function ImageField({ label, purpose, picked, onPicked, preview }: {
   async function choose(file: File | undefined) {
     if (!file) return;
     setError(null);
-    if (!file.type.startsWith("image/")) return setError("Choose an image.");
-    if (file.size > MAX_IMAGE_BYTES) return setError("Too large: images can be up to 10 MB.");
+    // IV14-3 (PT-32): the file's own problem, named, at the picker
+    const problem = fileProblem(file, true);
+    if (problem) return setError(problem);
     if (picked?.previewUrl) URL.revokeObjectURL(picked.previewUrl);
     const previewUrl = URL.createObjectURL(file);
     onPicked({ previewUrl, uploading: true, progress: 0 });
@@ -179,7 +174,7 @@ function ImageField({ label, purpose, picked, onPicked, preview }: {
       onPicked({ previewUrl, mediaId, uploading: false, progress: 100 });
     } catch (caught) {
       onPicked(null);
-      setError(caught instanceof UploadTooLarge ? caught.message : "The upload failed. Please try again.");
+      setError(caught instanceof UploadTooLarge ? tooBig(file.name, "image") : "Couldn't upload. Try again.");
     }
   }
 
@@ -188,13 +183,14 @@ function ImageField({ label, purpose, picked, onPicked, preview }: {
       {preview(picked?.previewUrl)}
       <div className="space-y-1">
         <p className="text-sm font-medium">{label}</p>
-        <input ref={input} type="file" accept="image/*" className="hidden" tabIndex={-1} aria-label={`${label} file`}
+        <input ref={input} type="file" accept={IMAGE_ACCEPT} className="hidden" tabIndex={-1} aria-label={`${label} file`}
           onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = ""; }} />
         <Button type="button" variant="outline" size="sm" disabled={picked?.uploading} onClick={() => input.current?.click()}>
           {picked?.uploading ? `Uploading… ${picked.progress}%` : `Change ${label.toLowerCase()}`}
         </Button>
         {picked?.mediaId && <p className="text-xs text-muted-foreground">New {label.toLowerCase()} ready: save to use it.</p>}
-        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        {!picked?.mediaId && !error && <p className="text-xs text-muted-foreground">{PICTURE_HINT}</p>}
+        {error && <p role="alert" className="text-xs text-destructive-ink">{error}</p>}
       </div>
     </div>
   );

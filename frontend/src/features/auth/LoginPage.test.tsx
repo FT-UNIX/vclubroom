@@ -27,7 +27,7 @@ function renderLogin(path = "/login", me: object | null = null, waiting = false)
 }
 
 function submit(username: string, password: string) {
-  fireEvent.change(screen.getByLabelText("Username"), { target: { value: username } });
+  fireEvent.change(screen.getByLabelText("Clubroom name"), { target: { value: username } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
   fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
 }
@@ -71,7 +71,7 @@ describe("LoginPage", () => {
   it("validates the form before calling the API", async () => {
     renderLogin();
     fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
-    expect(await screen.findByText("Enter your username.")).toBeTruthy();
+    expect(await screen.findByText("Enter your Clubroom name.")).toBeTruthy();
     expect(api.POST).not.toHaveBeenCalled();
   });
 
@@ -79,7 +79,17 @@ describe("LoginPage", () => {
     vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(401, { status: 401, code: "INVALID_CREDENTIALS" }));
     renderLogin();
     submit("admin", "wrong");
-    expect(await screen.findByText("Invalid username or password.")).toBeTruthy();
+    expect(await screen.findByText("That Clubroom name or password isn't right.")).toBeTruthy();
+  });
+
+  it("says too many tries when the proxy's login limit answers (DZ-6), and the shared words otherwise", async () => {
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(429, { status: 429, code: "LOGIN_RATE_LIMITED" }))
+      .mockRejectedValueOnce(new ApiError(500, { status: 500 }));
+    renderLogin();
+    submit("admin", "wrong");
+    expect(await screen.findByText("Too many tries. Wait a minute and try again.")).toBeTruthy();
+    submit("admin", "wrong");
+    expect(await screen.findByText("Something went wrong on our side. Try again.")).toBeTruthy();
   });
 
   it("logs in and goes back to the page in returnTo", async () => {
@@ -99,7 +109,7 @@ describe("LoginPage", () => {
 
   it("says what went wrong with 42, with its next step (FD-1, #1195)", () => {
     renderLogin("/login?error=unavailable");
-    expect(screen.getByRole("alert").textContent).toBe("42 isn't answering right now. Try again in a few minutes. Passwords still work.");
+    expect(screen.getByRole("alert").textContent).toBe("42 isn't answering right now. Try again in a few minutes. If you've set a password, you can use it.");
     expect(screen.getByRole("button", { name: "Try again with 42" })).toBeTruthy();
     cleanup();
     renderLogin("/login?error=linked_elsewhere");
@@ -115,12 +125,26 @@ describe("LoginPage", () => {
     submit("ada", "right-password");
 
     expect(await screen.findByText("code page")).toBeTruthy();
-    expect(screen.queryByText("Invalid username or password.")).toBeNull();
+    expect(screen.queryByText("That Clubroom name or password isn't right.")).toBeNull();
   });
 
   it("sends a sign-in that waits for a code back to the code page", async () => {
     renderLogin("/login", null, true);
 
     expect(await screen.findByText("code page")).toBeTruthy();
+  });
+
+  it("says when 42 refused our app, with no Try again, and puts the cursor in the password (LG-2, #1363)", async () => {
+    renderLogin("/login?error=app_rejected");
+    expect(await screen.findByText(/Log in with 42 isn't working right now\. The problem is on our side/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again with 42" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Password")));
+  });
+
+  it("warns before anyone tries when the server's 42 check says it's down (LG-3)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      Promise.resolve({ data: path === "/api/public/login-status" ? { fortyTwo: "refused" } : undefined })) as never);
+    renderLogin();
+    expect(await screen.findByText("Log in with 42 isn't working right now. We're fixing it. If you've set a password, you can use it.")).toBeTruthy();
   });
 });

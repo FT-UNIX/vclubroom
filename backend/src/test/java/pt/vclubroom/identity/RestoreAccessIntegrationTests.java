@@ -1,5 +1,6 @@
 package pt.vclubroom.identity;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -92,8 +93,20 @@ class RestoreAccessIntegrationTests {
             "select link from notification.notifications where recipient_id = ? and type = 'SIGN_IN_LINK'", String.class, student).isEmpty());
         String link = jdbc.queryForObject("select link from notification.notifications where recipient_id = ? and type = 'SIGN_IN_LINK'", String.class, student);
         String token = link.substring(link.indexOf("token=") + 6);
-        mvc.perform(get("/api/public/sign-in-link").param("token", token)).andExpect(redirectedUrl("/settings/security?restored=1"));
-        mvc.perform(get("/api/public/sign-in-link").param("token", token)).andExpect(redirectedUrl("/login?error=link"));   // once
+        assertThat(link).startsWith("/sign-in-link?token=");                       // #1221: the confirm page, not the API
+        mvc.perform(get("/api/public/sign-in-link").param("token", token))          // links already sent: to the confirm page
+            .andExpect(redirectedUrl("/sign-in-link?token=" + token));
+        for (int scannerVisits = 0; scannerVisits < 2; scannerVisits++) {          // opening it uses nothing up
+            mvc.perform(get("/api/public/sign-in-link/preview").param("token", token)).andExpect(jsonPath("$.login").value(ft));
+        }
+        mvc.perform(post("/api/public/sign-in-link").with(xsrf(mvc)).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content("{\"token\":\"" + token + "\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.next").value("/settings/security?restored=1"));
+        mvc.perform(post("/api/public/sign-in-link").with(xsrf(mvc)).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content("{\"token\":\"" + token + "\"}")).andExpect(status().isNotFound())                      // once
+            .andExpect(jsonPath("$.code").value("SIGN_IN_LINK_INVALID"));
+        mvc.perform(get("/api/public/sign-in-link/preview").param("token", token)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/me")).andExpect(status().isUnauthorized())                                      // #1221
+            .andExpect(jsonPath("$.code").value("SESSION_ENDED"));
         await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
             "select count(*) from notification.notifications where recipient_id = ? and type = 'ACCESS_RESTORED'", Integer.class, student) == 1);
 

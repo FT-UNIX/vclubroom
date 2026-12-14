@@ -64,11 +64,13 @@ export function useApproveClub() {
 }
 
 /** Archiving changes the club page and the directory too, so their queries are refreshed with the console's. */
-/** CM2-7 (#1206): until when an archived club can be restored, 30 days after its last era ended; null when it can't. */
+/**
+ * CM2-7 (#1206): until when an archived club can be restored, null when it can't. AD-1: only the server says
+ * (restoreUntil), never worked out here from the era's end; no field, no Restore.
+ */
 export function restoreUntil(club: AdminClub, now = Date.now()): Date | null {
-  const ended = club.status === "ARCHIVED" ? club.eras?.at(-1)?.endedAt : undefined;
-  if (!ended) return null;
-  const until = new Date(Date.parse(ended) + 30 * 86_400_000);
+  if (club.status !== "ARCHIVED" || !club.restoreUntil) return null;
+  const until = new Date(club.restoreUntil);
   return until.getTime() > now ? until : null;
 }
 
@@ -332,7 +334,7 @@ export function useSaveCampusGroup() {
 export function useDeleteCampusGroup() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (groupId: string) => {
+    mutationFn: async ({ groupId }: { groupId: string }) => {
       await api.DELETE("/api/admin/campus-groups/{groupId}", { params: { path: { groupId } } });
     },
     onSuccess: () => Promise.all([
@@ -506,6 +508,17 @@ export type HealthService = {
 export type PlatformHealth = { checkedAt: string; deploy: { since: string; version: string | null } | null; services: HealthService[] };
 
 /** Asked every 15 s unless paused (SP-3). */
+/** HE-3 (#1064): the rail's and Overview's own look at the services, every 30 s, apart from the Health page's (which pauses). */
+export function useServicesDown() {
+  const { data } = useQuery({
+    queryKey: ["admin", "platform-health", "frame"],
+    queryFn: async () => (await api.GET("/api/admin/platform/health" as never)).data as unknown as PlatformHealth,
+    refetchInterval: 30_000,
+    select: (health) => (health?.services ?? []).some((service) => service.status === "DOWN"),
+  });
+  return data === true;
+}
+
 export function usePlatformHealth(paused: boolean) {
   return useQuery({
     queryKey: ["admin", "platform-health"],
