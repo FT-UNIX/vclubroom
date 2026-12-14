@@ -12,9 +12,11 @@ import { Textarea } from "@/shared/ui/textarea";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type Conversation, useGroupAction } from "./api";
-import { ApiError } from "@/shared/api/errors";
 import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { toastError } from "@/shared/ui/toastError";
+
+/** The most people a group holds (failure-copy.md GROUP_FULL). */
+const GROUP_MAX = 20;
 import { useUndoable } from "@/shared/ui/useUndoable";
 
 /**
@@ -45,14 +47,15 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const creator = !!meId && conversation.createdBy === meId;
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
     act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toastError(e, "change the group") });
-  // PF-1/PF-2 (#1203): someone who left is invited back, not added; a refusal reads "Marta can't be added to this group."
-  // TO REVIEW: a refusal is told by its status (403, 409 or 422), never the server's own words (MG-1)
+  // PF-1/PF-2 (#1203): someone who left is invited, not added. F357-5: a refusal by its code (failure-copy.md), never
+  // the reason; F357-6: an invitation reads as a first one ("invited back" waits for the server to say it's a rejoin)
   const add = (userId: string, name: string) => act.mutate({ kind: "add", userId }, {
-    onSuccess: (group) => toast.success(group?.invited?.some((p) => p.id === userId) ? `${name} was invited back.` : `${name} joined.`),
-    onError: (e) => {
-      if (e instanceof ApiError && [403, 409, 422].includes(e.status)) toast.error(`${name} can't be added to this group.`);
-      else toastError(e, `add ${name}`);
-    },
+    onSuccess: (group) => toast.success(group?.invited?.some((p) => p.id === userId) ? `${name} was invited.` : `${name} joined.`),
+    onError: (e) => toastError(e, `add ${name}`, { known: {
+      GROUP_ADD_NOT_ALLOWED: `${name} can't be added to this group.`,
+      GROUP_INVITE_PAUSED: `${name} can't be invited to this group right now.`,
+      GROUP_FULL: `A group has at most ${GROUP_MAX} people.`,
+    } }),
   });
 
   return (
@@ -121,7 +124,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
             ))}
             {invited.map((p) => (
               <li key={p.id} className="p-3 text-sm text-muted-foreground">
-                {p.displayName ?? p.login} · invited back
+                {p.displayName ?? p.login} · invited
               </li>
             ))}
           </ul>

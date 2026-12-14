@@ -1,10 +1,11 @@
+import { toast } from "sonner";
 import { useNavigate } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { toastError } from "@/shared/ui/toastError";
 import { type ConversationInvite, useAnswerInvite, useConversationInvites } from "./api";
 
 /**
- * PF-2 (#1203): a group someone left asks them back instead of adding them: "Ana wants to add you back to Study 02."
+ * PF-2 (#1203): a group someone left invites them instead of adding them: "Ana invited you to Study 02." (F357-6)
  * with Join / No thanks, above the chats.
  */
 export function GroupInvites() {
@@ -18,8 +19,12 @@ export function GroupInvites() {
   const reply = (invite: ConversationInvite, join: boolean) => !answer.isPending && answer.mutate({ inviteId: invite.id ?? "", join }, {
     onSuccess: (group) => {
       if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`);
+      else toast(`You said no thanks to ${invite.title || "the group"}.`);                       // F357-7
     },
-    onError: (error) => toastError(error, "answer the invitation"),
+    onError: (error) => toastError(error, "answer the invitation", { known: {
+      GROUP_JOIN_NOT_ALLOWED: "You can't join this group.",
+      GROUP_INVITE_NOT_FOUND: "This invitation has been answered or withdrawn.",
+    } }),
   });
   const pressed = (invite: ConversationInvite, join: boolean) =>
     answer.isPending && answer.variables?.inviteId === invite.id && answer.variables?.join === join;
@@ -28,7 +33,7 @@ export function GroupInvites() {
     <ul aria-label="Invitations" className="mx-3 mb-2 space-y-2">
       {invites.map((invite) => (
         <li key={invite.id} className="rounded-lg border bg-background p-3 text-sm">
-          <p>{invite.invitedBy?.displayName ?? invite.invitedBy?.login ?? "Someone"} wants to add you back to <span className="font-semibold">{invite.title || "a group"}</span>.</p>
+          <p>{invite.invitedBy?.displayName ?? invite.invitedBy?.login ?? "Someone"} invited you to <span className="font-semibold">{invite.title || "a group"}</span>.</p>
           <div className="mt-2 flex gap-2">
             <Button size="sm" busy={pressed(invite, true)} onClick={() => reply(invite, true)}>Join</Button>
             <Button size="sm" variant="outline" busy={pressed(invite, false)} onClick={() => reply(invite, false)}>No thanks</Button>
@@ -40,7 +45,7 @@ export function GroupInvites() {
 }
 
 /**
- * #1203, #349: Join / No thanks under a GROUP_INVITED notice ("Ana wants to add you back to Study 02."), for the
+ * #1203, #349: Join / No thanks under a GROUP_INVITED notice ("Ana invited you to Study 02."), for the
  * pending invitation its link names (/messages?invite={id}); once answered (none pending with that id), nothing.
  */
 export function GroupInviteActions({ link }: { link: string }) {
@@ -51,8 +56,14 @@ export function GroupInviteActions({ link }: { link: string }) {
   const invite = inviteId ? (Array.isArray(data) ? data : []).find((i) => i.id === inviteId) : undefined;
   if (!invite) return null;
   const reply = (join: boolean) => !answer.isPending && answer.mutate({ inviteId: invite.id ?? "", join }, {
-    onSuccess: (group) => { if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`); },
-    onError: (error) => toastError(error, "answer the invitation"),               // GC-2
+    onSuccess: (group) => {
+      if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`);
+      else toast(`You said no thanks to ${invite.title || "the group"}.`);                       // F357-7
+    },
+    onError: (error) => toastError(error, "answer the invitation", { known: {
+      GROUP_JOIN_NOT_ALLOWED: "You can't join this group.",
+      GROUP_INVITE_NOT_FOUND: "This invitation has been answered or withdrawn.",
+    } }),     // GC-2
   });
   const pressed = (join: boolean) => answer.isPending && answer.variables?.join === join;   // GC-3
   return (

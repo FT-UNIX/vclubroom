@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { ConversationPage } from "./ConversationPage";
 import { MessageButton } from "./MessageButton";
@@ -349,16 +350,25 @@ describe("ConversationPage (E27-S02)", () => {
 });
 
 describe("group invitations (PF-2, #1203)", () => {
-  it("shows who wants me back, and joins", async () => {
+  it("shows who invited me, and joins", async () => {
     backend({ "/api/conversations": [], "/api/me": me,
       "/api/conversations/invites": [{ id: "i1", conversationId: "g9", title: "Study 02", invitedBy: { id: "u-ana", login: "ana", displayName: "Ana" } }] });
     vi.mocked(api.POST).mockResolvedValue({ data: { id: "g9" } } as never);
     renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
     const invite = await screen.findByRole("list", { name: "Invitations" });
-    expect(invite.textContent).toContain("Ana wants to add you back to Study 02.");
+    expect(invite.textContent).toContain("Ana invited you to Study 02.");                     // F357-6
     fireEvent.click(within(invite).getByRole("button", { name: "Join" }));
     expect(await screen.findByText("opened conversation")).toBeTruthy();
     expect(api.POST).toHaveBeenCalledWith("/api/conversations/invites/{inviteId}/join", { params: { path: { inviteId: "i1" } } });
+  });
+
+  it("says no thanks politely (F357-7)", async () => {
+    backend({ "/api/conversations": [], "/api/me": me,
+      "/api/conversations/invites": [{ id: "i1", conversationId: "g9", title: "Study 02", invitedBy: { id: "u-ana", login: "ana", displayName: "Ana" } }] });
+    vi.mocked(api.POST).mockResolvedValue({ data: {} } as never);
+    renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
+    fireEvent.click(within(await screen.findByRole("list", { name: "Invitations" })).getByRole("button", { name: "No thanks" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("You said no thanks to Study 02."));
   });
 });
 
@@ -428,7 +438,24 @@ describe("groups (E27-S03)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
     fireEvent.click(within(await screen.findByRole("list", { name: "Friends to add" })).getByRole("button", { name: "Add" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dan was invited back."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dan was invited."));          // F357-6
+  });
+
+  it("says why someone can't be added by the server's code, never its words (F357-5)", async () => {
+    backend({ "/api/conversations/{conversationId}": group, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
+      "/api/me/friends": [{ person: dan }] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
+    const add = async () => fireEvent.click(within(await screen.findByRole("list", { name: "Friends to add" })).getByRole("button", { name: "Add" }));
+    for (const [code, words] of [
+      ["GROUP_ADD_NOT_ALLOWED", "Dan can't be added to this group."],
+      ["GROUP_INVITE_PAUSED", "Dan can't be invited to this group right now."],
+      ["GROUP_FULL", "A group has at most 20 people."],
+    ] as const) {
+      vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code, detail: "Dan blocked you." }));
+      await add();
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(words, expect.anything()));
+    }
   });
 
   it("warns about someone I blocked in the group, and offers to leave (PF-1, #1203)", async () => {

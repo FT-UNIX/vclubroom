@@ -136,7 +136,7 @@ export function useGroupAction(id: string) {
       } else if (action.kind === "rename") {
         await api.PATCH("/api/conversations/{conversationId}", { params: { path: { conversationId: id } }, body: { title: action.title } });
       } else if (action.kind === "add") {
-        // PF-2 (#1203): someone who left is invited back, not added; the answer lists them under `invited`
+        // PF-2 (#1203): someone who left is invited, not added; the answer lists them under `invited`
         return (await api.POST("/api/conversations/{conversationId}/participants", { params: { path: { conversationId: id } }, body: { userId: action.userId } })).data;
       } else {
         await api.DELETE("/api/conversations/{conversationId}/participants/{userId}", { params: { path: { conversationId: id, userId: action.userId } } });
@@ -240,7 +240,7 @@ export { conversationKeys } from "./keys";
 
 export type ConversationInvite = components["schemas"]["ConversationInvite"];
 
-/** PF-2 (#1203): groups that want me back ("Ana wants to add you back to Study 02."). */
+/** PF-2 (#1203): groups that invited me ("Ana invited you to Study 02."). */
 export function useConversationInvites(enabled = true) {
   return useQuery({
     queryKey: [...conversationKeys.list, "invites"],
