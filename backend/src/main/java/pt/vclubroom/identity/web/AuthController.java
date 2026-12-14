@@ -76,7 +76,7 @@ class AuthController {
      */
     @PostMapping("/login")
     MeResponse login(@Valid @RequestBody LoginRequest body, HttpServletRequest request, HttpServletResponse response) {
-        String subject = throttle.subject(body.username());               // #1165: per account, on top of nginx's per address
+        var subject = throttle.subject(body.username());                  // #1165: per account, on top of nginx's per address
         throttle.requireNotPaused(subject);                               // 429 PASSWORD_PAUSED, the password unread
         Authentication checked;
         try {

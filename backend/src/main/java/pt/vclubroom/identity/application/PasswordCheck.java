@@ -89,6 +89,11 @@ public class PasswordCheck {
         return false;
     }
 
+    /** #1165: a pause on this subject too (a login name whose account was just paused). */
+    void pause(String subject) {
+        redis.opsForValue().setIfAbsent(pausedKey(subject), "1", PAUSE);
+    }
+
     /** The right one: the count starts again. */
     void right(String subject) {
         redis.delete(triesKey(subject));

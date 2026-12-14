@@ -39,29 +39,45 @@ public class LoginThrottle {
         this.clock = clock;
     }
 
-    /** What this name counts under: an account's id, or "name:" and the name's hash. */
-    public String subject(String username) {
+    /**
+     * A login attempt's keys: the typed name's own ("name:" and its normalised hash), and the account's id when the name
+     * is one (by login or handle). Tries count on the account, shared with Settings; a pause is answered only by the
+     * typed name's key (the code review on #1165), so pausing one name and trying another never shows they're one account.
+     */
+    public record Subject(String name, String account) {
+        String counted() { return account != null ? account : name; }
+    }
+
+    /** This name's keys. */
+    public Subject subject(String username) {
         String name = username == null ? "" : username.strip().toLowerCase(Locale.ROOT);
-        return users.findLocalByLogin(name).map(u -> u.id().toString()).orElseGet(() -> "name:" + sha256(name));
+        return new Subject("name:" + sha256(name), users.findLocalByLogin(name).map(u -> u.id().toString()).orElse(null));
     }
 
-    /** PASSWORD_PAUSED (429) while paused, before the password is looked at. */
-    public void requireNotPaused(String subject) {
-        check.requireNotPaused(subject);
+    /** PASSWORD_PAUSED (429) while this typed name is paused, before the password is looked at. */
+    public void requireNotPaused(Subject subject) {
+        check.requireNotPaused(subject.name());
     }
 
-    /** A wrong password (or no such account); the tenth pauses, and an account's owner is told. */
-    public void wrong(String subject) {
-        if (check.wrong(subject) && !subject.startsWith("name:")) {
-            java.util.UUID owner = java.util.UUID.fromString(subject);
+    /**
+     * A wrong password (or no such account); the tenth pauses the typed name and the account (so Settings' checks wait
+     * too), and an account's owner is told.
+     */
+    public void wrong(Subject subject) {
+        boolean tenth = check.wrong(subject.counted());
+        if (tenth && subject.account() != null) {
+            check.pause(subject.name());
+        }
+        if (tenth && subject.account() != null) {
+            java.util.UUID owner = java.util.UUID.fromString(subject.account());
             LoginPaused paused = new LoginPaused(owner, twoFactor.isOn(owner), clock.instant());
             // the login runs outside any transaction, and module listeners hear only committed events (as FortyTwoAppCheck)
             tx.executeWithoutResult(status -> events.publishEvent(paused));
         }
     }
 
-    public void right(String subject) {
-        check.right(subject);
+    public void right(Subject subject) {
+        check.right(subject.counted());
     }
 
     private static String sha256(String name) {
