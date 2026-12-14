@@ -10,11 +10,12 @@ import type { Me } from "./useMe";
 import { logout } from "./logout";
 import { endSessionHere } from "./sessionEnd";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 
 /** E37-S06: after logging in with an admin's temporary password, the person picks their own before anything else. */
 export function ChooseNewPasswordGate({ me }: { me: Me }) {
   const queryClient = useQueryClient();
-  usePageTitle("Choose a new password");
+  usePageTitle(PAGE_TITLES.setPassword);                              // #958, PW-1: as the reset page
   const pw = useNewPassword({ next: "own-new", again: "own-again" });
   // #958: a way out, as the two-factor setup has (#1188: every tab, then a full load of Log in)
   async function signOut() {

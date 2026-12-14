@@ -75,6 +75,10 @@ public class Club {
     @Column(name = "review_note")
     private String reviewNote;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "archived_by")
+    private pt.vclubroom.club.api.ArchivedBy archivedBy;
+
     @Column(name = "reviewed_by")
     private UUID reviewedBy;
 
@@ -140,13 +144,62 @@ public class Club {
         review(adminId, reason, now.truncatedTo(ChronoUnit.MICROS));
     }
 
+    /** Restoring is possible for this long after an archival (#1206, CM2-7); after it, only a revival. */
+    public static final java.time.Duration RESTORE_WINDOW = java.time.Duration.ofDays(30);
+
     public void archive(UUID adminId, String reason, Instant now) {
+        archive(adminId, reason, pt.vclubroom.club.api.ArchivedBy.ADMIN, now);
+    }
+
+    /** ACTIVE → ARCHIVED by an admin or (#1393) the club's owners; only an admin's archival is a review. */
+    public void archive(UUID actorId, String reason, pt.vclubroom.club.api.ArchivedBy by, Instant now) {
+        if (status == ClubStatus.ARCHIVED) {
+            throw new pt.vclubroom.shared.error.ConflictException("CLUB_ALREADY_ARCHIVED", name + " is already archived.");
+        }
         requireStatus(ClubStatus.ACTIVE, "CLUB_NOT_ACTIVE");
         Instant at = now.truncatedTo(ChronoUnit.MICROS);
         this.status = ClubStatus.ARCHIVED;
+        this.archivedBy = Objects.requireNonNull(by);
         currentEraRecord().end(at, reason);
-        review(adminId, reason, at);
+        if (by == pt.vclubroom.club.api.ArchivedBy.ADMIN) {
+            review(actorId, reason, at);
+        } else {
+            this.updatedAt = at;
+        }
     }
+
+    /**
+     * ARCHIVED → ACTIVE within 30 days (#1206, CM2-7): the same era goes on, with the same owners; what the archival
+     * closed stays closed.
+     */
+    public void restore(Instant now) {
+        requireStatus(ClubStatus.ARCHIVED, "CLUB_NOT_ARCHIVED");
+        if (restoreUntil(now) == null) {
+            throw new pt.vclubroom.shared.error.ConflictException("CLUB_RESTORE_EXPIRED", "It's been more than 30 days, so "
+                + name + " can't be restored. Anyone who was in it can ask to revive it.");
+        }
+        this.status = ClubStatus.ACTIVE;
+        this.archivedBy = null;
+        currentEraRecord().reopen();
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** Until when this archived club can be restored; null when it isn't archived or the 30 days are over. */
+    public Instant restoreUntil(Instant now) {
+        if (status != ClubStatus.ARCHIVED) {
+            return null;
+        }
+        Instant ended = currentEraRecord().endedAt();
+        Instant until = ended == null ? null : ended.plus(RESTORE_WINDOW);
+        return until == null || now.isAfter(until) ? null : until;
+    }
+
+    /** Why it was archived, while it is. */
+    public String archiveReason() {
+        return status == ClubStatus.ARCHIVED ? currentEraRecord().endReason() : null;
+    }
+
+    public pt.vclubroom.club.api.ArchivedBy archivedBy() { return archivedBy; }
 
     public void revive(Instant now) {
         requireStatus(ClubStatus.ARCHIVED, "CLUB_NOT_ARCHIVED");

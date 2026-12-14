@@ -8,5 +8,7 @@ public enum TimelineEntryType {
     OWNER_STEPPED_DOWN,
     OWNER_REMOVED,
     ARCHIVED,
-    REVIVED
+    REVIVED,
+    /** #1206: an archival undone within 30 days; the era goes on. */
+    RESTORED
 }

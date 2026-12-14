@@ -1,4 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
@@ -8,7 +10,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { FieldError, MIN_PASSWORD, useNewPassword } from "./newPassword";
-import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 /** #1452 LG-1 (#958): one wording for a reset link that has run out, was used, or arrived without its token. */
 function DeadLink() {
@@ -35,7 +36,7 @@ function Frame({ title, description, children }: { title: string; description: s
 
 /** /forgot-password (E37-S03): asks for a link by email; the answer is the same whatever the account. */
 export function ForgotPasswordPage() {
-  usePageTitle("Forgot your password?");
+  usePageTitle(PAGE_TITLES.forgotPassword);                              // PW-1 (#1613): the same title in both apps
   const [value, setValue] = useState("");
   const [empty, setEmpty] = useState(false);              // pressed with nothing typed
   const who = useRef<HTMLInputElement>(null);
@@ -75,9 +76,9 @@ export function ForgotPasswordPage() {
 
 /** /reset-password?token=… (E37-S03): the link from the email sets a new password, once. */
 export function ResetPasswordPage() {
+  usePageTitle(PAGE_TITLES.setPassword);                              // PW-1 (#1613): the same title in both apps
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";
-  usePageTitle("Choose a new password");
   const pw = useNewPassword({ next: "reset-new", again: "reset-again" });
   const reset = useMutation({
     mutationFn: async () => { await api.POST("/api/public/password-reset/confirm", { body: { token, newPassword: pw.next } }); },

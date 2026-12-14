@@ -1,5 +1,6 @@
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { draftsKept } from "@/shared/chat/placeDrafts";
+import { BANNER_RANK, useTopBanner } from "./AppBanner";
 import { appUpdateState, holdingUnsentFiles, subscribeAppUpdate, subscribeUnsentFiles } from "@/shared/lib/appUpdate";
 
 // #482's size budget: the bar itself (buttons, icons, Reload's draft keeping) loads only when an update shows, as
@@ -12,12 +13,14 @@ const Bar = lazy(() => import("./UpdateBarView").then((m) => ({ default: m.Updat
  * dialog: the page keeps working. × only for a minor or patch release; a major one stays until Reload.
  */
 export function UpdateBar() {
-  const { behind, required, hidden } = useSyncExternalStore(subscribeAppUpdate, appUpdateState, appUpdateState);
+  const { behind, required, hidden, rolledBack } = useSyncExternalStore(subscribeAppUpdate, appUpdateState, appUpdateState);
   const files = useSyncExternalStore(subscribeUnsentFiles, holdingUnsentFiles, () => false);
-  const shown = behind && !hidden;
+  // HP-1: the last of the app banners; a higher one keeps it (and its spoken sentence) back until it clears
+  const shown = useTopBanner(BANNER_RANK.update, behind && !hidden);
   // FUB-4: the status region is always there (mounted with the shell), so screen readers hear the sentence when it
   // comes; the visible bar with its buttons comes and goes
-  const sentence = shown ? ["Clubroom was updated. Reload to get the new version.",
+  // FP-3 (#1611): a rollback never claims an update
+  const sentence = shown ? [rolledBack ? "Clubroom went back to its previous version for now. Reload to carry on." : "Clubroom was updated. Reload to get the new version.",
     !draftsKept() ? "Anything you haven't sent will be lost." : files ? "Files you haven't sent will need adding again." : ""].join(" ").trim() : "";
   return (
     <>
