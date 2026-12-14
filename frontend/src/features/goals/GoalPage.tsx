@@ -20,6 +20,7 @@ import { useTickWithUndo } from "./useTickWithUndo";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { ApiError } from "@/shared/api/errors";
+import { isolate } from "@/shared/lib/bidi";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
@@ -98,7 +99,7 @@ export function GoalPage() {
         {goal.items?.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">
             <button type="button" disabled={!canTick} aria-pressed={!!item.doneByMe}
-                    aria-label={item.doneByMe ? `Mark "${item.title}" not done` : `Mark "${item.title}" done`}
+                    aria-label={item.doneByMe ? `Mark "${isolate(item.title)}" not done` : `Mark "${isolate(item.title)}" done`}
                     onClick={() => tick(item.id ?? "", !item.doneByMe, item.title)}
                     className={cn("flex size-11 shrink-0 items-center justify-center rounded-lg border-2 transition-colors disabled:opacity-50",
                       item.doneByMe ? "border-duck bg-duck text-on-duck" : "border-border hover:bg-muted")}>

@@ -21,6 +21,7 @@ import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type CampusGroup, useAdminCampusGroups, useCampusGroupMembers, useCampusGroupMembership, useDeleteCampusGroup, useSaveCampusGroup,
 } from "./api";
+import { isolate } from "@/shared/lib/bidi";
 
 const memberCount = (n = 0) => `${n} ${n === 1 ? "member" : "members"}`;
 
@@ -101,7 +102,7 @@ export function CampusGroupsPage() {
 
         function add(userId: string, name?: string) {
           membership.mutate({ userId, member: true }, {
-            onSuccess: () => toast.success(`${name ?? "They"} joined ${group.name}.`),
+            onSuccess: () => toast.success(`${name ?? "They"} joined ${isolate(group.name)}.`),
             onError: (error) => toast.error(error.message),
           });
         }
@@ -122,12 +123,12 @@ export function CampusGroupsPage() {
               : shown.length === 0
                 ? <p className="text-sm text-muted-foreground">Nobody yet.</p>
       : (
-          <ul aria-label={`Members of ${group.name}`} className="flex flex-wrap gap-2 pointer-coarse:gap-x-3 pointer-coarse:gap-y-4">
+          <ul aria-label={`Members of ${isolate(group.name)}`} className="flex flex-wrap gap-2 pointer-coarse:gap-x-3 pointer-coarse:gap-y-4">
           {shown.map(({ user }) => (
               <li key={user?.id} className="flex items-center gap-1.5 rounded-full border py-0.5 pr-1 pl-0.5 text-sm">
         <ClubAvatar name={user?.displayName ?? ""} url={user?.avatarUrl} size="sm" />
           {user?.displayName}
-        <Button variant="ghost" size="icon-xs" aria-label={`Remove ${user?.displayName} from ${group.name}`} onClick={() => remove(user?.id ?? "", user?.displayName)}><XIcon /></Button>
+        <Button variant="ghost" size="icon-xs" aria-label={`Remove ${isolate(user?.displayName)} from ${isolate(group.name)}`} onClick={() => remove(user?.id ?? "", user?.displayName)}><XIcon /></Button>
         </li>
       ))}
         </ul>

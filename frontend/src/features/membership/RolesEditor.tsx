@@ -20,6 +20,7 @@ import { can } from "./can";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { isolate } from "@/shared/lib/bidi";
 
 const COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#64748b"];
 
@@ -123,7 +124,7 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
     const body = system ? { permissions: [...permissions] } : { name: name.trim(), color, permissions: [...permissions] };
     save.mutate({ roleId: role?.id, body }, {
       onSuccess: (saved) => {
-        toast.success(role ? `${saved.name} saved.` : `${saved.name} created.`);
+        toast.success(role ? `${isolate(saved.name)} saved.` : `${isolate(saved.name)} created.`);
         onClose();
       },
       onError: (error) => toastError(error, "save the role"),
@@ -186,6 +187,6 @@ function DeleteRoleDialog({ clubId, role, onClose }: { clubId: string; role: Clu
     <ConfirmDialog action="delete the role" open={role !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
                    description={shown?.memberCount ? `${shown.memberCount} ${shown.memberCount === 1 ? "member loses" : "members lose"} it, and what it allowed.` : "Nobody holds it."}
                    confirmLabel="Delete role" busyLabel="Deleting…"
-                   onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${shown?.name} deleted.`); })} />
+                   onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); })} />
   );
 }

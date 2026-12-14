@@ -14,6 +14,7 @@ import { EmojiImage } from "./EmojiImage";
 import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from "./prepare";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { isolate } from "@/shared/lib/bidi";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -64,7 +65,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
                 )}
               </span>
               {data?.canManage && (
-                <Button variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={`Remove :${e.name}:`} onClick={() => setRemoving(e)}>
+                <Button variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={`Remove :${isolate(e.name)}:`} onClick={() => setRemoving(e)}>
                   <Trash2Icon />
                 </Button>
               )}

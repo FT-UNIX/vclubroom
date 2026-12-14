@@ -22,6 +22,72 @@ const NEXT = { group: ["next", "next/*"], message: "Shared code runs in both app
 
 const CHAT_BARREL = "The chat barrel would put every chat view in the first visit (size budget): import its module, e.g. '@/shared/chat/chatLayout'.";
 
+// #1233 (PT-8): names in toasts and aria-labels are isolated, so a right-to-left or emoji-only name can't reorder the sentence
+const BIDI = [{
+        selector: "CallExpression[callee.object.name='toast'] TemplateLiteral > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.object.name='toast'] TemplateLiteral > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.object.name='toast'] TemplateLiteral > LogicalExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.object.name='toast'] TemplateLiteral > LogicalExpression > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.name='toast'] TemplateLiteral > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.name='toast'] TemplateLiteral > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.name='toast'] TemplateLiteral > LogicalExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.name='toast'] TemplateLiteral > LogicalExpression > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.name='toastError'] TemplateLiteral > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.name='toastError'] TemplateLiteral > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.name='toastError'] TemplateLiteral > LogicalExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.name='toastError'] TemplateLiteral > LogicalExpression > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "JSXAttribute[name.name='aria-label'] TemplateLiteral > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "JSXAttribute[name.name='aria-label'] TemplateLiteral > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "JSXAttribute[name.name='aria-label'] TemplateLiteral > LogicalExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "JSXAttribute[name.name='aria-label'] TemplateLiteral > LogicalExpression > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      }];
+
 export default [
   { ignores: ["dist", "src/shared/api/schema.d.ts"] },
   js.configs.recommended,
@@ -46,7 +112,7 @@ export default [
       "no-restricted-syntax": ["error", {
         selector: "ImportExpression[source.value=/^@\\/features\\/[^/]+\\/pages$/]",
         message: "Only src/app/router.tsx loads a feature's pages; elsewhere import from '@/features/<feature>'.",
-      }],
+      }, ...BIDI],
     },
   },
   {

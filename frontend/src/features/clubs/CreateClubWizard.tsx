@@ -16,6 +16,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { type Club, useCategories, useRequestClub } from "./api";
 import { clubFormResolver, emptyClubForm, parseTags, toCreateClubRequest, type ClubFormValues } from "./clubForm";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { isolate } from "@/shared/lib/bidi";
 
 const STEPS = [
   { title: "Basics", fields: ["name", "tagline", "category"] },
@@ -99,7 +100,7 @@ export function CreateClubWizard() {
     <Card>
       <CardHeader>
         {/* the name as heard, exactly (a hidden comma between the spans gave different spacing in different engines) */}
-        <h2 ref={heading} tabIndex={-1} className="grid gap-1 outline-hidden" aria-label={`Step ${step + 1} of ${STEPS.length}, ${STEPS[step].title}`}>
+        <h2 ref={heading} tabIndex={-1} className="grid gap-1 outline-hidden" aria-label={`Step ${step + 1} of ${STEPS.length}, ${isolate(STEPS[step].title)}`}>
           <span className="text-sm font-normal text-muted-foreground">Step {step + 1} of {STEPS.length}</span>
           <span className="font-heading text-[17px] leading-snug font-bold">{STEPS[step].title}</span>
         </h2>

@@ -29,6 +29,7 @@ import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type AdminClub, type ClubStatusFilter, archiveConsequences, restoreUntil, useAdminClubs, useArchiveClub, useArchivePreview, useAssignOwner, useOwnerlessClubs, useRestoreClub,
 } from "./api";
+import { isolate } from "@/shared/lib/bidi";
 
 type UserSummary = components["schemas"]["UserSummary"];
 
@@ -132,7 +133,7 @@ function RestoreDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
     <ConfirmDialog action="restore the club" open={club !== null} onClose={onClose} title={`Restore ${shown?.name}?`}
                    description="It opens again as it was, with the same owners and the same era. Events cancelled by the archive stay cancelled."
                    confirmLabel="Restore club" busyLabel="Restoring…" withReason
-                   onConfirm={(reason) => restore.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" }).then(() => { toast.success(`${shown?.name} is open again.`); })} />
+                   onConfirm={(reason) => restore.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" }).then(() => { toast.success(`${isolate(shown?.name)} is open again.`); })} />
   );
 }
 
@@ -177,7 +178,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
     }
     assign.mutate({ clubId: club!.id!, userId: person!.id!, reason: reason.trim() }, {
       onSuccess: () => {
-        toast.success(`${person!.displayName ?? person!.login} now owns ${club!.name}.`);
+        toast.success(`${isolate(person!.displayName ?? person!.login)} now owns ${isolate(club!.name)}.`);
         close();
       },
       onError: (error) => toast.error(error.message),

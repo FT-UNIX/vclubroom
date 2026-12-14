@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * A person's name as a link to their profile (E24-S03): a real link (open in a new tab works), and screen readers hear
@@ -17,10 +18,11 @@ export function PersonLink({ login, name, className, children, description }: {
    */
   description?: string;
 }) {
-  const content = children ?? name;
+  // PT-8 (#1233): the name keeps its own direction without moving the words around it
+  const content = <bdi>{children ?? name}</bdi>;
   if (!login) return <span className={className}>{content}</span>;
   return (
-    <Link to={`/u/${login}`} aria-label={description === undefined ? `Profile of ${name ?? login}` : undefined}
+    <Link to={`/u/${login}`} aria-label={description === undefined ? `Profile of ${isolate(name ?? login)}` : undefined}
           aria-description={description}
           className={cn("hover:underline hover:underline-offset-4 focus-visible:underline", className)}>
       {content}

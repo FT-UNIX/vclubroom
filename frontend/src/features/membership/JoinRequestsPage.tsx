@@ -12,6 +12,7 @@ import { type JoinRequest, useDecideJoinRequest, useJoinRequests, useMyMembershi
 import { can } from "./can";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { personName } from "@/shared/lib/bidi";
 
 /**
  * Club settings › Join requests (MEMBER_APPROVE). The club frame passes the club down as outlet context; this page
@@ -41,7 +42,7 @@ export function JoinRequestsPage() {
   const waiting = requests.filter((request) => !undo.isHidden(request.id ?? ""));
 
   function onDecide(request: JoinRequest, approve: boolean) {
-    const name = request.requester?.displayName ?? "This student";
+    const name = personName(request.requester);                 // PD-1
     if (!approve) {
       undo.run(request.id ?? "", { action: "decline the request",
         message: `Request from ${name} declined.`, commit: () => decide.mutateAsync({ requestId: request.id ?? "", approve: false }),
@@ -76,7 +77,7 @@ export function JoinRequestsPage() {
 }
 
 function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: boolean; onDecide: (approve: boolean) => void }) {
-  const name = request.requester?.displayName ?? "Unknown user";
+  const name = personName(request.requester);
   return (
     <Card size="sm">
       <CardContent className="flex flex-wrap items-start gap-4">

@@ -21,6 +21,8 @@ import { toast } from "sonner";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { useDraftText } from "@/shared/chat/placeDrafts";
 import { discardDraft } from "@/shared/chat/discardDraft";
+import { isolate } from "@/shared/lib/bidi";
+import { personName } from "@/shared/lib/bidi";
 
 /** FUB-1: where a post's new comment, or a reply to one of its comments, is kept as a draft. */
 const commentDraft = (postId: string, parentId?: string) => (parentId ? `comment.${postId}.reply.${parentId}` : `comment.${postId}`);
@@ -72,7 +74,7 @@ export function Comments({ post }: { post: Post }) {
               <li key={comment.id} className="space-y-2">
                 <CommentItem comment={comment} readOnly={!canWrite} onDeleteOwn={replies.length === 0 ? deleteOwn(comment) : undefined} />
                 {replies.length > 0 && (
-                  <ul aria-label={`Replies to ${comment.author?.displayName ?? "this comment"}`} className="ml-4 space-y-2 border-l pl-3">
+                  <ul aria-label={`Replies to ${isolate(comment.author?.displayName ?? "this comment")}`} className="ml-4 space-y-2 border-l pl-3">
                     {replies.map((reply) => <li key={reply.id}><CommentItem comment={reply} readOnly={!canWrite} onDeleteOwn={deleteOwn(reply)} /></li>)}
                   </ul>
                 )}
@@ -112,7 +114,7 @@ function CommentItem({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
 
 /** onDeleteOwn: set for your own comment without replies, which goes with Undo. Otherwise Delete asks first. */
 function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
-  const author = comment.author?.displayName ?? "Unknown user";
+  const author = personName(comment.author);                    // PD-1
   const postId = comment.postId ?? "";
   const edit = useEditComment(postId);
   const remove = useDeleteComment(postId);
@@ -143,7 +145,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
                       })} />
         ) : (
           <>
-            <p className="break-words whitespace-pre-wrap"><EmojiText>{comment.body ?? ""}</EmojiText></p>
+            <p dir="auto" className="break-words whitespace-pre-wrap"><EmojiText>{comment.body ?? ""}</EmojiText></p>
             <div className="flex flex-wrap items-center gap-2">
               <Reactions target={{ kind: "comment", id: comment.id ?? "", postId }}
                          counts={comment.reactionCounts} mine={comment.myReactions} readOnly={readOnly} />

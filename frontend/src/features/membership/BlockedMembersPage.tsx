@@ -10,6 +10,7 @@ import { useUndoable } from "@/shared/ui/useUndoable";
 import { type BlockedMember, useBlockedMembers, useMyMembership, useUnblockMember } from "./api";
 import { can } from "./can";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { isolate } from "@/shared/lib/bidi";
 
 /** "Carol" from Carol Silva. */
 const firstName = (name: string) => name.split(" ")[0];
@@ -63,7 +64,7 @@ export function BlockedMembersPage() {
       {shown.length === 0
         ? <EmptyState icon={BanIcon} title="Nobody is blocked" description="People you remove and block show up here." />
         : (
-          <ul aria-label={`Blocked from ${club.name ?? "this club"}`} className="divide-y rounded-xl border">
+          <ul aria-label={`Blocked from ${isolate(club.name ?? "this club")}`} className="divide-y rounded-xl border">
             {shown.map((person) => (
               <li key={person.userId} className="flex flex-wrap items-center gap-3 p-3">
                 <ClubAvatar name={person.displayName ?? ""} url={person.avatarUrl} size="sm" />
@@ -81,7 +82,7 @@ export function BlockedMembersPage() {
                   )}
                 </div>
                 {person.canUnblock !== false && (
-                  <Button variant="outline" size="sm" aria-label={`Unblock ${person.displayName}`} className="pointer-coarse:min-h-11"
+                  <Button variant="outline" size="sm" aria-label={`Unblock ${isolate(person.displayName)}`} className="pointer-coarse:min-h-11"
                           onClick={() => onUnblock(person)}>
                     Unblock
                   </Button>

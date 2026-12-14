@@ -5,6 +5,7 @@ import { ClubAvatar } from "./ClubAvatar";
 import { HIT_AREA_44 } from "./hitArea";
 import { type CustomEmojiItem, type CustomEmojiSet, EmojiGlyph, isEmojiToken, recentEmoji, rememberEmoji, useCustomEmoji } from "./customEmoji";
 import { announce, reactionLine } from "@/shared/lib/announce";
+import { isolate } from "@/shared/lib/bidi";
 
 /** The full picker is big: it loads the first time someone opens it. */
 const EmojiPicker = lazy(() => import("emoji-picker-react"));
@@ -166,7 +167,7 @@ function CustomEmojiPanel({ set, onPick, verb }: { set: CustomEmojiSet; onPick: 
   const itemFor = (emoji: string) => set.items.find((e) => `:${e.name}:` === emoji);
   const cell = "flex size-9 items-center justify-center rounded-md outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
   const glyph = (item: CustomEmojiItem) => (
-    <button key={item.id} type="button" aria-label={`${verb} :${item.name}:`} onClick={() => onPick(`:${item.name}:`)} className={cell}>
+    <button key={item.id} type="button" aria-label={`${verb} :${isolate(item.name)}:`} onClick={() => onPick(`:${item.name}:`)} className={cell}>
       <EmojiGlyph item={item} className="size-6" />
     </button>
   );

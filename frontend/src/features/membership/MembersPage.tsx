@@ -28,6 +28,7 @@ import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { JoinButton } from "./JoinButton";
 import { useMe } from "@/features/auth";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -104,18 +105,18 @@ export function MembersPage() {
               </div>
               {above(member) && <span className="text-xs text-muted-foreground">Has powers you don't have</span>}
               {assignable(member) && (
-                <Button variant="ghost" size="sm" aria-label={`Roles of ${member.displayName}`} onClick={() => setAssigning(member)}>
+                <Button variant="ghost" size="sm" aria-label={`Roles of ${isolate(member.displayName)}`} onClick={() => setAssigning(member)}>
                   Roles
                 </Button>
               )}
               {removable(member) && (
-                <Button variant="ghost" size="sm" aria-label={`Remove ${member.displayName}`} onClick={() => setRemoving(member)}>
+                <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(member.displayName)}`} onClick={() => setRemoving(member)}>
                   Remove
                 </Button>
               )}
               {removable(member) && (
                 // U-160 A (#1185): next to Remove; keeps them out until someone unblocks them
-                <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Remove and block ${member.displayName}`} onClick={() => setBlocking(member)}>
+                <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Remove and block ${isolate(member.displayName)}`} onClick={() => setBlocking(member)}>
                   Remove and block…
                 </Button>
               )}
@@ -155,7 +156,7 @@ function BlockMemberDialog({ clubId, clubName, member, onClose }: {
                    description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
                    confirmLabel="Remove and block"
                    onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal })
-                     .then(() => { toast.success(`${shown?.displayName} was removed and blocked.`); }, refreshIfAbove(queryClient, clubId))} />
+                     .then(() => { toast.success(`${isolate(shown?.displayName)} was removed and blocked.`); }, refreshIfAbove(queryClient, clubId))} />
   );
 }
 
@@ -173,7 +174,7 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
                    description="What they posted stays. They can join again (with approval, if the club asks for it)."
                    confirmLabel="Remove"
                    onConfirm={(removal) => remove.mutateAsync({ userId: member?.userId ?? "", removal })
-                     .then(() => { toast.success(`${shown?.displayName} was removed.`); }, refreshIfAbove(queryClient, clubId))} />
+                     .then(() => { toast.success(`${isolate(shown?.displayName)} was removed.`); }, refreshIfAbove(queryClient, clubId))} />
   );
 }
 
@@ -205,7 +206,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
   function onSave() {
     assign.mutate({ userId: member.userId!, roleIds: [...chosen].filter((id): id is string => !!id) }, {
       onSuccess: () => {
-        toast.success(`Roles of ${member.displayName} saved.`);
+        toast.success(`Roles of ${isolate(member.displayName)} saved.`);
         onClose();
       },
       onError: (error) => toastError(error, "save the roles"),

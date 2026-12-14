@@ -24,6 +24,7 @@ import { ChannelIcon } from "./ChannelIcon";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { isolate } from "@/shared/lib/bidi";
 
 type Confirm = { title: string; description: string; label: string; action: string; run: () => Promise<unknown> } | null;
 
@@ -116,8 +117,8 @@ function SpaceCard({ clubId, space, sentence, first, last, onMove, onEdit, onCon
         </div>
         {!archived && (
           <div className="flex flex-wrap gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${space.name} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUpIcon /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${space.name} down`} disabled={last} onClick={() => onMove(1)}><ArrowDownIcon /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUpIcon /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} down`} disabled={last} onClick={() => onMove(1)}><ArrowDownIcon /></Button>
             <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
             <Button variant="outline" size="sm" onClick={() => onConfirm({
               title: `Archive ${space.name}?`,
@@ -155,16 +156,16 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
   return (
     <>
       {channels.length > 0 && (
-        <ul aria-label={`Channels of ${space.name}`} className="divide-y rounded-lg border">
+        <ul aria-label={`Channels of ${isolate(space.name)}`} className="divide-y rounded-lg border">
           {channels.map((channel) => (
             <li key={channel.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
               <ChannelIcon type={channel.type} />
               <span className="min-w-0 flex-1 truncate">{channel.name}</span>
               {channel.archived ? <Badge variant="secondary">Archived</Badge> : !space.archived && (
                 <span className="flex gap-1">
-                  <Button variant="ghost" size="icon-sm" aria-label={`Move ${channel.name} up`} disabled={active[0]?.id === channel.id}
+                  <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(channel.name)} up`} disabled={active[0]?.id === channel.id}
                           onClick={() => update.mutate({ channelId: channel.id ?? "", position: (channel.position ?? 0) - 1 }, { onError: fail })}><ArrowUpIcon /></Button>
-                  <Button variant="ghost" size="icon-sm" aria-label={`Move ${channel.name} down`} disabled={active.at(-1)?.id === channel.id}
+                  <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(channel.name)} down`} disabled={active.at(-1)?.id === channel.id}
                           onClick={() => update.mutate({ channelId: channel.id ?? "", position: (channel.position ?? 0) + 1 }, { onError: fail })}><ArrowDownIcon /></Button>
                   <Button variant="ghost" size="sm" onClick={() => setRenaming(channel)}>Rename</Button>
                   <Button variant="outline" size="sm" onClick={() => onConfirm({
@@ -182,9 +183,9 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
       )}
       {!space.archived && (
         <form onSubmit={onAdd} className="flex flex-wrap gap-2">
-          <ChoiceSelect aria-label={`New channel type in ${space.name}`} value={type} onValueChange={(next) => next && setType(next)}
+          <ChoiceSelect aria-label={`New channel type in ${isolate(space.name)}`} value={type} onValueChange={(next) => next && setType(next)}
                         options={[{ value: "FORUM", label: "Forum" }, { value: "CHAT", label: "Chat" }] as const} />
-          <Input aria-label={`New channel name in ${space.name}`} placeholder="Channel name" maxLength={60} className="h-8 max-w-48"
+          <Input aria-label={`New channel name in ${isolate(space.name)}`} placeholder="Channel name" maxLength={60} className="h-8 max-w-48"
                  value={name} onChange={(e) => setName(e.target.value)} />
           <Button type="submit" size="sm" variant="outline" disabled={!name.trim() || add.isPending}>Add channel</Button>
         </form>

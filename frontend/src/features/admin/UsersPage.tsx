@@ -30,6 +30,7 @@ import { ApiError } from "@/shared/api/errors";
 import { toastError } from "@/shared/ui/toastError";
 
 import { copyText } from "@/shared/lib/copyText";
+import { isolate } from "@/shared/lib/bidi";
 
 /** "Rui" from Rui Costa: a person's first name, for lines that name them. */
 const firstName = (user: AdminUser) => (user.displayName ?? user.login ?? "They").split(" ")[0];
@@ -251,7 +252,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
       ...(admin ? { reason: reason.trim() } : {}),
       ...(fortyTwo.trim() ? { expectedFortyTwoLogin: fortyTwo.trim() } : {}) }, {
       onSuccess: (user) => {
-        toast.success(`${user.displayName} can now log in as ${user.login}.`);
+        toast.success(`${isolate(user.displayName)} can now log in as ${isolate(user.login)}.`);
         onClose();
       },
       onError: (error) => toast.error(error.message),
@@ -433,7 +434,7 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
     }
     reset.mutate({ userId: user.id ?? "", temporaryPassword: password, reason: reason.trim() }, {
       onSuccess: () => {
-        toast.success(`${user.displayName} logs in with the new password.`);
+        toast.success(`${isolate(user.displayName)} logs in with the new password.`);
         onClose();
       },
       // #1525: a page from before someone became an admin: the server's refusal in words, and the people read again
@@ -480,7 +481,7 @@ const LABEL_CHOICES = [
 function LabelChoice({ user }: { user: AdminUser }) {
   const override = useOverrideLabel();
   return (
-    <ChoiceSelect aria-label={`Label of ${user.displayName ?? user.login}`} value={user.labelOverride ?? ""} disabled={override.isPending}
+    <ChoiceSelect aria-label={`Label of ${isolate(user.displayName ?? user.login)}`} value={user.labelOverride ?? ""} disabled={override.isPending}
                   onValueChange={(labelOverride) => override.mutate({ userId: user.id ?? "", labelOverride }, { onError: (err) => toast.error(err.message) })}
                   options={LABEL_CHOICES} />
   );
@@ -490,7 +491,7 @@ function LabelChoice({ user }: { user: AdminUser }) {
 function FortyTwoLoginChoice({ user }: { user: AdminUser }) {
   const change = useFortyTwoLoginVisibility();
   return (
-    <select aria-label={`42 login of ${user.displayName ?? user.login}`} value={user.fortyTwoLoginVisibility ?? ""} disabled={change.isPending}
+    <select aria-label={`42 login of ${isolate(user.displayName ?? user.login)}`} value={user.fortyTwoLoginVisibility ?? ""} disabled={change.isPending}
             onChange={(e) => change.mutate({ userId: user.id ?? "", visibility: e.target.value as "" | "SHOWN" | "HIDDEN" },
               { onError: (err) => toast.error(err.message) })}
             className="h-8 rounded-md border bg-background px-2 text-sm">

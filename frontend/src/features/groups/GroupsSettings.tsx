@@ -14,6 +14,7 @@ import { useUndoable } from "@/shared/ui/useUndoable";
 import { type ClubGroup, useClubGroups, useDeleteGroup, useGroupMembers, useGroupMembership, useSaveGroup } from "./api";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * Club settings › Groups (E13-S03, GROUP_MANAGE): named sets of members, like "Board". Groups grant no permissions:
@@ -44,7 +45,7 @@ export function GroupsSettings() {
     event.preventDefault();
     save.mutate({ name: name.trim() }, {
       onSuccess: (group) => {
-        toast.success(`${group.name} created.`);
+        toast.success(`${isolate(group.name)} created.`);
         setName("");
       },
       onError: (error) => toastError(error, "create the group"),
@@ -106,7 +107,7 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
 
   function add(userId: string, name?: string) {
     membership.mutate({ userId, add: true }, {
-      onSuccess: () => toast.success(`${name} added to ${group.name}.`),
+      onSuccess: () => toast.success(`${name} added to ${isolate(group.name)}.`),
       onError: (error) => toastError(error, "add them to the group"),
     });
   }
@@ -122,12 +123,12 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
   return (
     <div className="space-y-3">
       {shown.length > 0 && (
-        <ul aria-label={`Members of ${group.name}`} className="divide-y rounded-lg border">
+        <ul aria-label={`Members of ${isolate(group.name)}`} className="divide-y rounded-lg border">
           {shown.map(({ user }) => (
             <li key={user?.id} className="flex items-center gap-3 p-2 text-sm">
               <ClubAvatar name={user?.displayName ?? ""} url={user?.avatarUrl} size="sm" />
               <span className="min-w-0 flex-1 truncate">{user?.displayName} <span className="text-muted-foreground">@{user?.login}</span></span>
-              <Button variant="ghost" size="sm" aria-label={`Remove ${user?.displayName} from the group`}
+              <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(user?.displayName)} from the group`}
                       onClick={() => remove(user?.id ?? "", user?.displayName)}>Remove from group</Button>
             </li>
           ))}
@@ -146,6 +147,6 @@ function DeleteGroupDialog({ clubId, group, onClose }: { clubId: string; group: 
     <ConfirmDialog action="delete the group" open={group !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
                    description="Spaces open only to this group close for its members, until you choose another audience in Settings › Spaces."
                    confirmLabel="Delete group" busyLabel="Deleting…"
-                   onConfirm={() => remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${shown?.name} deleted.`); })} />
+                   onConfirm={() => remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); })} />
   );
 }

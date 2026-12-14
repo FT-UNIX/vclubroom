@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useAdminApps, useTrustApp } from "./api";
 import { Loading } from "@/shared/ui/Loading";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * Admin › Apps (E31-S03): every app people registered for "Sign in with Clubroom". U-23: every app asks for
@@ -50,7 +51,7 @@ export function AdminAppsPage() {
                        : "People no longer see the Verified mark when it asks for access."}
                      confirmLabel={verifying?.trusted ? "Mark as Verified" : "Remove Verified"} onClose={() => setVerifying(null)}
                      onConfirm={(reason) => trust.mutateAsync({ appId: verifying?.id ?? "", trusted: !!verifying?.trusted, reason: reason ?? "" })
-                       .then(() => toast.success(verifying?.trusted ? `${verifying.name} is verified` : `${verifying?.name} isn't verified any more`))} />
+                       .then(() => toast.success(verifying?.trusted ? `${isolate(verifying.name)} is verified` : `${isolate(verifying?.name)} isn't verified any more`))} />
     </>
   );
 }

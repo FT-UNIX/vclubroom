@@ -23,6 +23,11 @@ describe("usePageTitle (#1183, AX-7)", () => {
     expect(document.title).toBe("Clubroom");
   });
 
+  it("isolates a right-to-left name, so it can't move \" · Clubroom\" (PT-8, #1233)", () => {
+    render(<Page name="מועדון רובוטים" />);
+    expect(document.title).toBe("\u2068מועדון רובוטים\u2069 · Chess Club · Clubroom");
+  });
+
   it("keeps the new page's title when the old one unmounts after it", () => {
     const view = render(<><Page name="Old" /><Page name="New" /></>);
     view.rerender(<Page key="b" name="New" />);
