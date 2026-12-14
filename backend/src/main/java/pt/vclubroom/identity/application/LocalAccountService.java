@@ -60,11 +60,14 @@ public class LocalAccountService {
     private final TwoFactorRepository twoFactors;
     private final Clock clock;
     private final org.springframework.context.ApplicationEventPublisher events;
+    private final PasswordCheck passwordCheck;
 
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
                         AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
                         Clock clock,
-                        org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names) {
+                        org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names,
+                        PasswordCheck passwordCheck) {
+        this.passwordCheck = passwordCheck;
         this.names = names;
         this.events = events;
         this.users = users;
@@ -251,8 +254,10 @@ public class LocalAccountService {
         if (user.passwordHash() == null) {
             throw new BusinessRuleException("NO_PASSWORD", "This account has no password yet: set one in Sign-in methods.");
         }
-        if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.passwordHash())) {
-            throw new BusinessRuleException("WRONG_PASSWORD", "Your current password is not right.");
+        try {
+            passwordCheck.check(user, currentPassword);     // #1331: counts toward the pause, as every password check does
+        } catch (pt.vclubroom.shared.error.InvalidRequestException wrong) {
+            throw new BusinessRuleException("WRONG_PASSWORD", "Your current password is not right.");   // its field's own code
         }
         user.changePasswordHash(encode(newPassword), clock.instant());
         sessions.revokeAllExcept(userId, keptSessionId);
