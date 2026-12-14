@@ -120,7 +120,7 @@ describe("MembersPage", () => {
     expect(screen.queryByRole("button", { name: "Remove and block Cy Lead" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove Dee Treasurer" })).toBeNull();        // U-299 A: the same powers as mine
     await waitFor(() => expect(screen.getAllByText("Has powers you don't have")).toHaveLength(1));      // Cy
-    expect(screen.getAllByText("Has the same powers as you")).toHaveLength(1);                         // Dee
+    expect(screen.getAllByText("Dee has the same powers as you, so only an owner can change their roles or remove them.")).toHaveLength(1);
 
     // the page is older than Bob's new role
     vi.mocked(api.DELETE).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "MEMBER_ABOVE_YOU",

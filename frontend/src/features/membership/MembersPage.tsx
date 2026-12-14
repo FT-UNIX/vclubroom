@@ -1,6 +1,6 @@
 import { LockIcon } from "lucide-react";
 import { NoResults } from "@/shared/ui/NoResults";
-import { useId, useState } from "react";
+import { useId, useState, useEffect } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { ApiError, failureLine } from "@/shared/api/errors";
@@ -22,6 +22,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMembers, useBlockMember, useMyMembership, useRemoveMember, useRoles } from "./api";
 import { can } from "./can";
+import { membershipKeys } from "./keys";
 import { RemoveWithReasonDialog } from "@/features/reports";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -64,7 +65,10 @@ export function MembersPage() {
   const hint = (member: Member) => {
     if (!(canAssign || canRemove) || member.owner || member.userId === me?.id || membership?.owner || !roles) return null;
     if (removable(member) || assignable(member)) return null;
-    return withinMine(member) ? "Has the same powers as you" : "Has powers you don't have";
+    // the checklist's level line (MEMBER_ABOVE_YOU's words), so the card says why before anyone presses
+    return withinMine(member)
+      ? `${(member.displayName ?? member.login ?? "They").split(" ")[0]} has the same powers as you, so only an owner can change their roles or remove them.`
+      : "Has powers you don't have";
   };
   const members = data?.pages.flatMap((page) => page.items ?? []) ?? [];
   const total = data?.pages[0]?.totalElements ?? 0;
@@ -245,6 +249,8 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
   const [failed, setFailed] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const failedId = useId();
+  // the line takes focus once it's on screen, after the dialog's own focus handling
+  useEffect(() => { if (failed) document.getElementById(failedId)?.focus(); }, [failed, failedId]);
 
   function onSave() {
     setFailed(null);
@@ -255,8 +261,9 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
       },
       onError: (error) => {
         setFailed(failureLine(error, "save the roles") || "Couldn't save the roles. Try again.");
+        // a stale page: the rows (MEMBER_ABOVE_YOU) or the roles on offer (ROLE_NOT_ASSIGNABLE) are read again
         if (error instanceof ApiError && error.code === "MEMBER_ABOVE_YOU") void queryClient.invalidateQueries({ queryKey: ["club", clubId] });
-        requestAnimationFrame(() => document.getElementById(failedId)?.focus());
+        if (error instanceof ApiError && error.code === "ROLE_NOT_ASSIGNABLE") void queryClient.invalidateQueries({ queryKey: membershipKeys.roles(clubId) });
       },
     });
   }

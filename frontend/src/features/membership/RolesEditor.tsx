@@ -1,5 +1,5 @@
 import { CrownIcon, LockIcon, PlusIcon } from "lucide-react";
-import { useState, useId } from "react";
+import { useState, useId, useEffect } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { Badge } from "@/shared/ui/badge";
@@ -127,6 +127,8 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
   // who would equal me) is said under the list on Save (PT-30), with focus, never as a toast behind the dialog
   const [failed, setFailed] = useState<string | null>(null);
   const failedId = useId();
+  // the line takes focus once it's on screen, after the dialog's own focus handling
+  useEffect(() => { if (failed) document.getElementById(failedId)?.focus(); }, [failed, failedId]);
 
   function onSave() {
     setFailed(null);
@@ -138,7 +140,6 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
       },
       onError: (error) => {
         setFailed(failureLine(error, "save the role") || "Couldn't save the role. Try again.");
-        requestAnimationFrame(() => document.getElementById(failedId)?.focus());
       },
     });
   }
