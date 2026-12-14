@@ -278,7 +278,7 @@ async fn message_text_can_stay_off_the_lock_screen() {
         [
             (json!("Someone posted"), hidden.clone()),
             (json!("The Clubroom team answered your request T-12"), Value::Null),
-            (json!("Something is due tomorrow"), hidden),
+            (json!("A goal item is due today"), hidden), // NT-T6, sent on the day
             (json!("An event starts soon"), Value::Null),
             (json!("Carol commented on your post"), json!("Nice photo!")),
         ]
