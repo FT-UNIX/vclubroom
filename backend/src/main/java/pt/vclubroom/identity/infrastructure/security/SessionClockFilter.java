@@ -84,6 +84,8 @@ public final class SessionClockFilter extends OncePerRequestFilter {
             int query = path.indexOf('?');
             path = org.springframework.web.util.UriUtils.decode(query < 0 ? path : path.substring(0, query),
                 java.nio.charset.StandardCharsets.UTF_8);                // as nginx forwarded it: still encoded
+            int params = path.indexOf(';');                              // and normalised as the routes match it:
+            path = (params < 0 ? path : path.substring(0, params)).replaceAll("/{2,}", "/");   // no ;params, single /
         }
         boolean heartbeat = "PUT".equalsIgnoreCase(method) && "/api/me/presence".equals(path);
         return !heartbeat && !"/ws".equals(path) && !path.startsWith("/ws/");
