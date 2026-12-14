@@ -142,18 +142,18 @@ export function JoinButton({ club }: { club: JoinableClub }) {
 function joinFeedback(clubName: string, tooSoon: (line: string) => void, arrived?: (cancel: () => void) => void) {
   return {
     onSuccess: (outcome: { status?: string }) => {
-      const line = outcome.status === "JOINED" ? joinedLine(clubName) : `Request sent. You'll be told when ${clubName} answers.`;
+      const line = outcome.status === "JOINED" ? joinedLine(clubName) : `Request sent. You'll be told when ${isolate(clubName)} answers.`;
       if (arrived) arrived(arriveThenSay(() => toast.success(line)));   // F388-3: waits for the club's name, then speaks
       else toast.success(line);
     },
     onError: (error: Error) => {
       // JOIN_REQUEST_TOO_SOON: "Robot Lab didn't accept your last request. You can ask again on 21 Dec." (the server's words)
-      if (error instanceof ApiError && error.code === "JOIN_REQUEST_TOO_SOON") tooSoon(failureLine(error, `join ${clubName}`));
-      else toastError(error, `join ${clubName}`);
+      if (error instanceof ApiError && error.code === "JOIN_REQUEST_TOO_SOON") tooSoon(failureLine(error, `join ${isolate(clubName)}`));
+      else toastError(error, `join ${isolate(clubName)}`);
     },
   };
 }
 
 /** AX-8's confirmation of a join. */
-export const joinedLine = (clubName: string) => `Joined ${clubName}.`;
+export const joinedLine = (clubName: string) => `Joined ${isolate(clubName)}.`;
 

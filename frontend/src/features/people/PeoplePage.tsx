@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { isolate } from "@/shared/lib/bidi";
 import { ArrowLeftIcon, EllipsisIcon, SearchIcon, UsersIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
@@ -189,16 +190,16 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
           <DropdownMenuItem variant="destructive" onClick={() => setAsking("block")}>Block</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ConfirmDialog action="remove the friend" open={asking === "unfriend"} title={`Remove ${name} as a friend?`}
+      <ConfirmDialog action="remove the friend" open={asking === "unfriend"} title={`Remove ${isolate(name)} as a friend?`}
                      description="They aren't told. You can send them a friend request again later."
                      confirmLabel="Remove friend" busyLabel="Removing…" onClose={() => setAsking(null)}
-                     onConfirm={() => act.mutateAsync({ kind: "unfriend", userId: person.id! }).then(() => { toast.success(`${name} is no longer your friend.`); })} />
-      <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${name}?`}
+                     onConfirm={() => act.mutateAsync({ kind: "unfriend", userId: person.id! }).then(() => { toast.success(`${isolate(name)} is no longer your friend.`); })} />
+      <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${isolate(name)}?`}
                      description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
                      confirmLabel="Block" busyLabel="Blocking…" onClose={() => setAsking(null)}
                      onConfirm={() => block.mutateAsync({ userId: person.id!, block: true }).then(() => {
                        void queryClient.invalidateQueries({ queryKey: ["friends"] });
-                       toast.success(`${name} is blocked.`);
+                       toast.success(`${isolate(name)} is blocked.`);
                      })} />
     </>} />
   );
@@ -207,7 +208,7 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
 /** "In Chess Club and Robot Lab with you", from their profile's shared clubs; nothing when there are none. */
 function SharedClubs({ login }: { login?: string }) {
   const { data } = useProfile(login ?? "");
-  const shared = (data?.clubs ?? []).filter((c) => c.shared).map((c) => c.name ?? "");
+  const shared = (data?.clubs ?? []).filter((c) => c.shared).map((c) => isolate(c.name ?? ""));   // PT-8: each name whole
   if (shared.length === 0) return null;
   const names = shared.length <= 2 ? shared.join(" and ") : `${shared.slice(0, 2).join(", ")} and ${shared.length - 2} more`;
   return <>In {names} with you</>;
@@ -219,9 +220,9 @@ function ReceivedRow({ request: r, undo, compact = false }: { request: Request; 
   const act = useFriendAction();
   const name = r.person?.displayName ?? r.person?.login ?? "they";
   const accept = () => act.mutate({ kind: "accept", requestId: r.id ?? "" },
-                                  { onSuccess: () => toast.success(`You and ${name} are friends.`), onError: (e) => toastError(e, "accept the request") });
+                                  { onSuccess: () => toast.success(`You and ${isolate(name)} are friends.`), onError: (e) => toastError(e, "accept the request") });
   const decline = () => undo.run(r.id ?? "", { action: "decline the friend request",
-    message: `Request from ${name} declined.`, commit: () => act.mutateAsync({ kind: "decline", requestId: r.id ?? "" }),
+    message: `Request from ${isolate(name)} declined.`, commit: () => act.mutateAsync({ kind: "decline", requestId: r.id ?? "" }),
   });
   return (
     <li className={cn("flex items-start gap-3", !compact && "px-3 py-3 sm:px-4")}>

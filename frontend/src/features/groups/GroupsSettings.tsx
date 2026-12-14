@@ -107,14 +107,14 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
 
   function add(userId: string, name?: string) {
     membership.mutate({ userId, add: true }, {
-      onSuccess: () => toast.success(`${name} added to ${isolate(group.name)}.`),
+      onSuccess: () => toast.success(`${isolate(name)} added to ${isolate(group.name)}.`),
       onError: (error) => toastError(error, "add them to the group"),
     });
   }
 
   function remove(userId: string, name?: string) {
     undo.run(userId, { action: "remove them from the group",
-      message: `${name} removed from ${isolate(group.name)}.`,
+      message: `${isolate(name)} removed from ${isolate(group.name)}.`,
       commit: () => membership.mutateAsync({ userId, add: false }),
     });
   }

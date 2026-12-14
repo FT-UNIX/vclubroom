@@ -60,7 +60,7 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
           <div className="space-y-1">
             <CardTitle><Link to={`/c/${request.clubSlug}`} className="hover:underline">{request.clubName}</Link></CardTitle>
             <CardDescription>
-              {request.requesterName ?? "A student"} wants to revive it
+              {isolate(request.requesterName ?? "A student")} wants to revive it
               {request.createdAt && <> · <span suppressHydrationWarning>{formatRelative(request.createdAt)}</span></>}
             </CardDescription>
           </div>
@@ -81,8 +81,8 @@ function RejectRevivalDialog({ request, onClose }: { request: RevivalRequest | n
   const reject = useRejectRevival();
   const shown = useLastNonNull(request);                       // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog action="turn down the revival" open={request !== null} onClose={onClose} title={`Turn down the revival of ${shown?.clubName}?`}
-                   description={`${shown?.requesterName ?? "The student"} may ask again later.`}
+    <ConfirmDialog action="turn down the revival" open={request !== null} onClose={onClose} title={`Turn down the revival of ${isolate(shown?.clubName)}?`}
+                   description={`${isolate(shown?.requesterName ?? "The student")} may ask again later.`}
                    reason={{ label: "Reason", hint: "It stays with the request.", required: true }}
                    confirmLabel="Turn down" busyLabel="Turning down…"
                    onConfirm={(reason) => reject.mutateAsync({ requestId: request?.id ?? "", reason: reason ?? "" })

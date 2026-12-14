@@ -1,4 +1,5 @@
 import { CrownIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDate } from "@/shared/lib/dates";
@@ -42,7 +43,7 @@ export function OwnershipInvitationsList() {
     }
     answer.mutate({ invitation, accept }, {
       onSuccess: () => {
-        toast.success(`Invitation accepted. You ${invitation.transfer ? "own" : "co-own"} ${invitation.clubName}.`);
+        toast.success(`Invitation accepted. You ${invitation.transfer ? "own" : "co-own"} ${isolate(invitation.clubName)}.`);
         focusAfter(invitation);
       },
       onError: (error) => toastError(error, "answer the invitation"),          // e.g. INVITATION_EXPIRED

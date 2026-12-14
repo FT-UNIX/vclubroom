@@ -1,4 +1,5 @@
 import { BanIcon, CrownIcon, FlagIcon, ImageIcon, MoreHorizontalIcon, UserRoundXIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useState } from "react";
 import { Link, Navigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -107,7 +108,7 @@ export function ProfilePage() {
           {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
           {!isMe && person.id && (isBlocked
             ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
-                onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toastError(e, "unblock them"),
+                onSuccess: () => toast.success(`${isolate(name)} can reach you again.`), onError: (e) => toastError(e, "unblock them"),
               })}>Unblock</Button>
             : null)}
           {/* Block is rare and destructive: it lives in the … menu, confirmed there, so the row fits one line on phones. */}
@@ -129,10 +130,10 @@ export function ProfilePage() {
       {person.id && reporting && (
         <ReportDialog targetType={reporting} targetId={person.id} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
       )}
-      <ConfirmDialog action="block them" open={confirming} title={`Block ${name}?`}
+      <ConfirmDialog action="block them" open={confirming} title={`Block ${isolate(name)}?`}
                      description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
                      confirmLabel="Block" onClose={() => setConfirming(false)}
-                     onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${name} is blocked.`); })} />
+                     onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${isolate(name)} is blocked.`); })} />
       {!person.active ? (
         <p className="text-sm text-muted-foreground">This account isn't active.</p>
       ) : (

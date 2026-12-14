@@ -14,7 +14,7 @@ import { useUndoable } from "@/shared/ui/useUndoable";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { toastError } from "@/shared/ui/toastError";
 import { discardDraft } from "@/shared/chat/discardDraft";
-import { personName } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
 function QuotedPost({ post }: { post: CommunityPost }) {
@@ -126,7 +126,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         )}
       </div>
       {quoting && (
-        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${name}'s post…`} onDone={() => setQuoting(false)}
+        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${isolate(name)}'s post…`} onDone={() => setQuoting(false)}
                            onCancel={(text) => discardDraft(communityDraft({ quoteOf: post.id }), text, "Quote discarded.",
                              { close: () => { setQuoting(false); quoteButton.current?.focus(); }, reopen: () => setQuoting(true) })} />
       )}

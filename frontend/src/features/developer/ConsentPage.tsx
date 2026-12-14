@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isolate } from "@/shared/lib/bidi";
 import { useSearchParams } from "@/shared/navigation";
 import { loadPage } from "@/shared/lib/loadPage";
 import { Button } from "@/shared/ui/button";
@@ -88,7 +89,7 @@ export function ConsentPage() {
           </CardTitle>
           <CardDescription>
             {/* DV-37: the maker's Clubroom name, which an app's free-text maker name can't fake */}
-            Made by {request.ownerName}{request.ownerHandle && <> (@{request.ownerHandle})</>}
+            Made by {isolate(request.ownerName)}{request.ownerHandle && <> (@{request.ownerHandle})</>}
             {request.homepageUrl && (
               <> · <a href={request.homepageUrl} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
                 {hostOf(request.homepageUrl)}</a></>

@@ -51,10 +51,10 @@ export function GroupPanel({ conversation, meId, trigger }: {
   // PF-1/PF-2 (#1203): someone who left is invited, not added. F357-5: a refusal by its code (failure-copy.md), never
   // the reason; F357-6: an invitation reads as a first one ("invited back" waits for the server to say it's a rejoin)
   const add = (userId: string, name: string) => act.mutate({ kind: "add", userId }, {
-    onSuccess: (group) => toast.success(group?.invited?.some((p) => p.id === userId) ? `${name} was invited.` : `${name} joined.`),
-    onError: (e) => toastError(e, `add ${name}`, { known: {
-      GROUP_ADD_NOT_ALLOWED: `${name} can't be added to this group.`,
-      GROUP_INVITE_PAUSED: `${name} can't be invited to this group right now.`,
+    onSuccess: (group) => toast.success(group?.invited?.some((p) => p.id === userId) ? `${isolate(name)} was invited.` : `${isolate(name)} joined.`),
+    onError: (e) => toastError(e, `add ${isolate(name)}`, { known: {
+      GROUP_ADD_NOT_ALLOWED: `${isolate(name)} can't be added to this group.`,
+      GROUP_INVITE_PAUSED: `${isolate(name)} can't be invited to this group right now.`,
       GROUP_FULL: `A group has at most ${GROUP_MAX} people.`,
     } }),
   });

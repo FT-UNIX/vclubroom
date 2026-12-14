@@ -1,4 +1,5 @@
 import { CopyIcon, LinkIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { rememberReturnTo, useMe } from "@/features/auth";
@@ -40,7 +41,7 @@ export function InviteLinkPage() {
 function VisitorInvite({ token }: { token: string }) {
   const { data: invite, isPending, isError, refetch, isRefetching } = usePublicInvite(token, true);
   const dead = !isPending && !isError && (invite.state === "UNAVAILABLE" || !invite.club);
-  usePageTitle(isPending || isError || dead || !invite.club ? "Invite link" : `Join ${invite.club.name}`);
+  usePageTitle(isPending || isError || dead || !invite.club ? "Invite link" : `Join ${isolate(invite.club.name)}`);
   if (isPending) return <FullPageSpinner />;
   if (isError) return <CouldNotOpen onRetry={() => void refetch()} retrying={isRefetching} />;
   if (invite.state === "UNAVAILABLE" || !invite.club) return <DeadLink />;
@@ -76,7 +77,7 @@ function MemberInvite({ token }: { token: string }) {
   const state = invite?.state ?? "ACTIVE";
   // G-1: a member is told they're in whatever the link's state, so an old pinned link never reads as "dead" to them
   const dead = diedMeanwhile || (!invite?.alreadyMember && DEAD.includes(state)) || !invite?.clubName;
-  usePageTitle(isPending || error || dead ? "Invite link" : `Join ${invite?.clubName}`);
+  usePageTitle(isPending || error || dead ? "Invite link" : `Join ${isolate(invite?.clubName)}`);
   if (isPending) return <FullPageSpinner />;
   if (error || !invite) {
     if (error instanceof ApiError && error.status === 404) return <DeadLink />;
@@ -86,7 +87,7 @@ function MemberInvite({ token }: { token: string }) {
   const club: ShownClub = { name: invite.clubName, slug: invite.clubSlug, pictureUrl: invite.pictureUrl, tagline: invite.tagline, memberCount: invite.memberCount };
   const clubPage = `/c/${invite.clubSlug}`;
   return (
-    <InviteCard club={club} lead={invite.inviterName ? `${invite.inviterName} invited you to` : "You're invited to"}>
+    <InviteCard club={club} lead={invite.inviterName ? `${isolate(invite.inviterName)} invited you to` : "You're invited to"}>
       {invite.alreadyMember ? (
         <>
           <p>You're already a member.</p>
@@ -119,7 +120,7 @@ function MemberInvite({ token }: { token: string }) {
                   else setJoinFailed(true);
                 },
               });
-            }}>{join.isPending ? "Joining…" : `Join ${club.name}`}</Button>
+            }}>{join.isPending ? "Joining…" : `Join ${isolate(club.name)}`}</Button>
             {joinFailed && <p role="alert" className="text-destructive-ink">Couldn't join. Try again.</p>}
           </>
         )}

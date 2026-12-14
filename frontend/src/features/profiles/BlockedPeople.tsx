@@ -1,4 +1,5 @@
 import { PresenceAvatar } from "@/features/presence";
+import { isolate } from "@/shared/lib/bidi";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { PersonRow } from "@/shared/ui/PersonRow";
@@ -24,8 +25,8 @@ export function BlockedPeople() {
         return (
           <PersonRow key={person?.id} avatar={<PresenceAvatar name={name} url={person?.avatarUrl} size={32} />} name={name}
             login={person?.login ?? undefined} className="text-sm" actions={<Button variant="outline" size="sm" onClick={() => undo.run(person?.id ?? "", {
-              message: `You unblocked ${name}.`,
-              action: `unblock ${name}`,
+              message: `You unblocked ${isolate(name)}.`,
+              action: `unblock ${isolate(name)}`,
               commit: () => change.mutateAsync({ userId: person?.id ?? "", block: false }),
             })}>Unblock</Button>} />
         );

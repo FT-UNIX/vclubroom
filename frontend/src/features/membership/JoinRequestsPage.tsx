@@ -12,7 +12,7 @@ import { type JoinRequest, useDecideJoinRequest, useJoinRequests, useMyMembershi
 import { can } from "./can";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { personName } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
 
 /**
  * Club settings › Join requests (MEMBER_APPROVE). The club frame passes the club down as outlet context; this page
@@ -49,12 +49,12 @@ export function JoinRequestsPage() {
     const name = personName(request.requester);                 // PD-1
     if (!approve) {
       undo.run(request.id ?? "", { action: "decline the request",
-        message: `Request from ${name} declined.`, commit: () => decide.mutateAsync({ requestId: request.id ?? "", approve: false }),
+        message: `Request from ${isolate(name)} declined.`, commit: () => decide.mutateAsync({ requestId: request.id ?? "", approve: false }),
       });
       return;
     }
     decide.mutate({ requestId: request.id ?? "", approve }, {
-      onSuccess: () => toast.success(`${name} is now a member.`),
+      onSuccess: () => toast.success(`${isolate(name)} is now a member.`),
       onError: (error) => toastError(error, "answer the request"),
     });
   }

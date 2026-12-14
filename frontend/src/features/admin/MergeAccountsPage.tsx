@@ -1,4 +1,5 @@
 import { ArrowLeftIcon, ArrowRightIcon, CircleAlertIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { BackLink } from "@/shared/ui/BackLink";
 import { useDeferredValue, useState } from "react";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
@@ -255,8 +256,8 @@ function DryRun({ keep, mergeIn, moves }: { keep: Side; mergeIn: Side; moves: Me
   const joined = count(moves, "CONVERSATIONS_JOINED");
   const tokens = count(moves, "TOKENS_REVOKED");
   const notes: string[] = [];
-  if (both?.count) notes.push(`Both are in ${both.names.join(", ")}: one membership stays, with the higher role.`);
-  if (ft?.count) notes.push(`Logging in with 42 as ${ft.names[0]} will open @${keep.handle}.`);
+  if (both?.count) notes.push(`Both are in ${both.names.map(isolate).join(", ")}: one membership stays, with the higher role.`);
+  if (ft?.count) notes.push(`Logging in with 42 as ${isolate(ft.names[0])} will open ${isolate(`@${keep.handle}`)}.`);
   if (count(moves, "SIGN_IN_PASSWORD")?.count) notes.push(`Logging in with @${mergeIn.handle}'s password will open @${keep.handle}.`);
   if (count(moves, "TWO_FACTOR")?.count) notes.push(`@${mergeIn.handle}'s two-factor moves over: @${keep.handle} has none.`);
   if (between?.count) notes.push("Their messages to each other will be deleted.");
@@ -265,7 +266,7 @@ function DryRun({ keep, mergeIn, moves }: { keep: Side; mergeIn: Side; moves: Me
   notes.push(`Links to @${mergeIn.handle} will open @${keep.handle}'s profile.`);
   const restrictions: string[] = [];
   if (count(moves, "SUSPENSION")?.count) restrictions.push(`@${mergeIn.handle} is disabled, so @${keep.handle} will be disabled too`);
-  if (restricted?.count) restrictions.push(`removed from ${restricted.names.join(", ")}`);
+  if (restricted?.count) restrictions.push(`removed from ${restricted.names.map(isolate).join(", ")}`);
   return (
     <div className="space-y-3 text-sm">
       <p><span className="font-medium">Moves to @{keep.handle}:</span> {lines.length > 0 ? lines.join(", ") : "nothing but the account itself"}.</p>

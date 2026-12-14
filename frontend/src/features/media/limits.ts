@@ -1,3 +1,4 @@
+import { isolate } from "@/shared/lib/bidi";
 /**
  * What the server takes (application.yml media.limits, MediaPurpose), checked in the browser first so a phone never
  * sends a file that will be refused (PT-32, #1370). The server checks again.
@@ -23,10 +24,10 @@ export function kindOf(file: { type: string }): Kind | null {
 const NOUN: Record<Kind, string> = { image: "Pictures", audio: "Audio files", video: "Videos" };
 
 /** PT-32: "{file} is too big. Pictures can be up to 10 MB." */
-export const tooBig = (name: string, kind: Kind) => `${name} is too big. ${NOUN[kind]} can be up to ${MAX_BYTES[kind] / MB} MB.`;
+export const tooBig = (name: string, kind: Kind) => `${isolate(name)} is too big. ${NOUN[kind]} can be up to ${MAX_BYTES[kind] / MB} MB.`;
 /** PT-32: "{file} can't be uploaded here. Use JPG, PNG, GIF or WebP." (or any picture, video or audio file). */
 export const wrongType = (name: string, picturesOnly: boolean) =>
-  `${name} can't be uploaded here. ${picturesOnly ? "Use JPG, PNG, GIF or WebP." : "Use a picture, video or audio file."}`;
+  `${isolate(name)} can't be uploaded here. ${picturesOnly ? "Use JPG, PNG, GIF or WebP." : "Use a picture, video or audio file."}`;
 /** IV14-4: the limits, under each picker before choosing. */
 export const PICTURE_HINT = "JPG, PNG, GIF or WebP, up to 10 MB.";
 export const ANY_HINT = "Pictures up to 10 MB, videos up to 90 MB, audio up to 50 MB.";

@@ -68,7 +68,7 @@ export function MembersPage() {
     if (removable(member) || assignable(member)) return null;
     // the checklist's level line (MEMBER_ABOVE_YOU's words), so the card says why before anyone presses
     return withinMine(member)
-      ? `${(member.displayName ?? member.login ?? "They").split(" ")[0]} has the same powers as you, so only an owner can change their roles or remove them.`
+      ? `${isolate((member.displayName ?? member.login ?? "They").split(" ")[0])} has the same powers as you, so only an owner can change their roles or remove them.`
       : "Has powers you don't have";
   };
   const members = data?.pages.flatMap((page) => page.items ?? []) ?? [];
@@ -155,7 +155,7 @@ function BlockMemberDialog({ clubId, clubName, member, onClose }: {
   const club = clubName ?? "the club";
   return (
     <RemoveWithReasonDialog action={`remove and block ${isolate(shown?.displayName ?? "them")}`} open={member !== null} onClose={onClose} title={`Remove and block ${isolate(shown?.displayName)}?`}
-                   description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
+                   description={`They leave ${isolate(club)} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
                    confirmLabel="Remove and block"
                    onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal })
                      .then(() => { toast.success(`${isolate(shown?.displayName)} was removed and blocked.`); }, refreshIfAbove(queryClient, clubId))} />

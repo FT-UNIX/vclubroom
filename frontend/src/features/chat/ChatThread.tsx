@@ -21,7 +21,7 @@ import { useUndoable } from "@/shared/ui/useUndoable";
 import { MessageComposer } from "./MessageComposer";
 import { announce as say } from "@/shared/lib/announce";
 import { copyText } from "@/shared/lib/copyText";
-import { personName } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
 
 type Person = Mentionable & { avatarUrl?: string };
 
@@ -268,7 +268,7 @@ export function ChatThread<M extends ThreadMessage>({
                   <ReportDialog targetType={report} targetId={String(reporting.id)} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
                 )}
                 {moderate && (
-                  <ConfirmDialog action="remove the message" open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? nameOf(removing) : ""}'s message?`}
+                  <ConfirmDialog action="remove the message" open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? isolate(nameOf(removing)) : ""}'s message?`}
                                  confirmLabel="Remove message" busyLabel="Removing…"
                                  description="It disappears for everyone, including them."
                                  onConfirm={() => moderate.run(removing!)} />

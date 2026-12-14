@@ -1,4 +1,5 @@
 import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -89,7 +90,7 @@ export function ConversationPage() {
             <span className="min-w-0 flex-1">
               <span role="heading" aria-level={level} className="block truncate text-base leading-tight font-semibold">{name}</span>
               <span className="block truncate text-xs text-muted-foreground" title={conversation.description}>
-                {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${conversationName({ ...conversation, title: undefined }, me?.id)}` : ""}
+                {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${isolate(conversationName({ ...conversation, title: undefined }, me?.id))}` : ""}
                 {conversation.description ? ` · ${conversation.description}` : ""}
               </span>
             </span>
@@ -120,7 +121,7 @@ export function ConversationPage() {
   const firstName = (others[0]?.displayName || others[0]?.login || "").split(/\s+/)[0];
   const offer = (
     <PushOffer moment="messages" when={sentHere || firstNewId !== undefined}
-               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${firstName} replies?`} />
+               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${isolate(firstName)} replies?`} />
   );
 
   return (

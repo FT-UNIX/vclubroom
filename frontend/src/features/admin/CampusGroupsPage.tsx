@@ -102,14 +102,14 @@ export function CampusGroupsPage() {
 
         function add(userId: string, name?: string) {
           membership.mutate({ userId, member: true }, {
-            onSuccess: () => toast.success(`${name ?? "They"} joined ${isolate(group.name)}.`),
+            onSuccess: () => toast.success(`${isolate(name ?? "They")} joined ${isolate(group.name)}.`),
             onError: (error) => toast.error(error.message),
           });
         }
 
         function remove(userId: string, name?: string) {
           undo.run(userId, { action: "remove them from the group",
-            message: `${name ?? "They"} removed from ${isolate(group.name)}.`,
+            message: `${isolate(name ?? "They")} removed from ${isolate(group.name)}.`,
             commit: () => membership.mutateAsync({ userId, member: false }),
           });
         }
@@ -155,7 +155,7 @@ export function CampusGroupsPage() {
           <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{group ? `Rename ${group.name}` : "New campus group"}</DialogTitle>
+            <DialogTitle>{group ? `Rename ${isolate(group.name)}` : "New campus group"}</DialogTitle>
         <DialogDescription>Clubs can open their spaces to it in Settings › Spaces.</DialogDescription>
         </DialogHeader>
         <Field>

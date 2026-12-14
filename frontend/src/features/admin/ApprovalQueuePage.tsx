@@ -91,7 +91,7 @@ function RejectDialog({ club, onClose }: { club: AdminClub | null; onClose: () =
                    onConfirm={(reason) => {
                      const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
                      return reject.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                       .then(() => { toast.success(`${name} was turned down.`); });
+                       .then(() => { toast.success(`${isolate(name)} was turned down.`); });
                    }} />
   );
 }
