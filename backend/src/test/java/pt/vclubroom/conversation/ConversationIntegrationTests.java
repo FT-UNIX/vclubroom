@@ -93,6 +93,12 @@ class ConversationIntegrationTests {
         return as(who, request.contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
+    /** Friends straight away, for groups too big for the friend-request limits. */
+    private void friends(User a, User b) {
+        jdbc.update("insert into social.friendships (user_a, user_b, since) values (least(?::uuid, ?::uuid), greatest(?::uuid, ?::uuid), now())",
+            a.id(), b.id(), a.id(), b.id());
+    }
+
     private void befriend(User a, User b) throws Exception {
         as(a, post("/api/me/friend-requests"), "{\"userId\":\"" + b.id() + "\"}").andExpect(status().isOk());
         as(b, post("/api/me/friend-requests"), "{\"userId\":\"" + a.id() + "\"}").andExpect(jsonPath("$.status").value("FRIENDS"));
@@ -559,6 +565,30 @@ class ConversationIntegrationTests {
         as(ada, post("/api/conversations/{id}/typing", id)).andExpect(status().isNoContent());
         verify(realtime, never()).toUser(eq(ada.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
         verify(realtime, times(1)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
+    }
+
+    /** #1539: a group of 20 that someone left takes them back by invitation (the 20th place is theirs), not a 21st. */
+    @Test
+    void theTwentiethPersonRejoinsByInvitation() throws Exception {
+        User ada = person("Ada Full");
+        List<User> others = new java.util.ArrayList<>();
+        for (int i = 0; i < 19; i++) {
+            User other = person("Member " + i);
+            friends(ada, other);                                       // past the request limits
+            others.add(other);
+        }
+        String id = group(ada, "Twenty", others.toArray(User[]::new));
+        User bob = others.getFirst();
+        as(bob, delete("/api/conversations/{id}/participants/{u}", id, bob.id())).andExpect(status().isNoContent());
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + bob.id() + "\"}").andExpect(status().isOk());
+        String invite = json.readTree(as(bob, get("/api/conversations/invites")).andReturn().getResponse().getContentAsString())
+            .get(0).get("id").asText();
+        as(bob, post("/api/conversations/invites/{i}/join", invite)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.people", hasSize(19)));                                    // the other 19
+        User extra = person("Twenty-first");
+        friends(ada, extra);
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + extra.id() + "\"}")
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_FULL"));
     }
 
     /** E38-S01: replies quote what they answer; reactions with any emoji, live, without people across a block. */

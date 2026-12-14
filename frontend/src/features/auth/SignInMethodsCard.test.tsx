@@ -55,7 +55,7 @@ describe("Sign-in methods (E37-S01)", () => {
     expect((screen.getByRole("button", { name: "Unlink" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Add a password first, so you can still log in.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "long-enough-1" } });
-    fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "long-enough-1" } });
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "long-enough-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Set password" }));
     await waitFor(() => expect(confirmAsked()).not.toBeNull());            // SD-2: "Confirm it's you", not a log-in-again note
     expect(screen.queryByText(/last 10 minutes/)).toBeNull();

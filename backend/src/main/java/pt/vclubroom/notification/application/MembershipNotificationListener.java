@@ -44,7 +44,9 @@ class MembershipNotificationListener {
         ClubSnapshot club = clubs.require(e.clubId());
         dispatcher.dispatch(new NotificationDraft(NotificationType.JOIN_REQUEST_RECEIVED,
             name(e.userId()) + " wants to join " + club.name(), null, AppLinks.clubJoinRequests(club.slug()),
-            Map.of("clubId", e.clubId()), "JOIN_REQUEST_RECEIVED:" + e.requestId()),
+            // #1519: one notice per club, person and day: asking, cancelling and asking again doesn't ring every approver again
+            Map.of("clubId", e.clubId()), "JOIN_REQUEST_RECEIVED:" + e.clubId() + ":" + e.userId() + ":"
+                + java.time.LocalDate.ofInstant(e.occurredAt(), java.time.ZoneId.of("Europe/Lisbon"))),
             authorization.holdersOf(e.clubId(), ClubPermission.MEMBER_APPROVE));
     }
 

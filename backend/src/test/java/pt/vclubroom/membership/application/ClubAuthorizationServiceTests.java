@@ -31,7 +31,8 @@ class ClubAuthorizationServiceTests {
     private final MembershipRepository memberships = mock(MembershipRepository.class);
     private final ClubRoleRepository roles = mock(ClubRoleRepository.class);
     private final ClubCatalog clubs = mock(ClubCatalog.class);
-    private final ClubAuthorizationService authorization = new ClubAuthorizationService(memberships, roles, clubs);
+    private final ClubAuthorizationService authorization = new ClubAuthorizationService(memberships, roles, clubs,
+        mock(pt.vclubroom.identity.api.UserDirectory.class));
 
     private final UUID club = UUID.randomUUID();
     private final Actor owner = new Actor(UUID.randomUUID(), false);

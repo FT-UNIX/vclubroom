@@ -24,6 +24,12 @@ const RETRY_DELAYS = [2_000, 8_000, 30_000];
 export const RECEIPT_WAIT_MS = 3_000;
 let receipts = 0;
 
+/** The wait before a (re)connect: none the first time, then 1 s doubling to 30 s, with ±50 % jitter (EO-47). */
+export function backoff(failures: number, random = Math.random): number {
+  if (failures <= 0) return 0;
+  return Math.round(Math.min(30_000, 1000 * 2 ** (failures - 1)) * (0.5 + random()));
+}
+
 /**
  * One STOMP connection per tab, opened only for logged-in users (08-frontend §7). The STOMP client loads on demand
  * once the page has settled (E21-S02, #1556): visitors never download it, and no page's first visit does. Pushes are
@@ -54,17 +60,25 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
     const open = ({ Client: StompClient }: typeof import("@stomp/stompjs")) => {
       if (gone) return;
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+      let failures = 0;                                         // closes since the last connect
       const opened = new StompClient({
         brokerURL: `${scheme}://${window.location.host}/ws`,    // same origin: the SESSION cookie goes along
-        reconnectDelay: 3_000,
+        // EF-4 (#1136, EO-47): the client reconnects at once; beforeConnect waits 1 s doubling to 30 s, ±50 %, so a deploy
+        // doesn't have every tab retrying every 3 s and all coming back in the same second
+        reconnectDelay: 1,
+        beforeConnect: () => new Promise<void>((resolve) => { setTimeout(resolve, backoff(failures)); }),
         heartbeatIncoming: 10_000,
         heartbeatOutgoing: 10_000,
       });
       opened.onConnect = () => {
+        failures = 0;
         setState({ client: opened, connected: true });
         void queryClient.invalidateQueries();                  // #1556: the first connect too, which now comes later
       };
-      opened.onWebSocketClose = () => setState({ client: opened, connected: false });
+      opened.onWebSocketClose = () => {
+        failures += 1;
+        setState({ client: opened, connected: false });
+      };
       opened.activate();
       client = opened;
     };

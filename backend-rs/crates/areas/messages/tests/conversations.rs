@@ -174,6 +174,40 @@ async fn groups_say_who_came_and_went_and_invitations_back_pause_after_two_decli
     assert!(seen[0].body.as_deref().is_some_and(|b| b.ends_with("joined and can see messages from now on.")));
 }
 
+/// #1539: a rejoin counts as one of the group's twenty people: the twentieth comes back, the twenty-first can't.
+#[tokio::test]
+async fn the_twentieth_person_rejoins_by_invitation() {
+    let Some(w) = world().await else { return };
+    let f = files(&w.public);
+    let ada = w.person("tw-ada").await;
+    let mut others = Vec::new();
+    for i in 0..19 {
+        let o = w.person(&format!("tw-{i}")).await;
+        w.friends(ada, o).await;
+        others.push(o);
+    }
+    let newcomer = w.person("tw-new").await;
+    w.friends(ada, newcomer).await;
+    let mut conn = w.pool.acquire().await.unwrap();
+    let g = c::start(&mut conn, f, ada, Some(others.iter().map(|o| Some(*o)).collect()), Some("Twenty"), now())
+        .await
+        .unwrap(); // 20 people
+    let (last, before) = (others[18], others[17]);
+    for o in [last, before] {
+        c::remove(&mut conn, f, o, g.id, o, now()).await.unwrap(); // they leave: 18
+        c::add(&mut conn, f, ada, g.id, Some(o), now()).await.unwrap(); // invited back
+    }
+    c::add(&mut conn, f, ada, g.id, Some(newcomer), now()).await.unwrap(); // straight in: 19
+    let invite = |who| {
+        let pool = w.pool.clone();
+        async move { invites::mine(&mut pool.acquire().await.unwrap(), who).await.unwrap().remove(0).id }
+    };
+    let twentieth = invite(last).await;
+    invites::join(&mut conn, f, last, twentieth, now()).await.unwrap(); // 20: the twentieth is back
+    let twenty_first = invite(before).await;
+    assert_eq!(refused(invites::join(&mut conn, f, before, twenty_first, now()).await), "GROUP_FULL");
+}
+
 #[tokio::test]
 async fn messages_edit_delete_react_reply_and_retry_as_java_does() {
     let Some(w) = world().await else { return };

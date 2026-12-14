@@ -336,6 +336,15 @@ async fn blocked_with(conn: &mut PgConnection, person: Uuid, among: &[Uuid]) -> 
     Ok(access::blocked_pairs(&mut *conn, &all).await?.iter().any(|(a, b)| *a == person || *b == person))
 }
 
+/// #1539: the group's row, locked until the transaction ends, so two adds or rejoins at once count one after the other
+/// and never pass [`MAX_PEOPLE`] together.
+pub(crate) async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("SELECT id FROM conversation.conversations WHERE id = $1 FOR UPDATE", id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// Add someone to a group: back in directly if they were never in it, or invited back if they left.
 pub async fn add(
     conn: &mut PgConnection,
@@ -346,6 +355,7 @@ pub async fn add(
     now: OffsetDateTime,
 ) -> Result<ConversationView, Error> {
     let group = my_group(conn, me, id).await?;
+    lock(conn, id).await?;
     let current = others(conn, me, id).await?;
     let Some(person) = person.filter(|p| *p != me && !current.contains(p)) else {
         return view(conn, files, me, id, now).await;
