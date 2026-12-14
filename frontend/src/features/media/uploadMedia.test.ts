@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
-import { uploadMedia } from "./uploadMedia";
+import { isAborted, uploadMedia, UploadTooLarge } from "./uploadMedia";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
 
@@ -63,5 +63,33 @@ describe("uploadMedia", () => {
 
     await expect(uploadMedia(new File(["x"], "cat.png", { type: "image/png" }), "POST_ATTACHMENT")).rejects.toThrow("Upload failed (403)");
     expect(api.POST).toHaveBeenCalledTimes(1);                                   // no completion
+  });
+
+  it("says plainly when the proxy refuses a file as too big (#1152)", async () => {
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    FakeXhr.status = 413;
+    vi.mocked(api.POST).mockResolvedValueOnce({ data: slot } as never);
+
+    const upload = uploadMedia(new File(["x"], "photo.jpg", { type: "image/jpeg" }), "CLUB_BANNER");
+    await expect(upload).rejects.toBeInstanceOf(UploadTooLarge);
+    await expect(upload).rejects.toThrow("This file is too big to upload.");
+  });
+
+  it("stops the PUT when cancelled, and never completes the upload (UP-2)", async () => {
+    class HangingXhr extends FakeXhr {
+      onabort?: () => void;
+      aborted = false;
+      override send(body: unknown) { this.body = body; }                    // the bytes are still on their way
+      abort() { this.aborted = true; this.onabort?.(); }
+    }
+    vi.stubGlobal("XMLHttpRequest", HangingXhr);
+    vi.mocked(api.POST).mockResolvedValueOnce({ data: slot } as never);
+    const controller = new AbortController();
+    const upload = uploadMedia(new File(["x"], "clip.mp4", { type: "video/mp4" }), "POST_ATTACHMENT", undefined, controller.signal);
+    await vi.waitFor(() => expect(FakeXhr.last).toBeInstanceOf(HangingXhr));
+    controller.abort();
+    await expect(upload).rejects.toSatisfy(isAborted);
+    expect((FakeXhr.last as HangingXhr).aborted).toBe(true);
+    expect(api.POST).toHaveBeenCalledTimes(1);                              // no /complete
   });
 });

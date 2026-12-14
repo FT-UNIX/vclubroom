@@ -1,12 +1,14 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TestRouter } from "@/shared/navigation/testing";
 import { isPlainText, Markdown, MarkdownWords } from "./Markdown";
+import { ownPage } from "./MarkdownRenderer";
 
 afterEach(cleanup);
 
 describe("Markdown", () => {
   it("renders formatting and opens links safely in a new tab", async () => {
-    render(<Markdown>{"**Blitz** night, details on [our site](https://example.com)."}</Markdown>);
+    render(<TestRouter><Markdown>{"**Blitz** night, details on [our site](https://example.com)."}</Markdown></TestRouter>);
 
     expect((await screen.findByText("Blitz")).tagName).toBe("STRONG");
     const link = screen.getByRole("link", { name: "our site" });
@@ -15,8 +17,38 @@ describe("Markdown", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer nofollow");
   });
 
+  it("opens Clubroom's own pages in the same tab, and files or other sites in a new one (#1176)", async () => {
+    const here = window.location.origin;
+    render(<TestRouter><Markdown>{`[Blitz](${here}/c/robot-lab/events/e1) and [the feed](${here}/ical/feeds/x.ics) and [other](https://example.com/c/x)`}</Markdown></TestRouter>);
+    const own = await screen.findByRole("link", { name: "Blitz" });
+    expect(own.getAttribute("href")).toBe("/c/robot-lab/events/e1");
+    expect(own.getAttribute("target")).toBeNull();
+    expect(screen.getByRole("link", { name: "the feed" }).getAttribute("target")).toBe("_blank");
+    expect(screen.getByRole("link", { name: "other" }).getAttribute("target")).toBe("_blank");
+    expect(ownPage("/media-public/a.png")).toBeNull();
+    expect(ownPage("javascript:alert(1)")).toBeNull();
+    expect(ownPage("/community?topic=lounge#p1")).toBe("/community?topic=lounge#p1");
+  });
+
+  it("lets the keyboard reach code and tables that scroll sideways, and only those (PH-2, F1360-1)", async () => {
+    const wide = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);   // wider than the post
+    render(<TestRouter><Markdown>{"```\nconst x = 1;\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"}</Markdown></TestRouter>);
+    const code = await screen.findByRole("group", { name: "Code" }, { timeout: 5000 });
+    expect(code.tagName).toBe("PRE");
+    expect(code.getAttribute("tabindex")).toBe("0");
+    const table = screen.getByRole("group", { name: "Table" });
+    expect(table.querySelector("table")).toBeTruthy();
+    wide.mockRestore();
+    cleanup();
+
+    render(<TestRouter><Markdown>{"```\nshort\n```"}</Markdown></TestRouter>);       // fits: no stop, no group
+    const pre = (await screen.findByText("short", {}, { timeout: 5000 })).closest("pre")!;
+    expect(pre.getAttribute("tabindex")).toBeNull();
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
   it("nests its headings under the heading it sits beneath, at most h6", async () => {
-    render(<Markdown headingsBelow={2}>{"# About us\n\nText\n\n## Meetings\n\n###### Small"}</Markdown>);
+    render(<TestRouter><Markdown headingsBelow={2}>{"# About us\n\nText\n\n## Meetings\n\n###### Small"}</Markdown></TestRouter>);
 
     expect((await screen.findByRole("heading", { name: "About us" })).tagName).toBe("H3");
     expect(screen.getByRole("heading", { name: "Meetings" }).tagName).toBe("H4");
@@ -24,13 +56,13 @@ describe("Markdown", () => {
   });
 
   it("keeps Markdown's own heading levels by default", async () => {
-    render(<Markdown>{"# Title"}</Markdown>);
+    render(<TestRouter><Markdown>{"# Title"}</Markdown></TestRouter>);
     expect((await screen.findByRole("heading", { name: "Title" })).tagName).toBe("H1");
   });
 
   it("never renders raw HTML or javascript: links", async () => {
     const { container } = render(
-      <Markdown>{'<script>alert(1)</script> <img src=x onerror="alert(1)"> [click](javascript:alert(1))'}</Markdown>,
+      <TestRouter><Markdown>{'<script>alert(1)</script> <img src=x onerror="alert(1)"> [click](javascript:alert(1))'}</Markdown></TestRouter>,
     );
     await waitFor(() => expect(container.querySelector("p.whitespace-pre-wrap")).toBeNull());   // the renderer has replaced the raw text
 
@@ -40,7 +72,7 @@ describe("Markdown", () => {
 
   it("links bare URLs and renders tables, task lists and strikethrough", async () => {
     const { container } = render(
-      <Markdown>{"See https://example.com/rules\n\n| Day | Game |\n|---|---|\n| Mon | Blitz |\n\n- [x] book the room\n- [ ] bring boards\n\n~~Tuesday~~"}</Markdown>,
+      <TestRouter><Markdown>{"See https://example.com/rules\n\n| Day | Game |\n|---|---|\n| Mon | Blitz |\n\n- [x] book the room\n- [ ] bring boards\n\n~~Tuesday~~"}</Markdown></TestRouter>,
     );
 
     expect((await screen.findByRole("link", { name: "https://example.com/rules" })).getAttribute("target")).toBe("_blank");
@@ -52,7 +84,7 @@ describe("Markdown", () => {
   });
 
   it("shows this site's images sized to fit, and others only as a link", async () => {
-    render(<Markdown>{"![Board](/media/board.png) ![Tracker](https://tracker.example/pixel.gif)"}</Markdown>);
+    render(<TestRouter><Markdown>{"![Board](/media/board.png) ![Tracker](https://tracker.example/pixel.gif)"}</Markdown></TestRouter>);
 
     const image = await screen.findByRole("img", { name: "Board" });
     expect(image.getAttribute("src")).toBe("/media/board.png");
@@ -71,7 +103,7 @@ describe("plain text skips the renderer (E43-S03b)", () => {
   });
 
   it("renders plain text at once, as the renderer would, with custom emoji", () => {
-    const { container } = render(<Markdown>{" See you at the robotics night "}</Markdown>);
+    const { container } = render(<TestRouter><Markdown>{" See you at the robotics night "}</Markdown></TestRouter>);
     expect(container.querySelector("p")?.textContent).toBe("See you at the robotics night");
     render(<MarkdownWords>{"Board games tonight"}</MarkdownWords>);
     expect(screen.getByText("Board games tonight")).toBeTruthy();

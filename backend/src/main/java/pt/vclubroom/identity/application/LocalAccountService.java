@@ -21,6 +21,7 @@ import pt.vclubroom.shared.error.BusinessRuleException;
 import pt.vclubroom.shared.error.ConflictException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.security.Actor;
 import pt.vclubroom.shared.web.PageResponse;
 
@@ -54,14 +55,12 @@ public class LocalAccountService {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final SessionRevocationService sessions;
-    private final AccessTokenService tokens;
-    private final AuthorizedAppService authorizedApps;
     private final TwoFactorRepository twoFactors;
     private final Clock clock;
     private final org.springframework.context.ApplicationEventPublisher events;
 
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
-                        AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
+                        TwoFactorRepository twoFactors,
                         Clock clock,
                         org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names) {
         this.names = names;
@@ -69,8 +68,6 @@ public class LocalAccountService {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;
-        this.tokens = tokens;
-        this.authorizedApps = authorizedApps;
         this.twoFactors = twoFactors;
         this.clock = clock;
     }
@@ -79,9 +76,12 @@ public class LocalAccountService {
     @Transactional(readOnly = true)
     public PageResponse<AdminUserView> list(String query, int page, int size) {
         String q = query == null ? "" : query.strip();
+        page = Math.max(page, 0);                                         // #1174: ?page=-1 or ?size=0 were a 500,
+        size = Math.min(Math.max(size, 1), 100);                          // and ?size=100000 read every account
         var found = users.searchAll(q, PageRequest.of(page, size, Sort.by("login")));
         Set<UUID> withSecondFactor = twoFactors.findConfirmedAmong(found.map(User::id).getContent());
-        return new PageResponse<>(found.map(u -> view(u, withSecondFactor.contains(u.id()))).getContent(), page, size,
+        long admins = activeAdmins();                                         // #1525: once for the page
+        return new PageResponse<>(found.map(u -> view(u, withSecondFactor.contains(u.id()), admins)).getContent(), page, size,
             found.getTotalElements());
     }
 
@@ -97,8 +97,10 @@ public class LocalAccountService {
             throw new ConflictException("LOGIN_TAKEN", "Someone already uses the login " + login + ".");
         }
         String email = account.email() == null || account.email().isBlank() ? null : account.email().strip();
-        User user = User.createLocal(login, account.displayName().strip(), email, encode(account.temporaryPassword()),
+        String temporary = encode(account.temporaryPassword());
+        User user = User.createLocal(login, account.displayName().strip(), email, temporary,
             account.admin() ? PlatformRole.ADMIN : PlatformRole.USER, clock.instant());
+        user.temporaryPassword(temporary, clock.instant());   // #1267: only the person knows their password once they're in
         String expected = expectedLogin(account.expectedFortyTwoLogin(), null);
         if (expected != null) {
             user.expectFortyTwoLogin(expected, clock.instant());                          // E37-S02
@@ -147,39 +149,93 @@ public class LocalAccountService {
         return login;
     }
 
+    /** One account as the console shows it; USER_NOT_FOUND as update does. */
+    @Transactional(readOnly = true)
+    public AdminUserView find(UUID userId) {
+        return view(load(userId));
+    }
+
     /** Role and/or status; never your own, so an admin can't lock themselves out by mistake. */
     @Transactional
     public AdminUserView update(Actor admin, UUID userId, PlatformRole role, UserStatus status) {
+        return update(admin, userId, role, status, null);
+    }
+
+    /** removePosts (#1215, MO-4): with a disable, DAY, WEEK or ALL of what they wrote is removed too. */
+    @Transactional
+    public AdminUserView update(Actor admin, UUID userId, PlatformRole role, UserStatus status, String removePosts) {
         if (admin.userId().equals(userId)) {
             throw new BusinessRuleException("CANNOT_CHANGE_SELF", "Ask another admin to change your own role or status.");
         }
         User user = load(userId);
+        boolean demotes = role != null && role != PlatformRole.ADMIN && user.isAdmin();
+        boolean disables = status == UserStatus.DISABLED && user.status() != UserStatus.DISABLED && user.isAdmin();
+        if (demotes || disables) {
+            requireAnotherAdmin(admin, user);
+        }
         boolean changed = false;
         if (role != null && role != user.platformRole()) {
             user.changeRole(role, clock.instant());
             changed = true;
         }
         if (status != null && status != user.status()) {
-            if (status == UserStatus.DISABLED) user.disable(clock.instant());
-            else user.enable(clock.instant());
+            java.time.Instant now = clock.instant();
+            if (status == UserStatus.DISABLED) {
+                user.disable(now);
+                events.publishEvent(new pt.vclubroom.identity.events.AccountDisabled(userId, admin.userId(), now, since(removePosts, now)));
+            } else {
+                user.enable(now);
+                events.publishEvent(new pt.vclubroom.identity.events.AccountEnabled(userId, admin.userId(), now));
+            }
             changed = true;
         }
         if (changed) {
             sessions.revokeAll(userId);                     // the session holds the old role: log in again (BR-24)
         }
-        if (status == UserStatus.DISABLED) {
-            tokens.revokeAll(userId);                       // and their scripts stop too (E20-S02)
-            authorizedApps.revokeAll(userId);               // and the apps they let in (E20-S05)
-        }
+        // U-243 A: personal tokens and the apps they allowed are paused, not revoked: both are refused while the account
+        // isn't active (AccessTokenService, OAuthAccessTokens, and a refresh in OAuthServerConfig) and work again on Enable
         return view(user);
     }
 
-    /** A new temporary password for a local account; its sessions end. */
+    private static java.time.Instant since(String removePosts, java.time.Instant now) {
+        if (removePosts == null || removePosts.isBlank()) {
+            return null;
+        }
+        return switch (removePosts) {
+            case "DAY" -> now.minus(java.time.Duration.ofHours(24));
+            case "WEEK" -> now.minus(java.time.Duration.ofDays(7));
+            case "ALL" -> java.time.Instant.EPOCH;
+            default -> throw new pt.vclubroom.shared.error.InvalidRequestException("REMOVE_POSTS_INVALID",
+                "Choose the last 24 hours, the last 7 days, or everything.");
+        };
+    }
+
+    /** A new temporary password for a local account, which they change after logging in (#1267); its sessions end. */
     @Transactional
-    public void resetPassword(UUID userId, String temporaryPassword) {
+    public void resetPassword(Actor admin, UUID userId, String temporaryPassword) {
+        if (admin.userId().equals(userId)) {                                    // #1525: your own goes through Settings
+            throw new BusinessRuleException("CANNOT_CHANGE_SELF", "Change your own password in Settings › Account and security.");
+        }
         User user = requireLocal(load(userId));
-        user.changePasswordHash(encode(temporaryPassword), clock.instant());
+        if (user.isAdmin()) {                                                   // #1525: one admin can't take over another
+            throw new ForbiddenException("ADMIN_ACCOUNT",
+                user.displayName() + " is an admin, so their password can only be reset by Clubroom's owner.");
+        }
+        user.temporaryPassword(encode(temporaryPassword), clock.instant());
         sessions.revokeAll(userId);
+    }
+
+    /**
+     * #1525: someone stops being an active admin only while another stays one. The active admins are locked first, so
+     * two such changes at once are decided one after the other.
+     */
+    private void requireAnotherAdmin(Actor actor, User leaving) {
+        boolean another = users.lockActiveAdmins().stream().anyMatch(a -> !a.id().equals(leaving.id()));
+        if (!another) {
+            throw new BusinessRuleException("LAST_ADMIN", actor.userId().equals(leaving.id())
+                ? "You're Clubroom's only admin. Make someone else an admin first."
+                : leaving.displayName() + " is Clubroom's only admin. Make someone else an admin first.");
+        }
     }
 
     /** The owner of a local account; their other browsers are logged out, this one stays. */
@@ -236,13 +292,18 @@ public class LocalAccountService {
     }
 
     private AdminUserView view(User u) {
-        return view(u, twoFactors.findById(u.id()).map(TwoFactor::isOn).orElse(false));
+        return view(u, twoFactors.findById(u.id()).map(TwoFactor::isOn).orElse(false), activeAdmins());
     }
 
-    private AdminUserView view(User u, boolean twoFactorEnabled) {
+    private long activeAdmins() {
+        return users.countByPlatformRoleAndStatus(PlatformRole.ADMIN, UserStatus.ACTIVE);
+    }
+
+    private AdminUserView view(User u, boolean twoFactorEnabled, long activeAdmins) {
         String mergedInto = u.mergedInto() == null ? null : users.findById(u.mergedInto()).map(User::handle).orElse(null);  // E37-S04
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
             u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin(), u.label(), u.labelOverride(),
-            u.handle(), u.ftLoginOverride(), mergedInto);
+            u.handle(), u.ftLoginOverride(), mergedInto,
+            u.isAdmin() && u.status() == UserStatus.ACTIVE && activeAdmins == 1);                // #1525 (AC-10)
     }
 }

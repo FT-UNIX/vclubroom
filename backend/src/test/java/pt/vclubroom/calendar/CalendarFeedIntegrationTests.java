@@ -56,6 +56,10 @@ class CalendarFeedIntegrationTests {
     MockMvc mvc;
 
     @Autowired
+    @SuppressWarnings("rawtypes")
+    org.springframework.session.SessionRepository sessionRepository;
+
+    @Autowired
     ClubService clubs;
 
     @Autowired
@@ -108,7 +112,7 @@ class CalendarFeedIntegrationTests {
     }
 
     private String createFeed() throws Exception {
-        return JsonPath.read(mvc.perform(post("/api/me/calendar-feed").with(user(member.id(), false)).with(xsrf(mvc)))
+        return JsonPath.read(mvc.perform(post("/api/me/calendar-feed").with(user(member.id(), false)).cookie(pt.vclubroom.TestRequests.signedInNow(sessionRepository)).with(xsrf(mvc)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.url", startsWith("http://localhost:5173/ical/feeds/")))
             .andReturn().getResponse().getContentAsString(), "$.url");

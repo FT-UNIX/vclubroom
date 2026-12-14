@@ -6,11 +6,11 @@ import type { MessageActionSpec } from "./MessageActions";
 
 const carol = { id: "u-carol", login: "carol", displayName: "Carol Silva" };
 
-function Row({ actions, sending }: { actions: MessageActionSpec; sending?: boolean }) {
+function Row({ actions, sending, children }: { actions: MessageActionSpec; sending?: boolean; children?: React.ReactNode }) {
   return (
     <TestRouter><ul>
       <MessageRow author={carol} createdAt="2026-12-08T10:00:00Z" first mine={false} actions={actions} status={sending ? { sending: true } : undefined}>
-        <p>the heredoc case passes now</p>
+        {children ?? <p>the heredoc case passes now</p>}
       </MessageRow>
     </ul></TestRouter>
   );
@@ -61,7 +61,25 @@ describe("message actions (E58-S03)", () => {
     expect(document.activeElement?.tagName).toBe("BUTTON");
   });
 
-  it("doesn't open on a mouse, on a press that scrolls, or on a link", () => {
+  it("opens on a link-only message, with Copy link, and on a picture-only one (PK-3, #1176)", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true, writable: true });
+    render(<Row actions={{ label: "Message from Carol Silva", copyText: "https://example.org/blitz", onReply: () => {} }}>
+      <p><a href="https://example.org/blitz">https://example.org/blitz</a></p>
+    </Row>);
+    longPress(screen.getByRole("link", { name: "https://example.org/blitz" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Copy link" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://example.org/blitz"));
+    cleanup();
+
+    render(<Row actions={{ label: "Message from Carol Silva", onReply: () => {} }}>
+      <button type="button" aria-label="Open the picture"><img alt="" src="data:," /></button>
+    </Row>);
+    longPress(screen.getByRole("button", { name: "Open the picture" }));
+    expect(screen.getByRole("dialog", { name: /^Actions for message from Carol Silva/ })).toBeTruthy();
+  });
+
+  it("doesn't open on a mouse, or on a press that scrolls", () => {
     render(<Row actions={{ label: "Message from Carol Silva", onReply: () => {} }} />);
     const text = screen.getByText("the heredoc case passes now");
     vi.useFakeTimers();

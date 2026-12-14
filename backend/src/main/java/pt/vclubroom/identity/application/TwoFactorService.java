@@ -40,6 +40,8 @@ import pt.vclubroom.shared.security.Actor;
 @Service
 public class TwoFactorService {
 
+    private final PasswordCheck passwordCheck;
+
     private static final Logger log = LoggerFactory.getLogger(TwoFactorService.class);
     static final String ISSUER = "Clubroom";   // new setups only: existing authenticator entries keep their name
 
@@ -61,7 +63,8 @@ public class TwoFactorService {
 
     TwoFactorService(TwoFactorRepository twoFactors, RecoveryCodeRepository recoveryCodes, UserRepository users,
                      TwoFactorCipher cipher, ApplicationEventPublisher events, PasswordEncoder passwords, JdbcTemplate jdbc,
-                     Clock clock) {
+                     Clock clock, PasswordCheck passwordCheck) {
+        this.passwordCheck = passwordCheck;
         this.twoFactors = twoFactors;
         this.recoveryCodes = recoveryCodes;
         this.users = users;
@@ -94,9 +97,7 @@ public class TwoFactorService {
     public TwoFactorSetup startWithProof(UUID userId, String password, Instant signedInAt) {
         User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
         if (user.passwordHash() != null) {
-            if (password == null || password.isEmpty() || !passwords.matches(password, user.passwordHash())) {
-                throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");
-            }
+            passwordCheck.check(user, password);                    // #1331: counts toward the throttle
         } else if (signedInAt == null || signedInAt.isBefore(clock.instant().minus(FRESH_SIGN_IN))) {
             throw new ForbiddenException("SIGN_IN_AGAIN", "Sign in again to set up two-factor sign-in: it needs a sign-in from the last 10 minutes.");
         }
@@ -161,8 +162,12 @@ public class TwoFactorService {
     @Transactional
     public void resetByAdmin(Actor admin, UUID userId) {
         if (admin.userId().equals(userId)) {
-            throw new ForbiddenException("CANNOT_RESET_OWN_TWO_FACTOR", "Another administrator has to reset your two-factor sign-in.");
+            throw new ForbiddenException("CANNOT_RESET_OWN_TWO_FACTOR", "Only Clubroom's owner can reset your two-factor login.");
         }
+        users.findById(userId).filter(User::isAdmin).ifPresent(other -> {      // #1525 (owner, A): never another admin's
+            throw new ForbiddenException("ADMIN_ACCOUNT",
+                other.displayName() + " is an admin, so their two-factor login can only be reset by Clubroom's owner.");
+        });
         TwoFactor t = requireOn(userId);
         recoveryCodes.deleteAllOf(userId);
         twoFactors.delete(t);
@@ -174,6 +179,12 @@ public class TwoFactorService {
     @Transactional(readOnly = true)
     public boolean adminNeedsSetup(UUID userId) {
         return cipher.requiredForAdmins() && users.findById(userId).map(User::isAdmin).orElse(false) && !isOn(userId);
+    }
+
+    /** #1188 (SD-2): a code from the app or a recovery code, to confirm it's still them before something sensitive. */
+    @Transactional(noRollbackFor = WrongCode.class)    // the wrong-code count must be kept
+    public void confirmIdentity(UUID userId, String code) {
+        checkAppOrRecoveryCode(requireOn(userId), code);
     }
 
     /** A code from the app, or else a recovery code (used up by this): E23-S02's second step. */

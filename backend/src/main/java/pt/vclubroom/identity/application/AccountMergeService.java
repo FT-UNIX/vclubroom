@@ -1,5 +1,8 @@
 package pt.vclubroom.identity.application;
 
+import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -33,12 +36,28 @@ import pt.vclubroom.shared.merge.MergeCount;
 @Service
 public class AccountMergeService {
 
-    /** One account as the side-by-side screen shows it; {@code owns} is what it would bring if merged into the other. */
-    public record Side(UUID id, String login, String handle, String displayName, String avatarUrl, String email, String fortyTwoLogin,
-                       boolean password, boolean twoFactor, String role, String status, List<MergeCount> owns) { }
+    /**
+     * One account as the side-by-side screen shows it; {@code owns} is what it would bring if merged into the other.
+     * #430: named {@code MergeSide} in the API document, with what's always there required; only the picture, the email
+     * and the 42 login can be missing.
+     */
+    @Schema(name = "MergeSide")
+    public record Side(@Schema(requiredMode = REQUIRED) UUID id, @Schema(requiredMode = REQUIRED) String login,
+                       @Schema(requiredMode = REQUIRED) String handle, @Schema(requiredMode = REQUIRED) String displayName,
+                       @Schema(types = {"string", "null"}) String avatarUrl, @Schema(types = {"string", "null"}) String email,
+                       @Schema(types = {"string", "null"}) String fortyTwoLogin,
+                       @Schema(requiredMode = REQUIRED) boolean password, @Schema(requiredMode = REQUIRED) boolean twoFactor,
+                       @Schema(requiredMode = REQUIRED) String role, @Schema(requiredMode = REQUIRED) String status,
+                       @Schema(requiredMode = REQUIRED) List<MergeCount> owns) { }
 
-    /** The dry run: both sides, what moves, and why it can't go ahead ({@code blockers}, empty when it can). */
-    public record Preview(Side keep, Side mergeIn, List<MergeCount> moves, List<String> blockers) { }
+    /**
+     * The dry run: both sides, what moves, and why it can't go ahead ({@code blockers}, empty when it can). #430: named
+     * {@code MergePreview} in the API document, every field required.
+     */
+    @Schema(name = "MergePreview")
+    public record Preview(@Schema(requiredMode = REQUIRED) Side keep, @Schema(requiredMode = REQUIRED) Side mergeIn,
+                          @Schema(requiredMode = REQUIRED) List<MergeCount> moves,
+                          @Schema(requiredMode = REQUIRED) List<String> blockers) { }
 
     private final UserRepository users;
     private final List<AccountMergeStep> steps;
@@ -78,9 +97,7 @@ public class AccountMergeService {
      * {@code reason} goes in the audit log.
      */
     public List<MergeCount> merge(UUID actorId, UUID keepId, UUID mergeInId, String confirmLogin, String reason) {
-        if (reason == null || reason.isBlank()) {
-            throw new InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
-        }
+        String why = pt.vclubroom.shared.error.AuditReasons.require(reason);         // F384-7: 500 at most
         List<MergeCount> result = transactions.execute(status -> {
             User keep = find(keepId);
             User mergeIn = find(mergeInId);
@@ -94,7 +111,7 @@ public class AccountMergeService {
             List<MergeCount> moves = withAccountLines(keep, mergeIn, runSteps(mergeInId, keepId));
             closeAndCarryOver(keep, mergeIn);
             Map<String, Object> details = new LinkedHashMap<>();
-            details.put("reason", reason.strip());
+            details.put("reason", why);
             details.put("mergedLogin", mergeIn.login());
             details.put("mergedId", mergeInId.toString());
             moves.stream().filter(c -> c.count() > 0).forEach(c -> details.put(c.key(), c.count()));
@@ -148,7 +165,7 @@ public class AccountMergeService {
         boolean passwordMoves = keep.passwordHash() == null && mergeIn.passwordHash() != null;
         boolean expectationMoves = keep.ftId() == null && keep.expectedFtLogin() == null && !ftMoves && mergeIn.expectedFtLogin() != null;
         Map<String, Object> ft = jdbc.queryForMap("""
-            select ft_id, ft_login, ft_active, ft_pool_year, ft_pool_month, ft_alumni, ft_staff, ft_avatar_url from identity.users where id = ?""",
+            select ft_id, ft_login, ft_active, ft_pool_year, ft_pool_month, ft_alumni, ft_staff, ft_campus_id, ft_avatar_url from identity.users where id = ?""",
             mergeIn.id());
         jdbc.update("""
             update identity.users set merged_into = ?, merged_at = ?, status = 'DISABLED', ft_id = null, ft_login = null, ft_avatar_url = null,
@@ -158,11 +175,11 @@ public class AccountMergeService {
         if (ftMoves) {
             jdbc.update("""
                 update identity.users set ft_id = ?, ft_login = ?, ft_active = ?, ft_pool_year = ?, ft_pool_month = ?,
-                    ft_alumni = ?, ft_staff = ?, expected_ft_login = null, ft_avatar_url = ?,
+                    ft_alumni = ?, ft_staff = ?, ft_campus_id = ?, expected_ft_login = null, ft_avatar_url = ?,
                     avatar_url = case when coalesce(avatar_source, 'FORTY_TWO') = 'FORTY_TWO' then ? else avatar_url end
                 where id = ?""",                                                 // E42-S01: the 42 picture comes along
                 ft.get("ft_id"), ft.get("ft_login"), ft.get("ft_active"), ft.get("ft_pool_year"), ft.get("ft_pool_month"),
-                ft.get("ft_alumni"), ft.get("ft_staff"), ft.get("ft_avatar_url"), ft.get("ft_avatar_url"), keep.id());
+                ft.get("ft_alumni"), ft.get("ft_staff"), ft.get("ft_campus_id"), ft.get("ft_avatar_url"), ft.get("ft_avatar_url"), keep.id());
         }
         if (passwordMoves) {
             jdbc.update("update identity.users set password_hash = ?, password_must_change = false where id = ?",
@@ -193,6 +210,9 @@ public class AccountMergeService {
         if (mergeIn.isAdmin()) {
             blockers.add("MERGE_IN_ADMIN");
         }
+        if (keep.isAdmin()) {                    // #1525, #1458: a merge would get around the admin guards (LAST_ADMIN when it
+            blockers.add("MERGE_INTO_ADMIN");    // disables, a password another admin knows when it copies one): never
+        }
         if (keep.ftId() != null && mergeIn.ftId() != null && !keep.ftId().equals(mergeIn.ftId())) {
             blockers.add("DIFFERENT_42");
         }
@@ -205,6 +225,7 @@ public class AccountMergeService {
             case "ALREADY_MERGED" -> "One of these accounts was already merged.";
             case "KEEP_NOT_ACTIVE" -> "The account to keep is disabled: enable it first.";
             case "MERGE_IN_ADMIN" -> "Remove admin rights from the account to merge in first.";
+            case "MERGE_INTO_ADMIN" -> "Login methods can't move into an admin account. Close the duplicate account instead.";
             case "DIFFERENT_42" -> "Both accounts are linked to different 42 logins, so they're probably different people. Merging isn't possible.";
             default -> "This merge isn't possible.";
         };

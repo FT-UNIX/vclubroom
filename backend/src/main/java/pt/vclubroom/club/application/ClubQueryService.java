@@ -24,7 +24,11 @@ public class ClubQueryService {
     private final ClubDetailsAssembler assembler;
     private final pt.vclubroom.club.spi.ClubOwnerDirectory owners;
 
-    public ClubQueryService(ClubRepository clubs, ClubDetailsAssembler assembler, pt.vclubroom.club.spi.ClubOwnerDirectory owners) {
+    private final pt.vclubroom.club.spi.ClubManagementGuard guard;
+
+    public ClubQueryService(ClubRepository clubs, ClubDetailsAssembler assembler, pt.vclubroom.club.spi.ClubOwnerDirectory owners,
+                            pt.vclubroom.club.spi.ClubManagementGuard guard) {
+        this.guard = guard;
         this.owners = owners;
         this.clubs = clubs;
         this.assembler = assembler;
@@ -38,7 +42,7 @@ public class ClubQueryService {
                 .or(() -> clubs.findIdByAlias(idOrSlug).flatMap(clubs::findWithErasById)))      // an old address (E04-S05)
             .filter(c -> c.isVisibleTo(actor.userId(), actor.admin()))
             .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
-        return assembler.toDetails(club);
+        return assembler.toDetails(club).withBlocked(guard.isBlocked(club.id(), actor.userId()));
     }
 
     /** The actor's own requests that are still waiting or were rejected (with the reason), newest first. */
@@ -66,13 +70,13 @@ public class ClubQueryService {
         List<Club> orphaned = all.stream().filter(c -> !owned.contains(c.id())).toList();
         List<java.util.Map.Entry<ClubDetails, Boolean>> items = orphaned.stream().skip((long) Math.max(page, 0) * pageSize).limit(pageSize)
             .map(c -> java.util.Map.entry(assembler.toDetails(c), true)).toList();
-        return new PageResponse<>(items, page, pageSize, orphaned.size());
+        return new PageResponse<>(items, Math.max(page, 0), pageSize, orphaned.size());
     }
 
     public PageResponse<ClubDetails> byStatus(ClubStatus status, int page, int size) {
         page = Math.max(page, 0);                                         // ?page=-1 would be a 500
-        Page<Club> result = clubs.findByStatus(status,
-            PageRequest.of(page, Math.min(Math.max(size, 1), 100), Sort.by(Sort.Direction.ASC, "createdAt")));
+        size = Math.min(Math.max(size, 1), 100);                          // #1174: and the answer says what was used
+        Page<Club> result = clubs.findByStatus(status, PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "createdAt")));
         return new PageResponse<>(result.map(assembler::toDetails).getContent(), page, size, result.getTotalElements());
     }
 

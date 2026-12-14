@@ -83,7 +83,7 @@ export function ProfileLinks({ links, style = "ICON_AND_LABEL" }: { links: Profi
           <li key={link.url}>
             <a href={link.url} target="_blank" rel="me nofollow noopener noreferrer"
                aria-label={style === "ICONS" ? label : undefined} title={`${label} · ${host}`}
-               className={cn("inline-flex items-center gap-1.5 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-ring",
+               className={cn("inline-flex items-center gap-1.5 rounded-md outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring",
                  style === "ICONS" ? "size-9 justify-center hover:bg-muted pointer-coarse:size-11" : "pointer-coarse:min-h-11")}>
               {style !== "LABELS" && <LinkIcon url={link.url} large={style === "ICONS"} />}
               {style !== "ICONS" && (

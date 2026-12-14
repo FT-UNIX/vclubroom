@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { useLeaveGuard } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
@@ -17,19 +16,23 @@ import {
   useTurnOffTwoFactor,
   useTwoFactorStatus,
 } from "./twoFactor";
-import { logout } from "./logout";
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
+import { toastError } from "@/shared/ui/toastError";
+import { ConfirmResumeNote } from "./confirmResume";
+import { aboutThePassword, PasswordLine } from "./PasswordPaused";
+import { copyText } from "@/shared/lib/copyText";
 
 /**
- * Settings › Security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
+ * Settings › Account and security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
  * browser: the secret never goes to another site) and the key to type, then needs one code from the app. The recovery
  * codes are shown once, right after.
  */
 export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } = {}) {
   const { data: status, isPending } = useTwoFactorStatus();
   const queryClient = useQueryClient();
-  const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
+  // #1188: the start step's password goes along with the new authenticator's first code
+  const [setup, setSetup] = useState<{ setup: TwoFactorSetup; password?: string } | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
 
   if (isPending) return <Skeleton className="h-24" />;
@@ -38,58 +41,55 @@ export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } =
     return <RecoveryCodes codes={codes} onDone={() => { setCodes(null); void queryClient.invalidateQueries({ queryKey: ["me"] }); onCodesSaved?.(); }} />;
   }
   if (!status?.available) {
-    return <p className="text-sm text-muted-foreground">Two-factor sign-in isn't available on this server yet.</p>;
+    return <p className="text-sm text-muted-foreground">Two-factor login isn't available yet.</p>;
   }
   if (setup) {
-    return <SetupSteps setup={setup} onCancel={() => setSetup(null)} onDone={(fresh) => { setSetup(null); setCodes(fresh); }} />;
+    return <SetupSteps setup={setup.setup} password={setup.password} onCancel={() => setSetup(null)}
+                       onDone={(fresh) => { setSetup(null); setCodes(fresh); }} />;
   }
   if (status.enabled) return <EnabledState enabledAt={status.enabledAt} left={status.recoveryCodesLeft ?? 0} onNewCodes={setCodes} />;
-  return <StartButton onStarted={setSetup} />;
+  return <StartButton onStarted={(started, password) => setSetup({ setup: started, password })} />;
 }
 
 /**
  * #376: an account with a password confirms it first, so someone at an open browser can't turn on their own
  * authenticator. An account without one (Login with 42) needs a recent sign-in, and is offered one.
  */
-function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void }) {
+function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup, password?: string) => void }) {
   const start = useStartTwoFactor();
   const { data: me } = useMe();
   const [password, setPassword] = useState("");
-  const [signInAgain, setSignInAgain] = useState(false);
+  const [empty, setEmpty] = useState(false);                             // #404: an empty password is stopped here
   const { data: methods } = useSignInMethods();
   // E47-S01: a 42 account can have a password too (E37-S01), and then the server asks for it
   const hasPassword = methods?.passwordSet ?? me?.provider === "LOCAL";
-  const run = () => start.mutate(hasPassword ? password : undefined, {
-    onSuccess: onStarted,
-    onError: (error) => {
-      if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
-      else toast.error(error.message);
-    },
-  });
-  async function reauthenticate() {
-    await logout().catch(() => undefined);
-    window.location.assign(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
-  }
+  const shown = empty || aboutThePassword(start.error);
+  const run = () => {
+    if (start.isPending) return;
+    if (hasPassword && !password) { setEmpty(true); return; }
+    start.mutate(hasPassword ? password : undefined, {
+      onSuccess: (started) => onStarted(started, hasPassword ? password : undefined),
+      // a cancelled confirm says nothing (FC2-7); a wrong or paused password shows under its field
+      onError: (error) => { if (!aboutThePassword(error)) toastError(error, "turn on two-factor login"); },
+    });
+  };
   return (
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); run(); }}>
+      <ConfirmResumeNote form="two-factor" />
       <p className="text-sm text-muted-foreground">
-        Currently off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), signing in also needs a
+        Currently off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), logging in also needs a
         code from your phone, so a stolen password isn't enough.
       </p>
       {hasPassword && (
         <Field className="max-w-64">
           <FieldLabel htmlFor="two-factor-password">Your password, to confirm it's you</FieldLabel>
           <Input id="two-factor-password" type="password" autoComplete="current-password" value={password}
-                 onChange={(event) => setPassword(event.target.value)} />
+                 aria-invalid={shown || undefined} aria-describedby={shown ? "two-factor-password-error" : undefined}
+                 onChange={(event) => { setPassword(event.target.value); setEmpty(false); }} />
+          <PasswordLine id="two-factor-password-error" empty={empty} error={start.error} />
         </Field>
       )}
-      {signInAgain && (
-        <p role="alert" className="text-sm">
-          For your safety, turning this on needs a login from the last 10 minutes.{" "}
-          <Button type="button" variant="link" className="h-auto p-0" onClick={() => void reauthenticate()}>Log in again</Button>
-        </p>
-      )}
-      <Button type="submit" disabled={start.isPending || (hasPassword && !password)}>Turn on two-factor sign-in</Button>
+      <Button type="submit" aria-disabled={start.isPending || undefined}>Turn on two-factor login</Button>
     </form>
   );
 }
@@ -97,7 +97,9 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
 /** "JBSWY3DPEHPK3PXP" → "JBSW Y3DP EHPK 3PXP", easier to type. */
 const grouped = (key: string) => key.match(/.{1,4}/g)?.join(" ") ?? key;
 
-function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCancel: () => void; onDone: (codes: string[]) => void }) {
+function SetupSteps({ setup, password, onCancel, onDone }: {
+  setup: TwoFactorSetup; password?: string; onCancel: () => void; onDone: (codes: string[]) => void;
+}) {
   const confirm = useConfirmTwoFactor();
   const [code, setCode] = useState("");
   const [qr, setQr] = useState<string | null>(null);
@@ -113,7 +115,7 @@ function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCanc
   return (
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
-      confirm.mutate(code, { onSuccess: onDone, onError: (error) => toast.error(error.message) });
+      confirm.mutate({ code, password }, { onSuccess: onDone, onError: (error) => toastError(error, "check the code") });
     }}>
       <ol className="list-decimal space-y-4 pl-5 text-sm">
         <li className="space-y-2">
@@ -127,8 +129,9 @@ function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCanc
         <li>
           <Field className="max-w-48">
             <FieldLabel htmlFor="two-factor-code">Enter the 6-digit code it shows</FieldLabel>
-            <Input id="two-factor-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code}
-                   onChange={(event) => setCode(event.target.value)} />
+            {/* FM-5 (#1355): no maxLength, so a pasted " 123 456 " isn't cut before its spaces go */}
+            <Input id="two-factor-code" inputMode="numeric" autoComplete="one-time-code" value={code}
+                   onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))} />
           </Field>
         </li>
       </ol>
@@ -159,11 +162,11 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
         <strong>Save these recovery codes</strong> somewhere safe. Each one signs you in once if you lose your phone.
         They won't be shown again.
       </p>
-      <ul aria-label="Recovery codes" className="grid max-w-sm grid-cols-2 gap-x-6 gap-y-1 rounded-lg border p-3 font-mono text-sm">
+      <ul id="recovery-codes" aria-label="Recovery codes" className="grid max-w-sm grid-cols-2 gap-x-6 gap-y-1 rounded-lg border p-3 font-mono text-sm">
         {codes.map((code) => <li key={code}>{code}</li>)}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => navigator.clipboard?.writeText(text).then(() => toast.success("Copied."))}>Copy</Button>
+        <Button variant="outline" onClick={() => void copyText(text, "Recovery codes", { select: "recovery-codes" })}>Copy</Button>
         <Button variant="outline" onClick={download}>Download</Button>
         <Button onClick={() => { saved.current = true; onDone(); }}>I've saved them</Button>
       </div>
@@ -183,60 +186,34 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   );
 }
 
-/** A recovery code without its dash: ten letters and digits (RecoveryCode.newCode on the server). */
-const RECOVERY_CODE_LENGTH = 10;
-
 function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; left: number; onNewCodes: (codes: string[]) => void }) {
-  const [action, setAction] = useState<"codes" | "off" | null>(null);
-  const [code, setCode] = useState("");
   const regenerate = useRegenerateRecoveryCodes();
   const turnOff = useTurnOffTwoFactor();
-  const busy = regenerate.isPending || turnOff.isPending;
-  // A code from the app, or a recovery code when the phone is lost (#957): the server tells them apart
-  const compact = code.replace(/[\s-]/g, "");
-  const ready = /^\d{6}$/.test(compact) || compact.length === RECOVERY_CODE_LENGTH;
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const onError = (error: Error) => toast.error(error.message);
-    if (action === "codes") {
-      regenerate.mutate(code, { onSuccess: (fresh) => { setAction(null); setCode(""); onNewCodes(fresh); }, onError });
-    } else {
-      turnOff.mutate(code, { onSuccess: () => { setAction(null); setCode(""); toast.success("Two-factor sign-in is off."); }, onError });
-    }
-  }
+  // #1188 (SD-2b): both open "Confirm it's you" for the password and a code (or a 42 login and a code), which says a
+  // wrong one in place; a cancelled confirm says nothing (FC2-7)
+  const makeCodes = () => regenerate.mutate(undefined, {
+    onSuccess: onNewCodes,
+    onError: (error) => toastError(error, "make new recovery codes"),
+  });
+  const off = () => turnOff.mutate(undefined, {
+    onSuccess: () => toast.success("Two-factor login is off."),
+    onError: (error) => toastError(error, "turn off two-factor login"),
+  });
 
   return (
     <div className="space-y-3">
+      <ConfirmResumeNote form="two-factor-codes" />
+      <ConfirmResumeNote form="two-factor-off" />
       <p className="text-sm">
         On{enabledAt ? ` since ${formatDate(enabledAt)}` : ""}.{" "}
         <span className={left <= 2 ? "text-destructive" : "text-muted-foreground"}>
           {left === 1 ? "1 recovery code left." : `${left} recovery codes left.`}
         </span>
       </p>
-      {action === null ? (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setAction("codes")}>New recovery codes</Button>
-          <Button variant="outline" onClick={() => setAction("off")}>Turn off</Button>
-        </div>
-      ) : (
-        <form className="space-y-3" onSubmit={submit}>
-          <Field className="max-w-sm">
-            <FieldLabel htmlFor="two-factor-current">
-              {action === "codes" ? "A code from your app, to make new recovery codes" : "A code from your app, to turn it off"}
-            </FieldLabel>
-            <Input id="two-factor-current" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={16}
-                   autoFocus value={code} aria-describedby="two-factor-current-hint" onChange={(event) => setCode(event.target.value)} />
-            <p id="two-factor-current-hint" className="text-sm text-muted-foreground">Lost your phone? Use one of your recovery codes.</p>
-          </Field>
-          <div className="flex gap-2">
-            <Button type="submit" variant={action === "off" ? "destructive" : "default"} disabled={!ready || busy}>
-              {action === "codes" ? "Make new codes" : "Turn off"}
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => { setAction(null); setCode(""); }}>Cancel</Button>
-          </div>
-        </form>
-      )}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" busy={regenerate.isPending} onClick={makeCodes}>New recovery codes</Button>
+        <Button variant="outline" busy={turnOff.isPending} onClick={off}>Turn off</Button>
+      </div>
     </div>
   );
 }

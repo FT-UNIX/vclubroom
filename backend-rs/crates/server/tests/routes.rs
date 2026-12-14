@@ -124,6 +124,7 @@ async fn a_session_reaches_the_caller_probe() {
     let a = send(via_nginx("GET", "/api/v2-probe/caller", &session(true)).body(Body::empty()).unwrap()).await;
     assert_eq!(a.status, StatusCode::OK);
     assert_eq!(a.body, serde_json::json!({ "kind": "session", "userId": USER, "admin": true }));
+    assert_eq!(a.headers["cache-control"], "no-store", "#1188: a personal answer stays out of caches");
 }
 
 #[tokio::test]
@@ -149,10 +150,7 @@ async fn signed_out_pending_and_bad_tokens_get_the_apis_errors() {
     let anonymous =
         send(via_nginx("GET", "/api/v2-probe/caller", &[("x-vc-auth", "anonymous")]).body(Body::empty()).unwrap())
             .await;
-    assert_eq!(
-        (anonymous.status, anonymous.body["code"].as_str()),
-        (StatusCode::UNAUTHORIZED, Some("UNAUTHENTICATED"))
-    );
+    assert_eq!((anonymous.status, anonymous.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("SESSION_ENDED")));
     assert_eq!(anonymous.headers["content-type"], "application/problem+json");
 
     let pending = [("x-vc-auth", "second-factor-pending"), ("x-vc-user-id", USER)];
@@ -174,7 +172,7 @@ async fn without_the_secret_nobody_can_claim_to_be_someone() {
     let forged = Request::get("/api/v2-probe/caller").header("x-vc-proxy-secret", "guess-guess-guess-guess");
     let forged = session(true).into_iter().fold(forged, |r, (k, v)| r.header(k, v));
     let a = send(forged.body(Body::empty()).unwrap()).await;
-    assert_eq!((a.status, a.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("UNAUTHENTICATED")));
+    assert_eq!((a.status, a.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("SESSION_ENDED")));
 
     let none = session(true).into_iter().fold(Request::get("/api/v2-probe/caller"), |r, (k, v)| r.header(k, v));
     let a = send(none.body(Body::empty()).unwrap()).await;
@@ -281,6 +279,7 @@ async fn every_api_route_declares_its_access() {
     let (events_read, events_write) = (Access::Scope(Scope::EventsRead), Access::Scope(Scope::EventsWrite));
     let media_write = Access::Scope(Scope::MediaWrite);
     let (forum_read, forum_write) = (Access::Scope(Scope::ForumRead), Access::Scope(Scope::ForumWrite));
+    let (chat_read, chat_write) = (Access::Scope(Scope::ChatRead), Access::Scope(Scope::ChatWrite));
     assert_eq!(
         listed,
         [
@@ -288,6 +287,7 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/v2-probe", Access::Public),
             ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
             ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
+            ("GET", "/api/public/login-status", Access::Public), // ops (#1363, FD-3)
             ("GET", "/api/public/community-rules", Access::Public), // moderation (E61-S06)
             ("GET", "/ical/feeds/{token}.ics", Access::Public), // calendar (E61-S07): its secret is the path
             ("GET", "/api/public/categories", Access::Public), // discovery (E61-S07)
@@ -345,6 +345,8 @@ async fn every_api_route_declares_its_access() {
             // calendar (E61-S07): the events area for tokens
             ("GET", "/api/calendar", events_read),
             ("GET", "/api/clubs/{clubId}/events", events_read),
+            ("GET", "/api/calendar/next", events_read), // #1180: next events however far ahead
+            ("GET", "/api/clubs/{clubId}/events/next", events_read),
             ("POST", "/api/clubs/{clubId}/events", events_write),
             ("GET", "/api/events/{eventId}", events_read),
             ("PATCH", "/api/events/{eventId}", events_write),
@@ -395,6 +397,37 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/posts/{postId}/reactions/{code}", forum_write),
             ("PUT", "/api/comments/{commentId}/reactions/{code}", forum_write),
             ("DELETE", "/api/comments/{commentId}/reactions/{code}", forum_write),
+            ("GET", "/api/conversations", session), // messages (E61-S09a): session only, as Java
+            ("POST", "/api/conversations", session),
+            ("GET", "/api/conversations/invites", session),
+            ("POST", "/api/conversations/invites/{inviteId}/join", session),
+            ("POST", "/api/conversations/invites/{inviteId}/decline", session),
+            ("GET", "/api/conversations/{conversationId}", session),
+            ("PATCH", "/api/conversations/{conversationId}", session),
+            ("PUT", "/api/conversations/{conversationId}/picture", session),
+            ("PUT", "/api/conversations/{conversationId}/description", session),
+            ("POST", "/api/conversations/{conversationId}/participants", session),
+            ("DELETE", "/api/conversations/{conversationId}/participants/{userId}", session),
+            ("GET", "/api/conversations/{conversationId}/messages", session),
+            ("POST", "/api/conversations/{conversationId}/messages", session),
+            ("POST", "/api/conversations/{conversationId}/typing", session),
+            ("PUT", "/api/conversations/{conversationId}/read", session),
+            ("PATCH", "/api/conversation-messages/{messageId}", session),
+            ("DELETE", "/api/conversation-messages/{messageId}", session),
+            ("PUT", "/api/conversation-messages/{messageId}/reactions/{emoji}", session),
+            ("DELETE", "/api/conversation-messages/{messageId}/reactions/{emoji}", session),
+            ("GET", "/api/me/messaging", session),
+            ("PUT", "/api/me/messaging", session),
+            ("GET", "/api/users/{userId}/can-message", session),
+            ("GET", "/api/channels/{channelId}/messages", chat_read), // club chat (E61-S09b)
+            ("POST", "/api/channels/{channelId}/messages", chat_write),
+            ("PUT", "/api/channels/{channelId}/messages/read", chat_write),
+            ("POST", "/api/channels/{channelId}/typing", session),
+            ("GET", "/api/clubs/{clubId}/chat-unread", chat_read),
+            ("PATCH", "/api/messages/{messageId}", chat_write),
+            ("DELETE", "/api/messages/{messageId}", chat_write),
+            ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
+            ("DELETE", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
         ]
     );
 }

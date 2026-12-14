@@ -1,6 +1,7 @@
 import { ChevronLeftIcon } from "lucide-react";
+import { BackLink } from "@/shared/ui/BackLink";
 import { useEffect } from "react";
-import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
+import { NavLink, Outlet, useLocation } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { SECTIONS } from "./sections";
 
@@ -18,8 +19,9 @@ export function SettingsLayout() {
   if (atIndex) return <Outlet />;
   return (
     <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10">
+      {/* R7F-15: a label, not an h2 ahead of the page's h1 */}
       <nav aria-label="Settings" className="hidden lg:block">
-        <h2 className="mb-3 px-3 font-display text-[28px] leading-none font-normal">Settings</h2>
+        <p aria-hidden="true" className="mb-3 px-3 font-display text-[28px] leading-none font-normal">Settings</p>
         {SECTIONS.map(({ group, items }) => (
           <div key={group} className="mb-4">
             <p className="px-3 pb-1 font-mono text-xs text-muted-foreground">{group.toLowerCase()}</p>
@@ -40,9 +42,9 @@ export function SettingsLayout() {
         ))}
       </nav>
       <div className="min-w-0 max-w-2xl">
-        <Link to="/settings" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground lg:hidden">
+        <BackLink to="/settings" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground lg:hidden">
           <ChevronLeftIcon aria-hidden="true" className="size-4" />Settings
-        </Link>
+        </BackLink>
         <Outlet />
       </div>
     </div>

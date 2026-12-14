@@ -12,6 +12,12 @@
    the "Clubroom Night shift" design system, tokens.json. Change values there first. */
 
 @custom-variant dark (&:is(.dark *));
+/* TZ-2, S-A (#1089): under 520 px of visible height (landscape phones, iPad with the keyboard, 200% zoom). The data
+   attribute follows the visual viewport (shared/lib/visualViewport.ts); the media query covers the first paint. */
+@custom-variant short {
+  @media (max-height: 32.5rem) { @slot; }
+  &:where([data-short], [data-short] *) { @slot; }
+}
 
 @theme inline {
     --font-sans: 'Figtree Variable', system-ui, sans-serif;
@@ -235,6 +241,12 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* TW-2 (#1354): Tailwind 4 dropped preflight's pointer on buttons. One rule for what can be pressed, instead of
+     one-off cursor-pointer classes: buttons, button roles and options, summaries, and labels around a live checkbox or radio (not the search boxes' wrappers) */
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), summary,
+  label:has(:is(input[type="checkbox"], input[type="radio"], [role="radio"], [role="checkbox"]):not(:disabled, [aria-disabled="true"], [data-disabled])) {
+    cursor: pointer;
+  }
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
@@ -311,7 +323,7 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
 
 /*
  * E57-S04: on phones toasts sit above the bottom tab bar (--bottom-tabs-height plus the safe area), not over it. Only while the tab
- * bar shows (signed in, under sm), which Sonner's own mobile breakpoint (600 px) and mobileOffset can't know.
+ * bar shows (signed in, under lg: U-151 A), which Sonner's own mobile breakpoint (600 px) and mobileOffset can't know.
  */
 :root {
   --bottom-tabs-height: 4rem;                            /* the tab bar's row; it adds the safe area below it */
@@ -327,10 +339,15 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
 /* PT-1: on phones toasts sit above the bottom-most fixed bar, which sets --toast-bottom: the tab bar, or the composer
    of a conversation that hides it (ChatView) */
 body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
+/* #1147: with the on-screen keyboard open (--keyboard-inset, shared/lib/visualViewport.ts), above the keyboard: iOS
+   doesn't resize the layout for it, so a toast at the bottom sat behind it */
+:root [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: max(var(--offset-bottom, 24px), calc(var(--keyboard-inset, 0px) + 0.75rem));
+}
 @media (max-width: 639.98px) {
   /* :root outranks sonner's own [data-sonner-toaster][data-y-position=bottom], which it injects after this sheet */
   :root [data-sonner-toaster][data-y-position="bottom"] {
-    bottom: calc(var(--toast-bottom, 0px) + var(--sa-bottom) + 0.75rem);
+    bottom: max(calc(var(--toast-bottom, 0px) + var(--sa-bottom) + 0.75rem), calc(var(--keyboard-inset, 0px) + 0.75rem));
   }
 }
 
@@ -339,3 +356,69 @@ body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
   from { transform: scaleX(0); }
   to { transform: scaleX(0.9); }
 }
+
+/*
+ * PT-25 (PW-A 2, TZ-4; #1074, #1089): a field under 16 px makes iOS zoom in on focus. Below sm, and on any coarse
+ * pointer (landscape phones, touch tablets), every field is at least 16 px, whatever its own classes say.
+ */
+@media (max-width: 639.98px), (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), textarea, select, [contenteditable="true"] {
+    font-size: max(1rem, 1em) !important;
+  }
+}
+
+/* PT-25 (PW-A 1, #1074): nothing scrolls sideways. Long words, URLs, logins and IDs break where they must. */
+body {
+  overflow-wrap: break-word;
+}
+
+/*
+ * PT-3, PW-A 5 (#1074): the sticky layers leave room, so a focused field or a jumped-to item never sits under the top
+ * bar, or under the tab bar on phones. Fixed heights until the layers publish theirs (E81-S28, #998).
+ */
+html {
+  /* RZ-1: the top bar's height. Under short: it scrolls away (static), so only the safe area stays covered. */
+  --header-offset: calc(3.5rem + var(--sa-top, 0px));
+  scroll-padding-top: calc(var(--header-offset) + 0.5rem);
+}
+@media (max-height: 32.5rem) {
+  html { --header-offset: var(--sa-top, 0px); }
+}
+html[data-short] {
+  --header-offset: var(--sa-top, 0px);
+}
+@media (max-width: 1023.98px) {                       /* while the bottom tabs show (U-151 A) */
+  html {
+    scroll-padding-bottom: calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px) + 0.5rem);
+  }
+}
+
+/* PW-A 6 (#1074): while a keyboard is up (shared/lib/visualViewport.ts) the tab bar steps aside, on every page */
+html[data-keyboard="open"] {
+  --bottom-tabs-height: 0px;
+}
+html[data-keyboard="open"] [data-bottom-tabs] {
+  display: none;
+}
+
+/*
+ * TL-37, TZ-5 (#1089): the installed iOS app keeps black-translucent, so the clock and battery are always white. In
+ * the light theme they sat on the light top bar; the strip under them is the dark top bar's colour in both themes.
+ */
+@media (display-mode: standalone) {
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 60;
+    height: var(--sa-top, 0px);
+    background: #0f1222;
+    pointer-events: none;
+  }
+}
+
+/* TL-03, SA-3 (#1089): on a short screen the tab bar is 56 px, not 64 (the keyboard rule above still hides it) */
+html[data-short]:not([data-keyboard="open"]) {
+  --bottom-tabs-height: 3.5rem;
+}
+

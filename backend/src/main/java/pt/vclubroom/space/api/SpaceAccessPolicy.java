@@ -23,6 +23,9 @@ public interface SpaceAccessPolicy {
     /** Batch read filter (campus calendar, club feed): returns the subset the actor can read. */
     Set<UUID> filterReadableSpaces(Actor actor, Collection<UUID> spaceIds);
 
+    /** The same for channels, with each channel's own archival as {@link #forChannel} reads it (#1088). */
+    Set<UUID> filterReadableChannels(Actor actor, Collection<UUID> channelIds);
+
     /** The channels of one type in a club that the actor can read. */
     Set<UUID> readableChannels(UUID clubId, Actor actor, ChannelType type);
 

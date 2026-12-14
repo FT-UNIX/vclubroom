@@ -37,8 +37,14 @@ public class RsvpService implements RsvpQuery {
     private final UserDirectory users;
     private final Clock clock;
 
+    private final pt.vclubroom.identity.api.Blocks blocks;
+    private final pt.vclubroom.membership.api.ClubAuthorization clubs;
+
     RsvpService(RsvpRepository rsvps, ClubEventRepository events, EventService eventService, SpaceAccessPolicy spaceAccess,
-                UserDirectory users, Clock clock) {
+                UserDirectory users, Clock clock, pt.vclubroom.identity.api.Blocks blocks,
+                pt.vclubroom.membership.api.ClubAuthorization clubs) {
+        this.blocks = blocks;
+        this.clubs = clubs;
         this.rsvps = rsvps;
         this.events = events;
         this.eventService = eventService;
@@ -50,6 +56,9 @@ public class RsvpService implements RsvpQuery {
     @Transactional
     public EventView answer(Actor actor, UUID eventId, RsvpStatus status) {
         ClubEvent event = openEvent(actor, eventId);
+        if (clubs.isBlocked(event.clubId(), actor.userId())) {               // #1142; taking an answer back stays allowed
+            throw new pt.vclubroom.shared.error.ForbiddenException("CLUB_BLOCKED", "You can't answer this club's events.");
+        }
         Instant now = clock.instant();
         rsvps.findByEventIdAndUserId(event.id(), actor.userId())
             .ifPresentOrElse(r -> r.change(status, now), () -> rsvps.save(Rsvp.answer(event.id(), actor.userId(), status, now)));
@@ -72,7 +81,11 @@ public class RsvpService implements RsvpQuery {
     public List<AttendeeView> attendees(Actor actor, UUID eventId, Set<RsvpStatus> statuses) {
         ClubEvent event = load(eventId);
         spaceAccess.forSpace(event.spaceId(), actor).requireRead();
-        List<Rsvp> answers = rsvps.findByEventIdAndStatusIn(eventId, statuses);
+        // #1334 (VS-1): nobody across a block from the reader, either way; the event's counts stay the same.
+        Set<UUID> hidden = new java.util.HashSet<>(blocks.blockedBy(actor.userId()));
+        hidden.addAll(blocks.blockersOf(actor.userId()));
+        List<Rsvp> answers = rsvps.findByEventIdAndStatusIn(eventId, statuses).stream()
+            .filter(r -> !hidden.contains(r.userId())).toList();
         Map<UUID, UserSummary> people = users.findByIds(answers.stream().map(Rsvp::userId).toList());
         return answers.stream()
             .filter(r -> people.containsKey(r.userId()))

@@ -111,18 +111,20 @@ class IdentityIntegrationTests {
     }
 
     @Test
-    void wrongPasswordUnknownUserAndDisabledAccountAllGetTheSame401() throws Exception {
+    void wrongPasswordUnknownUserAndDisabledAccountAllGetTheSame401UntilTheRightPassword() throws Exception {
         User active = localUser("active", PlatformRole.USER);
         User disabled = localUser("disabled", PlatformRole.USER);
         disabled.disable(Instant.now());
         users.save(disabled);
 
         for (String[] attempt : new String[][] {
-            {active.login(), "wrong password"}, {"nobody-" + suffix(), PASSWORD}, {disabled.login(), PASSWORD}}) {
+            {active.login(), "wrong password"}, {"nobody-" + suffix(), PASSWORD}, {disabled.login(), "wrong password"}}) {
             login(attempt[0], attempt[1])
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
         }
+        // #1215 (FD-1): only the right password learns the account is disabled, so it can't be used to find accounts.
+        login(disabled.login(), PASSWORD).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
     }
 
     @Test
@@ -179,6 +181,37 @@ class IdentityIntegrationTests {
     private static FortyTwoProfile profile(long ftId, String login, String displayName) {
         return new FortyTwoProfile(ftId, login, login + "@student.42lisboa.com", displayName, null,
             2023, "september", false, false, List.of("Lisboa"), List.of("42cursus"));
+    }
+
+    /**
+     * #1510: the token counts only in the X-XSRF-TOKEN header. A page that set the cookie to a value it chose (any
+     * sibling subdomain can) and posts a plain HTML form with that value masked in _csrf, as Spring's form handling
+     * reads it, is refused, and the session stays.
+     */
+    @Test
+    void aFormFieldIsNeverTheCsrfToken() throws Exception {
+        Cookie session = sessionOf(localUser("csrf-form", PlatformRole.USER));
+        String chosen = UUID.randomUUID().toString();
+        mvc.perform(post("/api/auth/logout").cookie(session, new Cookie("XSRF-TOKEN", chosen))
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("_csrf", masked(chosen)))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/me").cookie(session)).andExpect(status().isOk());
+        // An attribute on the cookie, which Tomcat writes out (MockMvc's own Set-Cookie text leaves it out)
+        assertThat(mvc.perform(get("/api/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN").getAttribute("SameSite"))
+            .isEqualTo("Strict");
+    }
+
+    /** How XorCsrfTokenRequestAttributeHandler masks a token for a form: random bytes, then them XOR the token. */
+    private static String masked(String token) {
+        byte[] plain = token.getBytes(StandardCharsets.UTF_8);
+        byte[] random = new byte[plain.length];
+        new java.security.SecureRandom().nextBytes(random);
+        byte[] both = new byte[plain.length * 2];
+        System.arraycopy(random, 0, both, 0, plain.length);
+        for (int i = 0; i < plain.length; i++) {
+            both[plain.length + i] = (byte) (random[i] ^ plain[i]);
+        }
+        return Base64.getUrlEncoder().encodeToString(both);
     }
 
     /** What the SPA does: GET /api/auth/csrf, then send the cookie back with its value in X-XSRF-TOKEN. */

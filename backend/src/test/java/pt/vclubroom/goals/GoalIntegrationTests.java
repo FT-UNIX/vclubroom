@@ -282,6 +282,61 @@ class GoalIntegrationTests {
         mvc.perform(get("/api/goals/{id}", goalId).with(user(owner.id(), false))).andExpect(jsonPath("$.joiners").value(0));
     }
 
+    private String forumPost(User author, UUID clubId) throws Exception {
+        String spaces = mvc.perform(get("/api/clubs/{id}/spaces", clubId).with(user(author.id(), false))).andReturn().getResponse().getContentAsString();
+        String forum = JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'FORUM')].id").getFirst();
+        return JsonPath.read(as(author, post("/api/channels/{id}/posts", forum), "{\"title\":\"Dune\",\"body\":\"Let's talk\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    /**
+     * #1518: a goal's thread is one of its own club's posts; a link made before this check to another club's post gets
+     * no milestone markers there.
+     */
+    @Test
+    void aGoalsThreadIsOneOfItsClubsPosts() throws Exception {
+        User owner = person("Olga");
+        User ana = person("Ana");
+        User rui = person("Rui");
+        UUID clubId = club(owner, ana);
+        UUID otherClub = club(rui);
+        String elsewhere = forumPost(rui, otherClub);
+        String far = LocalDate.now().plusDays(10).toString();
+        String created = goal(owner, clubId, "PERSONAL", far);
+        String goalId = JsonPath.read(created, "$.id");
+        String name = clubRepository.findById(clubId).orElseThrow().name();
+
+        as(owner, patch("/api/goals/{id}", goalId), "{\"threadPostId\":\"" + elsewhere + "\"}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("THREAD_INVALID"))
+            .andExpect(jsonPath("$.detail").value("That post isn't in " + name + ". Pick one of " + name + "'s posts."));
+        as(owner, patch("/api/goals/{id}", goalId), "{\"threadPostId\":\"" + UUID.randomUUID() + "\"}")
+            .andExpect(jsonPath("$.code").value("THREAD_INVALID"));
+        String own = forumPost(owner, clubId);
+        as(owner, patch("/api/goals/{id}", goalId), "{\"threadPostId\":\"" + own + "\"}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.threadPostId").value(own));
+
+        jdbc.update("update goals.goals set thread_post_id = ? where id = ?", UUID.fromString(elsewhere), UUID.fromString(goalId));
+        as(ana, put("/api/goal-items/{id}/done", JsonPath.<String>read(created, "$.items[0].id")), "").andExpect(status().isOk());
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+            mvc.perform(get("/api/posts/{id}/comments", elsewhere).with(user(rui.id(), false)))
+                .andExpect(jsonPath("$.items[?(@.systemKind == 'GOAL_MILESTONE')]", hasSize(0))));
+
+        // A space only SPACE_ACCESS_ALL reads (GROUPS, no groups): a goal manager without it can't link its post;
+        // the owner, who reads every space, can
+        String hidden = forumPost(owner, clubId);
+        jdbc.update("update space.spaces set read_level = 'GROUPS', read_group_ids = '{}', write_level = 'GROUPS', write_group_ids = '{}' "
+            + "where id = (select space_id from forum.posts where id = ?)", UUID.fromString(hidden));
+        UUID role = UUID.randomUUID();
+        jdbc.update("insert into membership.club_roles (id, club_id, name, permissions, position, created_at) "
+            + "values (?, ?, 'Goal keeper', '{GOALS_MANAGE}', 5, now())", role, clubId);
+        jdbc.update("insert into membership.membership_roles (membership_id, role_id) "
+            + "select id, ? from membership.memberships where club_id = ? and user_id = ? and status = 'ACTIVE'", role, clubId, ana.id());
+        as(ana, patch("/api/goals/{id}", goalId), "{\"threadPostId\":\"" + hidden + "\"}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("THREAD_INVALID"));
+        as(owner, patch("/api/goals/{id}", goalId), "{\"threadPostId\":\"" + hidden + "\"}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.threadPostId").value(hidden));
+    }
+
     /**
      * E36-S03: finishing marks each milestone in the goal's thread and announces the finished goal in the club's chat,
      * once even after an undo and redo, and earns badges, which their owner can hide.

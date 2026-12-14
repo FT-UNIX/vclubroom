@@ -93,6 +93,12 @@ public class UserDirectoryService implements UserDirectory {
         return users.findActiveIds();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> activeAmong(java.util.Collection<UUID> userIds) {
+        return userIds.isEmpty() ? Set.of() : Set.copyOf(users.findActiveIdsAmong(userIds));
+    }
+
     /**
      * Active users whose login starts with, or whose display name contains, the query (ownership invitations,
      * groups). Fewer than 2 characters finds nobody: a one-letter search would list half the campus.

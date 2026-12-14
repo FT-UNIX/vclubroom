@@ -384,6 +384,7 @@ pub async fn cast() -> &'static Cast {
 }
 
 const PASSWORD: &str = "harness-password-1";
+const TEMPORARY_PASSWORD: &str = "harness-temporary-1";
 
 /// A new person, created by the run's admin and signed in: for an area's scenarios that would otherwise spend the
 /// shared people's rate limits (60 browser changes each, refilled 20 a minute).
@@ -400,12 +401,19 @@ async fn create(admin: &Client, name: &str) -> Person {
                 "username": username,
                 "displayName": format!("Harness {name} {}", *RUN),
                 "email": format!("{username}@harness.invalid"),
-                "temporaryPassword": PASSWORD,
+                "temporaryPassword": TEMPORARY_PASSWORD,
             }),
         )
         .await;
     created.status(201);
     let id = created.body["id"].as_str().expect("the new person's id").to_owned();
-    let browser = Client::sign_in(&username, PASSWORD).await;
+    let browser = Client::sign_in(&username, TEMPORARY_PASSWORD).await;
+    // #1267: an admin's password is temporary; the person sets their own before anything else, as the app makes them.
+    browser
+        .put("/api/me/password", json!({ "currentPassword": TEMPORARY_PASSWORD, "newPassword": PASSWORD }))
+        .await
+        .status(204);
+    let me = browser.get("/api/me").await;
+    assert_eq!(me.status(200).body["passwordChangeRequired"], false, "{username} has their own password");
     Person { id, username, browser }
 }

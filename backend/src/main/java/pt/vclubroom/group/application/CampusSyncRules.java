@@ -17,6 +17,9 @@ class CampusSyncRules {
     Map<String, String> desiredGroups(UserProfileSynced p) {
         Map<String, String> groups = new LinkedHashMap<>();
         orEmpty(p.campusNames()).forEach(c -> put(groups, "campus-", c, "Campus " + c));
+        if (!p.homeCampus()) {
+            return groups;                     // #1323 (FD-13b): pool, cursus and alumni groups are 42 Lisboa's only
+        }
         if (p.poolYear() != null && p.poolMonth() != null && !p.poolMonth().isBlank()) {
             String month = p.poolMonth().substring(0, 1).toUpperCase(Locale.ROOT) + p.poolMonth().substring(1);
             put(groups, "pool-" + p.poolYear() + "-", p.poolMonth(), "Pool " + month + " " + p.poolYear());

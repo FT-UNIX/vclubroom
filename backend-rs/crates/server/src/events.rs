@@ -27,6 +27,8 @@ pub struct Handlers {
     pub channel: String,
     /// Where public files are served from: the club cards store their images' paths.
     pub files: PublicFiles,
+    /// `OUTBOX_MAX_ATTEMPTS`: on its last try, a failed notice carrying a login or reset link is deleted (#1543).
+    pub max_attempts: i32,
 }
 
 /// A row's payload as `T`: a dead letter when it isn't one, as a retry can't fix it.
@@ -62,6 +64,14 @@ impl Handlers {
                     .await
                     .map_err(retry)?;
                 discovery::cards::recount(&self.pool, left.club_id).await.map_err(retry)
+            }
+            // #1215 (MO-4): a disabled account's forum posts (when asked) and hosted events; both idempotent.
+            posts::bridge::ACCOUNT_DISABLED => {
+                posts::bridge::account_disabled(&self.pool, payload(&delivery)?).await.map_err(retry)?;
+                calendar::bridge::account_disabled(&self.pool, payload(&delivery)?, OffsetDateTime::now_utc())
+                    .await
+                    .map(|_| ())
+                    .map_err(retry)
             }
             // The calendar's cancellations and the timeline's line, both idempotent.
             calendar::bridge::CLUB_ARCHIVED => {
@@ -101,10 +111,21 @@ impl Handlers {
             // Every notification, from Java's listeners and from Rust areas (E61-S08). Idempotent: the dedup key.
             notify::dispatch::REQUESTED => {
                 let request: notify::Request = payload(&delivery)?;
-                notify::dispatch::handle(&self.pool, &request, OffsetDateTime::now_utc())
+                let handled = notify::dispatch::handle(&self.pool, &request, OffsetDateTime::now_utc())
                     .await
                     .map(|_| ())
-                    .map_err(retry)
+                    .map_err(retry);
+                // #1543: a login or reset link's token doesn't wait in the outbox, neither for the retention once
+                // handled nor as a dead letter once it has failed for good (its id is logged instead).
+                let last_try = delivery.attempt >= self.max_attempts;
+                if request.draft.kind.carries_secret() && (handled.is_ok() || last_try) {
+                    if let Err(failure) = &handled {
+                        tracing::error!(id = %delivery.id, kind = %delivery.kind, ?failure,
+                            "a notice with a login or reset link failed for good: deleted, token and all");
+                    }
+                    platform::outbox::forget(&self.pool, delivery.id).await.map_err(retry)?;
+                }
+                handled
             }
             // Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes.
             notify::push::SIGNED_OUT => {
@@ -136,6 +157,7 @@ mod tests {
             redis: connect_lazy(&unreachable, Duration::from_millis(100)).unwrap(),
             channel: "c".to_owned(),
             files: PublicFiles::new("https://club.invalid"),
+            max_attempts: 10,
         }
     }
 

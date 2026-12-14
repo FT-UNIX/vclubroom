@@ -19,7 +19,7 @@ use crate::calendars::in_range;
 use crate::events::{clubs_by_id, micros};
 
 /// Makes or replaces someone's secret and returns it: the only time it's ever shown.
-pub async fn rotate(pool: &PgPool, user: Uuid, now: OffsetDateTime) -> Result<String, sqlx::Error> {
+pub async fn rotate(db: impl sqlx::PgExecutor<'_>, user: Uuid, now: OffsetDateTime) -> Result<String, sqlx::Error> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| sqlx::Error::Protocol(format!("no randomness: {e}")))?;
     let token = URL_SAFE_NO_PAD.encode(bytes);
@@ -30,7 +30,7 @@ pub async fn rotate(pool: &PgPool, user: Uuid, now: OffsetDateTime) -> Result<St
         hash(&token),
         micros(now)
     )
-    .execute(pool)
+    .execute(db)
     .await?;
     Ok(token)
 }
@@ -84,6 +84,23 @@ pub async fn ics(
     let space_ids: Vec<Uuid> = candidates.iter().map(|e| e.space_id).collect();
     let readable = spaces::readable(conn, &space_ids, actor).await?;
     let names = clubs_by_id(conn, clubs).await?;
+    // #1119 (CE-1): a meeting link goes only to people going, the host and the club's event managers.
+    let ids: Vec<Uuid> = candidates.iter().map(|e| e.id).collect();
+    let going: std::collections::HashSet<Uuid> = sqlx::query_scalar!(
+        "SELECT event_id FROM calendar.rsvps WHERE user_id = $1 AND status = 'GOING' AND event_id = ANY($2)",
+        user,
+        &ids
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .collect();
+    let mut manages = std::collections::HashSet::new();
+    for club in names.keys() {
+        if clubs::has_permission(&mut *conn, *club, actor, clubs::Permission::EventManage).await? {
+            manages.insert(*club);
+        }
+    }
     let mut ics = Ics::default();
     ics.line("BEGIN", "VCALENDAR");
     ics.line("VERSION", "2.0");
@@ -100,7 +117,10 @@ pub async fn ics(
         if let Some(d) = &e.description {
             ics.text("DESCRIPTION", d);
         }
-        if let Some(place) = e.location.as_ref().or(e.online_url.as_ref()) {
+        let link = (going.contains(&e.id) || e.created_by == user || manages.contains(&e.club_id))
+            .then_some(e.online_url.as_ref())
+            .flatten();
+        if let Some(place) = e.location.as_ref().or(link) {
             ics.text("LOCATION", place);
         }
         ics.line("DTSTART", &stamp(e.starts_at));

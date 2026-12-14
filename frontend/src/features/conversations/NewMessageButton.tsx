@@ -1,13 +1,13 @@
 import { PenSquareIcon } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "@/shared/navigation";
-import { toast } from "sonner";
 import { useFriends } from "@/features/friends";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { useStartConversation } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { toastError } from "@/shared/ui/toastError";
 
 /** The most people in a group, me included (E27-S03). */
 const MAX_PEOPLE = 20;
@@ -43,12 +43,12 @@ export function NewMessageButton() {
             </DialogDescription>
           </DialogHeader>
           {list.length === 0 ? <p className="text-sm text-muted-foreground">No friends yet. You can send a friend request from someone's profile.</p> : (
-            <ul aria-label="Friends" className="max-h-72 divide-y overflow-y-auto rounded-lg border">
+            <ul aria-label="Friends" className="divide-y rounded-lg border [@media(min-height:500px)]:max-h-72 [@media(min-height:500px)]:overflow-y-auto">
               {list.map((f) => {
                 const id = f.person?.id ?? "";
                 return (
                   <li key={id}>
-                    <label className="flex cursor-pointer items-center gap-3 p-3 text-sm hover:bg-accent">
+                    <label className="flex items-center gap-3 p-3 text-sm hover:bg-accent">
                       <Checkbox checked={chosen.includes(id)} onCheckedChange={() => toggle(id)} />
                       {f.person?.displayName ?? f.person?.login}
                     </label>
@@ -65,7 +65,7 @@ export function NewMessageButton() {
             <Button disabled={chosen.length === 0 || start.isPending}
                     onClick={() => start.mutate({ userIds: chosen, title: chosen.length > 1 && title.trim() ? title.trim() : undefined }, {
                       onSuccess: (c) => { close(false); navigate(`/messages/${c.id}`); },
-                      onError: (e) => toast.error(e.message),
+                      onError: (e) => toastError(e, "start the conversation"),
                     })}>
               {chosen.length > 1 ? "Start group" : "Message"}
             </Button>

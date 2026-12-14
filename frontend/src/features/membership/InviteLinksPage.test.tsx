@@ -36,7 +36,7 @@ describe("InviteLinksPage", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/clubs/{clubId}/invite-links",
       { params: { path: { clubId: "c1" } }, body: { expiresInHours: 24, maxUses: 5 } }));
     expect((await screen.findByLabelText("New invite link") as HTMLInputElement).value).toBe(`${window.location.origin}/invite/tok123`);
-    expect(await optionsOf(screen.getByRole("combobox", { name: "Works for" }))).toEqual(["1 hour", "1 day", "7 days", "30 days"]);
+    expect(await optionsOf(screen.getByRole("combobox", { name: "Works for" }))).toEqual(["1 day", "7 days", "30 days"]);
   });
 
   it("refuses a use limit outside 1-1000", async () => {
@@ -51,9 +51,9 @@ describe("InviteLinksPage", () => {
     const [working, expired] = within(list).getAllByRole("listitem");
     expect(within(working).getByText("3 of 10 uses")).toBeTruthy();
     expect(within(expired).getByText("Expired")).toBeTruthy();
-    expect(within(expired).queryByRole("button", { name: "Revoke" })).toBeNull();
+    expect(within(expired).queryByRole("button", { name: "Revoke…" })).toBeNull();
 
-    fireEvent.click(within(working).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(working).getByRole("button", { name: "Revoke…" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/invite-links/{linkId}",
       { params: { path: { clubId: "c1", linkId: "l1" } } }));

@@ -3,6 +3,7 @@
 //! of a file: a public one's plain address, a private one's signed download address ([`views`], for the forum's
 //! attachments since E61-S09; the other private callers are still Java's).
 
+pub mod retention;
 pub mod uploads;
 
 pub mod dimensions;
@@ -28,6 +29,10 @@ pub enum Purpose {
     Emoji,
     EventCover,
     PostAttachment,
+    /// A conversation message's file (E61-S09a); later club chat's too.
+    ChatAttachment,
+    /// A group conversation's picture (E61-S09a).
+    GroupPicture,
 }
 
 impl Purpose {
@@ -37,6 +42,8 @@ impl Purpose {
             Self::Emoji => "EMOJI",
             Self::EventCover => "EVENT_COVER",
             Self::PostAttachment => "POST_ATTACHMENT",
+            Self::ChatAttachment => "CHAT_ATTACHMENT",
+            Self::GroupPicture => "GROUP_PICTURE",
         }
     }
 }

@@ -7,6 +7,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type ClubCardData, type Landing, useLanding } from "./api";
 import { ClubCard } from "./ClubCard";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 
 /** `/`, public (08-frontend §9.1): what is happening on campus, and where to start. */
 export function LandingPage() {
@@ -18,7 +19,7 @@ export function LandingPage() {
     <div className="space-y-12">
       <Hero loggedIn={loggedIn} />
       {isPending && <LoadingSections />}
-      {isError && <EmptyState title="Clubs are not available right now" description="Please try again in a moment." />}
+      {isError && <EmptyState title="Clubs are not available right now" description="Try again in a moment." />}
       {landing && ((landing.stats?.activeClubs ?? 0) === 0
         ? <NoClubsYet loggedIn={loggedIn} />
         : (
@@ -40,7 +41,7 @@ function Hero({ loggedIn }: { loggedIn: boolean }) {
         Find your people, build things together.
       </h1>
       <p className="mt-4 max-w-xl text-muted-foreground sm:text-lg">
-        Discover the clubs on campus, join in one click, and follow their posts, chats and events in one place.
+        Find clubs on campus, join them, and follow their posts, chats and events in one place.
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <Link to="/clubs" className={buttonVariants({ size: "lg", className: "px-4" })}>
@@ -82,7 +83,7 @@ function ClubSection({ title, seeAll, clubs }: { title: string; seeAll: string; 
     <section className="space-y-4">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-        <Link to={seeAll} className="text-sm font-medium text-link hover:underline">See all</Link>
+        <Link to={seeAll} className={cn(HIT_AREA_44, "text-sm font-medium text-link hover:underline")}>See all</Link>
       </div>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {clubs.map((club) => <li key={club.clubId}><ClubCard club={club} /></li>)}

@@ -226,7 +226,7 @@ pub async fn list(
 /// readable gives an empty page, not an error: a visitor of a members-only club simply sees nothing.
 ///
 /// # Errors
-/// The database's.
+/// `CLUB_NOT_FOUND` (#1078), or the database's.
 pub async fn feed(
     conn: &mut PgConnection,
     state: &AppState,
@@ -236,6 +236,7 @@ pub async fn feed(
     after: Cursor,
     limit: i64,
 ) -> Result<Page<PostResponse>, Error> {
+    clubs::current_era(&mut *conn, club).await?.ok_or(Refusal::ClubNotFound)?;
     let channels: Vec<Uuid> =
         clubs::spaces::readable_channels(conn, club, actor, ChannelKind::Forum).await?.into_iter().collect();
     if channels.is_empty() {
@@ -254,14 +255,10 @@ pub async fn feed(
     .fetch_all(&mut *conn)
     .await?;
     let (page, next_cursor) = paged(rows, limit);
-    let mut access_of = HashMap::new();
-    for p in &page {
-        if !access_of.contains_key(&p.channel_id)
-            && let Some(access) = clubs::spaces::channel(conn, p.channel_id, actor).await?
-        {
-            access_of.insert(p.channel_id, access);
-        }
-    }
+    let mut on_page: Vec<Uuid> = page.iter().map(|p| p.channel_id).collect();
+    on_page.sort_unstable();
+    on_page.dedup();
+    let access_of = clubs::spaces::channels(conn, &on_page, actor).await?;
     Ok(Page { items: views(conn, state, page, &access_of, actor.user).await?, next_cursor })
 }
 

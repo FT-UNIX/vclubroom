@@ -12,8 +12,8 @@ async function forClub(): Promise<boolean> {
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await forClub())
-    ? pageMetadata("Club not found", "There's no public club at this address.")
-    : { title: "Page not found · Clubroom" };
+    ? pageMetadata("Club isn't available", "There's no public club at this address.")
+    : { title: "Page isn't available · Clubroom" };
 }
 
 /**

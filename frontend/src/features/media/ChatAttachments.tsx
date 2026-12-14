@@ -1,9 +1,10 @@
-import { PaperclipIcon, XIcon } from "lucide-react";
+import { CircleAlertIcon, PaperclipIcon, XIcon } from "lucide-react";
 import { useRef } from "react";
 import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { Thumbnail, useMediaUploads } from "./MediaPicker";
 import type { MediaPurpose } from "./uploadMedia";
+import { ANY_ACCEPT } from "./limits";
 
 /**
  * A chat composer's attachments (E58-S04): a paperclip for inside the field, at its left, and a row of thumbnails above
@@ -12,16 +13,16 @@ import type { MediaPurpose } from "./uploadMedia";
 export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onChange }: {
   purpose?: MediaPurpose; max?: number; onChange: (mediaIds: string[], uploading: boolean) => void;
 }) {
-  const { items, addFiles, remove, clear, full } = useMediaUploads({ purpose, onChange, max });
+  const { items, addFiles, remove, retry, clear, full } = useMediaUploads({ purpose, onChange, max });
   const input = useRef<HTMLInputElement>(null);
 
   const button = (
     <>
-      <input ref={input} type="file" multiple accept="image/*,video/*,audio/*" aria-label="Choose files" className="sr-only" tabIndex={-1}
+      <input ref={input} type="file" multiple accept={ANY_ACCEPT} aria-label="Choose files" className="sr-only" tabIndex={-1}
              onChange={(event) => { addFiles(event.target.files); event.target.value = ""; }} />
       <button type="button" aria-label={full ? `Attach files (up to ${max})` : "Attach photos, videos or audio"} disabled={full}
               onClick={() => input.current?.click()}
-              className={cn(HIT_AREA_44, "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50")}>
+              className={cn(HIT_AREA_44, "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring disabled:opacity-50")}>
         <PaperclipIcon aria-hidden="true" className="size-[18px]" />
       </button>
     </>
@@ -40,16 +41,23 @@ export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onCha
               <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${item.progress}%` }} />
             </span>
           )}
-          {item.status === "error" && <span role="alert" className="sr-only">{item.file.name}: {item.error}</span>}
+          {item.status === "error" && <span role="alert" className="sr-only">{item.error}</span>}
           <button type="button" aria-label={`Remove ${item.file.name}`} onClick={() => remove(item.key)}
                   className={cn(HIT_AREA_44, "absolute -top-1.5 -right-1.5 inline-flex size-5 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-sm hover:text-foreground")}>
             <XIcon aria-hidden="true" className="size-3" />
           </button>
         </li>
       ))}
-      {items.some((i) => i.status === "error") && (
-        <li className="basis-full text-xs text-destructive-ink">{items.find((i) => i.status === "error")!.error}</li>
-      )}
+      {items.filter((i) => i.status === "error").map((failed) => (
+        // UP-1, UP-3: each failure in words with the alert icon, and Try again when the upload (not the file) failed
+        <li key={`error-${failed.key}`} className="flex basis-full flex-wrap items-center gap-2 text-xs text-destructive-ink">
+          <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" /> {failed.error}
+          {failed.retry && (
+            <button type="button" onClick={() => retry(failed.key)} aria-label={`Try again: ${failed.file.name}`}
+                    className="font-semibold text-link underline-offset-4 hover:underline">Try again</button>
+          )}
+        </li>
+      ))}
     </ul>
   );
 

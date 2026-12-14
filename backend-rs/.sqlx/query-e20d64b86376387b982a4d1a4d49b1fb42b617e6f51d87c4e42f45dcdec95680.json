@@ -1,0 +1,174 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, channel_id, club_id, author_id, era, body, media_ids, client_nonce, created_at, edited_at,\n                deleted_at, system_kind, reply_to_id\n         FROM chat.messages WHERE channel_id = $1 AND author_id = $2 AND client_nonce = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "club_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "club_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "author_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "era",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "era"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "media_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "media_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "client_nonce",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "client_nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "edited_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "edited_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "system_kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "system_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "reply_to_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "chat.messages",
+            "name": "reply_to_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "e20d64b86376387b982a4d1a4d49b1fb42b617e6f51d87c4e42f45dcdec95680"
+}

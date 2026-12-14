@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -24,6 +25,7 @@ import pt.vclubroom.membership.persistence.InviteLinkRepository;
 import pt.vclubroom.membership.persistence.JoinRequestRepository;
 import pt.vclubroom.membership.persistence.MembershipRepository;
 import pt.vclubroom.shared.error.BusinessRuleException;
+import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
@@ -49,11 +51,13 @@ public class InviteLinkService {
     private final ClubAuthorization authorization;
     private final ClubCatalog clubs;
     private final UserDirectory users;
+    private final ClubBlocks blocks;
     private final Clock clock;
 
     InviteLinkService(InviteLinkRepository links, MembershipRepository memberships, JoinRequestRepository joinRequests,
                       MembershipAdmission admission, ClubAuthorization authorization, ClubCatalog clubs,
-                      UserDirectory users, Clock clock) {
+                      UserDirectory users, Clock clock, ClubBlocks blocks) {
+        this.blocks = blocks;
         this.links = links;
         this.memberships = memberships;
         this.joinRequests = joinRequests;
@@ -104,11 +108,52 @@ public class InviteLinkService {
         InviteLink link = find(token, false);
         ClubSnapshot club = clubs.require(link.clubId());
         Instant now = clock.instant();
-        String state = !club.isActive() ? "CLUB_NOT_ACTIVE"
-            : link.stateAt(now) == InviteLink.State.ACTIVE && removed(club.id(), actor.userId()) ? "REMOVED"
-            : link.stateAt(now).name();
+        InviteLink.State linkState = link.stateAt(now);
+        if (linkState != InviteLink.State.ACTIVE) {                     // #1128 (H4): a dead link names nothing
+            return new InviteLinkPreview(null, null, null, linkState.name(), link.expiresAt(), false, null, null, null, null);
+        }
+        String state = switch (club.status()) {
+            case PENDING_APPROVAL -> "PENDING";
+            case ARCHIVED -> "ARCHIVED";
+            case REJECTED -> "CLUB_NOT_ACTIVE";
+            // #1142: blocked reads as removed, never as "blocked".
+            case ACTIVE -> removed(club.id(), actor.userId()) || blocks.isBlocked(club.id(), actor.userId()) ? "REMOVED" : "ACTIVE";
+        };
+        String inviter = memberships.existsActive(club.id(), link.createdBy())
+            ? users.findById(link.createdBy()).map(UserSummary::displayName).orElse(null) : null;
+        boolean rejected = club.status() == pt.vclubroom.club.api.ClubStatus.REJECTED;
         return new InviteLinkPreview(club.id(), club.slug(), club.name(), state, link.expiresAt(),
-            memberships.existsActive(club.id(), actor.userId()));
+            memberships.existsActive(club.id(), actor.userId()), rejected ? null : inviter,
+            rejected ? null : clubs.avatarUrls(List.of(club.id())).get(club.id()),
+            rejected ? null : clubs.tagline(club.id()).orElse(null), rejected ? null : memberships.countActive(club.id()));
+    }
+
+    /** #1128: the club's page, after joining through a link. */
+    @Transactional(readOnly = true)
+    public String landingPath(String token) {
+        return AppLinks.club(clubs.require(find(token, false).clubId()).slug());
+    }
+
+    /** #1128: the logged-out page's view, by the link card's rules (never the inviter; nothing for a dead link). */
+    @Transactional(readOnly = true)
+    public PublicInvite publicPreview(String token) {
+        InviteLink link = links.findByTokenHash(InviteLink.hash(token == null ? "" : token)).orElse(null);
+        if (link == null || link.stateAt(clock.instant()) != InviteLink.State.ACTIVE) {
+            return PublicInvite.UNAVAILABLE;
+        }
+        ClubSnapshot club = clubs.findById(link.clubId()).orElse(null);
+        String state = club == null ? null : switch (club.status()) {
+            case ACTIVE -> "ACTIVE";
+            case PENDING_APPROVAL -> "PENDING";
+            case ARCHIVED -> "ARCHIVED";
+            case REJECTED -> null;                                      // hidden clubs (HC-5) join here once they exist
+        };
+        if (state == null) {
+            return PublicInvite.UNAVAILABLE;
+        }
+        return new PublicInvite(state, new PublicInvite.Club(club.name(), club.slug(),
+            clubs.avatarUrls(List.of(club.id())).get(club.id()), clubs.tagline(club.id()).orElse(null),
+            shownCount(memberships.countActive(club.id())).orElse(null)));
     }
 
     /** Joins at once. Already a member: nothing changes, and no use is counted. A pending join request is withdrawn. */
@@ -130,6 +175,9 @@ public class InviteLinkService {
             case REVOKED -> throw new BusinessRuleException("INVITE_LINK_REVOKED", "This invite link was turned off.");
             case ACTIVE -> { }
         }
+        if (blocks.isBlocked(club.id(), actor.userId())) {                     // #1142 (AM-8)
+            throw new ForbiddenException("CLUB_BLOCKED", "You can't join " + club.name() + ".");
+        }
         if (removed(club.id(), actor.userId())) {
             throw new BusinessRuleException("INVITE_LINK_AFTER_REMOVAL",
                 "You were removed from this club, so an invite link can't bring you back. You can ask to join instead.");
@@ -141,10 +189,43 @@ public class InviteLinkService {
         return membership.id();
     }
 
-    /** Whether their latest membership of the club ended in a removal (#376: there's no ban, so this is the guard). */
+    /**
+     * Whether their latest membership of the club ended in a removal for moderation (CF-2): a plain removal lets an
+     * invite link bring them back like anyone. Blocks (#1142) are checked separately.
+     */
     private boolean removed(UUID clubId, UUID userId) {
-        return memberships.findStatusesLatestFirst(clubId, userId).stream().findFirst()
-            .map(status -> status == pt.vclubroom.membership.domain.MembershipStatus.REMOVED).orElse(false);
+        return memberships.removedLast(clubId, userId);                     // shared with JoinService (#1519)
+    }
+
+    /**
+     * #1128 (DV2-4, DV2-9): what a link-preview bot shows for /invite/{token}, without logging in. A link that's
+     * unknown, expired, used up or revoked, and a club that was rejected, reveal nothing: the generic card.
+     */
+    @Transactional(readOnly = true)
+    public InviteCard card(String token) {
+        InviteLink link = links.findByTokenHash(InviteLink.hash(token == null ? "" : token)).orElse(null);
+        if (link == null || link.stateAt(clock.instant()) != InviteLink.State.ACTIVE) {
+            return InviteCard.GENERIC;
+        }
+        ClubSnapshot club = clubs.findById(link.clubId()).orElse(null);
+        if (club == null) {
+            return InviteCard.GENERIC;
+        }
+        String picture = clubs.avatarUrls(List.of(club.id())).get(club.id());
+        return switch (club.status()) {
+            case ACTIVE -> new InviteCard(club.name() + " on Clubroom",                        // DV2-10
+                clubs.tagline(club.id()).orElseGet(() -> "Join " + club.name() + ", a club at 42 Lisboa.")
+                    + shownCount(memberships.countActive(club.id())).map(n -> " " + n + " members.").orElse(""), picture);
+            case PENDING_APPROVAL -> new InviteCard(club.name() + " on Clubroom", club.name() + " is moving to Clubroom. Opens soon.", picture);
+            case ARCHIVED -> new InviteCard(club.name() + " on Clubroom", club.name() + " was archived, so it isn't taking members.", picture);
+            // Hidden clubs (HC-5) and suspended ones (#1141) get the generic card once those states exist.
+            case REJECTED -> InviteCard.GENERIC;
+        };
+    }
+
+    /** DV2-10: a member count only once it says something (10 or more). */
+    static Optional<Long> shownCount(long n) {
+        return n >= 10 ? Optional.of(n) : Optional.empty();
     }
 
     private InviteLink find(String token, boolean forUpdate) {

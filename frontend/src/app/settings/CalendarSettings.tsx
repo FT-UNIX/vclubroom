@@ -4,7 +4,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 export function CalendarSettings() {
   return (
     <>
-      <PageHeader title="Calendar" />
+      <PageHeader section="Settings" title="Calendar" />
       <CalendarFeedPanel />
     </>
   );

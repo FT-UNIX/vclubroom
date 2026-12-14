@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { failureText } from "@/shared/api/errors";
 import { newNonce } from "@/shared/lib/nonce";
+import { onPersonLeft } from "@/shared/lib/signedInAs";
 
 /** A message I sent that the server hasn't confirmed yet, shown at once (E58-S02). */
 export type PendingSend<P> = {
@@ -12,33 +14,132 @@ export type PendingSend<P> = {
 };
 
 /**
+ * Each place's outbox, outside React (WA-2, #1155): switching to another conversation and back finds the messages still
+ * sending or not sent where they were, and a send that finishes while the place is off screen updates its own list.
+ */
+const outboxes = new Map<string, PendingSend<unknown>[]>();
+const listeners = new Set<() => void>();
+const NONE: PendingSend<unknown>[] = [];
+/** Each message goes, and goes again on Retry, to the place it was written in: the `send` of that moment (#951). */
+const sendOf = new Map<string, (payload: never, nonce: string) => Promise<unknown>>();
+
+function update(place: string, change: (list: PendingSend<unknown>[]) => PendingSend<unknown>[]) {
+  const next = change(outboxes.get(place) ?? NONE);
+  if (next.length) outboxes.set(place, next); else outboxes.delete(place);
+  listeners.forEach((changed) => changed());
+}
+function subscribe(changed: () => void) {
+  listeners.add(changed);
+  return () => { listeners.delete(changed); };
+}
+
+/**
+ * UP-1 (U-142 A): before a reload for an update, each place's messages that weren't sent (failed) go back into its
+ * draft (the composer's text, kept in sessionStorage), oldest first above what was being written, so no text is lost.
+ * Not those still sending: the server may already have them, and a draft would send them twice (code review, #1359).
+ * Attachments can't be kept that way; their text is.
+ */
+export function keepUnsentAsDrafts(readDraft: (place: string) => string, writeDraft: (place: string, body: string) => void) {
+  for (const [place, list] of outboxes) {
+    const bodies = list.filter((p) => p.error !== undefined).map((p) => (p.payload as { body?: unknown })?.body).filter((b): b is string => typeof b === "string" && !!b.trim());
+    if (!bodies.length) continue;
+    writeDraft(place, [...bodies, readDraft(place)].filter((b) => b.trim()).join("\n\n"));
+  }
+}
+
+/** PK-2: a send with no answer by then shows "Not sent", with Retry (the same nonce: never a second copy). */
+export const SEND_TIMEOUT_MS = 15_000;
+/** Places with a message on its way: one at a time each, in order (PK-2). */
+const sending = new Set<string>();
+/** Bumped by forgetOutboxes, so a send from before it can't touch what came after. */
+let generation = 0;
+
+/** No answer in time: there's no reason to give, so the row says just "Not sent." */
+const NO_ANSWER = new Error("no answer");
+
+function timed<T>(promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(NO_ANSWER), SEND_TIMEOUT_MS);
+    promise.then((value) => { clearTimeout(timer); resolve(value); }, (error: unknown) => { clearTimeout(timer); reject(error); });
+  });
+}
+
+/** Sends the place's first waiting message, then the next, in order. A failure holds the ones after it, also "Not sent". */
+function pump(place: string) {
+  if (sending.has(place)) return;
+  const next = (outboxes.get(place) ?? NONE).find((p) => p.error === undefined);
+  const to = next && sendOf.get(next.nonce);
+  if (!next || !to) return;
+  sending.add(place);
+  const mine = generation;
+  timed(to(next.payload as never, next.nonce)).then(() => {
+    if (mine !== generation) return;
+    sendOf.delete(next.nonce);
+    // The place has put the server's copy among its messages by now: the pending row can go, nonce echoed or not.
+    update(place, (list) => list.filter((p) => p.nonce !== next.nonce));
+  }, (e: unknown) => {
+    if (mine !== generation) return;
+    const error = e === NO_ANSWER ? "" : failureText(e, { action: "send this" }).text;   // MG-1: words, never the raw error
+    let after = false;
+    update(place, (list) => list.map((p) => {
+      if (p.nonce === next.nonce) { after = true; return { ...p, error }; }
+      return after && p.error === undefined ? { ...p, error: "" } : p;     // held: sending it now would jump the queue
+    }));
+  }).finally(() => {
+    if (mine !== generation) return;
+    sending.delete(place);
+    pump(place);
+  });
+}
+
+/** Retry all of a place's unsent messages, in their order. */
+function retryAll(place: string) {
+  update(place, (list) => list.map((p) => (p.error === undefined ? p : { ...p, error: undefined })));
+  pump(place);
+}
+
+// PK-2: back online, every outbox sends again by itself, in order.
+if (typeof window !== "undefined") window.addEventListener("online", () => { for (const place of [...outboxes.keys()]) retryAll(place); });
+
+/** Every place's outbox empty again, as after a reload: for tests, and when the person leaves. */
+export function dropOutboxes() {
+  generation++;
+  outboxes.clear();
+  sendOf.clear();
+  sending.clear();
+  listeners.forEach((changed) => changed());
+}
+export const forgetOutboxes = dropOutboxes;
+
+// #1188 (shared computers): once this tab stops being A (a logout, or B logging in here), A's unsent messages never
+// go out as B, nor come back in B's composer
+onPersonLeft(dropOutboxes);
+
+/**
  * Optimistic sending (E58-S02, AUDIT P-3): a message shows at once, at 60% with a small clock, until the server's copy
  * arrives with the same client nonce (the POST's answer or the live push, whichever is first). On failure it stays,
  * marked "Not sent", for Retry (the same nonce, so the server never makes a second copy) or Delete.
+ * PK-2: one message at a time per place, in order; no answer in 15 s is "Not sent"; a failure holds the later ones;
+ * Retry all, and by itself when the browser is back online.
  *
  * `send` posts the message with its nonce and resolves once the server's copy is among the place's messages; `isKnown`
  * says whether a nonce is already there (the push can come before the answer).
  */
-export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<unknown>, isKnown: (nonce: string) => boolean) {
-  const [pending, setPending] = useState<PendingSend<P>[]>([]);
+export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<unknown>, isKnown: (nonce: string) => boolean,
+                                   /** The place's own key (a conversation, a channel); without one, the outbox lasts as long as the hook. */
+                                   place?: string) {
+  const own = useId();
+  const at = place ?? own;
+  const pending = useSyncExternalStore(subscribe, () => outboxes.get(at) ?? NONE, () => NONE) as PendingSend<P>[];
   const latest = useRef(send);
   useEffect(() => { latest.current = send; });
-  // Each message goes, and goes again on Retry, to the place it was written in: the `send` of that moment, never a
-  // later one (#951). The thread is keyed by its place, so this is the second guard, not the first.
-  const sendOf = useRef(new Map<string, (payload: P, nonce: string) => Promise<unknown>>());
 
   function deliver(item: PendingSend<P>) {
-    if (!sendOf.current.has(item.nonce)) sendOf.current.set(item.nonce, latest.current);
-    const to = sendOf.current.get(item.nonce)!;
-    setPending((list) => [...list.filter((p) => p.nonce !== item.nonce), { ...item, error: undefined }]);
-    to(item.payload, item.nonce).then(() => {
-      sendOf.current.delete(item.nonce);
-      // The place has put the server's copy among its messages by now: the pending row can go, nonce echoed or not.
-      setPending((list) => list.filter((p) => p.nonce !== item.nonce));
-    }, (e: unknown) => {
-      const error = (e as Error)?.message || "Couldn't send it.";
-      setPending((list) => list.map((p) => (p.nonce === item.nonce ? { ...p, error } : p)));
-    });
+    if (!sendOf.has(item.nonce)) sendOf.set(item.nonce, latest.current as (payload: never, nonce: string) => Promise<unknown>);
+    update(at, (list) => list.some((p) => p.nonce === item.nonce)
+      ? list.map((p) => (p.nonce === item.nonce ? { ...item, error: undefined } : p))        // Retry: where it was
+      : [...list, { ...item, error: undefined }]);
+    pump(at);
   }
 
   const waiting = pending.filter((p) => !isKnown(p.nonce));
@@ -48,13 +149,16 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
     /** The messages still sending, for useChatScroll's pendingKey: "" once each has been sent or has failed. */
     settlingKey: waiting.filter((p) => p.error === undefined).map((p) => p.nonce).join(" "),
     send: (payload: P) => deliver({ nonce: newNonce(), payload, createdAt: new Date().toISOString() }),
+    /** "3 messages not sent · Try all again" (PK-2, XC-6). */
+    failed: waiting.filter((p) => p.error !== undefined).length,
+    retryAll: () => retryAll(at),
     retry: (nonce: string) => {
       const item = pending.find((p) => p.nonce === nonce);
       if (item) deliver(item);
     },
     discard: (nonce: string) => {
-      sendOf.current.delete(nonce);
-      setPending((list) => list.filter((p) => p.nonce !== nonce));
+      sendOf.delete(nonce);
+      update(at, (list) => list.filter((p) => p.nonce !== nonce));
     },
   };
 }

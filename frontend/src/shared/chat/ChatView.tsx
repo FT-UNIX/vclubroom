@@ -39,23 +39,24 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
   return (
     // Phones: edge to edge under the top bar, as in the mockup; from sm up, a card.
     <section aria-label={label}
-             className={cn("-ml-[max(1rem,var(--sa-left))] -mr-[max(1rem,var(--sa-right))] flex min-h-0 flex-1 flex-col overflow-hidden bg-card",
+             // TL-07/09 (#1089): on a short screen the page scrolls; the messages keep a usable height, the composer sticks
+             className={cn("-ml-[max(1rem,var(--sa-left))] -mr-[max(1rem,var(--sa-right))] flex min-h-0 flex-1 flex-col overflow-hidden bg-card short:overflow-visible",
                            "sm:mx-0 sm:rounded-xl sm:border", className)}>
       {header && <div className={cn("shrink-0 border-b py-2 sm:px-4", INSET)}>{header}</div>}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div ref={scroller} {...scrollProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pl-[max(0.5rem,var(--sa-left))] pr-[max(0.5rem,var(--sa-right))] sm:px-3">
+        <div ref={scroller} {...scrollProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain short:min-h-56 pl-[max(0.5rem,var(--sa-left))] pr-[max(0.5rem,var(--sa-right))] sm:px-3">
           <div className="flex min-h-full flex-col justify-end pt-2 pb-4">{children}</div>
         </div>
         {overlay}
       </div>
       {/* SA-2: in a conversation that hides the tab bar, the composer sits above the home indicator */}
-      {footer && <div ref={composer} className={cn("shrink-0 space-y-1 pb-3 sm:px-4", INSET, layout.hideTabsOnPhone && "max-sm:pb-[max(0.75rem,var(--sa-bottom))]")}>{footer}</div>}
+      {footer && <div ref={composer} className={cn("shrink-0 space-y-1 pb-3 sm:px-4 short:sticky short:bottom-0 short:z-10 short:bg-card", INSET,
+                                                   layout.hideTabsOnPhone && "max-lg:pb-[max(0.75rem,var(--sa-bottom))]")}>{footer}</div>}
     </section>
   );
 }
 
 /** The API client's message when the server gave no reason: a status code, which means nothing to people. */
-const BARE_STATUS = /^HTTP \d{3}$/;
 
 /** Phones in landscape: the chat's background reaches the screen's edges, its content stays inside the safe area. */
 const INSET = "pl-[max(0.75rem,var(--sa-left))] pr-[max(0.75rem,var(--sa-right))]";
@@ -103,12 +104,15 @@ export function ChatMessages<T>({ placed, keyOf, children }: {
   );
 }
 
-/** "Today", "Yesterday", "Thu 3 Dec", between two thin lines. */
+/**
+ * "Today", "Yesterday", "Thu 3 Dec", between two thin lines. CK-3: a plain list item whose text is read, not a
+ * separator inside the list (which screen readers miscount or skip).
+ */
 export function DaySeparator({ label }: { label: string }) {
   return (
-    <li role="separator" aria-label={label}
+    <li data-divider="day"
         className="mt-4 mb-1 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-      <span aria-hidden="true">{label}</span>
+      <span>{label}</span>
     </li>
   );
 }
@@ -116,9 +120,11 @@ export function DaySeparator({ label }: { label: string }) {
 /** Where I had stopped reading: duck yellow, not red, so it doesn't read as an error (findings S3). */
 export function NewDivider() {
   return (
-    <li role="separator" aria-label="New messages"
+    <li data-divider="new"
         className="mt-3 mb-1 flex items-center gap-2.5 text-xs font-semibold text-accent-duck before:h-px before:flex-1 before:bg-accent-duck/55 after:h-px after:flex-1 after:bg-accent-duck/55">
-      <span aria-hidden="true">New</span>
+      {/* F1347-2 (AX-8), R7F-4 (#1223): a heading inside a plain list item, so H jumps to where the unread messages
+          start and the list keeps its count */}
+      <h3 className="text-xs font-semibold"><span aria-hidden="true">New</span><span className="sr-only">New messages</span></h3>
     </li>
   );
 }
@@ -138,7 +144,8 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
   first: boolean;
   mine: boolean;
   /** E58-S02, my message before the server has it: at 60% with a clock while sending; "Not sent" when it failed. */
-  status?: { sending: true } | { error: string; onRetry: () => void; onDiscard: () => void };
+  /** No onRetry where the place can't be written to any more (WA-7): Delete only. */
+  status?: { sending: true } | { error: string; onRetry?: () => void; onDiscard: () => void };
   /** E58-S03: the hover toolbar and the long-press sheet; none while editing or sending. */
   actions?: MessageActionSpec;
   /** Above the name: a reply's quote. */
@@ -175,7 +182,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
         <span className={cn("pt-0.5 text-right leading-5", !sending && "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100")}>
           <span className="sr-only">{shown}, </span>
           {sending ? clock : createdAt && (
-            <time dateTime={createdAt} title={full} className="font-mono text-[0.625rem] text-muted-foreground tabular-nums">
+            <time dateTime={createdAt} title={full} className="font-mono text-xs tracking-tighter text-muted-foreground tabular-nums">
               {formatTime(createdAt)}
             </time>
           )}
@@ -184,13 +191,16 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
       <div className={cn("col-start-2 min-w-0 text-sm", !first && "row-start-1")}>
         {children}
         {status && "error" in status && (
-          <p role="alert" className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-destructive-ink">
-            {/* PT-12: a server's own reason is shown; the client's bare "HTTP 500" isn't, it stays in the title for support */}
-            <span title={status.error}>Not sent.{status.error && !BARE_STATUS.test(status.error) && <span className="text-muted-foreground"> {status.error}</span>}</span>
+          // CK-2: not live; the thread says "Not sent." once, politely, however many rows fail
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-destructive-ink">
+            {/* PT-12, MG-1: why, in failureText's words (usePendingSends) */}
+            <span>Not sent.{status.error && <span className="text-muted-foreground"> {status.error}</span>}</span>
             <span className="inline-flex items-center gap-3">
               {/* the way forward in link colour; Delete quiet, so the line doesn't read as two warnings */}
-              <button type="button" onClick={status.onRetry} className={cn("font-semibold text-link underline-offset-4 hover:underline", HIT_AREA_44)}>Retry</button>
-              <span aria-hidden="true" className="text-muted-foreground">·</span>
+              {status.onRetry && <>
+                <button type="button" onClick={status.onRetry} className={cn("font-semibold text-link underline-offset-4 hover:underline", HIT_AREA_44)}>Try again</button>
+                <span aria-hidden="true" className="text-muted-foreground">·</span>
+              </>}
               <button type="button" onClick={status.onDiscard} className={cn("text-muted-foreground underline-offset-4 hover:underline", HIT_AREA_44)}>Delete</button>
             </span>
           </p>

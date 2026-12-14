@@ -1,15 +1,17 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
 import { useHydrated } from "@/shared/lib/useHydrated";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { Button } from "@/shared/ui/button";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Skeleton } from "@/shared/ui/skeleton";
-import type { CalendarItem, CalendarRange } from "./api";
+import { type CalendarItem, type CalendarRange, useNextEvents } from "./api";
+import { Link } from "@/shared/navigation";
 import { CalendarList } from "./CalendarList";
 import type { CalendarDeadline } from "./CalendarView";
 import { LazyCalendarView, preloadCalendarGrid } from "./LazyCalendarView";
+import { useShortScreen } from "@/shared/lib/visualViewport";
 
 type View = "list" | "month" | "week";
 
@@ -18,10 +20,15 @@ const VIEW_KEY = "calendar.view";
 /**
  * A club's Events and /calendar (PT-15, E43-S15): one toolbar (previous and next, the period's title, Today, and
  * Month · Week · List) over our own List, or the Month and Week grids, which load when picked. List is the default;
- * the choice is remembered across visits, one preference for both places. Phones get Month and List only.
+ * the choice is remembered across visits, one preference for both places. Phones (below 640 px) get List only, with
+ * no switch; a remembered Month or Week is kept for wider screens (#1568, the owner's call).
  */
-export function EventsCalendar({ items, loading, showClub, onRangeChange, deadlines = [], now = new Date() }: {
+export function EventsCalendar({ items, loading, failed = null, showClub, onRangeChange, deadlines = [], next, now = new Date() }: {
   items: CalendarItem[];
+  /** The period's events didn't load (failedLoad): shown in place of the list or grid, never an empty month (PT-18). */
+  failed?: ReactNode;
+  /** QS-4 (#1181): where to look for what comes after an empty month or week (a club, or the campus scope). */
+  next?: { clubId: string } | { scope: "all" | "mine" };
   /** The period's events are on their way: a skeleton, never "No events" too early. */
   loading: boolean;
   showClub: boolean;
@@ -31,12 +38,21 @@ export function EventsCalendar({ items, loading, showClub, onRangeChange, deadli
 }) {
   const today = lisbonDay(now);
   const hydrated = useHydrated();
-  const wide = useMediaQuery("(min-width: 40rem)");
+  // Week needs the width, and the height: not offered on a short screen (TZ-2, #1089)
+  const short = useShortScreen();
+  const notPhone = useMediaQuery("(min-width: 40rem)");
+  const wide = notPhone && !short;
   const [chosen, setChosen] = useState<View | null>(null);
   // The remembered view, read only in the browser (after hydration): the server renders the skeleton either way
-  const view: View | null = !hydrated ? null : narrowed(chosen ?? storedView(), wide);
+  const view: View | null = !hydrated ? null : !notPhone ? "list" : narrowed(chosen ?? storedView(), wide);
   const [date, setDate] = useState(today);
   const period = view === "week" ? weekOf(date) : monthOf(date);
+  // QS-4: the period's own events (a grid also shows a few days around it), cancelled ones included
+  const periodEnd = view === "week" ? addDays(period.start, 7) : `${nextMonth(period.start.slice(0, 7))}-01`;
+  const empty = deadlines.length === 0 && !items.some((item) => {
+    const day = item.start ? lisbonDay(item.start) : "";
+    return day >= period.start && day < periodEnd;
+  });
 
   // List shows a month we fetch ourselves; the grids report their own visible range (a month grid starts on a Monday)
   useEffect(() => {
@@ -68,13 +84,20 @@ export function EventsCalendar({ items, loading, showClub, onRangeChange, deadli
           <Button variant="outline" className="pointer-coarse:min-h-11 aria-disabled:opacity-50" aria-disabled={showsToday || undefined}
                   onClick={() => { if (!showsToday) setDate(today); }}>Today</Button>
           {/* Pointing at or focusing the views warms the grid's code, so Month or Week opens at once */}
-          <div onPointerEnter={preloadCalendarGrid} onFocus={preloadCalendarGrid}>
-            <SegmentedControl label="View" value={view ?? "list"} onValueChange={(next) => pick(next as View)} options={options} />
-          </div>
+          {notPhone && (
+            <div onPointerEnter={preloadCalendarGrid} onFocus={preloadCalendarGrid}>
+              <SegmentedControl label="View" value={view ?? "list"} onValueChange={(next) => pick(next as View)} options={options} />
+            </div>
+          )}
         </div>
       </div>
+      {view !== null && !loading && next && empty && (
+        <EmptyPeriod where={next} name={view === "week" ? "this week" : `in ${monthName.format(noon(period.start))}`}
+                     after={fromLisbonInput(`${periodEnd}T00:00`)} onGo={(day) => setDate(day)} />
+      )}
       {view === null ? <ListSkeleton />
-        : view === "list" ? (loading ? <ListSkeleton /> : <CalendarList items={items} deadlines={deadlines} month={date.slice(0, 7)} showClub={showClub} now={now} />)
+        : failed ? failed
+        : view === "list" ? (loading ? <ListSkeleton /> : !(next && empty) && <CalendarList items={items} deadlines={deadlines} month={date.slice(0, 7)} showClub={showClub} now={now} />)
         : <LazyCalendarView items={items} showClub={showClub} onRangeChange={onRangeChange} deadlines={deadlines} view={view} date={date} />}
     </div>
   );
@@ -107,6 +130,29 @@ const monthTitle = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "l
 const dayMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
 const dayMonthYear = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 const noon = (day: string) => new Date(`${day}T12:00:00Z`);
+const monthName = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" });
+const nextDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
+
+/**
+ * QS-4 (#1181): an empty month or week (a summer break) says what comes next, over the list or the grid: "No events in
+ * July. Next: Robot night, Mon 14 Sep." with Go to September.
+ */
+function EmptyPeriod({ where, name, after, onGo }: {
+  where: { clubId: string } | { scope: "all" | "mine" }; name: string; after: string; onGo: (day: string) => void;
+}) {
+  const { data, isPending } = useNextEvents(where, { after, limit: 1 });
+  const next = data?.[0];
+  if (isPending) return null;
+  const day = next?.start ? lisbonDay(next.start) : null;
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed px-4 py-3 text-sm">
+      <p className="text-muted-foreground">
+        No events {name}.{next && day && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start!))}.</>}
+      </p>
+      {day && <Button variant="outline" size="sm" onClick={() => onGo(day)}>Go to {monthName.format(noon(day))}</Button>}
+    </div>
+  );
+}
 
 /** The month of a day: "December 2026". */
 function monthOf(day: string) {
