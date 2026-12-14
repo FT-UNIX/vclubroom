@@ -1,0 +1,21 @@
+# Flyway's settings for the migrate image (deploy/migrate/Dockerfile, #1604): the same as Java's spring.flyway in
+# backend/src/main/resources/application.yml, plus Spring Boot's defaults written out. CI checks that the two agree
+# (scripts/check-flyway-parity.sh); change both together. The URL, user and password come from the environment
+# (FLYWAY_URL, FLYWAY_USER, FLYWAY_PASSWORD in compose.prod.yaml): the same login as Java's, so the migrations that
+# grant rights for the current user (V202612081300's ALTER DEFAULT PRIVILEGES) still grant them to the Rust role.
+[flyway]
+locations = ["filesystem:/flyway/sql"]
+createSchemas = true
+defaultSchema = "public"
+table = "flyway_schema_history"
+validateOnMigrate = true
+outOfOrder = false
+baselineOnMigrate = false
+cleanDisabled = true
+
+# The database's own settings (Flyway 10+ keeps them per environment); the URL, user and password come from FLYWAY_URL,
+# FLYWAY_USER and FLYWAY_PASSWORD, which set this default environment.
+[environments.default]
+schemas = ["identity", "club", "membership", "groups", "space", "forum", "media", "chat", "calendar", "notification", "discovery", "history", "support", "report", "social", "conversation", "community", "audit", "goals", "emoji"]
+# PostgreSQL is healthy before this runs (compose's depends_on); a few retries cover a restart in between.
+connectRetries = 10
