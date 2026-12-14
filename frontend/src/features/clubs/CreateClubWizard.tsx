@@ -105,7 +105,7 @@ export function CreateClubWizard() {
         </h2>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submit} noValidate className="space-y-6">
+        <form method="post" onSubmit={submit} noValidate className="space-y-6">   {/* #1564: never a GET before hydration */}
           {step === 0 && <BasicsStep form={form} />}
           {step === 1 && <DescriptionStep form={form} />}
           {step === JOIN_STEP && <JoinStep value={joinPolicy} onChange={setJoinPolicy} />}
