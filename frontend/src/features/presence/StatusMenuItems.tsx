@@ -3,6 +3,7 @@ import { CircleIcon, MessageSquareQuoteIcon } from "lucide-react";
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel } from "@/shared/ui/dropdown-menu";
 import { type BusyDuration, busyUntilText, type MyStatus, useMyStatus, useSaveStatus } from "./api";
 import { toastError } from "@/shared/ui/toastError";
+import { useLisbonNote } from "@/shared/lib/useLisbonNote";
 
 const MODES = [
   { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-emerald-500" },
@@ -31,6 +32,7 @@ export function StatusMenuItems({ onEditCustomStatus, onChooseBusyDate }: {
   const { data: status } = useMyStatus();
   const save = useSaveStatus();
   const current = status?.mode ?? "AUTO";
+  const lisbon = useLisbonNote();                                   // PT-28: "(Lisbon time)" once per screen
 
   function choose(next: MyStatus) {
     save.mutate(next, { onError: (e) => toastError(e, "change your status") });
@@ -43,7 +45,7 @@ export function StatusMenuItems({ onEditCustomStatus, onChooseBusyDate }: {
         <DropdownMenuItem key={m.mode} // FC-1 (#1190): tapping a row never sends a duration; only picking how long does, so Busy keeps its end
                           onClick={() => choose({ mode: m.mode, text: status?.text, emoji: status?.emoji, expiresAt: status?.expiresAt })} aria-checked={current === m.mode} role="menuitemradio">
           <CircleIcon className={`fill-current ${m.className}`} />
-          <span className="flex-1">{m.label}{m.mode === "BUSY" && current === "BUSY" ? ` ${busyUntilText(status)}` : ""}
+          <span className="flex-1">{m.label}{m.mode === "BUSY" && current === "BUSY" ? ` ${busyUntilText(status)}${status?.busyUntil ? lisbon : ""}` : ""}
             <span className="block text-xs text-muted-foreground">{m.hint}</span></span>
         </DropdownMenuItem>
       ))}

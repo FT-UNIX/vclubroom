@@ -202,3 +202,15 @@ export function lisbonDayStart(day: string): string {
 export function lisbonDayEnd(day: string): string {
   return new Date(Date.parse(fromLisbonInput(`${day.slice(0, 10)}T23:59`)) + 59_999).toISOString();
 }
+
+/**
+ * PT-28: whether the device's clock reads the same as Lisbon's (Lisbon, Madeira, London and the like), in winter and in
+ * summer. When it doesn't, times say "(Lisbon time)" once per screen (useLisbonNote).
+ */
+export function deviceOnLisbonTime(now: Date = dateNow()): boolean {
+  const year = now.getUTCFullYear();
+  return [Date.UTC(year, 0, 15, 12), Date.UTC(year, 6, 15, 12)].every((at) => {
+    const lisbon = (Date.parse(`${toLisbonInput(at)}:00Z`) - at) / 60_000;          // Lisbon minus UTC, in minutes
+    return -new Date(at).getTimezoneOffset() === lisbon;
+  });
+}
