@@ -31,6 +31,10 @@
     "name"
    ]
   },
+  "BLOCK_OUTRANKED": {
+   "text": "Carol Silva blocked them, so only Carol or someone with a higher role can unblock them.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "BUSY_DURATION_INVALID": {
    "text": "Choose how long to be Busy.",
    "spec": "failure-copy.md#FC2-3"
@@ -47,17 +51,32 @@
    "text": "Clubroom wrote this one, so it can't be changed.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "CANNOT_PIN": {
+   "text": "Only moderators can pin posts.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "CANNOT_REMOVE_SELF": {
-   "text": "You can't remove yourself. Use Leave club instead.",
+   "text": "You can't remove yourself. To leave, use Leave club in the club's menu.",
    "spec": "failure-copy.md#FC2-3"
   },
   "CHANNEL_NOT_FOUND": {
    "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
   },
+  "CHANNEL_READ_DENIED": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "CHANNEL_WRITE_DENIED": {
    "text": "You can read this channel but not write in it.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "CLUB_BLOCKED": {
+   "text": "You can't join {club}.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "club"
+   ]
   },
   "CLUB_NOT_ACTIVE": {
    "text": "This club is archived.",
@@ -70,6 +89,17 @@
   "CLUB_NOT_EDITABLE": {
    "text": "This club can't be edited now.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "CLUB_NOT_FOUND": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CLUB_SUSPENDED": {
+   "text": "{club} is suspended while admins look into a problem, so this can't be done right now.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "club"
+   ]
   },
   "COMMENT_DELETED": {
    "text": "This comment was deleted.",
@@ -105,6 +135,24 @@
    "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
   },
+  "DELETION_PENDING": {
+   "text": "Your account will be deleted on {date}.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "date"
+   ]
+  },
+  "EMOJI_LIMIT_REACHED": {
+   "text": "You've reached {n} emoji. Remove one to add another.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "n"
+   ]
+  },
+  "EMOJI_NAME_INVALID": {
+   "text": "Use lowercase letters, numbers and underscores, 2 to 32 characters.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "EMOJI_NAME_TAKEN": {
    "text": "There's already an emoji called :{name}:.",
    "spec": "failure-copy.md#FC2-3",
@@ -112,8 +160,16 @@
     "name"
    ]
   },
+  "EMOJI_NOT_FOUND": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "EVENT_CANCELLED": {
    "text": "This event was cancelled.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "EVENT_NOT_FOUND": {
+   "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
   },
   "FORTY_TWO_ALREADY_LINKED": {
@@ -138,8 +194,16 @@
    "text": "This goal has ended.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "GOAL_ITEM_NOT_FOUND": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "GOAL_JOIN_FIRST": {
    "text": "Join this goal to tick its items.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "GOAL_NOT_FOUND": {
+   "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
   },
   "GOAL_NOT_JOINED": {
@@ -221,6 +285,10 @@
    "text": "Messages from previous eras are read-only.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "INVALID_EVENT_TIMES": {
+   "text": "End after the start.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "INVALID_PARENT": {
    "text": "The comment you're answering was deleted.",
    "spec": "failure-copy.md#FC2-3"
@@ -277,6 +345,10 @@
   },
   "MEDIA_KIND_NOT_ALLOWED": {
    "text": "Use a JPG, PNG, WebP or GIF.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MEDIA_NOT_FOUND": {
+   "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
   },
   "MEDIA_QUOTA_REACHED": {
@@ -408,6 +480,10 @@
    "text": "This browser can't get Clubroom notifications. Try Chrome, Firefox, Edge or Safari.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "PUSH_SUBSCRIPTION_NOT_FOUND": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "PUSH_UNAVAILABLE": {
    "text": "Phone notifications aren't available on Clubroom yet.",
    "spec": "failure-copy.md#FC2-3"
@@ -467,8 +543,50 @@
    "text": "Answers are closed for this event.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "RULES_CHANGED": {
+   "text": "Someone else changed the rules while you were editing. Your text is kept below; check theirs, then save again.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "RULES_NOTE_REQUIRED": {
+   "text": "Say what changed, so the notice tells people something.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "RULES_NOTE_TOO_LONG": {
+   "text": "Use {max} characters or fewer.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "max"
+   ]
+  },
+  "RULES_NOT_FOUND": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "RULES_TOO_LONG": {
+   "text": "Use {max} characters or fewer.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "max"
+   ]
+  },
   "RULES_UNCHANGED": {
    "text": "Nothing changed: edit the rules first.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "RULES_VERSION_NOT_FOUND": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "SESSION_ENDED": {
+   "text": "Your session ended. Log in again to carry on.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "SIGN_IN_AGAIN": {
+   "text": "Your session ended. Log in again to carry on.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "SPACE_NOT_FOUND": {
+   "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
   },
   "SPACE_READ_DENIED": {
