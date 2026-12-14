@@ -42,7 +42,7 @@ export function AppsPanel() {
       </p>
       <p className="text-muted-foreground">
         To offer “Log in with Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
-        nonce, the token response includes an ID token with the person's id, username and name. Discovery:{" "}
+        nonce, the token response includes an ID token with the person's id, Clubroom name and name. Discovery:{" "}
         <code>{origin}/.well-known/openid-configuration</code>. Add <code>clubs:roles</code> to learn,
         if they allow it, their clubs: a <code>clubs</code> claim with each club's <code>slug</code>, <code>owner</code>,
         <code>permissions</code> (from their roles) and <code>roles</code> (role names).

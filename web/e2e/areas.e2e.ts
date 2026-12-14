@@ -172,7 +172,7 @@ test("the pages no other suite opens answer and render", async ({ browser }) => 
   const postId = (posts.items ?? posts.content ?? posts)[0]?.id;
   const page = await signedIn(browser, admin.api);
   const problems = watch(page);
-  for (const path of [`/community/posts/${postId}`, "/community/reports", "/status", "/changelog", "/rules"]) await open(page, path, problems);
+  for (const path of [`/community/posts/${postId}`, "/community/reports", "/status", "/whats-new", "/rules"]) await open(page, path, problems);
 
   const visitor = await browser.newPage();
   const quiet = watch(visitor);

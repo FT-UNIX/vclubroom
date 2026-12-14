@@ -8,7 +8,7 @@ describe("what search engines may read (NS-1, #1457)", () => {
   it("opens the public pages and keeps the API, login, token pages and invites out", () => {
     expect(robots().rules).toEqual({
       userAgent: "*",
-      allow: ["/", "/clubs", "/clubs/*/about", "/rules", "/privacy", "/status", "/changelog", "/developers"],
+      allow: ["/", "/clubs", "/clubs/*/about", "/rules", "/privacy", "/status", "/whats-new", "/developers"],
       disallow: ["/api/", "/login", "/reset-password", "/sign-in-link", "/invite/", "/cant-log-in"],
     });
   });

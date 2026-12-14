@@ -1,8 +1,9 @@
 import { useState } from "react";
+
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { type AuthorizedApp, useAuthorizedApps, useRevokeAuthorizedApp } from "./api";
-import { consentLine } from "./scopes";
+import { consentLine, scopeNote } from "./scopes";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -40,8 +41,12 @@ export function AuthorizedAppsPanel() {
                   <BadgeCheckIcon aria-hidden="true" className="size-3.5 text-primary" /> Verified</span>}
               </p>
               <ul className="space-y-0.5 text-xs text-muted-foreground">
-                {(app.scopes ?? []).map((scope) => consentLine(scope, me?.fortyTwoLogin)).filter(Boolean).map((line) => (
-                  <li key={line} className="flex items-start gap-1.5"><CheckIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />{line}</li>
+                {/* #1026: a scope this page can't word is still listed, by its name, never left out */}
+                {(app.scopes ?? []).map((scope) => (
+                  <li key={scope} className="flex items-start gap-1.5"><CheckIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                    <span>{consentLine(scope, me?.fortyTwoLogin) ?? <code>{scope}</code>}
+                      {scopeNote(scope) && <span className="block">{scopeNote(scope)}</span>}</span>
+                  </li>
                 ))}
               </ul>
             </div>

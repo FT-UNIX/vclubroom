@@ -1,14 +1,33 @@
-/** The API's areas, as the backend has them (shared.security.ApiArea): one read and one write scope each. */
+/**
+ * The API's areas, as the backend has them (shared.security.ApiArea): one read and one write scope each. read and write
+ * say what each scope lets an app do, in the design's words (#1026, MD-4), the same as ApiArea's in the API docs; note
+ * marks a read scope that reaches other people's messages.
+ */
 export const AREAS = [
-  { id: "profile", label: "Profile", description: "Your profile, and the people directory" },
-  { id: "clubs", label: "Clubs", description: "Spaces, channels, members, roles and invitations" },
-  { id: "forum", label: "Forum", description: "Posts, comments and reactions" },
-  { id: "chat", label: "Chat", description: "Chat messages" },
-  { id: "events", label: "Events", description: "Events, RSVPs and calendars" },
-  { id: "notifications", label: "Notifications", description: "Notifications and their preferences" },
-  { id: "support", label: "Support", description: "Help requests" },
-  { id: "media", label: "Uploads", description: "Pictures and files you've uploaded" },
-] as const;
+  // DE-10 (#1026): what each scope lets an app do, word for word on the consent page and in the token dialog
+  { id: "profile", label: "Profile", description: "Your profile, and the people directory",
+    read: "See your profile and other people's profiles", write: "Change your profile and status" },
+  { id: "clubs", label: "Clubs", description: "Spaces, channels, members, roles and invitations",
+    read: "See the clubs you're in, their members, goals, emoji and badges",
+    write: "Act in your clubs as you: join and leave clubs, accept ownership invitations, change spaces, members, roles and invitations where you're allowed, and file and decide reports" },
+  { id: "forum", label: "Forum", description: "Posts, comments and reactions",
+    read: "Read posts and comments in clubs and Community you can see, including other people's",
+    write: "Post and comment as you", note: "Includes other people's messages" },
+  { id: "chat", label: "Chat", description: "Chat messages",
+    read: "Read messages in club channels and Community rooms you can see, including other people's",
+    write: "Send messages as you in those channels", note: "Includes other people's messages" },
+  { id: "events", label: "Events", description: "Events, RSVPs and calendars",
+    read: "See events and your RSVPs", write: "Create events you're allowed to, and RSVP as you" },
+  { id: "notifications", label: "Notifications", description: "Notifications and their preferences",
+    read: "See your notifications and their settings, except Admin and Messages notifications", write: "Mark them read" },
+  { id: "support", label: "Support", description: "Help requests",
+    read: "See your help requests", write: "Send and reply to help requests as you" },
+  { id: "media", label: "Uploads", description: "Pictures and files you've uploaded",
+    read: "See pictures and files you uploaded", write: "Upload pictures and files as you" },
+] as const satisfies readonly { id: string; label: string; description: string; read: string; write: string; note?: string }[];
+
+/** Said under every consent list: no scope reaches direct messages. */
+export const NO_DIRECT_MESSAGES = "Apps can never read your direct messages.";
 
 /**
  * Sign-in scopes, with no access to the API: any app's "openid" (E31-S01), and first-party platforms' own (E28-S03),
@@ -81,20 +100,34 @@ export function consentLine(scope: string, fortyTwoLogin?: string | null): strin
   return otherLine(scope);
 }
 
-/** The same line, with the 42 login set in mono so it reads as a value (design review). */
+/**
+ * The same line, with the 42 login set in mono so it reads as a value (design review), and a read scope's note
+ * ("Includes other people's messages") under it.
+ */
 export function ConsentLine({ scope, fortyTwoLogin }: { scope: string; fortyTwoLogin?: string | null }) {
   if ((scope === "platform:identity" || scope === "uc-os:connect") && fortyTwoLogin) {
     return <>Know if you're a 42 student, and see your 42 login (<span className="font-mono">{fortyTwoLogin}</span>)</>;
   }
-  return <>{consentLine(scope, fortyTwoLogin)}</>;
+  const note = scopeNote(scope);
+  return <>{consentLine(scope, fortyTwoLogin)}{note && <span className="block text-xs text-muted-foreground">{note}</span>}</>;
+}
+
+/** The note on a scope that reaches other people's messages, if any. */
+export function scopeNote(scope: string): string | null {
+  const [id, kind] = scope.split(":");
+  const area: { id: string; note?: string } | undefined = AREAS.find((a) => a.id === id);
+  return kind === "read" ? area?.note ?? null : null;
 }
 
 function otherLine(scope: string): string | null {
-  if (scope === "openid") return "Know who you are: your Clubroom name and display name";
+  if (scope === "openid") return "Know who you are: your Clubroom name and name";
   if (scope === "clubs:roles") return "See which clubs you're in and your roles in them";
-  const about = describeScope(scope);
-  if (!about) return null;
-  return about.access === "read" ? `Read your ${about.area.toLowerCase()}` : `Create, change and delete your ${about.area.toLowerCase()}`;
+  const [id, kind] = scope.split(":");
+  const area = AREAS.find((a) => a.id === id);
+  if (!area || (kind !== "read" && kind !== "write")) return null;
+  // DE-10: one line per scope, "{Area}: {what the app can do}" ("Profile: see your profile and other people's profiles")
+  const what = area[kind];
+  return `${area.label}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`;
 }
 
 /** "forum:write" → its area and what it allows, for the consent page and authorized apps (E20-S05). */
