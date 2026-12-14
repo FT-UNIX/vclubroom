@@ -97,12 +97,13 @@ public class CommentService {
 
     /**
      * E36-S03: a system row in a thread (a goal's milestone marker), about someone. No access check (the platform writes
-     * it), no notification; skipped when the post is gone or from an earlier era.
+     * it), no notification; skipped when the post is gone, is in another club than {@code clubId} (#1518) or is from an
+     * earlier era.
      */
     @Transactional
-    public void addSystemComment(UUID postId, UUID aboutId, String kind, String body) {
+    public void addSystemComment(UUID clubId, UUID postId, UUID aboutId, String kind, String body) {
         Post post = posts.findForUpdate(postId).filter(p -> !p.isDeleted()).orElse(null);
-        if (post == null || clubs.require(post.clubId()).currentEra() != post.era()) {
+        if (post == null || !post.clubId().equals(clubId) || clubs.require(post.clubId()).currentEra() != post.era()) {
             return;
         }
         Instant now = clock.instant();
