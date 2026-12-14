@@ -453,6 +453,17 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/messages/{messageId}", chat_write),
             ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
             ("DELETE", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
+            // #596 slice D: ownership (the clubs area for tokens), owner rescue (admins)
+            ("POST", "/api/clubs/{clubId}/ownership-invitations", write),
+            ("GET", "/api/clubs/{clubId}/ownership-invitations", read),
+            ("GET", "/api/me/ownership-invitations", read),
+            ("POST", "/api/ownership-invitations/{invitationId}/accept", write),
+            ("POST", "/api/ownership-invitations/{invitationId}/decline", write),
+            ("DELETE", "/api/ownership-invitations/{invitationId}", write),
+            ("POST", "/api/clubs/{clubId}/owners/me/step-down", write),
+            // #596 slice D: its administrators' routes
+            ("POST", "/api/admin/clubs/{clubId}/owners", Access::Admin),
+            ("DELETE", "/api/admin/clubs/{clubId}/owners/{userId}", Access::Admin),
         ]
     );
 }
