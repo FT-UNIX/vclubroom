@@ -24,7 +24,7 @@ serde_json.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
 time = { workspace = true, features = ["macros"] }
 unicode-normalization.workspace = true
-uuid = { workspace = true, features = ["serde", "v7"] }
+uuid = { workspace = true, features = ["serde", "v4", "v7"] }
 
 [features]
 # test_person, for other areas' tests.
