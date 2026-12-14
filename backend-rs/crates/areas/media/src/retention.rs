@@ -2,7 +2,8 @@
 //! more than [`KEEP_DELETED`] ago lose their text and files; the row stays, so threads, replies and counts still make
 //! sense ("deleted"). Their files go back to unattached, and the orphan cleanup deletes them from storage
 //! ([`crate::uploads::clean_up_orphans`]) unless something not deleted still shows them. Notifications older than
-//! [`KEEP_NOTIFICATIONS`] are removed. Every step is idempotent: a purged row has no text or files left to find.
+//! [`KEEP_NOTIFICATIONS`] are removed, and reports decided over [`KEEP_REPORTED`] ago lose their copy of what was
+//! reported (#1534). Every step is idempotent: a purged row has no text or files left to find.
 //!
 //! #1250: anything an open report points at keeps its text and files until the report is decided, so moderators
 //! never judge a report whose evidence the purge removed; the next run after it closes purges it.
@@ -18,6 +19,8 @@ use uuid::Uuid;
 pub const KEEP_DELETED: time::Duration = time::Duration::days(30);
 /// How long a notification is kept (/privacy: "removed after 90 days").
 pub const KEEP_NOTIFICATIONS: time::Duration = time::Duration::days(90);
+/// #1534 (owner): how long a decided report keeps the reported text and picture; the report row itself stays.
+pub const KEEP_REPORTED: time::Duration = time::Duration::days(90);
 /// Rows per statement, so one run never holds many locks at once.
 const BATCH: i64 = 500;
 /// The first run after a start (deploys are more frequent than a day), then once a day.
@@ -35,6 +38,7 @@ pub struct Purged {
     pub community_posts: u64,
     pub community_rooms: u64,
     pub notifications: u64,
+    pub reports: u64,
     pub files: u64,
 }
 
@@ -48,6 +52,7 @@ impl Purged {
             + self.community_posts
             + self.community_rooms
             + self.notifications
+            + self.reports
     }
 }
 
@@ -63,6 +68,7 @@ pub async fn purge(pool: &PgPool, now: OffsetDateTime) -> Result<Purged, sqlx::E
         community_posts: community_posts(pool, cutoff, &mut files).await?,
         community_rooms: community_rooms(pool, cutoff, &mut files).await?,
         notifications: old_notifications(pool, now - KEEP_NOTIFICATIONS).await?,
+        reports: decided_reports(pool, now - KEEP_REPORTED).await?,
         files: 0,
     };
     files.sort_unstable();
@@ -249,6 +255,36 @@ async fn old_notifications(pool: &PgPool, cutoff: OffsetDateTime) -> Result<u64,
                    ORDER BY created_at LIMIT $2 FOR UPDATE SKIP LOCKED),
                removed AS (DELETE FROM notification.notifications n USING gone WHERE n.id = gone.id RETURNING n.id)
                SELECT count(*) AS "rows!" FROM removed"#,
+            cutoff,
+            BATCH
+        )
+        .fetch_one(pool)
+        .await?;
+        count += rows.cast_unsigned();
+        if rows < BATCH {
+            break;
+        }
+    }
+    Ok(count)
+}
+
+/// #1534: reports decided more than [`KEEP_REPORTED`] ago lose the copy of what was reported (its text and pictures,
+/// a profile picture's reference and address); who reported what, why and how it was decided stay. (The pictures are
+/// ids only: their files follow what they belonged to.) An open report still holds what it points at, as before.
+async fn decided_reports(pool: &PgPool, cutoff: OffsetDateTime) -> Result<u64, sqlx::Error> {
+    let mut count = 0;
+    loop {
+        let rows = sqlx::query_scalar!(
+            r#"WITH old AS (
+                   SELECT id FROM report.reports
+                   WHERE status <> 'OPEN' AND decided_at < $1
+                     AND (snapshot_text IS NOT NULL OR picture_url IS NOT NULL OR picture_ref IS NOT NULL
+                          OR cardinality(snapshot_media) > 0)
+                   ORDER BY decided_at LIMIT $2 FOR UPDATE SKIP LOCKED),
+               cleared AS (UPDATE report.reports r SET snapshot_text = NULL, snapshot_media = '{}', picture_url = NULL,
+                                                       picture_ref = NULL
+                           FROM old WHERE r.id = old.id RETURNING r.id)
+               SELECT count(*) AS "rows!" FROM cleared"#,
             cutoff,
             BATCH
         )
