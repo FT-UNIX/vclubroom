@@ -89,4 +89,15 @@ describe("GroupsSettings", () => {
     renderPage();
     expect(await screen.findByText("Only group managers see this", {}, { timeout: 3000 })).toBeTruthy();
   });
+
+  it("keeps Create group pressable and says the group needs a name, at the field (SR-2, PT-30)", async () => {
+    backend(["GROUP_MANAGE"]);
+    renderPage();
+    const create = await screen.findByRole("button", { name: "Create group" });
+    expect(create.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(create);
+    expect(screen.getByText("Give the group a name.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("New group name"));
+    expect(api.POST).not.toHaveBeenCalled();
+  });
 });
