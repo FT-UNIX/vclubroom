@@ -5,6 +5,7 @@ import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { Thumbnail, useMediaUploads } from "./MediaPicker";
 import type { MediaPurpose } from "./uploadMedia";
 import { ANY_ACCEPT } from "./limits";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * A chat composer's attachments (E58-S04): a paperclip for inside the field, at its left, and a row of thumbnails above
@@ -36,13 +37,13 @@ export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onCha
             <Thumbnail item={item} />
           </span>
           {item.status === "uploading" && (
-            <span role="progressbar" aria-label={`Uploading ${item.file.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.progress}
+            <span role="progressbar" aria-label={`Uploading ${isolate(item.file.name)}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.progress}
                   className="absolute inset-x-1 bottom-1 h-1 overflow-hidden rounded-full bg-background/80">
               <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${item.progress}%` }} />
             </span>
           )}
           {item.status === "error" && <span role="alert" className="sr-only">{item.error}</span>}
-          <button type="button" aria-label={`Remove ${item.file.name}`} onClick={() => remove(item.key)}
+          <button type="button" aria-label={`Remove ${isolate(item.file.name)}`} onClick={() => remove(item.key)}
                   className={cn(HIT_AREA_44, "absolute -top-1.5 -right-1.5 inline-flex size-5 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-sm hover:text-foreground")}>
             <XIcon aria-hidden="true" className="size-3" />
           </button>
@@ -53,7 +54,7 @@ export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onCha
         <li key={`error-${failed.key}`} className="flex basis-full flex-wrap items-center gap-2 text-xs text-destructive-ink">
           <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" /> {failed.error}
           {failed.retry && (
-            <button type="button" onClick={() => retry(failed.key)} aria-label={`Try again: ${failed.file.name}`}
+            <button type="button" onClick={() => retry(failed.key)} aria-label={`Try again: ${isolate(failed.file.name)}`}
                     className="font-semibold text-link underline-offset-4 hover:underline">Try again</button>
           )}
         </li>

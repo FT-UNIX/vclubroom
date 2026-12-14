@@ -30,6 +30,7 @@ import { ApiError } from "@/shared/api/errors";
 import { toastError } from "@/shared/ui/toastError";
 
 import { copyText } from "@/shared/lib/copyText";
+import { isolate } from "@/shared/lib/bidi";
 
 /** "Rui" from Rui Costa: a person's first name, for lines that name them. */
 const firstName = (user: AdminUser) => (user.displayName ?? user.login ?? "They").split(" ")[0];
@@ -53,6 +54,9 @@ type Confirm = {
  * disable or enable accounts, and reset local passwords. Each change logs that person out everywhere (BR-24).
  * Your own row has no actions: another admin changes your role or status.
  */
+/** IP-5 (#1607, AF-10): the admin changes other admins hear of, with the reason given here. */
+const TOLD = "Other admins are told, with your reason.";
+
 export function UsersPage() {
   const { data: me } = useMe();
   const [params] = useSearchParams();
@@ -69,21 +73,26 @@ export function UsersPage() {
   const [confirm, setConfirm] = useState<Confirm>(null);
 
   function ask(user: AdminUser, change: { platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }, label: string) {
-    const name = user.displayName ?? user.login;
+    const name = isolate(user.displayName ?? user.login ?? "");
+    const first = isolate((user.displayName ?? user.login ?? "They").split(" ")[0]);
     const done = change.status === "DISABLED" ? `${name}'s account is disabled.` : change.status === "ACTIVE" ? `${name} can log in again.`
       : change.platformRole === "ADMIN" ? `${name} is an admin.` : `${name} is no longer an admin.`;
+    // AD-1..3 (#1251, AF-10; U-242 A, U-243 A): what each change does, and that other admins hear of the admin ones
     const [title, description] = change.status === "DISABLED"
-      // R9A-6 (until U-243): what Enable doesn't bring back
-      ? [`Disable ${name}'s account?`, "They're logged out everywhere and can't log in until an admin enables the account. Their personal tokens and "
-        + "the apps they allowed stop working, and won't come back if you enable them again. Their clubs and posts stay."]
+      ? [`Disable ${name}'s account?`, user.role === "ADMIN"
+        ? "They're logged out everywhere, and their admin rights are removed too. If you enable the account again, they come back "
+          + "as a member, and their personal tokens and the apps they allowed work again with a member's access. Their clubs and posts stay. "
+          + TOLD                                                                // IP-5 (#1607): the other admins' notice
+        : "They're logged out everywhere and can't log in until an admin enables the account. Their personal tokens and the apps "
+          + "they allowed are paused, and work again if you enable the account. Their clubs and posts stay."]
       : change.status === "ACTIVE"
-        // R9A-5: Enable is no longer one silent click, least of all for an admin
-        ? [`Enable ${name}'s account?`, user.role === "ADMIN"
-          ? `${name} is an admin, so they get admin rights back as soon as they log in. Remove admin first if they shouldn't.`
-          : `${name} can log in again.`]
+        // R9A-5: never one silent click; disabling took any admin rights away, so they come back as a member
+        ? [`Enable ${name}'s account?`, "They can log in again, as a member."
+          + (user.disabledAsAdmin ? " Their admin rights don't come back. Make them an admin again if they should be one." : "")]
         : change.platformRole === "ADMIN"
-          ? [`Make ${name} an admin?`, "They're logged out everywhere, and have admin rights when they log in again."]
-          : [`Remove ${name}'s admin rights?`, "They're logged out everywhere, and log in again as a regular user."];
+          ? [`Make ${name} an admin?`, "Admins can see and change everything in Admin. Everything they do is logged with their name. "
+            + `${first} will be logged out everywhere and asked to turn on two-factor login. ${TOLD}`]
+          : [`Remove ${name}'s admin rights?`, `They're logged out everywhere. They'll still be a member of Clubroom. ${TOLD}`];
     // U-21, #1251: all four ask why; the reason goes in the audit log
     const tone = change.status === "DISABLED" || change.platformRole === "USER" ? "danger" : "default";
     const busy = change.status === "ACTIVE" ? "Enabling…" : undefined;
@@ -145,9 +154,10 @@ export function UsersPage() {
                   {self && <p className="text-xs text-muted-foreground">Another admin changes your own role or status.</p>}
                   {!self && !user.mergedIntoHandle && (
                     <div className="flex flex-wrap gap-1">
-                      {user.role === "ADMIN"
+                      {/* AF-10: a disabled account has no admin role to give or take, only Enable */}
+                      {!disabled && (user.role === "ADMIN"
                         ? <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "USER" }, "Remove admin")}>Remove admin</Button>
-                        : <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "ADMIN" }, "Make admin")}>Make admin</Button>}
+                        : <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "ADMIN" }, "Make admin")}>Make admin</Button>)}
                       {disabled
                         ? <Button variant="outline" size="sm" onClick={() => ask(user, { status: "ACTIVE" }, "Enable account")}>Enable</Button>
                         : <Button variant="outline" size="sm" onClick={() => ask(user, { status: "DISABLED" }, "Disable account")}>Disable</Button>}
@@ -168,23 +178,23 @@ export function UsersPage() {
                         <Link to={`/admin/people/${user.id}/merge`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Merge an account in</Link>
                       )}
                       <Button variant="ghost" size="sm" onClick={() => setConfirm({
-                        title: `Revoke ${user.displayName ?? user.login}'s tokens?`,
+                        title: `Revoke ${isolate(user.displayName ?? user.login)}'s tokens?`,
                         description: "Every personal access token they made stops working at once. Their scripts and apps need new ones.",
                         label: "Revoke tokens",
                         action: "revoke the tokens",
                         withReason: true,
-                        done: `${user.displayName ?? user.login}'s tokens are revoked.`,
+                        done: `${isolate(user.displayName ?? user.login)}'s tokens are revoked.`,
                         run: (reason) => revokeTokens.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                       })}>Revoke tokens</Button>
                       {user.twoFactorEnabled && user.role !== "ADMIN" && (
                         <Button variant="ghost" size="sm" onClick={() => setConfirm({
-                          title: `Reset ${user.displayName ?? user.login}'s second factor?`,
+                          title: `Reset ${isolate(user.displayName ?? user.login)}'s second factor?`,
                           description: "Their authenticator app and recovery codes stop working, and they log in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
                             + (user.role === "ADMIN" ? " As an administrator, they'll have to set it up again before using admin rights." : ""),
                           label: "Reset second factor",
                           action: "reset the second factor",
                           withReason: true,
-                          done: `${user.displayName ?? user.login}'s second factor is reset.`,
+                          done: `${isolate(user.displayName ?? user.login)}'s second factor is reset.`,
                           known: { ADMIN_ACCOUNT: `${firstName(user)} is an admin, so their two-factor can only be reset by Clubroom's owner.` },
                           run: (reason) => resetTwoFactor.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                         })}>Reset second factor</Button>
@@ -251,7 +261,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
       ...(admin ? { reason: reason.trim() } : {}),
       ...(fortyTwo.trim() ? { expectedFortyTwoLogin: fortyTwo.trim() } : {}) }, {
       onSuccess: (user) => {
-        toast.success(`${user.displayName} can now log in as ${user.login}.`);
+        toast.success(`${isolate(user.displayName)} can now log in as ${isolate(user.login)}.`);
         onClose();
       },
       onError: (error) => toast.error(error.message),
@@ -372,7 +382,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Prepare {user.displayName} for 42</DialogTitle>
+          <DialogTitle>Prepare <bdi>{user.displayName}</bdi> for 42</DialogTitle>
           <DialogDescription>When they first log in with 42 as that login, they land in this account and it's linked. Leave it empty to stop waiting.</DialogDescription>
         </DialogHeader>
         <Field>
@@ -433,7 +443,7 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
     }
     reset.mutate({ userId: user.id ?? "", temporaryPassword: password, reason: reason.trim() }, {
       onSuccess: () => {
-        toast.success(`${user.displayName} logs in with the new password.`);
+        toast.success(`${isolate(user.displayName)} logs in with the new password.`);
         onClose();
       },
       // #1525: a page from before someone became an admin: the server's refusal in words, and the people read again
@@ -454,7 +464,7 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
       <DialogContent>
         <DialogHeader>
           {/* RA-1 (#496) */}
-          <DialogTitle>Reset {user.displayName}'s password?</DialogTitle>
+          <DialogTitle>Reset <bdi>{user.displayName}</bdi>'s password?</DialogTitle>
           <DialogDescription>
             They're logged out everywhere, and they log in with the temporary password you give them. {(user.displayName ?? user.login ?? "They").split(" ")[0]} gets an email.
           </DialogDescription>
@@ -480,7 +490,7 @@ const LABEL_CHOICES = [
 function LabelChoice({ user }: { user: AdminUser }) {
   const override = useOverrideLabel();
   return (
-    <ChoiceSelect aria-label={`Label of ${user.displayName ?? user.login}`} value={user.labelOverride ?? ""} disabled={override.isPending}
+    <ChoiceSelect aria-label={`Label of ${isolate(user.displayName ?? user.login)}`} value={user.labelOverride ?? ""} disabled={override.isPending}
                   onValueChange={(labelOverride) => override.mutate({ userId: user.id ?? "", labelOverride }, { onError: (err) => toast.error(err.message) })}
                   options={LABEL_CHOICES} />
   );
@@ -490,7 +500,7 @@ function LabelChoice({ user }: { user: AdminUser }) {
 function FortyTwoLoginChoice({ user }: { user: AdminUser }) {
   const change = useFortyTwoLoginVisibility();
   return (
-    <select aria-label={`42 login of ${user.displayName ?? user.login}`} value={user.fortyTwoLoginVisibility ?? ""} disabled={change.isPending}
+    <select aria-label={`42 login of ${isolate(user.displayName ?? user.login)}`} value={user.fortyTwoLoginVisibility ?? ""} disabled={change.isPending}
             onChange={(e) => change.mutate({ userId: user.id ?? "", visibility: e.target.value as "" | "SHOWN" | "HIDDEN" },
               { onError: (err) => toast.error(err.message) })}
             className="h-8 rounded-md border bg-background px-2 text-sm">

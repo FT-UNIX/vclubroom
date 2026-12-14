@@ -10,6 +10,7 @@ import { useUndoable } from "@/shared/ui/useUndoable";
 import { type BlockedMember, useBlockedMembers, useMyMembership, useUnblockMember } from "./api";
 import { can } from "./can";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { isolate, personName } from "@/shared/lib/bidi";
 
 /** "Carol" from Carol Silva. */
 const firstName = (name: string) => name.split(" ")[0];
@@ -44,12 +45,12 @@ export function BlockedMembersPage() {
 
   // WQ-2 (PT-1): Undo for 10 s, since blocking again needs the member menu, which they're no longer in
   const onUnblock = (person: BlockedMember) => undo.run(person.userId ?? "", {
-    action: `unblock ${person.displayName}`,
-    message: `${person.displayName} can join again.`,
+    action: `unblock ${isolate(person.displayName)}`,
+    message: `${personName(person)} can join again.`,
     commit: () => unblock.mutateAsync(person.userId ?? ""),
     // CB-3: a page from before the blocker outranked me; the list reloads either way (useUnblockMember)
     known: person.blockedBy?.name ? {
-      BLOCK_OUTRANKED: `${person.blockedBy.name} blocked them, so only ${firstName(person.blockedBy.name)} or someone with a higher role can unblock them.`,
+      BLOCK_OUTRANKED: `${isolate(person.blockedBy.name)} blocked them, so only ${isolate(firstName(person.blockedBy.name))} or someone with a higher role can unblock them.`,
     } : undefined,
   });
   const shown = blocked.filter((person) => !undo.isHidden(person.userId ?? ""));
@@ -63,7 +64,7 @@ export function BlockedMembersPage() {
       {shown.length === 0
         ? <EmptyState icon={BanIcon} title="Nobody is blocked" description="People you remove and block show up here." />
         : (
-          <ul aria-label={`Blocked from ${club.name ?? "this club"}`} className="divide-y rounded-xl border">
+          <ul aria-label={`Blocked from ${isolate(club.name ?? "this club")}`} className="divide-y rounded-xl border">
             {shown.map((person) => (
               <li key={person.userId} className="flex flex-wrap items-center gap-3 p-3">
                 <ClubAvatar name={person.displayName ?? ""} url={person.avatarUrl} size="sm" />
@@ -73,7 +74,7 @@ export function BlockedMembersPage() {
                   {/* CB-3: by whom, with their role; once the blocker left the club, just when */}
                   <p className="text-xs text-muted-foreground">
                     @{person.login}{person.blockedAt && <> · Blocked <time suppressHydrationWarning dateTime={person.blockedAt} title={formatDateTime(person.blockedAt)}>{formatRelative(person.blockedAt)}</time></>}
-                    {person.blockedBy?.name && <> by {person.blockedBy.name}{person.blockedBy.role && ` (${person.blockedBy.role})`}</>}
+                    {person.blockedBy?.name && <> by <bdi>{person.blockedBy.name}</bdi>{person.blockedBy.role && ` (${person.blockedBy.role})`}</>}
                   </p>
                   {person.reason && <p className="text-xs break-words text-muted-foreground">Reason: <span dir="auto">{person.reason}</span></p>}
                   {person.canUnblock === false && person.blockedBy?.name && (
@@ -81,7 +82,7 @@ export function BlockedMembersPage() {
                   )}
                 </div>
                 {person.canUnblock !== false && (
-                  <Button variant="outline" size="sm" aria-label={`Unblock ${person.displayName}`} className="pointer-coarse:min-h-11"
+                  <Button variant="outline" size="sm" aria-label={`Unblock ${isolate(person.displayName)}`} className="pointer-coarse:min-h-11"
                           onClick={() => onUnblock(person)}>
                     Unblock
                   </Button>

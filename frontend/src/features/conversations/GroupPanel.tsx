@@ -18,6 +18,7 @@ import { toastError } from "@/shared/ui/toastError";
 /** The most people a group holds (failure-copy.md GROUP_FULL). */
 const GROUP_MAX = 20;
 import { useUndoable } from "@/shared/ui/useUndoable";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * A group's people (E27-S03): anyone adds a friend, whoever started it removes people, anyone renames it or leaves.
@@ -117,7 +118,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                 </span>
                 {creator && (
                   <Button variant="ghost" size="sm" disabled={act.isPending}
-                          onClick={() => undo.run(`person:${p.id}`, { message: `${p.displayName ?? p.login} was removed.`, action: `remove ${p.displayName ?? p.login}`,
+                          onClick={() => undo.run(`person:${p.id}`, { message: `${isolate(p.displayName ?? p.login)} was removed.`, action: `remove ${isolate(p.displayName ?? p.login)}`,
                             commit: () => act.mutateAsync({ kind: "remove", userId: p.id ?? "" }) })}>Remove</Button>
                 )}
               </li>

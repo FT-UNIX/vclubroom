@@ -27,6 +27,10 @@ class AccountStatusListener {
             e.userId(), Timestamp.from(e.at()));
         jdbc.update("update membership.invite_links set revoked_at = ? where created_by = ? and revoked_at is null",
             Timestamp.from(e.at()), e.userId());
+        // #1253 (R9H-4): ownership invitations they sent stop too, as when an owner steps down (#1173)
+        jdbc.update("""
+            update membership.ownership_invitations set status = 'EXPIRED', responded_at = ?, version = version + 1
+            where invited_by = ? and status = 'PENDING'""", Timestamp.from(e.at()), e.userId());
     }
 
     @ApplicationModuleListener

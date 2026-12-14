@@ -107,5 +107,13 @@ class SessionClockIntegrationTests {
         MockHttpServletRequest socket = new MockHttpServletRequest("GET", "/ws/123/abc/websocket");
         assertThat(SessionClockFilter.byPerson(socket)).isFalse();
         assertThat(SessionClockFilter.byPerson(new MockHttpServletRequest("POST", "/api/channels/x/posts"))).isTrue();
+        // #1188 (the code review): the heartbeat behind nginx, however its path is spelled, isn't someone's activity
+        for (String spelled : java.util.List.of("/api/me/presence", "/api//me/presence", "/api/me/%70resence",
+                                                "/api/me/presence;x=1", "/api/me/presence?at=1")) {
+            MockHttpServletRequest heartbeat = new MockHttpServletRequest("GET", WhoAmIController.PATH);
+            heartbeat.addHeader("X-Vc-Original-Method", "PUT");
+            heartbeat.addHeader("X-Vc-Original-Uri", spelled);
+            assertThat(SessionClockFilter.byPerson(heartbeat)).as(spelled).isFalse();
+        }
     }
 }

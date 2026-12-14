@@ -25,6 +25,9 @@ public final class AppLinks {
 
     public static String oauthConsent() { return "/oauth/consent"; }
 
+    /** DV-39 (#1026): Clubroom's page for a login request that can't go back to its app (unknown app or address). */
+    public static String oauthError(String what) { return "/oauth/error?what=" + what; }
+
     public static String post(UUID postId) { return "/posts/" + postId; }
 
     public static String event(UUID eventId) { return "/events/" + eventId; }
@@ -79,6 +82,8 @@ public final class AppLinks {
 
     /** #1363 (AC-15): Admin › Settings › 42 app, its "Next 42 secret" field focused. */
     public static String adminFortyTwoApp() { return "/admin/settings#forty-two-app"; }
+    /** The audit log, on what was done to this person (R9A-10/11). */
+    public static String adminAudit(UUID userId) { return "/admin/audit?person=" + userId; }
 
     public static String profileSettings() { return "/settings/profile"; }
 

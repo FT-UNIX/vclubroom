@@ -52,10 +52,12 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   FT_LOGIN_SHOWN_BY_ADMIN: { label: "An admin shows my 42 login again" },
   TWO_FACTOR_RESET: { label: "An admin resets my two-factor login" },
   SIGN_IN_METHOD_CHANGED: { label: "My login methods change" },
+  SIGN_IN_PAUSED: { label: "Password logins to my account are paused after wrong tries" },
   PASSWORD_RESET_LINK: { label: "I ask to reset my password" },
   SIGN_IN_LINK: { label: "An admin sends me a login link" },
   ACCESS_RESTORED: { label: "I get back into my account" },
   ACCOUNT_MERGED: { label: "Two of my accounts become one" },
+  ACCESS_REMOVED: { label: "My tokens and app access are removed after a password reset or a restore" },   // #1399
   // coming with #1001, #1080 and #1149's withdrawn invitations
   CLUB_MEMBERSHIP_REMOVED: { label: "I'm removed from a club" },
   CLUB_ROLES_CHANGED: { label: "My roles in a club change" },

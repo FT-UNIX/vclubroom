@@ -65,7 +65,7 @@ export function StatusMenuItems({ onEditCustomStatus, onChooseBusyDate }: {
       )}
       <DropdownMenuItem onClick={onEditCustomStatus}>
         <MessageSquareQuoteIcon />
-        <span className="truncate">{status?.text || status?.emoji ? `${status.emoji ?? ""} ${status.text ?? ""}` : "Set a custom status"}</span>
+        <span dir="auto" className="truncate">{status?.text || status?.emoji ? `${status.emoji ?? ""} ${status.text ?? ""}` : "Set a custom status"}</span>
       </DropdownMenuItem>
     </DropdownMenuGroup>
   );

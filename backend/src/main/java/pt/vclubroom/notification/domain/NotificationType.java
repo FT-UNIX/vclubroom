@@ -25,10 +25,12 @@ public enum NotificationType {
     SUPPORT_TICKET_CLOSED(true, true),
     ACCESS_TOKEN_EXPIRING(true, true),          // E20: a personal access token expires within a week
     TWO_FACTOR_RESET(true, true),               // E23: an administrator reset your second factor (not in the form)
+    SIGN_IN_PAUSED(true, true),                 // #1165 (AW-3): ten wrong passwords paused password logins
     SIGN_IN_METHOD_CHANGED(true, true),         // E37-S01: 42 linked or unlinked, a password set, changed or removed
     PASSWORD_RESET_LINK(false, true),           // E37-S03: the "Forgot password?" link, by email only
     SIGN_IN_LINK(false, true),                  // E37-S06: an admin's one-time sign-in link, by email only
     ACCESS_RESTORED(true, true),                // E37-S06: an admin restored your access
+    ACCESS_REMOVED(true, true),                 // #1399 (DE-1): a reset, a restore or your choice removed your tokens and app access
     ACCOUNT_MERGED(true, true),                 // E37-S04: an admin merged another account of yours into this one
     CLUBROOM_NAME_ASSIGNED(true, true),         // U-15: 42 logins were hidden, so your Clubroom name was made up
     FT_LOGIN_SHOWN_AGAIN(true, false),          // U-15: 42 logins show for everyone again
@@ -36,6 +38,7 @@ public enum NotificationType {
     FT_LOGIN_SHOWN_BY_ADMIN(true, true),        // U-15: an admin made your 42 login visible again (locked: emailed, #407)
     PROFILE_PICTURE_REMOVED(true, true),        // E42-S02: an admin removed your profile picture after a report
     TWO_FACTOR_LOCKOUTS(true, true),            // #376, admins: an account's code checks locked 3 times in a day
+    ADMIN_RIGHTS_CHANGED(true, true),                  // R9A-10/11, admins: another admin made, removed, disabled or reset an admin
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
     REPORT_HANDLED(true, false),                // E25: a report you made was handled
     FRIEND_REQUEST_RECEIVED(true, false),       // E26: someone asks to be your friend
@@ -76,7 +79,7 @@ public enum NotificationType {
             case FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, COMMUNITY_CONTENT_REMOVED, COMMUNITY_RULES_UPDATED -> Group.PEOPLE;
             case REPORT_RECEIVED, REPORT_HANDLED -> Group.MODERATION;
             case CLUB_CREATION_SUBMITTED, CLUB_REVIVAL_REQUESTED, TWO_FACTOR_LOCKOUTS,
-                 FORTY_TWO_APP_REJECTED -> Group.ADMIN;   // #1363: about Clubroom itself; locked, so never in the form
+                 FORTY_TWO_APP_REJECTED, ADMIN_RIGHTS_CHANGED -> Group.ADMIN;   // #1363: about Clubroom itself; R9A-10/11
             default -> Group.ACCOUNT;      // support, tokens, sign-in and profile notices
         };
     }
@@ -85,8 +88,8 @@ public enum NotificationType {
      * Always sent in-app and by email: not in the form, and no switch or stored choice turns it off. Security alerts,
      * an ownership offer, and SM-6's admin actions on your account (#1328).
      */
-    public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
-        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED || this == CLUB_MEMBERSHIP_REMOVED
+    public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == SIGN_IN_PAUSED || this == PASSWORD_RESET_LINK
+        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCESS_REMOVED || this == ACCOUNT_MERGED || this == CLUB_MEMBERSHIP_REMOVED
         || this == OWNERSHIP_INVITATION_RECEIVED || this == PROFILE_PICTURE_REMOVED || this == FT_LOGIN_HIDDEN_BY_ADMIN
         || this == FT_LOGIN_SHOWN_BY_ADMIN || this == CLUBROOM_NAME_ASSIGNED || admin(); }
 
@@ -105,7 +108,9 @@ public enum NotificationType {
     }
 
     /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
-    public boolean security() { return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_"); }
+    public boolean security() {
+        return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_") || this == ACCESS_REMOVED;
+    }
 
     /** About one of your support tickets: sent as a support email, from its own address (E17-S03). */
     public boolean support() { return name().startsWith("SUPPORT_"); }
