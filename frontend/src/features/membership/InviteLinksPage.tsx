@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { CopyIcon, LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
@@ -27,7 +28,7 @@ const STATE: Record<NonNullable<InviteLink["state"]>, { label: string; variant: 
   ACTIVE: { label: "Working", variant: "secondary" },
   EXPIRED: { label: "Expired", variant: "outline" },
   USED_UP: { label: "Used up", variant: "outline" },
-  REVOKED: { label: "Revoked", variant: "destructive" },
+  REVOKED: { label: "Turned off", variant: "outline" },           // SR-1 (PT-29): a normal end, like Expired
 };
 
 /**
@@ -117,16 +118,22 @@ export function InviteLinksPage() {
                   </p>
                 </div>
                 {link.state === "ACTIVE" && (
-                  <Button variant="outline" size="sm" onClick={() => setRevoking(link)}>Revoke…</Button>
+                  // on a phone it sits under the link's lines, 44 px on touch
+                  <div className="max-sm:basis-full">
+                    <Button variant="outline" size="sm" onClick={() => setRevoking(link)}>Turn off…</Button>
+                  </div>
                 )}
               </li>
             );
           })}
         </ul>
       ))}
-      <ConfirmDialog action="revoke the link" open={revoking !== null} title="Revoke this invite link?"
-                     description="It stops working at once. People who joined through it stay members."
-                     confirmLabel="Revoke" onConfirm={() => revoke.mutateAsync(revoking?.id ?? "")} onClose={() => setRevoking(null)} />
+      {/* SR-1 (club-management.md:124, PT-29): invite links are turned off, never revoked */}
+      <ConfirmDialog action="turn off the link" open={revoking !== null} title="Turn off this invite link?"
+                     description="People who have it can't use it to join any more. Anyone already in stays."
+                     confirmLabel="Turn off" busyLabel="Turning off…"
+                     onConfirm={() => revoke.mutateAsync(revoking?.id ?? "").then(() => { toast.success("Invite link turned off."); })}
+                     onClose={() => setRevoking(null)} />
     </div>
   );
 }
