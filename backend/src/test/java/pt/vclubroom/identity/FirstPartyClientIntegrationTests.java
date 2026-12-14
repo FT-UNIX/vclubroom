@@ -63,6 +63,10 @@ class FirstPartyClientIntegrationTests {
     }
 
     @Autowired
+    @SuppressWarnings("rawtypes")
+    org.springframework.session.SessionRepository sessions;   // #1188: proofs live in real sessions
+
+    @Autowired
     MockMvc mvc;
 
     @Autowired
@@ -89,7 +93,7 @@ class FirstPartyClientIntegrationTests {
             .andExpect(jsonPath("$.ownerName").value("Clubroom"))
             .andExpect(jsonPath("$.scopes").value(contains("uc-os:connect")));
 
-        String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").param("client_id", "uc-os").param("state", query(consentPage, "state"))
+        String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", "uc-os").param("state", query(consentPage, "state"))
                 .param("scope", "uc-os:connect").with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.redirectUri");
         assertThat(back).startsWith(CALLBACK + "?code=");
@@ -128,6 +132,14 @@ class FirstPartyClientIntegrationTests {
                 .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256").with(user(owner.id(), false)))
             .andReturn().getResponse().getRedirectedUrl();
         assertThat(redirect).startsWith("https://copy.example/cb?").contains("error=invalid_scope");
+        // #1026: nor one Clubroom doesn't have; it's refused, never hidden at consent and granted
+        String made = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
+                .queryParam("redirect_uri", "https://copy.example/cb").queryParam("scope", "forum:read dms:read").queryParam("state", "st")
+                .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256").with(user(owner.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        assertThat(made).startsWith("https://copy.example/cb?").contains("error=invalid_scope");
+        mvc.perform(get("/api/oauth/consent").param("client_id", clientId).param("scope", "forum:read dms:read").with(user(owner.id(), false)))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("UNKNOWN_SCOPE"));
         mvc.perform(get("/api/me/apps").with(user(owner.id(), false))).andExpect(jsonPath("$[*].name").value(contains("Copycat")));
     }
 

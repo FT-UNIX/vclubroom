@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/shared/lib/utils";
-import { type CustomEmojiItem, EmojiGlyph, useCustomEmoji } from "./customEmoji";
+import { type CustomEmojiItem, EmojiGlyph, useCustomEmoji, emojiToken } from "./customEmoji";
+import { useAnnounceCount } from "@/shared/lib/announce";
 
 /**
  * ":" autocomplete for the place's custom emoji (E39-S03), like mentions: after ":" and 2 characters, up to 6 of the
@@ -30,10 +31,11 @@ export function useEmojiAutocomplete<T extends HTMLTextAreaElement | HTMLInputEl
       .slice(0, 6)
     : [];
   const open = options.length > 0;
+  useAnnounceCount(options.length);
 
   function pick(item: CustomEmojiItem) {
     if (!query) return;
-    const before = value.slice(0, query.start) + `:${item.name}: `;
+    const before = value.slice(0, query.start) + `${emojiToken(item.name)} `;
     setValue(before + value.slice(query.start + 1 + query.text.length));
     setQuery(null);
     requestAnimationFrame(() => { ref.current?.focus(); ref.current?.setSelectionRange(before.length, before.length); });
@@ -71,10 +73,12 @@ export function useEmojiAutocomplete<T extends HTMLTextAreaElement | HTMLInputEl
   };
 
   const list = open ? (
-    <ul id={listId} role="listbox" aria-label="Emoji" className="max-w-sm rounded-md border bg-popover p-1 text-sm shadow-md">
+    <ul id={listId} role="listbox" aria-label="Emoji"
+        // PW-73 (#1074): capped, scrolling inside, so it never grows over the chat's header with the keyboard up
+        className="max-h-[min(40vh,calc(var(--vv-height,100dvh)*0.4))] max-w-sm overflow-y-auto overscroll-contain rounded-md border bg-popover p-1 text-sm shadow-md">
       {options.map((item, i) => (
         <li key={item.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
-            className={cn("flex items-center gap-2 rounded px-2 py-1", i === active && "bg-accent")}
+            className={cn("flex cursor-pointer items-center gap-2 rounded px-2 py-1 pointer-coarse:min-h-11", i === active && "bg-accent")}
             onMouseDown={(event) => { event.preventDefault(); pick(item); }}>
           <EmojiGlyph item={item} className="size-8" />
           <span className="truncate font-mono">:{item.name}:</span>

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.participants (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)\n         ON CONFLICT (conversation_id, user_id) DO UPDATE\n         SET left_at = NULL, joined_at = EXCLUDED.joined_at, last_read_message_id = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dc9e772493c5ef78ad7ccc24dbdc9e20c4fe424b99610ddef1d19187091467c6"
+}

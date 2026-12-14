@@ -76,7 +76,8 @@ class AuditIntegrationTests {
 
         asAdmin(post("/api/admin/clubs/{id}/approve", clubId), "").andExpect(status().isOk());
         asAdmin(post("/api/admin/clubs/{id}/approve", clubId), "").andExpect(status().is4xxClientError());   // fails: no second entry
-        asAdmin(delete("/api/admin/users/{id}/tokens", ana.id()).param("reason", "Leaked token"), "").andExpect(status().isNoContent());
+        asAdmin(delete("/api/admin/users/{id}/tokens", ana.id()), "{\"reason\":\"Leaked token\"}")   // #496: the body
+            .andExpect(status().isNoContent());
         String topic = com.jayway.jsonpath.JsonPath.read(asAdmin(post("/api/admin/community/topics"),
             "{\"name\":\"Audit " + TestRequests.suffix() + "\"}").andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
         asAdmin(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/community/topics/{id}", topic),

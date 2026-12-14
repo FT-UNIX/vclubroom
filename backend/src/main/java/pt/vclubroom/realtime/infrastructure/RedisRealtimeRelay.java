@@ -26,8 +26,11 @@ class RedisRealtimeRelay implements MessageListener {
     private final ObjectMapper objectMapper;
     private final org.springframework.beans.factory.ObjectProvider<SimpUserRegistry> sockets;
 
+    private final LiveAccessInterceptor liveAccess;
+
     RedisRealtimeRelay(SimpMessagingTemplate messagingTemplate, ObjectMapper objectMapper,
-                       org.springframework.beans.factory.ObjectProvider<SimpUserRegistry> sockets) {
+                       org.springframework.beans.factory.ObjectProvider<SimpUserRegistry> sockets, LiveAccessInterceptor liveAccess) {
+        this.liveAccess = liveAccess;
         this.messagingTemplate = messagingTemplate;
         this.objectMapper = objectMapper;
         this.sockets = sockets;
@@ -52,7 +55,17 @@ class RedisRealtimeRelay implements MessageListener {
         }
     }
 
-    /** #1334: this instance's users with the topic open, once each, minus the excepted, on their own destination. */
+    private boolean mayRead(java.security.Principal user, String sessionId, String topic) {
+        return user instanceof org.springframework.security.core.Authentication auth
+            && auth.getPrincipal() instanceof pt.vclubroom.shared.security.AuthenticatedUser who
+            && liveAccess.mayRead(sessionId, who, topic);                        // cached per socket and topic
+    }
+
+    /**
+     * #1334: this instance's users with the topic open, once each, minus the excepted, on their own destination; #1522
+     * (NIT): only those who may still read the topic. A /user/ queue skips the live re-check that topics get, so
+     * someone removed from the space since subscribing would otherwise keep receiving (who's typing, say).
+     */
     private void toLocalSubscribers(String topic, JsonNode except, String destination, JsonNode envelope) {
         SimpUserRegistry registry = sockets.getIfAvailable();
         if (registry == null) {
@@ -60,9 +73,15 @@ class RedisRealtimeRelay implements MessageListener {
         }
         java.util.Set<String> skip = new java.util.HashSet<>();
         except.forEach(id -> skip.add(id.asText()));
+        java.util.Map<String, org.springframework.messaging.simp.user.SimpSession> users = new java.util.LinkedHashMap<>();
         registry.findSubscriptions(s -> topic.equals(s.getDestination())).stream()
-            .map(SimpSubscription::getSession).map(session -> session.getUser().getName())
-            .distinct().filter(user -> !skip.contains(user))
-            .forEach(user -> messagingTemplate.convertAndSendToUser(user, destination, envelope));
+            .map(SimpSubscription::getSession)
+            .filter(session -> session.getUser().getPrincipal() != null)
+            .forEach(session -> users.putIfAbsent(session.getUser().getName(), session));
+        users.forEach((name, session) -> {
+            if (!skip.contains(name) && mayRead(session.getUser().getPrincipal(), session.getId(), topic)) {
+                messagingTemplate.convertAndSendToUser(name, destination, envelope);
+            }
+        });
     }
 }

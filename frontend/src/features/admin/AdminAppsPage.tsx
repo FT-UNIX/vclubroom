@@ -8,7 +8,9 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useState } from "react";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useAdminApps, useTrustApp } from "./api";
+import { Loading } from "@/shared/ui/Loading";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * Admin › Apps (E31-S03): every app people registered for "Sign in with Clubroom". U-23: every app asks for
@@ -18,12 +20,14 @@ export function AdminAppsPage() {
   const appsQuery = useAdminApps();
   const { data: apps, isPending } = appsQuery;
   const trust = useTrustApp();
-  const [verifying, setVerifying] = useState<{ id: string; name: string } | null>(null);
+  // #496: both directions ask why, for the audit log
+  const [verifying, setVerifying] = useState<{ id: string; name: string; trusted: boolean } | null>(null);
   return (
     <>
       <PageHeader title="Apps" level={2}
-                  description="Apps people registered to sign in with Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
-      {isPending ? <Skeleton className="h-32" /> : failedLoad(appsQuery, "the apps") ?? (!apps?.length ? (
+                  description="Apps people registered to log in with Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
+      {/* #1064 AC-6: a failed load never reads as "No apps yet" */}
+      {isPending ? <Loading label="Loading apps…"><Skeleton className="h-32" /></Loading> : failedLoad(appsQuery, "the apps") ?? (!apps?.length ? (
         <EmptyState icon={AppWindowIcon} title="No apps yet" description="Apps registered in Settings › Your apps show up here." />
       ) : (
         <ul aria-label="Apps" className="divide-y rounded-xl border">
@@ -33,24 +37,21 @@ export function AdminAppsPage() {
                 <p className="font-medium">{app?.name} {app?.trusted && <Badge variant="secondary">Verified</Badge>}</p>
                 <p className="break-all text-xs text-muted-foreground">{app?.clientId} · {app?.redirectUris?.join(", ")}</p>
               </div>
-              <Button variant="outline" size="sm" disabled={trust.isPending}
-                      onClick={() => app?.trusted
-                        ? trust.mutate({ appId: app?.id ?? "", trusted: false }, {
-                            onSuccess: () => toast.success(`${app?.name} isn't verified any more`),
-                            onError: (e) => toast.error(e.message),
-                          })
-                        : setVerifying({ id: app?.id ?? "", name: app?.name ?? "" })}>
+              <Button variant="outline" size="sm" onClick={() => setVerifying({ id: app?.id ?? "", name: app?.name ?? "", trusted: !app?.trusted })}>
                 {app?.trusted ? "Remove Verified" : "Mark as Verified"}
               </Button>
             </li>
           ))}
         </ul>
       ))}
-      <ConfirmDialog open={verifying !== null} tone="default" title={`Mark ${verifying?.name} as Verified?`}
-                     description="Verified only shows people that admins checked this app. It doesn't share anything more."
-                     confirmLabel="Mark as Verified" onClose={() => setVerifying(null)}
-                     onConfirm={() => trust.mutateAsync({ appId: verifying?.id ?? "", trusted: true })
-                       .then(() => toast.success(`${verifying?.name} is verified`))} />
+      <ConfirmDialog action={verifying?.trusted ? "mark the app verified" : "remove Verified"} open={verifying !== null} tone="default" withReason
+                     title={verifying?.trusted ? `Mark ${isolate(verifying.name)} as Verified?` : `Remove Verified from ${isolate(verifying?.name)}?`}
+                     description={verifying?.trusted
+                       ? "Verified only shows people that admins checked this app. It doesn't share anything more."
+                       : "People no longer see the Verified mark when it asks for access."}
+                     confirmLabel={verifying?.trusted ? "Mark as Verified" : "Remove Verified"} onClose={() => setVerifying(null)}
+                     onConfirm={(reason) => trust.mutateAsync({ appId: verifying?.id ?? "", trusted: !!verifying?.trusted, reason: reason ?? "" })
+                       .then(() => toast.success(verifying?.trusted ? `${isolate(verifying.name)} is verified` : `${isolate(verifying?.name)} isn't verified any more`))} />
     </>
   );
 }

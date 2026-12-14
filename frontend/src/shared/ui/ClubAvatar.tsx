@@ -17,7 +17,8 @@ export function ClubAvatar({ name, url, size = "default", alt = "", shape = "cir
     <Avatar size={size} data-shape={shape}
             className={shape === "square" ? "rounded-[22%] after:rounded-[22%] [&>*]:rounded-[22%]" : undefined}>
       {url && <AvatarImage src={url} alt={alt} />}
-      <AvatarFallback>{initials || "?"}</AvatarFallback>
+      {/* R7F-1: the name is next to it, so "AS Ana Silva" reads "Ana Silva" */}
+      <AvatarFallback aria-hidden="true">{initials || "?"}</AvatarFallback>
     </Avatar>
   );
 }

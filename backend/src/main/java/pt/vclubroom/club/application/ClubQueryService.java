@@ -24,7 +24,11 @@ public class ClubQueryService {
     private final ClubDetailsAssembler assembler;
     private final pt.vclubroom.club.spi.ClubOwnerDirectory owners;
 
-    public ClubQueryService(ClubRepository clubs, ClubDetailsAssembler assembler, pt.vclubroom.club.spi.ClubOwnerDirectory owners) {
+    private final pt.vclubroom.club.spi.ClubManagementGuard guard;
+
+    public ClubQueryService(ClubRepository clubs, ClubDetailsAssembler assembler, pt.vclubroom.club.spi.ClubOwnerDirectory owners,
+                            pt.vclubroom.club.spi.ClubManagementGuard guard) {
+        this.guard = guard;
         this.owners = owners;
         this.clubs = clubs;
         this.assembler = assembler;
@@ -38,7 +42,7 @@ public class ClubQueryService {
                 .or(() -> clubs.findIdByAlias(idOrSlug).flatMap(clubs::findWithErasById)))      // an old address (E04-S05)
             .filter(c -> c.isVisibleTo(actor.userId(), actor.admin()))
             .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
-        return assembler.toDetails(club);
+        return assembler.toDetails(club).withBlocked(guard.isBlocked(club.id(), actor.userId()));
     }
 
     /** The actor's own requests that are still waiting or were rejected (with the reason), newest first. */

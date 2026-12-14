@@ -25,5 +25,15 @@ cat > deploy/seaweedfs/s3.prod.json <<JSON
   ]
 }
 JSON
-chmod 644 deploy/seaweedfs/s3.prod.json       # read by the SeaweedFS container user
-echo "wrote deploy/seaweedfs/s3.prod.json"
+# #1547: readable by the SeaweedFS container's user only. Its entrypoint drops to seaweed (uid 1000), so the file is
+# 600 when it can be that uid's: written by uid 1000 (the deploy user on our servers), or chowned by root. Otherwise it
+# stays world-readable (any local user could read the secret) and says so in the system log only: deploy.sh shows
+# this script's output, and its output mustn't change.
+file=deploy/seaweedfs/s3.prod.json
+if [ "$(id -u)" = 1000 ] || chown 1000:1000 "$file" 2>/dev/null; then
+  chmod 600 "$file"
+else
+  chmod 644 "$file"
+  logger -t clubroom-deploy "$file is readable by every local user: run render-s3-config.sh as uid 1000 (or root)" 2>/dev/null || true
+fi
+echo "wrote $file"

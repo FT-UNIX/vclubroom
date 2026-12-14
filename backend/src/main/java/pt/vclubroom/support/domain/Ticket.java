@@ -32,6 +32,9 @@ public class Ticket {
     @Column(name = "contact_email")
     private String contactEmail;
 
+    @Column(name = "cant_log_in_reason")
+    private String cantLogInReason;                               // #1251: LOST_42, NO_PASSWORD, FORGOT_PASSWORD or OTHER
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TicketType type;
@@ -95,9 +98,11 @@ public class Ticket {
     }
 
     /** E37-S06: from someone who can't sign in; the team answers by email. */
-    public static Ticket openCantLogIn(long number, String title, String description, String contactEmail, Instant now) {
+    public static Ticket openCantLogIn(long number, String title, String description, String contactEmail, String reason,
+                                       Instant now) {
         Ticket t = open(number, null, TicketType.CANT_LOG_IN, title, description, null, null, now);
         t.contactEmail = contactEmail;
+        t.cantLogInReason = reason;
         return t;
     }
 

@@ -35,6 +35,16 @@ afterEach(() => {
 });
 
 describe("CommunityTab (E32-S01)", () => {
+  it("opens a linked room, and says when a linked room isn't there (#1080)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/community/topics" ? topics
+      : { items: [], nextBefore: null } })) as never);
+    renderAt(`/community?room=${topics[1]!.slug}&message=7`, <CommunityTab />, "/community");
+    expect((await screen.findAllByLabelText("Help room", {}, { timeout: 3000 })).length).toBeGreaterThan(0);   // the room, in Chat
+    cleanup();
+    renderAt("/community?room=gone&message=7", <CommunityTab />, "/community");
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("This message isn't available."));
+  });
+
   it("lists everyone's posts, filters by topic, and posts in the chosen topic", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string, init?: { params?: { query?: { topic?: string } } }) =>
       Promise.resolve({ data: path === "/api/community/topics" ? topics

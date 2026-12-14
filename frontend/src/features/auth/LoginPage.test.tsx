@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
+import { renderToStaticMarkup } from "react-dom/server";
 import { LoginPage } from "./LoginPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
@@ -27,12 +28,35 @@ function renderLogin(path = "/login", me: object | null = null, waiting = false)
 }
 
 function submit(username: string, password: string) {
-  fireEvent.change(screen.getByLabelText("Username"), { target: { value: username } });
+  fireEvent.change(screen.getByLabelText("Clubroom name"), { target: { value: username } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
   fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
 }
 
+describe("LoginPage before its code has loaded (#1564)", () => {
+  it("posts the password form, never a GET with the password in the address, and says what works without JavaScript", () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["me"], null);
+    queryClient.setQueryData(["auth", "two-factor"], false);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={queryClient}><TestRouter url="/login" path="/login"><LoginPage /></TestRouter></QueryClientProvider>,
+    );
+    const form = /<form[^>]*>/.exec(html)?.[0] ?? "";
+    expect(form).toContain('method="post"');
+    expect(form).not.toContain("action=");                              // the same address, ?returnTo= included
+    expect(html).toContain("Clubroom needs JavaScript to log in.");
+    expect(html).toContain('href="/oauth2/authorization/fortytwo"');
+  });
+});
+
 describe("LoginPage", () => {
+  it("after logging out of 42, says to log out of 42 intra too on someone else's device (SD-5, U-175 C)", async () => {
+    renderLogin("/login?loggedOut=42");
+    expect((await screen.findByText(/Logged in on someone else's device\? Also log out of/)).textContent)
+      .toBe("Logged in on someone else's device? Also log out of 42 intra.");
+    expect(screen.getByRole("link", { name: "42 intra" }).getAttribute("href")).toBe("https://intra.42.fr");
+  });
+
   it("says once that this tab followed a logout in another (F408-3)", async () => {
     sessionStorage.setItem("clubroom:logged-out-elsewhere", "1");
     renderLogin();
@@ -62,6 +86,18 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("link", { name: "Can't log in?" })).toBeNull();
   });
 
+  it("says Clubroom was updated only to someone whose old login the cut ended (RD-2, AN-1)", () => {
+    renderLogin("/login?ended=update");
+    expect(screen.getByText("We've updated Clubroom. Log in again to carry on.")).toBeTruthy();
+    cleanup();
+    renderLogin("/login?ended=1");
+    expect(screen.getByText("Your session ended. Log in again to carry on.")).toBeTruthy();
+    expect(screen.queryByText(/We've updated Clubroom/)).toBeNull();
+    cleanup();
+    renderLogin("/login");
+    expect(screen.queryByText(/We've updated Clubroom|Your session ended/)).toBeNull();      // a normal visit says nothing
+  });
+
   it("shows only the Piscine notice, even with another reason in the address", () => {
     renderLogin("/login?failure=piscine&error=unavailable");
     expect(screen.getAllByRole("status").filter((region) => region.textContent)).toHaveLength(1);   // F408-3's stays empty
@@ -71,7 +107,7 @@ describe("LoginPage", () => {
   it("validates the form before calling the API", async () => {
     renderLogin();
     fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
-    expect(await screen.findByText("Enter your username.")).toBeTruthy();
+    expect(await screen.findByText("Enter your Clubroom name.")).toBeTruthy();
     expect(api.POST).not.toHaveBeenCalled();
   });
 
@@ -79,7 +115,7 @@ describe("LoginPage", () => {
     vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(401, { status: 401, code: "INVALID_CREDENTIALS" }));
     renderLogin();
     submit("admin", "wrong");
-    expect(await screen.findByText("Invalid username or password.")).toBeTruthy();
+    expect(await screen.findByText("That Clubroom name or password isn't right.")).toBeTruthy();
   });
 
   it("says too many tries when the proxy's login limit answers (DZ-6), and the shared words otherwise", async () => {
@@ -125,7 +161,7 @@ describe("LoginPage", () => {
     submit("ada", "right-password");
 
     expect(await screen.findByText("code page")).toBeTruthy();
-    expect(screen.queryByText("Invalid username or password.")).toBeNull();
+    expect(screen.queryByText("That Clubroom name or password isn't right.")).toBeNull();
   });
 
   it("sends a sign-in that waits for a code back to the code page", async () => {

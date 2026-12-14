@@ -2,25 +2,34 @@ import { InboxIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatDate, formatDayLabel } from "@/shared/lib/dates";
+import { formatDate } from "@/shared/lib/dates";
+import { untilText } from "./untilText";
 import { UserPicker } from "@/features/membership";
 import type { components } from "@/shared/api/schema";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
-import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
+import { AUDIT_REASON, ConfirmDialog, REASON_MISSING, useLastNonNull } from "@/shared/ui/ConfirmDialog";
+import { overLimitError, textLength } from "@/shared/ui/CharacterCount";
+import { Field, FieldLabel } from "@/shared/ui/field";
+import { Textarea } from "@/shared/ui/textarea";
+
+/** PT-31, #496: an audit reason takes up to 500 characters. */
+const AUDIT_REASON_LIMIT = 500;
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
+import { Loading } from "@/shared/ui/Loading";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type AdminClub, type ClubStatusFilter, archiveConsequences, restoreUntil, useAdminClubs, useArchiveClub, useArchivePreview, useAssignOwner, useOwnerlessClubs, useRestoreClub,
 } from "./api";
+import { isolate } from "@/shared/lib/bidi";
 
 type UserSummary = components["schemas"]["UserSummary"];
 
@@ -68,7 +77,7 @@ export function AdminClubsPage() {
           <TabsTrigger value="OWNERLESS">No owner{orphanCount > 0 && ` (${orphanCount})`}</TabsTrigger>
         </TabsList>
       </Tabs>
-      {isPending && <Skeleton className="h-24" />}
+      {isPending && <Loading label="Loading clubs…"><Skeleton className="h-24" /></Loading>}
       {failedLoad(shown, "the clubs")}
       {data?.items?.length === 0 && <EmptyState icon={InboxIcon} title={ownerlessOnly ? "Every club has an owner." : EMPTY[status] ?? "No clubs with this status"} />}
       <div className="space-y-2">
@@ -78,6 +87,8 @@ export function AdminClubsPage() {
               <div>
                 <Link to={`/c/${club.slug}`} className="font-medium hover:underline">{club.name}</Link>
                 {club.createdAt && <p className="text-xs text-muted-foreground">Created {formatDate(club.createdAt)}</p>}
+                {/* CL-4 (#1064): a turned-down club shows why */}
+                {club.status === "REJECTED" && club.reviewNote && <p className="text-sm text-muted-foreground">Turned down: {club.reviewNote}</p>}
               </div>
               <div className="flex items-center gap-2">
                 {club.ownerless && <Badge variant="destructive">No owner</Badge>}
@@ -96,6 +107,10 @@ export function AdminClubsPage() {
                     <span id={`restore-until-${club.id}`} className="text-xs text-muted-foreground">{untilText(restoreUntil(club)!)}</span>
                   </span>
                 )}
+                {/* CL-4 (#1064): a pending club is decided on To approve, one tap away, not a dead end here */}
+                {club.status === "PENDING_APPROVAL" && (
+                  <Link to="/admin/approvals" className={buttonVariants({ variant: "outline", size: "sm" })}>Review</Link>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -109,21 +124,16 @@ export function AdminClubsPage() {
 }
 
 /** "Until Sat 9 Jan" ("Until today" on the last day). */
-function untilText(at: Date): string {
-  const day = formatDayLabel(at);
-  // F371-1: mid-sentence, "today" and "tomorrow" are lower case; a weekday or a date keeps its capital
-  return `Until ${day === "Today" || day === "Tomorrow" ? day.toLowerCase() : day}`;
-}
 
 /** CM2-7 (#1206): an archive done by mistake, undone within 30 days. */
 function RestoreDialog({ club, onClose }: { club: AdminClub | null; onClose: () => void }) {
   const restore = useRestoreClub();
   const shown = useLastNonNull(club);
   return (
-    <ConfirmDialog open={club !== null} onClose={onClose} title={`Restore ${shown?.name}?`}
+    <ConfirmDialog action="restore the club" open={club !== null} onClose={onClose} title={`Restore ${isolate(shown?.name)}?`}
                    description="It opens again as it was, with the same owners and the same era. Events cancelled by the archive stay cancelled."
                    confirmLabel="Restore club" busyLabel="Restoring…" withReason
-                   onConfirm={(reason) => restore.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" }).then(() => { toast.success(`${shown?.name} is open again.`); })} />
+                   onConfirm={(reason) => restore.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" }).then(() => { toast.success(`${isolate(shown?.name)} is open again.`); })} />
   );
 }
 
@@ -132,13 +142,16 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
   const { data: preview } = useArchivePreview(club?.id);
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
+    <ConfirmDialog action="archive the club" open={club !== null} onClose={onClose} title={`Archive ${isolate(shown?.name)}?`}
                    // CM2-7 (#1206): who hears about it, with the server's counts once they're in
                    description={`Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. ${archiveConsequences(preview)}`}
                    reason={{ label: "Reason", hint: "Shown on the club page.", required: true }}
                    confirmLabel="Archive club" busyLabel="Archiving…"
-                   onConfirm={(reason) => archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                     .then(() => { toast.success(`${shown?.name} was archived.`); })} />
+                   onConfirm={(reason) => {
+                     const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
+                     return archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
+                       .then(() => { toast.success(`${name} was archived.`); });
+                   }} />
   );
 }
 
@@ -146,16 +159,26 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
 function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () => void }) {
   const assign = useAssignOwner();
   const [person, setPerson] = useState<UserSummary | null>(null);
+  const [reason, setReason] = useState("");                         // #496: every power action says why
+  const [reasonError, setReasonError] = useState<string | null>(null);
 
   function close() {
     setPerson(null);
+    setReason("");
+    setReasonError(null);
     onClose();
   }
 
   function onConfirm() {
-    assign.mutate({ clubId: club!.id!, userId: person!.id! }, {
+    const problem = !reason.trim() ? REASON_MISSING : overLimitError(textLength(reason.trim()), AUDIT_REASON_LIMIT);
+    if (problem) {
+      setReasonError(problem);
+      document.getElementById("owner-reason")?.focus();
+      return;
+    }
+    assign.mutate({ clubId: club!.id!, userId: person!.id!, reason: reason.trim() }, {
       onSuccess: () => {
-        toast.success(`${person!.displayName ?? person!.login} now owns ${club!.name}.`);
+        toast.success(`${isolate(person!.displayName ?? person!.login)} now owns ${isolate(club!.name)}.`);
         close();
       },
       onError: (error) => toast.error(error.message),
@@ -166,16 +189,27 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
     <Dialog open={club !== null} onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Find an owner for {club?.name}</DialogTitle>
+          <DialogTitle>Find an owner for <bdi>{club?.name}</bdi></DialogTitle>
           <DialogDescription>
             Nobody owns this club, so nobody can manage it. Pick one of its members (a moderator is a good choice). They
             become an owner straight away, and the change goes in the audit log.
           </DialogDescription>
         </DialogHeader>
         {club?.id && <UserPicker label="Search the club's members" clubId={club.id} includeOwners value={person} onChange={setPerson} />}
+        {person && (
+          <p className="text-sm">They get every power in the club. {(person.displayName ?? person.login ?? "They").split(" ")[0]} and <bdi>{club?.name}</bdi>'s owners are told.</p>
+        )}
+        <Field>
+          <FieldLabel htmlFor="owner-reason">{AUDIT_REASON.label} (required)</FieldLabel>
+          <Textarea id="owner-reason" rows={2} placeholder={AUDIT_REASON.placeholder} value={reason} aria-required aria-invalid={!!reasonError || undefined}
+                    aria-describedby={reasonError ? "owner-reason-error owner-reason-hint" : "owner-reason-hint"}
+                    onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />
+          {reasonError && <p id="owner-reason-error" className="text-xs font-medium text-destructive-ink">{reasonError}</p>}
+          <p id="owner-reason-hint" className="text-xs text-muted-foreground">{AUDIT_REASON.hint}</p>
+        </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={close}>Cancel</Button>
-          <Button disabled={!person || assign.isPending} onClick={onConfirm}>Make owner</Button>
+          <Button disabled={!person} busy={assign.isPending} onClick={onConfirm}>Make owner</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

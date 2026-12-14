@@ -15,7 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { type ClubEvent, useEditEvent, useScheduleEvent } from "./api";
 import { emptyEventForm, eventFormSchema, eventToForm, toEditRequest, toEventRequest, type EventFormValues } from "./eventForm";
-import { failureText } from "@/shared/api/errors";
+import { showServerErrors } from "@/shared/api/formErrors";
+import { ApiError } from "@/shared/api/errors";
 
 /** R-06: an event is seen by whoever can read its space. The hint says who that is before publishing. */
 const AUDIENCE: Record<string, string> = {
@@ -37,7 +38,7 @@ export function EventDialog({ clubId, event, open, onOpenChange }: {
   // Mounted only while open, so each opening starts from fresh values.
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         {open && <EventForm clubId={clubId} event={event} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -47,7 +48,8 @@ export function EventDialog({ clubId, event, open, onOpenChange }: {
 function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEvent; onDone: () => void }) {
   const navigate = useNavigate();
   // load-state: picker options in a form
-  const { data: spaces = [] } = useClubSpaces(clubId);
+  const spacesQuery = useClubSpaces(clubId);
+  const { data: spaces = [] } = spacesQuery;
   const openSpaces = spaces.filter((space) => !space.archived);
   const schedule = useScheduleEvent(clubId);
   const edit = useEditEvent(event?.id ?? "");
@@ -55,7 +57,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
   const form = useForm<EventFormValues>({
     resolver: zodResolver(eventFormSchema),
     defaultValues: event ? eventToForm(event) : emptyEventForm(openSpaces[0]?.id ?? ""),
-    mode: "onTouched",
+    mode: "onSubmit",
   });
   const { errors } = form.formState;
   const spaceId = form.watch("spaceId");
@@ -82,7 +84,11 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
     } catch (error) {
       // FC2-7: the failure in our words, never an exception's own message
       const action = event ? "save the event" : "schedule the event";
-      form.setError("root", { message: failureText(error, { action }).text || `Couldn't ${action}. Check the form and try again.` });
+      // EV-4 (#1585): a 403 here means the space no longer lets them; everything typed stays in the dialog
+      const refused = error instanceof ApiError && error.status === 403;
+      const root = refused ? "You can't schedule events in this space any more." : undefined;
+      if (refused) void spacesQuery.refetch();             // P1585-2: the picker shows where they still can, without closing
+      showServerErrors(form, error, action, { root });     // #1146 (FC2-4): on the fields where they belong, else at the form
     }
   });
 
@@ -163,12 +169,13 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
           </Field>
         )}
       </FieldGroup>
-      <FieldError errors={[errors.root]} />
-      <DialogFooter>
+      {/* PH-3 (#1585): the failure sits in the sticky footer, above the buttons, so it shows with the keyboard up */}
+      <DialogFooter className="sm:flex-wrap">
         <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
         <Button type="submit" disabled={form.formState.isSubmitting || cover.uploading}>
           {cover.uploading ? "Uploading…" : event ? "Save changes" : "Schedule event"}
         </Button>
+        <FieldError errors={[errors.root]} className="order-last w-full sm:order-first sm:basis-full" />
       </DialogFooter>
     </form>
   );

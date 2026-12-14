@@ -22,8 +22,9 @@ import { useSecondFactorWaiting } from "./SecondFactorPage";
 import { useMe } from "./useMe";
 import { LOGGED_OUT_ELSEWHERE } from "@/shared/lib/signedInAs";
 
+
 const loginSchema = z.object({
-  username: z.string().check(z.trim(), z.minLength(1, "Enter your username.")),
+  username: z.string().check(z.trim(), z.minLength(1, "Enter your Clubroom name.")),
   password: z.string().check(z.minLength(1, "Enter your password.")),
 });
 
@@ -44,8 +45,12 @@ export function LoginPage() {
   // The design lead: when it's there, it's the only notice on the page.
   const piscine = params.get("failure") === "piscine";
   const notice = loggedOutElsewhere ? "You logged out in another tab."
-    : params.get("ended") === "1" && !params.has("error") && !piscine ? "Your session ended. Log in again to carry on." : "";
+    : params.has("error") || piscine ? ""
+    // RD-2 (#1236, AN-1): only for someone whose old login the 1.5.0 cut just ended; a normal visit says nothing
+    : params.get("ended") === "update" ? "We've updated Clubroom. Log in again to carry on."
+    : params.get("ended") === "1" ? "Your session ended. Log in again to carry on." : "";
   const failure = piscine || params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
+  const loggedOut = params.get("loggedOut");                      // SD-3: "1", or "42" after Log in with 42
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
 
   if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
@@ -65,6 +70,18 @@ export function LoginPage() {
         <Duck pose="idle" size={80} />
         <p className="font-display text-[34px] leading-none">Come on in</p>
       </div>
+      {loggedOut && (
+        <div role="status" className="mb-4 rounded-xl border bg-card p-3 text-sm">
+          <p className="font-semibold">You've logged out.</p>
+          {/* SD-5: logging out of Clubroom leaves the browser logged in to 42, where "Log in with 42" goes straight through */}
+          {loggedOut === "42" && (
+            <p className="mt-1 text-muted-foreground">
+              Logged in on someone else's device? Also log out of{" "}
+              <a href="https://intra.42.fr" target="_blank" rel="noopener noreferrer" className="font-semibold text-link hover:underline">42 intra</a>.
+            </p>
+          )}
+        </div>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">Log in to Clubroom</CardTitle>
@@ -107,6 +124,8 @@ export function LoginPage() {
           </div>
           <LocalLoginForm returnTo={returnTo} focusPassword={!!failure?.focusPassword} />
           <p className="text-center text-sm text-muted-foreground">Can't log in? <Link to="/cant-log-in" className="text-link underline underline-offset-4">Contact support</Link></p>
+          {/* #1593: what logging in shares, before anyone does (privacy-page.md: linked from Log in) */}
+          <p className="text-center text-sm text-muted-foreground"><Link to="/privacy" className="text-link underline underline-offset-4">Privacy</Link></p>
         </CardContent>
       </Card>
     </div>
@@ -135,17 +154,25 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
       // offline, or our side (a 5xx)
       form.setError("root", {
         message: error instanceof ApiError && error.status === 401
-          ? "Invalid username or password."
+          ? "That Clubroom name or password isn't right."
           : failureText(error, { action: "log in" }).text,
       });
     }
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate>
+    // #1564: method="post", so a submit before the page's code has loaded never puts the password in the address (a
+    // GET /login?username=…&password=…). No action: it posts to this very address, so ?returnTo= stays, and changes
+    // nothing without code
+    <form method="post" onSubmit={onSubmit} noValidate>
+      <noscript>
+        <p className="mb-3 text-sm">
+          Clubroom needs JavaScript to log in. Use <a href="/oauth2/authorization/fortytwo" className="text-link underline underline-offset-4">Log in with 42</a>, or turn JavaScript on.
+        </p>
+      </noscript>
       <FieldGroup>
         <Field data-invalid={!!errors.username}>
-          <FieldLabel htmlFor="username">Username</FieldLabel>
+          <FieldLabel htmlFor="username">Clubroom name</FieldLabel>
           <Input id="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!errors.username} {...form.register("username")} />
           <FieldError errors={[errors.username]} />
         </Field>

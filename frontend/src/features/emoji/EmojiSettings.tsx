@@ -17,6 +17,7 @@ import { emojiKeys } from "./keys";
 import { EmojiImage } from "./EmojiImage";
 import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from "./prepare";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { emojiToken } from "@/shared/ui/customEmoji";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -59,6 +60,7 @@ export function EmojiSettings({ clubId, setName = "This club" }: { clubId: strin
           {clubId ? `${setName} has ${max} emoji, the most a club can have.` : `${setName} has ${max} emoji, the most it can have.`} Remove one to add another.
         </p>
       )}
+      {/* #1064 AC-6: a failed load never reads as "No emoji yet" */}
       {isPending ? <Skeleton className="h-24" /> : failedLoad(emojiQuery, "the emoji", { compact: true }) ?? (emoji.length === 0 ? (
         <EmptyState icon={SmileIcon} title="No emoji yet" description="Add a picture and give it a :name: people can type." />
       ) : (
@@ -67,15 +69,16 @@ export function EmojiSettings({ clubId, setName = "This club" }: { clubId: strin
             <li key={e.id} className="flex items-center gap-2 rounded-lg border p-2">
               <EmojiImage emoji={e} still className="size-8" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-mono text-sm">:{e.name}:</span>
+                {/* EM-2 (LY-9): a 32-character name wraps, never cut */}
+                <span className="block font-mono text-sm break-all">:{e.name}:</span>
                 {e.addedBy && (
-                  <span className="block truncate text-xs text-muted-foreground">
+                  <span className="block text-xs break-words text-muted-foreground">
                     Added by {e.addedBy.displayName ?? e.addedBy.login}{e.addedAt && ` · ${formatDate(e.addedAt)}`}
                   </span>
                 )}
               </span>
               {data?.canManage && (
-                <Button variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={`Remove :${e.name}:`} onClick={() => setRemoving(e)}>
+                <Button variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={`Remove ${emojiToken(e.name)}`} onClick={() => setRemoving(e)}>
                   <Trash2Icon />
                 </Button>
               )}
@@ -83,7 +86,7 @@ export function EmojiSettings({ clubId, setName = "This club" }: { clubId: strin
           ))}
         </ul>
       ))}
-      <ConfirmDialog open={!!removing} title={`Remove :${removing?.name ?? ""}:?`} confirmLabel="Remove"
+      <ConfirmDialog action="remove the emoji" open={!!removing} title={`Remove ${emojiToken(removing?.name ?? "")}?`} confirmLabel="Remove"
                      description="Where it was used, its name shows instead."
                      onClose={() => setRemoving(null)}
                      onConfirm={() => remove.mutateAsync(removing?.id ?? "").then(() => toast.success("Emoji removed."))} />

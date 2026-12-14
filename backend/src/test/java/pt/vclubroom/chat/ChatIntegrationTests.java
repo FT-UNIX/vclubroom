@@ -97,6 +97,33 @@ class ChatIntegrationTests {
         return ((Number) JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.id")).longValue();
     }
 
+    /** #1522 (NIT): one message sent several times at once (a double tap, a retry racing the first): one message, no 500. */
+    @Test
+    void oneMessageSentSeveralTimesAtOnceIsOneMessage() throws Exception {
+        UUID nonce = UUID.randomUUID();
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(6);
+        try {
+            var start = new java.util.concurrent.CountDownLatch(1);
+            List<java.util.concurrent.Future<org.springframework.mock.web.MockHttpServletResponse>> sends = new java.util.ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                sends.add(pool.submit(() -> {
+                    start.await();
+                    return say(member, "once", nonce).andReturn().getResponse();
+                }));
+            }
+            start.countDown();
+            java.util.Set<Object> ids = new java.util.HashSet<>();
+            for (var send : sends) {
+                var response = send.get(30, java.util.concurrent.TimeUnit.SECONDS);
+                org.assertj.core.api.Assertions.assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(201);
+                ids.add(JsonPath.read(response.getContentAsString(), "$.id"));
+            }
+            org.assertj.core.api.Assertions.assertThat(ids).hasSize(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     @Test
     void historyComesOldestFirstPageByPageAndRetriesNeverDuplicate() throws Exception {
         UUID nonce = UUID.randomUUID();

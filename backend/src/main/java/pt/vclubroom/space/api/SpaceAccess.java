@@ -8,7 +8,7 @@ public record SpaceAccess(UUID spaceId, UUID clubId, int currentEra,
                           boolean canRead, boolean canWrite, boolean canModerate) {
 
     public SpaceAccess requireRead() {
-        if (!canRead) throw new ForbiddenException("SPACE_READ_DENIED", "You cannot read this space.");
+        if (!canRead) throw new ForbiddenException("SPACE_READ_DENIED", "You don't have access to this space. Ask an owner if you need it.");
         return this;
     }
 

@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./schema";
 import { ApiError, type ProblemDetail, waitWords } from "./errors";
+import { noteServerVersion } from "@/shared/lib/appUpdate";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -20,6 +21,31 @@ const csrfMiddleware: Middleware = {
     if (UNSAFE_METHODS.has(request.method)) {
       for (const [name, value] of Object.entries(csrfHeader())) request.headers.set(name, value);
     }
+    return request;
+  },
+};
+
+/**
+ * Whether a request is the app's own doing, not the person's (#1188): polls, refetches on focus, reconnects. The server
+ * doesn't count those as activity, so a tab left open on a shared iMac doesn't keep its session alive forever. A request
+ * within 5 s of a key, a tap, a click or a scroll is the person's; anything later is marked `X-Vc-Background: 1`.
+ */
+const ACTIVE_FOR = 5_000;
+let lastInput = 0;
+if (typeof window !== "undefined") {
+  const noteInput = () => { lastInput = Date.now(); };
+  for (const type of ["keydown", "pointerdown", "wheel", "touchstart", "scroll"]) {
+    window.addEventListener(type, noteInput, { capture: true, passive: true });
+  }
+}
+
+export function isBackground(now = Date.now()): boolean {
+  return now - lastInput > ACTIVE_FOR;
+}
+
+const backgroundMiddleware: Middleware = {
+  async onRequest({ request }) {
+    if (isBackground()) request.headers.set("X-Vc-Background", "1");
     return request;
   },
 };
@@ -61,8 +87,19 @@ async function send(request: Request): Promise<Response> {
   return fetch(request.url, { method: request.method, headers: request.headers, body, credentials: request.credentials, keepalive: true });
 }
 
+/**
+ * UP-1 (EF-4): every answer may say which release the server runs; a different one puts up the update bar. Browser
+ * only: web/'s server client doesn't use it, so one person's request never marks the server's render.
+ */
+const versionMiddleware: Middleware = {
+  async onResponse({ response }) {
+    noteServerVersion(response.headers.get("X-Clubroom-Version"));
+    return response;
+  },
+};
+
 export const api = createClient<paths>({ baseUrl: "", fetch: send }); // same origin: nginx (prod) / Vite proxy (dev)
-api.use(csrfMiddleware, errorMiddleware);
+api.use(csrfMiddleware, backgroundMiddleware, versionMiddleware, errorMiddleware);
 
 /** Call once at startup so the XSRF-TOKEN cookie exists before the first unsafe request. */
 export async function bootstrapCsrf(): Promise<void> {

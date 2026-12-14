@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMe } from "@/features/auth";
 import { ChatThread } from "@/features/chat";
 import { useBlocks } from "@/features/profiles";
@@ -8,13 +8,16 @@ import {
   MAX_MESSAGE_LENGTH, type RoomMessage, type Topic, useCommunityModeration, useDeleteRoomMessage, useEditRoomMessage, useReactToRoomMessage,
   useRemoveRoomMessage, useRoomHistory, useSendRoomMessage,
 } from "./api";
+import { isolate } from "@/shared/lib/bidi";
+import { jumpTo } from "@/shared/lib/jumpTo";
+import { toast } from "sonner";
 
 /**
  * A topic's live room (E32-S02): its history, then new messages as they arrive. Messages by people I blocked are hidden
  * here; the server leaves them out of the history both ways. E58-S05: the shared chat thread, with replies, reactions,
  * edits and attachments as in the other chats.
  */
-export function CommunityRoom({ topic }: { topic: Topic }) {
+export function CommunityRoom({ topic, target }: { topic: Topic; target?: number }) {
   const slug = topic.slug ?? "";
   const { data: me } = useMe();
   const { data: blocks } = useBlocks();
@@ -38,6 +41,11 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   // #1084 (LU-20): once listening, the history asks again, for what was said before the subscription
   useTopic<RoomMessage>(topic.id ? `/topic/community/${topic.id}/messages` : null, (envelope) => keep(envelope.payload),
     { resync: () => void refetch() });
+  // #1255: new and edited messages come per reader on /user/queue/community (so a block keeps them away from both
+  // sides), naming their room; deletions stay on the room's topic. Both may carry a message: keep() keeps one per id.
+  useTopic<RoomMessage & { topicId?: string }>(topic.id ? "/user/queue/community" : null, ({ type, payload }) => {
+    if ((type === "message.created" || type === "message.updated") && payload?.topicId === topic.id) keep(payload);
+  }, { resync: () => void refetch() });
 
   // History pages come newest page first; each page is oldest first. Live copies replace their history copies.
   const messages = useMemo(() => {
@@ -48,18 +56,34 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   }, [data, live, blocked]);
   const mine = (m: RoomMessage) => !!me?.id && m.author?.id === me.id;
 
+  // #1080: a linked message: load older pages until it's there, then bring it into view, highlighted, with focus
+  const reached = useRef(false);
+  useEffect(() => {
+    if (!target || reached.current || isPending || isFetchingNextPage) return;
+    const row = document.getElementById(`message-${target}`);
+    if (row && messages.some((m) => m.id === target && !m.deleted)) {
+      reached.current = true;
+      jumpTo(row);
+    } else if (hasNextPage) {
+      void fetchNextPage();                                      // older than what's loaded
+    } else {
+      reached.current = true;
+      toast("This message isn't available.");                    // deleted, removed again, or from someone blocked
+    }
+  }, [target, messages, isPending, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
   // IV2-3: a failed load says so with Try again, never "No messages yet"
   const failed = failedLoad(history, "the room's messages");
   if (failed) return failed;
   return (
     // One thread per room (#951): its draft, reply and unsent messages stay its own
-    <ChatThread key={slug} label={`${topic.name} room`} me={me ?? undefined} messages={messages} loading={isPending} resetKey={slug}
+    <ChatThread key={slug} label={`${isolate(topic.name)} room`} me={me ?? undefined} messages={messages} loading={isPending} resetKey={slug}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
                 // R7F-3: no whole-list live region; the thread's one announcer reads new messages (AO-3)
-                scrollProps={{ "aria-label": `${topic.name} room` }}
-                announceWhere={`in the ${topic.name} room`}
+                scrollProps={{ "aria-label": `${isolate(topic.name)} room` }}
+                announceWhere={`in the ${isolate(topic.name)} room`}
                 write={{
-                  replies: true, attachments: true, placeholder: `Message ${topic.name}…`, maxLength: MAX_MESSAGE_LENGTH,
+                  replies: true, attachments: true, placeholder: `Message ${isolate(topic.name)}…`, maxLength: MAX_MESSAGE_LENGTH,
                   send: async ({ body, mediaIds, replyTo }, clientNonce) =>
                     // errors: the thread shows "Not sent" with Retry
                     keep(await send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id })),
@@ -76,6 +100,6 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
                   run: async (m) => { await moderate.mutateAsync(m.id ?? 0); keep({ ...m, deleted: true, hidden: true }); },
                 }}
                 report="ROOM_MESSAGE"
-                empty={`No messages yet. Say hi to everyone in ${topic.name}!`} />
+                empty={`No messages yet. Say hi to everyone in ${isolate(topic.name)}!`} />
   );
 }

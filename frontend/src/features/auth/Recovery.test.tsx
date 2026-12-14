@@ -29,7 +29,7 @@ describe("Recovery through support (E37-S06)", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/public/support/cant-log-in",
       { body: expect.objectContaining({ fortyTwoLogin: "alogin", email: "ana@example.test", what: "FORGOT_PASSWORD" }) }));
     // HS-2 (#1200): the reference to quote
-    expect((await screen.findByRole("status")).textContent).toBe("Request T-9 sent. We'll email you at ana@example.test.");
+    expect((await screen.findByRole("status")).textContent).toBe("Request sent. We'll email you at ana@example.test.");   // #1546: no number
   });
 
   it("comes from the second-factor page's lost-phone link with that reason chosen (SR-1b)", () => {
@@ -42,7 +42,7 @@ describe("Recovery through support (E37-S06)", () => {
     vi.mocked(api.PUT).mockResolvedValue({ data: {} } as never);
     wrap(<ChooseNewPasswordGate me={{ id: "u1", passwordChangeRequired: true }} />);
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "my-own-password-1" } });
-    fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "my-own-password-1" } });
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "my-own-password-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/sign-in-methods/temporary-password", { body: { newPassword: "my-own-password-1" } }));
   });

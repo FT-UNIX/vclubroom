@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
+import { toastError } from "@/shared/ui/toastError";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { formatDate } from "@/shared/lib/dates";
 import { holdSend } from "@/shared/lib/heldSends";
@@ -7,6 +7,7 @@ import { Link, useLocation, useNavigate } from "@/shared/navigation";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useLeaveClub, useLeavingCounts } from "./api";
+import { isolate } from "@/shared/lib/bidi";
 
 type Named = { title: string };
 
@@ -59,9 +60,9 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
     const firstHosted = hosted[0];
     return (
       <>
-        {firstHosted && hostedCount === 1 && <li>You host {firstHosted.title} ({formatDate(firstHosted.startsAt)}). It passes to one of the club's owners.</li>}
+        {firstHosted && hostedCount === 1 && <li>You host <bdi>{firstHosted.title}</bdi> ({formatDate(firstHosted.startsAt)}). It passes to one of the club's owners.</li>}
         {firstHosted && hostedCount > 1 && (
-          <li>You host {firstHosted.title} ({formatDate(firstHosted.startsAt)}) and {hostedCount - 1} more {hostedCount === 2 ? "event" : "events"}. They pass to one of the club's owners.</li>
+          <li>You host <bdi>{firstHosted.title}</bdi> ({formatDate(firstHosted.startsAt)}) and {hostedCount - 1} more {hostedCount === 2 ? "event" : "events"}. They pass to one of the club's owners.</li>
         )}
         {answeredCount === 1 && <li>Your RSVP to {listed(answered, 1)} is removed (the host sees you're not going).</li>}
         {answeredCount > 1 && <li>Your {answeredCount} upcoming RSVPs are removed (the hosts see you're not going): {listed(answered, answeredCount)}.</li>}
@@ -72,9 +73,9 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   })();
 
   return (
-    <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
+    <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${isolate(club.name)}?`}
                    description={owner ? (
-                     <>You own {club.name}. If you're its only owner, invite a co-owner or transfer ownership in{" "}
+                     <>You own <bdi>{club.name}</bdi>. If you're its only owner, invite a co-owner or transfer ownership in{" "}
                        {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Settings › Ownership</Link> : "Settings › Ownership"} first.</>
                    ) : comeBack}
                    tone="danger" cancelLabel="Stay" confirmLabel="Leave club" busyLabel="Leaving…"      // LD-4
@@ -118,14 +119,10 @@ export function leaveWithUndo(name: string, send: () => Promise<unknown>) {
   };
   const attempt = () => {
     send().catch((error: unknown) => {
-      // LD-3: with Try again, except where trying again can't help. TO REVIEW: LAST_OWNER's words, and the swap to
-      // failureText now that #440 is on main.
-      const known: Record<string, string> = {
+      // LD-3, through toastError (#452): Try again where it may help; LAST_OWNER says where to go instead
+      toastError(error, `leave ${name}`, { retry: attempt, known: {
         LAST_OWNER: `Couldn't leave ${name}. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.`,
-      };
-      const own = error instanceof ApiError && error.code ? known[error.code] : undefined;
-      if (own) toast.error(own);
-      else toast.error(`Couldn't leave ${name}.`, { action: { label: "Try again", onClick: attempt } });
+      } });
     });
   };
   const commit = () => { if (settle()) attempt(); };
