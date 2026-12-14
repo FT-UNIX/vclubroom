@@ -4224,6 +4224,179 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/push/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["pushKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/push-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myPushDevices"];
+        put?: never;
+        post: operations["subscribePush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/push-subscriptions/{subscriptionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["unsubscribePush"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/push-subscriptions/{subscriptionId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testPush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/notification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myNotificationSettings"];
+        put: operations["saveNotificationSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1203 (PF-2): groups that want me back, newest first. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["ConversationInvite"][] };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/invites/{inviteId}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description #1203: join the group again. 409 GROUP_FULL, 403 GROUP_JOIN_NOT_ALLOWED. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { inviteId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["ConversationView"] };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/invites/{inviteId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description #1203: No thanks; whoever invited isn't told. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { inviteId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                204: {
+                    headers: { [name: string]: unknown };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4403,6 +4576,7 @@ export interface components {
             type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED" | "EVENT_HOST_CHANGED" | "ADMIN_RIGHTS_CHANGED";
             inApp?: boolean;
             email?: boolean;
+            push?: boolean;
         };
         PreferenceView: {
             /** @enum {string} */
@@ -4413,10 +4587,16 @@ export interface components {
             defaultEmail?: boolean;
             /** @enum {string} */
             group?: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "BADGES" | "MODERATION" | "ACCOUNT" | "ADMIN";
+            /** @description E46 (Rust): push for this type; false for the email-only ones */
+            push?: boolean;
+            defaultPush?: boolean;
+            /** @description false: email only, never pushed */
+            pushable?: boolean;
         };
         PreferenceGroupRequest: {
             inApp?: boolean;
             email?: boolean;
+            push?: boolean;
         };
         ActivitySharing: {
             shareWithFriends?: boolean;
@@ -4546,9 +4726,14 @@ export interface components {
              * @description U-18: only read on a change
              * @enum {string}
              */
-            duration?: "UNTIL_4AM" | "1H" | "4H" | "UNTIL_TURNED_OFF";
+            duration?: "UNTIL_4AM" | "1H" | "4H" | "TOMORROW_18" | "UNTIL_TURNED_OFF";
             /** @enum {string} */
             mode?: "AUTO" | "BUSY" | "INVISIBLE";
+            /**
+             * Format: date-time
+             * @description R10R-1 (#1208): when the current mode was turned on; Home's card for Busy with no end and long Invisible
+             */
+            modeSince?: string;
             text?: string;
             emoji?: string;
             /** Format: date-time */
@@ -5102,6 +5287,12 @@ export interface components {
         ConversationView: {
             /** Format: uuid */
             id?: string;
+            /** #1203: someone I blocked is still in this group (only I see it). */
+            hasBlockedParticipant?: boolean;
+            /** #1212: the other participants I may mention (minus anyone with a block with me, either way). */
+            mentionable?: string[];
+            /** #1203: people asked back who haven't answered yet. */
+            invited?: components["schemas"]["UserSummary"][];
             kind?: string;
             title?: string;
             people?: components["schemas"]["UserSummary"][];
@@ -5155,6 +5346,8 @@ export interface components {
         DirectMessageView: {
             /** Format: int64 */
             id?: number;
+            /** #1203: its author is someone I blocked. */
+            fromBlocked?: boolean;
             /** Format: uuid */
             conversationId?: string;
             author?: components["schemas"]["UserSummary"];
@@ -5241,6 +5434,11 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             eras?: components["schemas"]["ClubEraResponse"][];
+            /**
+             * Format: date-time
+             * @description #1206 (AD-1): until when this archived club can be restored, by its owners or admins; absent when it can't. Hand-typed until the snapshot has it.
+             */
+            restoreUntil?: string | null;
         };
         CreateSpaceRequest: {
             name: string;
@@ -6206,6 +6404,40 @@ export interface components {
             size?: number;
             /** Format: int64 */
             totalElements?: number;
+        };
+        /** @description E46: a device that gets push */
+        PushDevice: {
+            /** Format: uuid */
+            id: string;
+            /** @description web, apns or fcm */
+            platform: string;
+            userAgent?: string | null;
+            /** @description this browser's own subscription */
+            thisDevice: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt?: string | null;
+        };
+        NewPushSubscription: {
+            endpoint: string;
+            keys: {
+                p256dh: string;
+                auth: string;
+            };
+        };
+        PushSettings: {
+            showMessageText: boolean;
+        };
+        ConversationInvite: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            conversationId?: string;
+            title?: string;
+            invitedBy?: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            invitedAt?: string;
         };
     };
     responses: never;
@@ -13136,6 +13368,147 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    pushKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": { publicKey: string };
+                };
+            };
+        };
+    };
+    myPushDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDevice"][];
+                };
+            };
+        };
+    };
+    subscribePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPushSubscription"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDevice"];
+                };
+            };
+        };
+    };
+    unsubscribePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    testPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    myNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSettings"];
+                };
+            };
+        };
+    };
+    saveNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSettings"];
+                };
             };
         };
     };

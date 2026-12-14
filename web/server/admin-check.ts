@@ -6,9 +6,9 @@ const ORIGIN = process.env.API_ORIGIN ?? "http://localhost:8080";
  * response's head is rendered first (server/head-first.ts). When the API doesn't answer, false: the layout still
  * refuses the page, only with a 200.
  */
-export async function refusedAdmin(cookie: string): Promise<boolean> {
+export async function refusedAdmin(cookie: string, visitor: Record<string, string> = {}): Promise<boolean> {
   try {
-    const response = await fetch(`${ORIGIN}/api/me`, { headers: { accept: "application/json", cookie }, signal: AbortSignal.timeout(3000) });
+    const response = await fetch(`${ORIGIN}/api/me`, { headers: { accept: "application/json", cookie, ...visitor }, signal: AbortSignal.timeout(3000) });
     if (!response.ok) return false;
     return (await response.json() as { admin?: boolean }).admin !== true;
   } catch {

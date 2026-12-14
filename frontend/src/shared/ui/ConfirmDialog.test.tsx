@@ -80,4 +80,18 @@ describe("ConfirmDialog (E57-S03)", () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith("Not a club"));
   });
+
+  it("takes a pasted reason whole, and won't confirm it over the limit (FM-1, #1355; PT-31)", () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    render(<ConfirmDialog action="disable it" open title="Disable?" description="." confirmLabel="Disable" reason={{ label: "Reason", required: true }}
+                          onConfirm={onConfirm} onClose={() => {}} />);
+    const field = screen.getByLabelText("Reason (required)") as HTMLTextAreaElement;
+    expect(field.hasAttribute("maxlength")).toBe(false);
+    fireEvent.change(field, { target: { value: "x".repeat(520) } });
+    expect(field.value).toHaveLength(520);                                       // nothing cut
+    fireEvent.click(screen.getByRole("button", { name: "Disable" }));
+    expect(screen.getByText("Use 500 characters or fewer. You're 20 over.")).toBeTruthy();
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
 });

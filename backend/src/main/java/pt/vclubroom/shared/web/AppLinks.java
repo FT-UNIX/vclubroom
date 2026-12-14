@@ -32,6 +32,9 @@ public final class AppLinks {
     /** A club's home, for its members. */
     public static String club(String slug) { return "/c/" + slug; }
 
+    /** #1290 (OF-1): a club's Settings › Invite links. */
+    public static String clubInviteLinks(String slug) { return "/c/" + slug + "/settings/invites"; }
+
     /** A club's public page, for everyone else. */
     public static String clubPublicPage(String slug) { return "/clubs/" + slug + "/about"; }
 
@@ -90,4 +93,6 @@ public final class AppLinks {
     public static String securitySettings() { return "/settings/security"; }
 
     public static String tokenSettings() { return "/settings/developer#tokens"; }
+
+    public static String calendarSettings() { return "/settings/calendar"; }
 }

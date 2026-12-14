@@ -1,0 +1,539 @@
+{
+ "version": 1,
+ "codes": {
+  "ACCOUNT_DELETED": {
+   "text": "This account was deleted.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "ACCOUNT_DISABLED": {
+   "text": "This account is disabled, so it can't own a club.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "ACCOUNT_IS_ADMIN": {
+   "text": "This person is an admin. Remove their admin role first.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "ACCOUNT_MERGED": {
+   "text": "This account was merged into another one and can't be changed.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "ADMIN_ACCOUNT": {
+   "text": "{name} is an admin, so their password can only be reset by Clubroom's owner.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
+  },
+  "ALREADY_DELETED": {
+   "text": "{name} already deleted this, so there's nothing to remove.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
+  },
+  "BUSY_DURATION_INVALID": {
+   "text": "Choose how long to be Busy.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CANNOT_CHANGE_SELF": {
+   "text": "Change your own password in Settings › Account and security.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CANNOT_EDIT": {
+   "text": "You can't edit this message any more.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CANNOT_EDIT_SYSTEM": {
+   "text": "Clubroom wrote this one, so it can't be changed.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CANNOT_REMOVE_SELF": {
+   "text": "You can't remove yourself. Use Leave club instead.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CHANNEL_NOT_FOUND": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CHANNEL_WRITE_DENIED": {
+   "text": "You can read this channel but not write in it.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CLUB_NOT_ACTIVE": {
+   "text": "This club is archived.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CLUB_NOT_ARCHIVED": {
+   "text": "Only archived clubs can be revived.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CLUB_NOT_EDITABLE": {
+   "text": "This club can't be edited now.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "COMMENT_DELETED": {
+   "text": "This comment was deleted.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "COMMENT_NOT_FOUND": {
+   "text": "This comment isn't available.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "COMMUNITY_EVENT_LIMIT": {
+   "text": "You have 2 upcoming Community events. One has to end or be cancelled first.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "COMMUNITY_TOO_MANY_IMAGES": {
+   "text": "A post can have up to {n} pictures.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "n"
+   ]
+  },
+  "COMMUNITY_TOPIC_ARCHIVED": {
+   "text": "This topic is archived, so it takes no new posts or reactions.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CONFIRMATION_MISMATCH": {
+   "text": "Type {handle} to confirm.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "handle"
+   ]
+  },
+  "CONVERSATION_NOT_FOUND": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "EMOJI_NAME_TAKEN": {
+   "text": "There's already an emoji called :{name}:.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
+  },
+  "EVENT_CANCELLED": {
+   "text": "This event was cancelled.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "FORTY_TWO_ALREADY_LINKED": {
+   "text": "This account is already linked to 42.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "FRIENDS_ONLY": {
+   "text": "{name} only gets messages from friends.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
+  },
+  "GOALS_MEMBERS_ONLY": {
+   "text": "Join {club} to see its goals.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "club"
+   ]
+  },
+  "GOAL_ENDED": {
+   "text": "This goal has ended.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "GOAL_JOIN_FIRST": {
+   "text": "Join this goal to tick its items.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "GOAL_NOT_JOINED": {
+   "text": "Join this challenge first.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "GOAL_REOPEN_EXPIRED": {
+   "text": "{goal} ended more than 7 days ago, so it can't be reopened.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "goal"
+   ]
+  },
+  "GROUP_ADD_NOT_ALLOWED": {
+   "text": "{name} can't be added to this group.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
+  },
+  "GROUP_FULL": {
+   "text": "A group has at most {n} people.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "n"
+   ]
+  },
+  "GROUP_GIVES_MORE_THAN_YOU_HAVE": {
+   "text": "{group} opens spaces you can't see, so only an owner or someone who can see every space it opens can change it.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "group"
+   ]
+  },
+  "GROUP_INVITE_NOT_FOUND": {
+   "text": "This invitation has been answered or withdrawn.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "GROUP_INVITE_PAUSED": {
+   "text": "{name} can't be invited to this group right now.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
+  },
+  "GROUP_JOIN_NOT_ALLOWED": {
+   "text": "You can't join this group.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "GROUP_SYNCED": {
+   "text": "This group comes from 42, so it can't be edited here.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "GUEST_CANNOT_OWN_CLUB": {
+   "text": "Guests can't own a club.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "GUEST_CANNOT_START_CLUB": {
+   "text": "Starting a club is for 42 Lisboa students and staff.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "HANDLE_INVALID": {
+   "text": "Use 3 to 30 lowercase letters, numbers, dots or underscores, starting and ending with a letter or number.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "HANDLE_IS_A_42_LOGIN": {
+   "text": "That name belongs to a 42 student. Try another.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "HANDLE_RESERVED": {
+   "text": "That name is reserved. Try another.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "HANDLE_TAKEN": {
+   "text": "That name is taken. Try another.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "HISTORY_READ_ONLY": {
+   "text": "Messages from previous eras are read-only.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "INVALID_PARENT": {
+   "text": "The comment you're answering was deleted.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "INVITATION_EXPIRED": {
+   "text": "This invitation has expired.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "INVITATION_NOT_PENDING": {
+   "text": "This invitation was already answered.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "INVITEE_NOT_MEMBER": {
+   "text": "You're no longer a member.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "INVITE_LENGTH_NOT_ALLOWED": {
+   "text": "Your role can make links for up to {7 days}.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "INVITE_LIMIT_REACHED": {
+   "text": "This club has 20 working links. Turn one off to make another.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "INVITE_USES_NOT_ALLOWED": {
+   "text": "Your role can make links used up to {25} times.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "25"
+   ]
+  },
+  "JOIN_REQUEST_NOT_PENDING": {
+   "text": "Someone already answered this request.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "JOIN_REQUEST_TOO_SOON": {
+   "text": "{club} didn't accept your last request. You can ask again on {date}.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "club",
+    "date"
+   ]
+  },
+  "LAST_ADMIN": {
+   "text": "{name} is Clubroom's only admin. Make someone else an admin first.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
+  },
+  "LAST_SIGN_IN_METHOD": {
+   "text": "Add a password first, so you can still log in.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MEDIA_KIND_NOT_ALLOWED": {
+   "text": "Use a JPG, PNG, WebP or GIF.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MEDIA_QUOTA_REACHED": {
+   "text": "You've uploaded a lot today. You can upload more after {time}.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "time"
+   ]
+  },
+  "MEDIA_REJECTED": {
+   "text": "This file can't be used. Try a different one.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MEDIA_TYPE_NOT_ALLOWED": {
+   "text": "This kind of file can't be uploaded. Use JPG, PNG, GIF or WebP.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MEMBERSHIP_NOT_ACTIVE": {
+   "text": "You're no longer a member of this club.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MEMBER_ABOVE_YOU": {
+   "text": "{name} has the same powers as you, so only an owner can change their roles or remove them.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
+  },
+  "MEMBER_WOULD_EQUAL_YOU": {
+   "text": "That would give {name} every power you have, so only an owner can do that.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
+  },
+  "MENTION_NOT_IN_CONVERSATION": {
+   "text": "You can only mention people in this conversation.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MERGE_INTO_ADMIN": {
+   "text": "Login methods can't move into an admin account. Close the duplicate account instead.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MERGE_OWN_ACCOUNT": {
+   "text": "You can't merge an account into your own.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MESSAGE_NOT_ALLOWED": {
+   "text": "You can't send messages here.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MESSAGE_NOT_FOUND": {
+   "text": "That message isn't available.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "NAME_CHANGE_LIMIT": {
+   "text": "You can change your name again on {date}.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "date"
+   ]
+  },
+  "NAME_RESERVED": {
+   "text": "That name could be mistaken for staff. Try another.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "NOT_AUTHOR": {
+   "text": "Only the person who wrote this can edit it.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "NOT_A_MEMBER": {
+   "text": "Join the club first.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "NOT_LOCAL_ACCOUNT": {
+   "text": "This account logs in with 42 and has no password here.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "NO_EMAIL": {
+   "text": "This account has no email: set a temporary password instead.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "NO_FORTY_TWO_PICTURE": {
+   "text": "There's no 42 picture to use. Link 42 first.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "NO_SHARED_CLUB": {
+   "text": "{name} only gets messages from friends and people in their clubs.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
+  },
+  "NO_TEMPORARY_PASSWORD": {
+   "text": "Change your password in Settings › Account and security › Change password.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "NO_UPLOADED_PICTURE": {
+   "text": "Upload a picture first.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "PASSWORD_PAUSED": {
+   "text": "Too many tries. Wait {N} minutes and try again, or reset your password.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "N"
+   ]
+  },
+  "PERMISSION_ESCALATION": {
+   "text": "You can only give powers you have yourself.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "POST_DELETED": {
+   "text": "This comment was deleted.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "POST_NOT_FOUND": {
+   "text": "This post isn't available.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "PROFILE_TOO_MANY_LINKS": {
+   "text": "You can add up to {n} links.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "n"
+   ]
+  },
+  "PUSH_ENDPOINT_NOT_ALLOWED": {
+   "text": "This browser can't get Clubroom notifications. Try Chrome, Firefox, Edge or Safari.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "PUSH_UNAVAILABLE": {
+   "text": "Phone notifications aren't available on Clubroom yet.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "RATE_LIMITED": {
+   "text": "That's a lot at once. Try again in {N} seconds.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "N"
+   ]
+  },
+  "REACTION_LIMIT_REACHED": {
+   "text": "This has 20 different reactions already. Add one of those.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "REASON_REQUIRED": {
+   "text": "Add a reason. It goes in the audit log.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "REASON_TOO_LONG": {
+   "text": "Use {max} characters or fewer for the reason.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "max"
+   ]
+  },
+  "REPLY_NOT_FOUND": {
+   "text": "That message isn't available.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "REPORT_ABOUT_YOU": {
+   "text": "This report is about you. You can open it if nobody else has by {time}.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "time"
+   ]
+  },
+  "REPORT_ALREADY_HANDLED": {
+   "text": "Someone already handled this report.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "ROLE_NOT_BELOW_YOU": {
+   "text": "{role} has every power you have, so only an owner can change it.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "role"
+   ]
+  },
+  "ROLE_WOULD_EQUAL_YOU": {
+   "text": "{role} would have every power you have, so only an owner can do that.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "role"
+   ]
+  },
+  "RSVP_CLOSED": {
+   "text": "Answers are closed for this event.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "RULES_UNCHANGED": {
+   "text": "Nothing changed: edit the rules first.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "SPACE_READ_DENIED": {
+   "text": "You cannot read this space.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "STATUS_INVALID": {
+   "text": "Use Delete account to delete an account.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "THREAD_INVALID": {
+   "text": "That post isn't in {club}. Pick one of {club}'s posts.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "club"
+   ]
+  },
+  "TICKET_CLOSED": {
+   "text": "This request is closed. Ask a new question if you still need help.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "TICKET_LIMIT_REACHED": {
+   "text": "You've sent {n} requests today. Try again tomorrow, or add to one you've already sent.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "n"
+   ]
+  },
+  "TOO_MANY_ATTACHMENTS": {
+   "text": "You can attach up to {n} files to one message.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "n"
+   ]
+  },
+  "TOO_MANY_FRIEND_REQUESTS": {
+   "text": "You have {n} friend requests waiting for an answer. Cancel some in People › Requests to send more.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "n"
+   ]
+  },
+  "TOO_MANY_PENDING_REQUESTS": {
+   "text": "You already have {n} clubs waiting for approval. You can ask for another once one is decided.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "n"
+   ]
+  },
+  "TOO_MANY_TICKETS": {
+   "text": "You've already sent 3 requests today. We'll answer them by email.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "USER_NOT_FOUND": {
+   "text": "We couldn't find that person.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "WRONG_CHANNEL_TYPE": {
+   "text": "Posts can't go in a chat channel.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "WRONG_PASSWORD": {
+   "text": "That's not your current password.",
+   "spec": "failure-copy.md#FC2-3"
+  }
+ },
+ "strings": {}
+}

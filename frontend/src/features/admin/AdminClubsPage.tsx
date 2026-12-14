@@ -2,7 +2,8 @@ import { InboxIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatDate, formatDayLabel } from "@/shared/lib/dates";
+import { formatDate } from "@/shared/lib/dates";
+import { untilText } from "./untilText";
 import { UserPicker } from "@/features/membership";
 import type { components } from "@/shared/api/schema";
 import { Badge } from "@/shared/ui/badge";
@@ -116,11 +117,6 @@ export function AdminClubsPage() {
 }
 
 /** "Until Sat 9 Jan" ("Until today" on the last day). */
-function untilText(at: Date): string {
-  const day = formatDayLabel(at);
-  // F371-1: mid-sentence, "today" and "tomorrow" are lower case; a weekday or a date keeps its capital
-  return `Until ${day === "Today" || day === "Tomorrow" ? day.toLowerCase() : day}`;
-}
 
 /** CM2-7 (#1206): an archive done by mistake, undone within 30 days. */
 function RestoreDialog({ club, onClose }: { club: AdminClub | null; onClose: () => void }) {

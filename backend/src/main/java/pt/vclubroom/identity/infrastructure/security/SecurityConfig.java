@@ -135,9 +135,13 @@ class SecurityConfig {
                                             RateLimiter limiter, RateLimitProperties limits, ObjectMapper json,
                                             SecondFactorSessions secondFactor, TwoFactorService twoFactor,
                                             SessionRevocationService revocation, TemporaryPasswords temporary,
-                                            FortyTwoAppCheck fortyTwoApp)
+                                            FortyTwoAppCheck fortyTwoApp, java.time.Clock clock,
+                                            @org.springframework.beans.factory.annotation.Value("${app.session.idle:14d}") java.time.Duration idle,
+                                            @org.springframework.beans.factory.annotation.Value("${app.session.absolute:14d}") java.time.Duration absolute)
         throws Exception {
         http
+            .addFilterBefore(new SessionClockFilter(revocation, clock, idle, absolute),                // #1188: idle and absolute limits
+                org.springframework.security.web.context.SecurityContextHolderFilter.class)
             .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
             .addFilterBefore(new PasswordChangeFilter(temporary, json), AuthorizationFilter.class)   // #1081
             .addFilterAfter(RateLimitFilter.forBrowsers(limiter, new TokenErrors(json), limits), AnonymousAuthenticationFilter.class)
@@ -182,6 +186,8 @@ class SecurityConfig {
                         revocation.signedOut(user.userId(), session.getId());
                     }
                 })
+                .addLogoutHandler((request, response, authentication) ->         // #1188 (SD-3): nothing of theirs stays cached
+                    response.setHeader("Clear-Site-Data", "\"cache\""))
                 .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))
                 .deleteCookies("SESSION"))
             .exceptionHandling(ex -> ex

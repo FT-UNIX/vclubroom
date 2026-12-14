@@ -13,6 +13,7 @@
 /c/:slug
 /c/:slug/settings/requests
 /c/:slug/settings/reports
+/c/:slug/settings/invites
 /c/:slug/goals/:goalId
 /clubs
 /clubs/new
@@ -36,3 +37,4 @@
 /rules
 /settings/security
 /settings/developer
+/settings/calendar
