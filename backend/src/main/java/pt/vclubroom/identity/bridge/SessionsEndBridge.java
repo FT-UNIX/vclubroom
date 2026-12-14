@@ -43,6 +43,6 @@ class SessionsEndBridge {
             log.warn("identity.sessions_end {}: malformed payload, dropped", event.id(), malformed);
             return;
         }
-        sessions.revokeStartedBefore(person, before);
+        sessions.revokeSignedInBefore(person, before);
     }
 }
