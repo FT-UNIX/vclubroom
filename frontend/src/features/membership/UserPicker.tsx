@@ -11,12 +11,16 @@ import { AccountLabel } from "@/shared/ui/AccountLabel";
  * Search people by login or name and pick one. With a clubId it searches that club's members: without the owners
  * (ownership invitations) unless includeOwners (groups). Without a clubId, everyone.
  */
-export function UserPicker({ value, onChange, label = "Search people", clubId, includeOwners = false }: {
+export function UserPicker({ value, onChange, label = "Search people", clubId, includeOwners = false, id, error }: {
   value: UserSummary | null;
   onChange: (user: UserSummary | null) => void;
   label?: string;
   clubId?: string;
   includeOwners?: boolean;
+  /** The search field's id, so a form can send focus to it. */
+  id?: string;
+  /** OW-2 (PT-30): why the action next to it didn't run, e.g. "Choose someone first.", said under the field. */
+  error?: string | null;
 }) {
   const [text, setText] = useState("");
   const query = useDebounce(text, 300);
@@ -34,7 +38,9 @@ export function UserPicker({ value, onChange, label = "Search people", clubId, i
   }
   return (
     <div className="space-y-2">
-      <Input type="search" aria-label={label} placeholder="Login or name…" value={text} onChange={(event) => setText(event.target.value)} />
+      <Input id={id} type="search" aria-label={label} placeholder="Login or name…" value={text} onChange={(event) => setText(event.target.value)}
+             aria-invalid={error ? true : undefined} aria-describedby={error && id ? `${id}-error` : undefined} />
+      {error && <p id={id ? `${id}-error` : undefined} className="text-xs font-medium text-destructive-ink">{error}</p>}
       {query.trim().length >= 2 && (users.length === 0
         ? (isFetching ? <p className="text-sm text-muted-foreground">Searching…</p> : <NoResults compact query={query} onClear={() => setText("")} />)
         : (
