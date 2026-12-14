@@ -10,6 +10,7 @@ import { Switch } from "@/shared/ui/switch";
 import { type HealthInstance, type HealthService, usePlatformHealth } from "./api";
 import { OpsCard } from "./OpsCard";
 import { Loading } from "@/shared/ui/Loading";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * /admin/health (E34-S06, E61-S14 SP-3): one table per service in the public page's order, one row per instance, with
@@ -86,7 +87,7 @@ function ServiceTable({ service, now }: { service: HealthService; now: number })
       )}
       {instances.length > 0 && (
         // PH-2 (#1360): a scroll region the keyboard can reach
-        <div tabIndex={0} role="region" aria-label={`${service.name} instances`} className="overflow-x-auto rounded outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
+        <div tabIndex={0} role="region" aria-label={`${isolate(service.name)} instances`} className="overflow-x-auto rounded outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
           <table className="w-full min-w-[44rem] table-fixed text-sm">
             {/* the same columns in every service's table, so they line up down the page */}
             <colgroup><col className="w-[23%]" /><col className="w-[14%]" /><col className="w-[22%]" /><col className="w-[9%]" /><col className="w-[21%]" /><col className="w-[11%]" /></colgroup>

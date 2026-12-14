@@ -20,6 +20,7 @@ import { useTickWithUndo } from "./useTickWithUndo";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { ApiError } from "@/shared/api/errors";
+import { isolate } from "@/shared/lib/bidi";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
@@ -57,7 +58,7 @@ export function GoalPage() {
         <ArrowLeftIcon aria-hidden="true" className="size-4" /> Goals
       </BackLink>
       <header className="space-y-2">
-        <h2 className="text-2xl font-semibold">{goal.title}</h2>
+        <h2 dir="auto" className="text-2xl font-semibold">{goal.title}</h2>
         <p className="text-sm text-muted-foreground">
           {goal.kind === "MILESTONES" ? "Milestones" : goal.kind === "CHALLENGE" ? (goal.cadence === "WEEKLY" ? "Weekly challenge" : "Daily challenge") : "Checklist"} · {personal ? `each member's own · ${goal.joiners ?? 0} joined` : "shared by the club"}
           {goal.ended && " · Ended"}
@@ -98,7 +99,7 @@ export function GoalPage() {
         {goal.items?.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">
             <button type="button" disabled={!canTick} aria-pressed={!!item.doneByMe}
-                    aria-label={item.doneByMe ? `Mark "${item.title}" not done` : `Mark "${item.title}" done`}
+                    aria-label={item.doneByMe ? `Mark "${isolate(item.title)}" not done` : `Mark "${isolate(item.title)}" done`}
                     onClick={() => tick(item.id ?? "", !item.doneByMe, item.title)}
                     className={cn("flex size-11 shrink-0 items-center justify-center rounded-lg border-2 transition-colors disabled:opacity-50",
                       item.doneByMe ? "border-duck bg-duck text-on-duck" : "border-border hover:bg-muted")}>
@@ -146,7 +147,7 @@ export function GoalPage() {
           <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
         </section>
       )}
-      <ConfirmDialog action="delete the goal" open={deleting} title={`Delete "${goal.title}"?`} description="Its items and everyone's progress go too. This can't be undone."
+      <ConfirmDialog action="delete the goal" open={deleting} title={`Delete "${isolate(goal.title)}"?`} description="Its items and everyone's progress go too. This can't be undone."
                      confirmLabel="Delete" onClose={() => setDeleting(false)}
                      onConfirm={() => remove.mutateAsync(undefined).then(() => navigate(`/c/${club.slug}/goals`))} />
     </div>

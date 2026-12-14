@@ -13,6 +13,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type AdminClub, useAdminClubs, useApproveClub, useRejectClub } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * /admin/approvals (E04-S02-T4): pending club requests, oldest first, to approve or reject with a reason. The
@@ -44,7 +45,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
 
   function onApprove() {
     approve.mutate(club.id!, {
-      onSuccess: () => toast.success(`${club.name} is now active.`),
+      onSuccess: () => toast.success(`${isolate(club.name)} is now active.`),
       onError: (error) => toast.error(error.message),
     });
   }
@@ -83,7 +84,7 @@ function RejectDialog({ club, onClose }: { club: AdminClub | null; onClose: () =
   const reject = useRejectClub();
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog action="turn down the club" open={club !== null} onClose={onClose} title={`Turn down ${shown?.name}?`}
+    <ConfirmDialog action="turn down the club" open={club !== null} onClose={onClose} title={`Turn down ${isolate(shown?.name)}?`}
                    description="The founder sees your reason and can change the request and ask again."
                    reason={{ label: "Reason", hint: "The founder sees it in “My requests”.", required: true }}
                    confirmLabel="Turn down" busyLabel="Turning down…"

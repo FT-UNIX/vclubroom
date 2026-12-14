@@ -34,7 +34,7 @@ describe("FeedPage (E30-S02)", () => {
 
     const feed = await screen.findByRole("list", { name: "Feed" });
     expect(within(feed).getByRole("link", { name: "Openings night" }).getAttribute("href")).toBe("/posts/p1");
-    expect(within(feed).getAllByRole("link", { name: "Profile of Ada" })[0].getAttribute("href")).toBe("/u/ada");
+    expect(within(feed).getAllByRole("link", { name: "Ada" })[0].getAttribute("href")).toBe("/u/ada");
     expect(within(feed).getByRole("link", { name: "Go Club" }).getAttribute("href")).toBe("/clubs/go/about");
     expect(within(feed).getByText("Bring a board")).toBeTruthy();
 

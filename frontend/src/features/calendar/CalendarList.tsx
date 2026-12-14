@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 import type { CalendarItem } from "./api";
 import type { CalendarDeadline } from "./CalendarView";
 import { placeOf } from "./place";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * PT-15's List view (E43-S15): a month of events by day, in our own markup, so the calendar's first view needs no
@@ -119,7 +120,7 @@ export function rowsByDay(items: CalendarItem[], deadlines: CalendarDeadline[], 
     });
   }
   for (const d of deadlines) {
-    add(d.date.slice(0, 10), { key: `deadline-${d.id}`, link: d.link, time: "All day", title: `Due: ${d.title}`, cancelled: false, deadline: true, sort: "" });
+    add(d.date.slice(0, 10), { key: `deadline-${d.id}`, link: d.link, time: "All day", title: `Due: ${isolate(d.title)}`, cancelled: false, deadline: true, sort: "" });
   }
   return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))
     .map(([day, rows]) => [day, rows.sort((a, b) => a.sort.localeCompare(b.sort))]);

@@ -96,6 +96,9 @@ public class User {
     @Column(nullable = false)
     private UserStatus status;
 
+    @Column(name = "disabled_as_admin", nullable = false)
+    private boolean disabledAsAdmin;
+
     @Column(name = "ft_pool_year")
     private Integer ftPoolYear;
 
@@ -320,14 +323,19 @@ public class User {
     }
 
     public void disable(Instant now) {
+        this.disabledAsAdmin = isAdmin();                    // #1251 (AF-10): U-242 A then ends the rights
         this.status = UserStatus.DISABLED;
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
     public void enable(Instant now) {
+        this.disabledAsAdmin = false;
         this.status = UserStatus.ACTIVE;
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
+
+    /** #1251 (AF-10): disabled while an admin; their admin rights ended with it and don't come back on Enable. */
+    public boolean disabledAsAdmin() { return disabledAsAdmin; }
 
     /** E37-S01: links this account to a 42 account; its snapshot comes along. The login stays the account's own. */
     public void linkFortyTwo(FortyTwoProfile p, Instant now) {

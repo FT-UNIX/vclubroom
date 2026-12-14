@@ -265,6 +265,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/update-card/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissUpdateCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/password-reset": {
         parameters: {
             query?: never;
@@ -5012,6 +5028,8 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+            /** @description #1603 (hand-written until the backend's snapshot): "Clubroom setup" for the nil actor; null for people, looked up as before */
+            actorLabel?: string | null;
         };
         AuditPage: {
             items?: components["schemas"]["AuditEntry"][];
@@ -5791,6 +5809,13 @@ export interface components {
             provider?: string;
             admin?: boolean;
             twoFactorSetupRequired?: boolean;
+            /** @description #1236 RD-5 (hand-written until the backend's snapshot): an account from before the 1.5.0 cut that hasn't dismissed AN-3's card */
+            updateCardDue?: boolean;
+            /**
+             * Format: date-time
+             * @description AN-1 (#1236; hand-written until the backend's snapshot): when this carried-over login ends (U-219 A), else absent
+             */
+            sessionEndsAt?: string | null;
         };
         LoginRequest: {
             username: string;
@@ -5837,6 +5862,8 @@ export interface components {
             /** Format: date-time */
             lastLoginAt?: string;
             twoFactorEnabled?: boolean;
+            /** @description #1251 (hand-written until the backend's snapshot): disabled while an admin, so Enable says their rights don't come back */
+            disabledAsAdmin?: boolean;
         };
         PasswordRequest: {
             temporaryPassword: string;
@@ -6151,8 +6178,10 @@ export interface components {
             description?: string;
             homepageUrl?: string;
             ownerName?: string;
+            ownerHandle?: string;
             scopes?: string[];
             granted?: string[];
+            returnHosts?: string[];
         };
         CursorPageNotificationView: {
             items?: components["schemas"]["NotificationView"][];
@@ -7231,6 +7260,25 @@ export interface operations {
         };
     };
     welcomeSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    /** #1236 RD-5 (hand-written until the backend's snapshot): AN-3's Dismiss; 204, also when already dismissed */
+    dismissUpdateCard: {
         parameters: {
             query?: never;
             header?: never;
@@ -12877,6 +12925,8 @@ export interface operations {
                 roleId?: string;
                 page?: number;
                 size?: number;
+                /** #1212: leave out anyone with a block with me, either way (pickers). */
+                excludeBlocked?: boolean;
             };
             header?: never;
             path: {

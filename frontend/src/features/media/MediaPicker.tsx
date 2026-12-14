@@ -4,6 +4,7 @@ import { failureLine } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { ANY_ACCEPT, ANY_HINT, IMAGE_ACCEPT, kindOf, PICTURE_HINT, problemWith, tooBig, wrongType } from "./limits";
 import { isAborted, type MediaPurpose, uploadMedia, UploadTooLarge } from "./uploadMedia";
+import { isolate } from "@/shared/lib/bidi";
 
 export { kindOf } from "./limits";
 
@@ -18,6 +19,8 @@ export interface Item {
   error?: string;
   /** UP-1: the upload itself failed (not the file): Try again runs it again. */
   retry?: boolean;
+  /** #1468: the photo is being drawn without its metadata, before the upload starts. */
+  preparing?: boolean;
   previewUrl?: string;
 }
 
@@ -80,7 +83,8 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
   function start(item: Item) {
     const controller = new AbortController();
     running.current.set(item.key, controller);
-    uploadMedia(item.file, purpose, (progress) => patch(item.key, { progress }), controller.signal)
+    uploadMedia(item.file, purpose, (progress) => patch(item.key, { progress }), controller.signal,
+                (preparing) => patch(item.key, { preparing }))
       .then((mediaId) => patch(item.key, { status: "ready", progress: 100, mediaId }))
       .catch((error: unknown) => {
         if (isAborted(error)) return;                              // removed or closed: nothing to say
@@ -161,10 +165,11 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
                 <p className="truncate text-sm">
                   {item.file.name} <span className="text-muted-foreground">· {megabytes(item.file.size)}</span>
                 </p>
-                {item.status === "uploading" && (
+                {item.status === "uploading" && item.preparing && <p className="text-xs text-muted-foreground">Preparing…</p>}
+                {item.status === "uploading" && !item.preparing && (
                   <div
                     role="progressbar"
-                    aria-label={`Uploading ${item.file.name}`}
+                    aria-label={`Uploading ${isolate(item.file.name)}`}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={item.progress}
@@ -182,11 +187,11 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
                 )}
               </div>
               {item.status === "error" && item.retry && (
-                <Button type="button" variant="outline" size="sm" aria-label={`Try again: ${item.file.name}`} onClick={() => retry(item.key)}>
+                <Button type="button" variant="outline" size="sm" aria-label={`Try again: ${isolate(item.file.name)}`} onClick={() => retry(item.key)}>
                   <RotateCwIcon aria-hidden="true" /> Try again
                 </Button>
               )}
-              <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${item.file.name}`} onClick={() => remove(item.key)}>
+              <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${isolate(item.file.name)}`} onClick={() => remove(item.key)}>
                 <XIcon />
               </Button>
             </li>

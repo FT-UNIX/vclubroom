@@ -8,6 +8,7 @@
 /sign-in-link
 /reset-password
 /oauth/consent
+/oauth/error
 /posts/:postId
 /events/:eventId
 /c/:slug
@@ -30,6 +31,7 @@
 /admin/approvals
 /admin/revivals
 /admin/reports
+/admin/audit
 /admin/people/:id
 /admin/settings
 /settings/profile
