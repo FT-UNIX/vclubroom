@@ -45,6 +45,8 @@ pub struct CommentAdded {
     pub excerpt: String,
     #[serde(with = "platform::instant")]
     pub occurred_at: OffsetDateTime,
+    /// #1617 (NT-T1): the notice names the post; none for a post without a title.
+    pub post_title: Option<String>,
 }
 
 pub(crate) async fn raise<T: Serialize>(conn: &mut PgConnection, kind: &str, event: &T) -> Result<(), sqlx::Error> {
