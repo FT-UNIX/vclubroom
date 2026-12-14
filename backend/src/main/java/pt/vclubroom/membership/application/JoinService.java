@@ -20,6 +20,7 @@ import pt.vclubroom.membership.persistence.JoinRequestRepository;
 import pt.vclubroom.membership.persistence.MembershipRepository;
 import pt.vclubroom.shared.error.BusinessRuleException;
 import pt.vclubroom.shared.error.ConflictException;
+import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
 
@@ -28,6 +29,7 @@ import pt.vclubroom.shared.security.Actor;
 public class JoinService {
 
     private final ClubCatalog clubs;
+    private final ClubBlocks blocks;
     private final MembershipRepository memberships;
     private final JoinRequestRepository joinRequests;
     private final MembershipAdmission admission;
@@ -37,8 +39,9 @@ public class JoinService {
 
     public JoinService(ClubCatalog clubs, MembershipRepository memberships, JoinRequestRepository joinRequests,
                        MembershipAdmission admission, ClubAuthorization authorization,
-                       ApplicationEventPublisher events, Clock clock) {
+                       ApplicationEventPublisher events, Clock clock, ClubBlocks blocks) {
         this.clubs = clubs;
+        this.blocks = blocks;
         this.memberships = memberships;
         this.joinRequests = joinRequests;
         this.admission = admission;
@@ -60,6 +63,9 @@ public class JoinService {
         }
         if (memberships.existsActive(clubId, actor.userId())) {
             throw new ConflictException("ALREADY_MEMBER", "You are already a member of this club.");
+        }
+        if (blocks.isBlocked(clubId, actor.userId())) {                          // #1142 (AM-8): joining or asking
+            throw new ForbiddenException("CLUB_BLOCKED", "You can't join " + club.name() + ".");
         }
         Instant now = clock.instant();
 
@@ -89,6 +95,9 @@ public class JoinService {
     public void approve(Actor actor, UUID clubId, UUID requestId) {
         authorization.require(clubId, actor, ClubPermission.MEMBER_APPROVE);
         JoinRequest request = load(clubId, requestId);
+        if (blocks.isBlocked(clubId, request.userId())) {                       // CB-1: the moderator's words
+            throw new pt.vclubroom.shared.error.ForbiddenException("CLUB_BLOCKED", "They're blocked from this club. Unblock them first.");
+        }
         Instant now = clock.instant();
         request.approve(actor.userId(), now);                                    // JOIN_REQUEST_NOT_PENDING if decided
         if (!memberships.existsActive(clubId, request.userId())) {

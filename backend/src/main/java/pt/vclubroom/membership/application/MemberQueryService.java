@@ -44,11 +44,14 @@ public class MemberQueryService {
 
     private final pt.vclubroom.identity.api.Blocks blocks;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final ClubBlocks clubBlocks;
 
     public MemberQueryService(MembershipRepository memberships, ClubRoleRepository roles,
                               JoinRequestRepository joinRequests, OwnershipInvitationRepository invitations,
                               ClubAuthorization authorization, ClubCatalog clubs, UserDirectory users,
-                              pt.vclubroom.identity.api.Blocks blocks, org.springframework.jdbc.core.JdbcTemplate jdbc) {
+                              pt.vclubroom.identity.api.Blocks blocks, org.springframework.jdbc.core.JdbcTemplate jdbc,
+                              ClubBlocks clubBlocks) {
+        this.clubBlocks = clubBlocks;
         this.blocks = blocks;
         this.jdbc = jdbc;
         this.memberships = memberships;
@@ -148,7 +151,31 @@ public class MemberQueryService {
                 .map(i -> new MembershipView.PendingInvitation(i.id(), i.stepDownOnAccept(), i.expiresAt())).orElse(null),
             // #1519: removed from an OPEN club, they ask ("Ask to join…", not "Join club")
             clubs.findById(clubId).map(c -> c.joinPolicy() == pt.vclubroom.club.api.JoinPolicy.OPEN).orElse(false)
-                && !memberships.existsActive(clubId, actor.userId()) && memberships.removedLast(clubId, actor.userId()));
+                && !memberships.existsActive(clubId, actor.userId()) && memberships.removedLast(clubId, actor.userId()),
+            clubBlocks.isBlocked(clubId, actor.userId()));
+    }
+
+    /** #1142: who is blocked from the club, newest first, for those who may remove members. */
+    public List<BlockedMember> blocked(UUID clubId, Actor actor) {
+        authorization.require(clubId, actor, pt.vclubroom.membership.api.ClubPermission.MEMBER_REMOVE);
+        List<ClubBlocks.Block> found = clubBlocks.of(clubId);
+        Map<UUID, UserSummary> people = users.findByIds(java.util.stream.Stream.concat(found.stream().map(ClubBlocks.Block::userId),
+            found.stream().map(ClubBlocks.Block::blockedBy).filter(java.util.Objects::nonNull)).distinct().toList());
+        Map<UUID, BlockedMember.Blocker> blockers = new java.util.HashMap<>();
+        Map<UUID, Boolean> covered = new java.util.HashMap<>();
+        for (UUID by : found.stream().map(ClubBlocks.Block::blockedBy).filter(java.util.Objects::nonNull).distinct().toList()) {
+            roles.findHeldRoles(clubId, by).stream().min(Comparator.comparingInt(ClubRole::position)).ifPresent(top -> {
+                UserSummary who = people.get(by);
+                blockers.put(by, new BlockedMember.Blocker(by, who == null ? null : who.displayName(), top.name()));
+            });
+            covered.put(by, MemberRank.covers(authorization, roles, clubId, actor, by));
+        }
+        return found.stream().map(b -> {
+            UserSummary p = people.get(b.userId());
+            return new BlockedMember(b.userId(), p == null ? null : p.login(), p == null ? null : p.displayName(),
+                p == null ? null : p.avatarUrl(), b.blockedBy() == null ? null : blockers.get(b.blockedBy()), b.blockedAt(),
+                b.reason(), b.blockedBy() == null || covered.get(b.blockedBy()));
+        }).toList();
     }
 
     /** My clubs, by name, with my roles in each. */
@@ -191,6 +218,7 @@ public class MemberQueryService {
         }
         List<JoinRequest> requests = joinRequests.findByClubIdAndStatusOrderByCreatedAtAsc(clubId, status);
         Map<UUID, UserSummary> requesters = users.findByIds(requests.stream().map(JoinRequest::userId).toList());
+        java.util.Set<UUID> blocked = clubBlocks.among(clubId, requests.stream().map(JoinRequest::userId).distinct().toList());
         boolean moderates = authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE);
         return requests.stream()
             .map(r -> {
@@ -198,7 +226,8 @@ public class MemberQueryService {
                     .filter(pt.vclubroom.membership.domain.Membership::removedForModeration);   // CF-2: moderation only
                 return new JoinRequestView(r.id(), r.userId(), requesters.get(r.userId()), r.message(), r.createdAt(),
                     removed.map(m -> m.endedAt()).orElse(null),
-                    moderates ? removed.map(m -> m.endReason()).orElse(null) : null);     // #1519 (JR-1)
+                    moderates ? removed.map(m -> m.endReason()).orElse(null) : null,     // #1519 (JR-1)
+                    blocked.contains(r.userId()));
             })
             .toList();
     }

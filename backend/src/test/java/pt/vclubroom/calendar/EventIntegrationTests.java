@@ -113,6 +113,27 @@ class EventIntegrationTests {
         return JsonPath.read(body, "$.id");
     }
 
+    @Autowired
+    pt.vclubroom.calendar.application.RsvpService rsvpService;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** #1142 review: someone blocked from the club can't answer its events, even in a PUBLIC space; withdrawing stays. */
+    @Test
+    void someoneBlockedFromTheClubCantAnswerItsEvents() throws Exception {
+        UUID id = UUID.fromString(schedule(general));
+        Actor them = new Actor(stranger, false);
+        rsvpService.answer(them, id, pt.vclubroom.calendar.api.RsvpStatus.GOING);
+        jdbc.update("insert into membership.club_blocks (club_id, user_id, blocked_by, blocked_at) values (?, ?, ?, now())",
+            clubId, stranger, founder);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> rsvpService.answer(them, id, pt.vclubroom.calendar.api.RsvpStatus.INTERESTED))
+            .isInstanceOf(pt.vclubroom.shared.error.ForbiddenException.class)
+            .hasMessage("You can't answer this club's events.");
+        rsvpService.withdraw(them, id);
+    }
+
     @Test
     void anEventManagerSchedulesAndEveryReaderOfTheSpaceSeesIt() throws Exception {
         String id = schedule(general);

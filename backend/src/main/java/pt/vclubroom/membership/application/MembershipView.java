@@ -11,7 +11,8 @@ import pt.vclubroom.membership.api.ClubPermission;
  * with it; the backend checks every action again anyway.
  */
 public record MembershipView(boolean member, boolean owner, List<RoleView> roles, Set<ClubPermission> permissions,
-                             PendingRequest pendingRequest, PendingInvitation pendingInvitation, boolean mustAsk) {
+                             PendingRequest pendingRequest, PendingInvitation pendingInvitation, boolean mustAsk,
+                             boolean blocked) {   // #1142: they can't join, ask or use an invite link here
 
     public record RoleView(UUID id, String name, String color, boolean system) { }
 

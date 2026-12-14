@@ -275,7 +275,7 @@ class RoleIntegrationTests {
         assign(founder, ada, door).andExpect(status().isOk());
         send(delete("/api/clubs/{id}/members/{userId}", clubId, ada), ada, "")
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_SELF"))
-            .andExpect(jsonPath("$.detail").value("You can't remove yourself. Use Leave club instead."));
+            .andExpect(jsonPath("$.detail").value("You can't remove yourself. To leave, use Leave club in the club's menu."));
     }
 
     @Test
