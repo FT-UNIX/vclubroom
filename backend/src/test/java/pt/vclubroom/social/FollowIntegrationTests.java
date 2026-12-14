@@ -72,8 +72,10 @@ class FollowIntegrationTests {
         as(rui, put("/api/users/{id}/follow", ana.id()), "").andExpect(status().isOk());
         as(rui, put("/api/me/blocks/{id}", ana.id()), "").andExpect(status().isNoContent());
         org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-            mvc.perform(get("/api/users/{id}/follow", rui.id()).with(user(ana.id(), false)))
+            mvc.perform(get("/api/users/{id}/follow", ana.id()).with(user(rui.id(), false)))
                 .andExpect(jsonPath("$.followers").value(0)).andExpect(jsonPath("$.following").value(0)));
+        // #1630 (PF-1): to Ana, whom Rui blocked, his profile isn't available, its counts included
+        as(ana, get("/api/users/{id}/follow", rui.id()), "").andExpect(status().isNotFound());
         as(ana, put("/api/users/{id}/follow", rui.id()), "").andExpect(status().isNotFound());
     }
 

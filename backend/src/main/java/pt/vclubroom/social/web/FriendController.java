@@ -25,7 +25,10 @@ class FriendController {
 
     private final FriendService friends;
 
-    FriendController(FriendService friends) {
+    private final pt.vclubroom.identity.api.Blocks blocks;
+
+    FriendController(FriendService friends, pt.vclubroom.identity.api.Blocks blocks) {
+        this.blocks = blocks;
         this.friends = friends;
     }
 
@@ -73,6 +76,7 @@ class FriendController {
 
     @GetMapping("/api/users/{userId}/friendship")
     FriendshipView friendshipWith(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
-        return friends.friendship(me.userId(), userId);
+        // #1630: across a block, either way, there's no friendship to show
+        return blocks.eitherBlocked(me.userId(), userId) ? new FriendshipView("NONE", null) : friends.friendship(me.userId(), userId);
     }
 }

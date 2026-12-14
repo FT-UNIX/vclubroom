@@ -50,6 +50,13 @@ public class UserDirectoryService implements UserDirectory {
         return users.findById(userId).map(u -> summary(u, shows));
     }
 
+    /** #1630: as {@link #findById}, but an account merged into another is none (GET /api/users/{id}). */
+    public Optional<UserSummary> findUnmergedById(UUID userId) {
+        boolean shows = names.platformShows();
+        return users.findById(userId).filter(u -> u.mergedInto() == null).map(u -> summary(u, shows));
+    }
+
+
     /** U-15: by Clubroom name, or (local accounts, demo data) the sign-in login. */
     @Override
     public Optional<UserSummary> findByLogin(String login) {
@@ -103,13 +110,21 @@ public class UserDirectoryService implements UserDirectory {
      * Active users whose login starts with, or whose display name contains, the query (ownership invitations,
      * groups). Fewer than 2 characters finds nobody: a one-letter search would list half the campus.
      */
-    public List<UserSummary> search(String query, int limit) {
-        String q = query == null ? "" : query.strip();
+    /**
+     * #1629 (SE-1): people {@code me} may find, the exact person first; blocks either way, inactive accounts and hidden
+     * 42 logins are left out before the limit, so none of them takes a place.
+     */
+    public List<UserSummary> search(UUID me, String query, int limit) {
+        String q = query == null ? "" : query.strip().toLowerCase(java.util.Locale.ROOT);
+        if (q.startsWith("@")) {
+            q = q.substring(1);                                              // "@rui" finds rui
+        }
         if (q.length() < 2) {
             return List.of();
         }
+        String escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         boolean shows = names.platformShows();
-        return users.search(q, shows, Limit.of(Math.clamp(limit, 1, 20))).stream().map(u -> summary(u, shows)).toList();
+        return users.search(escaped, q, shows, me, Math.clamp(limit, 1, 20)).stream().map(u -> summary(u, shows)).toList();
     }
 
     @Override

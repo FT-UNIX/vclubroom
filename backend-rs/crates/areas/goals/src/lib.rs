@@ -328,6 +328,10 @@ async fn badges_of(
     PathParam(user): PathParam<Uuid>,
 ) -> Answer<http::Badges> {
     let mut conn = state.pool.acquire().await?;
+    // #1630 (PF-1): missing, merged away or blocked by them answer alike
+    if identity::profile_unavailable(&mut *conn, me.0, user).await? {
+        return Err(Problem::new(404, "USER_NOT_FOUND", "This profile isn't available.").into());
+    }
     Ok(Json(badges::of(&mut conn, me.0, user).await?))
 }
 
