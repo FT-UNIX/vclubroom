@@ -152,7 +152,7 @@ function joinFeedback(clubName: string, tooSoon: (line: string) => void, arrived
       // JOIN_REQUEST_TOO_SOON: "Robot Lab didn't accept your last request. You can ask again on 21 Dec." (the server's words)
       if (error instanceof ApiError && error.code === "JOIN_REQUEST_TOO_SOON") tooSoon(failureLine(error, `join ${clubName}`));
       // AM-8 (#1142): blocked from this club, in the decided words
-      else toastError(error, `join ${clubName}`, { known: { CLUB_BLOCKED: `You can't join ${clubName}.` } });
+      else toastError(error, `join ${clubName}`, { known: { CLUB_BLOCKED: `You can't join ${isolate(clubName)}.` } });
     },
   };
 }

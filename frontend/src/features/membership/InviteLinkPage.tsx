@@ -1,4 +1,5 @@
 import { CopyIcon, LinkIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { rememberReturnTo, useMe } from "@/features/auth";
@@ -117,7 +118,7 @@ function MemberInvite({ token }: { token: string }) {
                   if (DEAD_CODES.includes(code)) setDiedMeanwhile(true);
                   else if (code === "ALREADY_MEMBER") navigate(clubPage, { replace: true });
                   // AM-8 (#1142): an invite link doesn't let someone blocked from the club back in
-                  else setJoinFailed(code === "CLUB_BLOCKED" ? `You can't join ${club.name ?? "this club"}.` : "Couldn't join. Try again.");
+                  else setJoinFailed(code === "CLUB_BLOCKED" ? `You can't join ${isolate(club.name ?? "this club")}.` : "Couldn't join. Try again.");
                 },
               });
             }}>{join.isPending ? "Joining…" : `Join ${club.name}`}</Button>
