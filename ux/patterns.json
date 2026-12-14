@@ -85,6 +85,23 @@
   "baseline_at": "7bd98e9c"
  },
  {
+  "id": "ON-FILL",
+  "regex": "(?:bg-(?:destructive|primary|duck)(?![\\w-])[^\"'`]*\\btext-white\\b|\\btext-white\\b[^\"'`]*\\bbg-(?:destructive|primary|duck)(?![\\w-]))",
+  "message": "Text on a filled colour uses its pair (text-on-destructive, text-primary-foreground, text-on-duck), never text-white: dark mode flips the fill (DS-1, #1515).",
+  "level": "error",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 3,
+  "baseline_at": "69aa5219"
+ },
+ {
   "id": "TYPE-REM",
   "regex": "text-\\[\\d+(?:\\.\\d+)?px\\]",
   "message": "Font sizes in rem (text-xs and up, or text-[Nrem]), never px, so text follows the person's text size and layouts hold at 200 % (phone-web.md PW-A 3, WCAG 1.4.4; UXM-180). Nothing under 12 px (text-xs).",

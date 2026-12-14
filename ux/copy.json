@@ -47,6 +47,10 @@
    "text": "Clubroom wrote this one, so it can't be changed.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "CANNOT_REMOVE_SELF": {
+   "text": "You can't remove yourself. Use Leave club instead.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "CHANNEL_NOT_FOUND": {
    "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"

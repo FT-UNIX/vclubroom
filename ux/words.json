@@ -17,11 +17,11 @@
  },
  {
   "id": "W-3",
-  "banned": "\\bRetry\\b",
+  "banned": "\\bRetry\\b(?!-After)",
   "preferred": "Try again",
   "why": "owner rule",
   "level": "error",
-  "baseline_main": 3
+  "baseline_main": 0
  },
  {
   "id": "W-4",
