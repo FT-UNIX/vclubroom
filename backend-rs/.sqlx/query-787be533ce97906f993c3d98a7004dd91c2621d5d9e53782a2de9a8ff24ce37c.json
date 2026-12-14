@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT from_club_members FROM conversation.settings WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from_club_members",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "conversation.settings",
+            "name": "from_club_members"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "787be533ce97906f993c3d98a7004dd91c2621d5d9e53782a2de9a8ff24ce37c"
+}

@@ -8,6 +8,7 @@ import { placeOf, useCampusCalendar, useNextEvents } from "@/features/calendar";
 import { useChatUnread } from "@/features/chat";
 import { useMyClubRequests } from "@/features/clubs";
 import { ForYou } from "@/features/feed";
+import { HomeCards } from "./HomeCards";
 import { TodayStrip } from "@/features/goals";
 import { useForumUnread } from "@/features/forum";
 import { formatTime } from "@/shared/lib/dates";
@@ -52,6 +53,8 @@ export function HomePage() {
           Hey{firstName ? `, ${firstName}` : ""}
           <span aria-hidden="true" className="ml-1 inline-block h-[0.8em] w-[0.4em] translate-y-[0.06em] bg-duck motion-safe:animate-[ns-blink_1.1s_steps(1)_infinite]" />
         </h1>
+        {/* LY-8 (#1208): at most two cards, in one fixed order */}
+        <HomeCards />
         <TodayStrip />
         {live.map((event) => (
           <section key={event.id} aria-label="Happening now"

@@ -18,7 +18,7 @@ export function TodayStrip() {
   const shown = all ? entries : entries.slice(0, 3);
   return (
     <section aria-labelledby="today-heading" className="max-w-2xl space-y-2 rounded-xl border p-3">
-      <h2 id="today-heading" className="text-sm font-semibold">Today <span className="font-normal text-muted-foreground">· days end at 4 a.m.</span></h2>
+      <h2 id="today-heading" className="text-sm font-semibold">Today <span className="font-normal text-muted-foreground">· days end at 04:00</span></h2>
       <ul className="space-y-1.5">
         {shown.map((e) => (
           <li key={`${e.goalId}-${e.itemId ?? "challenge"}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">

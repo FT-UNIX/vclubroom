@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n                   SELECT id FROM report.reports\n                   WHERE status <> 'OPEN' AND decided_at < $1\n                     AND (snapshot_text IS NOT NULL OR picture_url IS NOT NULL OR picture_ref IS NOT NULL\n                          OR cardinality(snapshot_media) > 0)\n                   ORDER BY decided_at LIMIT $2 FOR UPDATE SKIP LOCKED),\n               cleared AS (UPDATE report.reports r SET snapshot_text = NULL, snapshot_media = '{}', picture_url = NULL,\n                                                       picture_ref = NULL\n                           FROM old WHERE r.id = old.id RETURNING r.id)\n               SELECT count(*) AS \"rows!\" FROM cleared",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1ad924992d433b731124658d0f26c9d3b7d50a0c6f611c807631fa6654a5ff51"
+}
