@@ -106,6 +106,16 @@ public final class SessionClockFilter extends OncePerRequestFilter {
             }
         }
         chain.doFilter(request, response);
+        // #597 C1: and again on the session the request ends with, so a login (a new session id) or a second factor
+        // just finished is handed off by its own request, before any Rust route is asked about it
+        HttpSession after = request.getSession(false);
+        if (after != null) {
+            try {
+                handOff(after);
+            } catch (IllegalStateException invalidated) {
+                // logged out, or ended by the request: nothing to hand off
+            }
+        }
     }
 
     /**
