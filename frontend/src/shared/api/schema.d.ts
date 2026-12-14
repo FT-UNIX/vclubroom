@@ -265,6 +265,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/update-card/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissUpdateCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/password-reset": {
         parameters: {
             query?: never;
@@ -5791,6 +5807,8 @@ export interface components {
             provider?: string;
             admin?: boolean;
             twoFactorSetupRequired?: boolean;
+            /** @description #1236 RD-5 (hand-written until the backend's snapshot): an account from before the 1.5.0 cut that hasn't dismissed AN-3's card */
+            updateCardDue?: boolean;
         };
         LoginRequest: {
             username: string;
@@ -7233,6 +7251,25 @@ export interface operations {
         };
     };
     welcomeSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    /** #1236 RD-5 (hand-written until the backend's snapshot): AN-3's Dismiss; 204, also when already dismissed */
+    dismissUpdateCard: {
         parameters: {
             query?: never;
             header?: never;
