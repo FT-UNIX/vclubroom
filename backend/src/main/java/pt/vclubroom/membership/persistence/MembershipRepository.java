@@ -84,6 +84,14 @@ public interface MembershipRepository extends JpaRepository<Membership, UUID> {
              and m.user_id not in (select user_id from membership.disabled_accounts)""", nativeQuery = true)
     long countEnabledActiveWithRole(@Param("clubId") UUID clubId, @Param("roleId") UUID roleId);
 
+    /** #1253 (OW-1): who holds the role, leaving out disabled accounts: the club page's owners. */
+    @Query(value = """
+           select m.user_id from membership.memberships m
+           join membership.membership_roles mr on mr.membership_id = m.id and mr.role_id = :roleId
+           where m.club_id = :clubId and m.status = 'ACTIVE'
+             and m.user_id not in (select user_id from membership.disabled_accounts)""", nativeQuery = true)
+    List<UUID> findEnabledActiveUserIdsWithRole(@Param("clubId") UUID clubId, @Param("roleId") UUID roleId);
+
     @Query("""
            select count(m) from Membership m
            where m.clubId = :clubId and m.status = pt.vclubroom.membership.domain.MembershipStatus.ACTIVE

@@ -262,13 +262,25 @@ class OwnershipIntegrationTests {
         mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(founder, false)))   // Step down's hint
             .andExpect(jsonPath("$.coOwners[*].userId", contains(member.toString())));
         disable(member);
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(founder, false)))   // OW-1: not offered as
+            .andExpect(jsonPath("$.coOwners", empty()));                                // the one who stays
         stepDown(founder).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("LAST_OWNER"));
         // pickers (a real account: the list shows only people identity knows)
         String login = "own-" + pt.vclubroom.TestRequests.suffix();
         UUID dee = users.save(pt.vclubroom.identity.domain.User.createLocal(login, "Dee Disabled", login + "@example.test", "{noop}x",
             pt.vclubroom.identity.api.PlatformRole.USER, Instant.now())).id();
         mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(dee, false)).with(xsrf(mvc))).andExpect(status().isCreated());
+        answer(dee, invitationOf(dee, false), "accept").andExpect(status().isNoContent());
+        jdbc.update("update identity.users set last_login_at = '2026-07-01T23:30:00Z' where id = ?", dee);
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(founder, false)))   // OW-6: 00:30 in Lisbon
+            .andExpect(jsonPath("$.coOwners[*].lastLoginOn", contains("2026-07-02")));
+        mvc.perform(get("/api/clubs/{id}/member-summary", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$.owners[*].login", hasItem(login)));
         disable(dee);
+        mvc.perform(get("/api/clubs/{id}/member-summary", clubId).with(user(founder, false)))   // OW-1
+            .andExpect(jsonPath("$.owners[*].login", not(hasItem(login))));
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$.coOwners", empty()));
         mvc.perform(get("/api/clubs/{id}/members", clubId).param("excludeBlocked", "true").with(user(founder, false)))
             .andExpect(jsonPath("$.items[*].userId", not(hasItem(dee.toString()))));
         mvc.perform(get("/api/clubs/{id}/members", clubId).with(user(founder, false)))   // the list itself shows everyone

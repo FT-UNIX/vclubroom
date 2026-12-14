@@ -34,6 +34,8 @@ import pt.vclubroom.shared.web.PageResponse;
 @Transactional(readOnly = true)
 public class MemberQueryService {
 
+    private static final java.time.ZoneId LISBON = java.time.ZoneId.of("Europe/Lisbon");   // OW-6: the club day's zone
+
     private final MembershipRepository memberships;
     private final ClubRoleRepository roles;
     private final JoinRequestRepository joinRequests;
@@ -63,10 +65,13 @@ public class MemberQueryService {
         this.users = users;
     }
 
-    /** Public facts of the club page. A club that does not exist (or has no members yet) gives 0 and no owners. */
+    /**
+     * Public facts of the club page. A club that does not exist (or has no members yet) gives 0 and no owners. Disabled
+     * owners aren't listed (#1253, OW-1): they can't act for the club, and Step down mustn't count on them.
+     */
     public MemberSummary summary(UUID clubId) {
         List<UUID> ownerIds = roles.findSystemRole(clubId, SystemRole.OWNER)
-            .map(owner -> memberships.findActiveWithRole(clubId, owner.id()).stream().map(Membership::userId).toList())
+            .map(owner -> memberships.findEnabledActiveUserIdsWithRole(clubId, owner.id()))
             .orElse(List.of());
         List<UserSummary> owners = users.findByIds(ownerIds).values().stream()
             .sorted(Comparator.comparing(UserSummary::displayName, String.CASE_INSENSITIVE_ORDER))
@@ -186,7 +191,10 @@ public class MemberQueryService {
         }).toList();
     }
 
-    /** #1253: the other owners' last login day (UTC), read from identity.users as the timeline is read from history. */
+    /**
+     * #1253: the other enabled owners (OW-1) and the Lisbon day each last logged in (OW-6), read from identity.users as
+     * the timeline is read from history.
+     */
     private List<MembershipView.CoOwner> coOwners(UUID clubId, UUID me) {
         return jdbc.query("""
             select m.user_id, u.last_login_at from membership.memberships m
@@ -194,10 +202,11 @@ public class MemberQueryService {
             join membership.club_roles r on r.id = mr.role_id and r.system_role = 'OWNER'
             left join identity.users u on u.id = m.user_id
             where m.club_id = ? and m.status = 'ACTIVE' and m.user_id <> ?
+              and m.user_id not in (select user_id from membership.disabled_accounts)
             order by m.joined_at""",
             (rs, n) -> new MembershipView.CoOwner(rs.getObject("user_id", UUID.class),
                 rs.getTimestamp("last_login_at") == null ? null
-                    : rs.getTimestamp("last_login_at").toInstant().atZone(java.time.ZoneOffset.UTC).toLocalDate()),
+                    : rs.getTimestamp("last_login_at").toInstant().atZone(LISBON).toLocalDate()),
             clubId, me);
     }
 
