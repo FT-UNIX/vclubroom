@@ -18,7 +18,7 @@ export function OAuthErrorPage() {
     <div className="mx-auto max-w-md py-10">
       <PageHeader title="This app's login didn't work" />
       <div className="space-y-3 text-sm">
-        <p>{WORDS[what] ?? WORDS.request}</p>
+        <p>{Object.hasOwn(WORDS, what) ? WORDS[what] : WORDS.request}</p>
         <p>Go back to the app and try again. If it keeps happening, tell the app's maker.</p>
       </div>
     </div>
