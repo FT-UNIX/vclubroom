@@ -54,6 +54,7 @@ describe("saving access that shuts me out (CM2-4, #1079)", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await screen.findByText("You'll stop being able to read Board room. Only an owner or another space manager can give it back.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Lose access to Board room?" })).toBeTruthy();
     expect(api.PATCH).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save anyway" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalled());

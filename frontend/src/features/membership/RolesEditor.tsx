@@ -161,7 +161,7 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
       const added = [...permissions].filter((p) => !before.has(p));
       if (added.length) {
         const n = role?.memberCount ?? 0;
-        return { title: `Save ${isolate(role?.name)}?`, confirm: "Save", cancel: "Cancel",
+        return { title: "Change what every member can do?", confirm: "Save", cancel: "Cancel",
           line: `All ${n} ${n === 1 ? "member" : "members"} will be able to ${andList(added.map((p) => label(p).toLowerCase()))}, and so will everyone who joins.` };
       }
     }

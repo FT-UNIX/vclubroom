@@ -66,6 +66,7 @@ describe("RolesEditor", () => {
     fireEvent.click(within(dialog).getAllByRole("checkbox")[0]!);
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await screen.findByText("All 5 members will be able to manage events, and so will everyone who joins.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Change what every member can do?" })).toBeTruthy();
   });
 
   it("warns before taking a power off a role I hold, when no other role of mine gives it (CM2-2)", async () => {

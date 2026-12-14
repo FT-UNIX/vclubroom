@@ -266,7 +266,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
         </DialogFooter>
       </DialogContent>
       {lockingOut && (
-        <ConfirmDialog action="save the space" open onClose={() => setLockingOut(false)} title={`Save ${isolate(space?.name)}?`}
+        <ConfirmDialog action="save the space" open onClose={() => setLockingOut(false)} title={`Lose access to ${isolate(space?.name)}?`}
                        description={`You'll stop being able to read ${isolate(space?.name)}. Only an owner or another space manager can give it back.`}
                        confirmLabel="Save anyway" cancelLabel="Cancel"
                        onConfirm={() => { setLockingOut(false); onSave(); return Promise.resolve(); }} />
