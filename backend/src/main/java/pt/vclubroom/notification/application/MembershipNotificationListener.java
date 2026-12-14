@@ -101,8 +101,8 @@ class MembershipNotificationListener {
 
     /**
      * #1070 (LM-4, notifications-cold.md:128): roles given or taken, by their names as the club spells them, one notice
-     * per save: "You're now a Moderator and Event lead in Robot Lab" (what was given comes first; "Carol Silva changed
-     * your roles.", or "Your roles were changed." once their account is gone, covers the rest), or "You're no longer a Moderator in Robot Lab". Not for your own change.
+     * per save: "You now have the Moderator and Event lead roles in Robot Lab" (what was given comes first; "Carol Silva changed
+     * your roles.", or "Your roles were changed." once their account is gone, covers the rest), or "You no longer have the Moderator role in Robot Lab". Not for your own change.
      */
     @ApplicationModuleListener
     void on(pt.vclubroom.membership.events.MemberRolesChanged e) {
@@ -111,8 +111,8 @@ class MembershipNotificationListener {
         }
         ClubSnapshot club = clubs.require(e.clubId());
         String title = e.gained().isEmpty()
-            ? "You're no longer " + roles(e.lost()) + " in " + club.name()
-            : "You're now " + roles(e.gained()) + " in " + club.name();
+            ? "You no longer have " + roles(e.lost()) + " in " + club.name()
+            : "You now have " + roles(e.gained()) + " in " + club.name();
         // the people rule (display name, else @login); an account that's gone isn't named at all
         String body = users.findById(e.by())
             .map(u -> (u.displayName() != null && !u.displayName().isBlank() ? u.displayName() : "@" + u.login()) + " changed your roles.")
@@ -122,11 +122,12 @@ class MembershipNotificationListener {
             "CLUB_ROLES_CHANGED:" + e.clubId() + ":" + e.userId() + ":" + e.occurredAt().toEpochMilli()), Set.of(e.userId()));
     }
 
-    /** "a Moderator", "an Event lead", "a Moderator and Event lead", "a Moderator, Treasurer and Event lead". */
+    /** The design lead: "the Moderator role", "the Moderator and Event lead roles", "the A, B and C roles", as the club wrote them. */
     static String roles(java.util.List<String> names) {
-        String list = names.size() == 1 ? names.getFirst()
-            : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast();
-        return ("AEIOUaeiou".indexOf(list.charAt(0)) >= 0 ? "an " : "a ") + list;
+        if (names.size() == 1) {
+            return "the " + names.getFirst() + " role";
+        }
+        return "the " + String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast() + " roles";
     }
 
     private String name(UUID userId) {

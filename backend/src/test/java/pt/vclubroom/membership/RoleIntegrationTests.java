@@ -162,8 +162,8 @@ class RoleIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ada, false)))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                 "$.items[?(@.type == 'CLUB_ROLES_CHANGED')].title", org.hamcrest.Matchers.hasItems(
-                    org.hamcrest.Matchers.startsWith("You're now a Helpers in Chess "),
-                    org.hamcrest.Matchers.startsWith("You're no longer a Helpers in Chess "))))
+                    org.hamcrest.Matchers.startsWith("You now have the Helpers role in Chess "),
+                    org.hamcrest.Matchers.startsWith("You no longer have the Helpers role in Chess "))))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                 "$.items[?(@.type == 'CLUB_ROLES_CHANGED')].body",
                 org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.allOf(org.hamcrest.Matchers.endsWith(" changed your roles."),
