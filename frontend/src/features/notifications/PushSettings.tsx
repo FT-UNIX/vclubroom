@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
+import { toastError } from "@/shared/ui/toastError";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { ApiError } from "@/shared/api/errors";
 import {
@@ -53,13 +54,15 @@ export function ThisDeviceCard() {
   const mine = devices?.find((d) => d.thisDevice);
 
   if (isPending) return <Skeleton className="h-20" />;
-  const offline = !online && <p className="text-sm text-muted-foreground">You're offline.</p>;
+  const offline = !online && <p id="push-offline" className="text-sm text-muted-foreground">You're offline.</p>;
+  // F345-10: offline, the buttons stay focusable (aria-disabled) and point at the line that says why
+  const whileOffline = online ? {} : { disabled: true, focusableWhenDisabled: true, "aria-describedby": "push-offline" };
 
-  // FC2-5: the buttons stay focusable while they work (aria-disabled), and a press then does nothing
+  // FC2-5: the buttons stay focusable while they work (busy), and a press then does nothing
   const [turningOn, turningOff, testing] = [turnOn.isPending, turnOff.isPending, test.isPending];
-  const on = () => !turningOn && turnOn.mutate(undefined, {
+  const on = () => turnOn.mutate(undefined, {
     onSuccess: (outcome) => sayOutcome(outcome, () => setHelp("blocked")),
-    onError: () => toast.error("Couldn't turn on push.", { action: { label: "Try again", onClick: on } }),
+    onError: (error) => toastError(error, "turn on push", { retry: on }),   // F345-11
   });
 
   return (
@@ -69,13 +72,13 @@ export function ThisDeviceCard() {
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-auto flex items-center gap-2 text-sm"><BellIcon aria-hidden="true" className="size-4" /> Push on this device: On</p>
           {mine && (
-            <Button variant="ghost" size="sm" disabled={!online} aria-disabled={testing || undefined}
-                    onClick={() => { if (!testing) test.mutate(mine.id, { onError: (e) => toast.error(testFailure(e)) }); }}>
+            <Button variant="ghost" size="sm" {...whileOffline} busy={testing}
+                    onClick={() => test.mutate(mine.id, { onError: (e) => toast.error(testFailure(e)) })}>
               Send a test
             </Button>
           )}
-          <Button variant="outline" size="sm" disabled={!online} aria-disabled={turningOff || undefined}
-                  onClick={() => !turningOff && turnOff.mutate(mine?.id, { onSuccess: () => toast("Push is off for this device."), onError: () => toast.error("Couldn't turn off push. Try again.") })}>
+          <Button variant="outline" size="sm" {...whileOffline} busy={turningOff}
+                  onClick={() => turnOff.mutate(mine?.id, { onSuccess: () => toast("Push is off for this device."), onError: (error) => toastError(error, "turn off push") })}>
             Turn off
           </Button>
         </div>
@@ -83,7 +86,7 @@ export function ThisDeviceCard() {
       {state === "off" && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-auto flex items-center gap-2 text-sm"><BellOffIcon aria-hidden="true" className="size-4" /> Push on this device: Off</p>
-          <Button variant="outline" size="sm" disabled={!online} aria-disabled={turningOn || undefined} onClick={on}>Turn on</Button>
+          <Button variant="outline" size="sm" {...whileOffline} busy={turningOn} onClick={on}>Turn on</Button>
         </div>
       )}
       {state === "blocked" && (
@@ -120,7 +123,7 @@ export function MessageTextSwitch() {
       </span>
       <Switch aria-describedby="message-text-help" checked={data?.showMessageText ?? true}
               // F345-9: the switch itself shows it's saved; only a failure is said (and the switch goes back)
-              onCheckedChange={(on) => save.mutate(on, { onError: () => toast.error("Couldn't save. Try again.") })} />
+              onCheckedChange={(on) => save.mutate(on, { onError: (error) => toastError(error, "save that") })} />
     </label>
   );
 }

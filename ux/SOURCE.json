@@ -1,18 +1,22 @@
 {
   "repository": "the design repository (ux-data/)",
-  "commit": "local12140036-2c6f5bb6",
+  "commit": "local12140239-8ae7e44d",
   "files": [
+    {
+      "name": "baseline.json",
+      "sha256": "18b9c93d0b6478538ae5e9404ad4be523be869826237f3c766a40ef48a2dba27"
+    },
     {
       "name": "components.json",
       "sha256": "0bbb1ef74dad2b6cc3727ea4060a56e5d736087514665f692fec3e4d9cb7fe62"
     },
     {
       "name": "copy.json",
-      "sha256": "70405e3e5a8c12f262828b6171cb9f0d01ba0f2bd97aa56c42416bf20198a6cc"
+      "sha256": "b5bae8a79d9c08430963fe10d7f8d2ab0121c08b80b9ecdd2de67e9fb21fbbaa"
     },
     {
       "name": "patterns.json",
-      "sha256": "f660ebef5c6e71f897bd36297d0df4346c8b515946a4fa3faf37715e325daff2"
+      "sha256": "d96dd3a598837d9094d206c6284c606b949097bb288c57c45e5b84df0e417165"
     },
     {
       "name": "specmap.json",
@@ -24,7 +28,7 @@
     },
     {
       "name": "words.json",
-      "sha256": "c6f05fe07ba602e96d1369d14379475821d689cd8e9d7d6aa8ca2763cfc43ba6"
+      "sha256": "5bcbed95679d57583292b75b003c3749b9ebd6ea3b3edeb0edbf07e220245c8a"
     }
   ]
 }

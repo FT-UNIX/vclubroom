@@ -122,6 +122,21 @@ async fn defaults_choices_busy_and_blocks_decide_who_hears_and_how() {
     .unwrap();
     dispatch::handle(&pool, &tell(Type::SignInLink, "K4", &[rui]), NOW).await.unwrap();
     assert_eq!(row(&pool, rui, "K4").await, Some((false, true)), "email only, as its defaults");
+
+    // #1178 (R4D-14, FC-3): an answer to your own request reaches a Busy person's email; a support status update waits.
+    dispatch::handle(&pool, &tell(Type::JoinRequestDecided, "K5", &[eva]), NOW).await.unwrap();
+    assert_eq!(row(&pool, eva, "K5").await, Some((true, true)), "an answer to my request");
+    dispatch::handle(&pool, &tell(Type::SupportTicketReplied, "K6", &[eva]), NOW).await.unwrap();
+    assert_eq!(row(&pool, eva, "K6").await, Some((true, true)), "a Help & feedback reply");
+    dispatch::handle(&pool, &tell(Type::SupportTicketClosed, "K7", &[eva]), NOW).await.unwrap();
+    assert_eq!(row(&pool, eva, "K7").await, Some((true, false)), "a status update waits for the Busy summary");
+
+    // #1178 (R4D-16): a disabled account collects nothing, except the notice that its accounts were merged.
+    sqlx::query("UPDATE identity.users SET status = 'DISABLED' WHERE id = $1").bind(ana).execute(&pool).await.unwrap();
+    dispatch::handle(&pool, &tell(Type::ClubApproved, "K8", &[ana]), NOW).await.unwrap();
+    assert_eq!(row(&pool, ana, "K8").await, None, "disabled: nothing piles up");
+    dispatch::handle(&pool, &tell(Type::AccountMerged, "K9", &[ana]), NOW).await.unwrap();
+    assert!(row(&pool, ana, "K9").await.is_some(), "but told about the merge");
 }
 
 #[tokio::test]
@@ -255,15 +270,19 @@ fn links() -> Links {
 async fn emails_are_sent_and_marked_one_by_one() {
     let Some(pool) = db().await else { return };
     let (ana, closed, merged) = (someone(&pool, "ana").await, someone(&pool, "cls").await, someone(&pool, "mrg").await);
+    let sent = email_requested(&pool, ana, Type::ClubApproved, "E1").await;
+    let support = email_requested(&pool, ana, Type::SupportTicketReceived, "E2").await;
+    // Asked for while still active; the account closes before the email goes (the sender stops asking)
+    let nobody = email_requested(&pool, closed, Type::ClubApproved, "E3").await;
     sqlx::query("UPDATE identity.users SET status = 'DISABLED' WHERE id = ANY($1)")
         .bind(vec![closed, merged])
         .execute(&pool)
         .await
         .unwrap();
-    let sent = email_requested(&pool, ana, Type::ClubApproved, "E1").await;
-    let support = email_requested(&pool, ana, Type::SupportTicketReceived, "E2").await;
-    let nobody = email_requested(&pool, closed, Type::ClubApproved, "E3").await;
     let told = email_requested(&pool, merged, Type::AccountMerged, "E4").await;
+    // #1178 (R4D-16): a disabled account collects nothing new, but its merge is still told (above)
+    dispatch::handle(&pool, &tell(Type::ClubApproved, "E5", &[closed]), NOW).await.unwrap();
+    assert!(row(&pool, closed, "E5").await.is_none(), "disabled: nothing collected");
     let (mailer, memory) = Mailer::memory();
     let marks = email::send_due(&pool, &mailer, &links(), NOW).await.unwrap();
     assert_eq!(marks.iter().filter(|m| **m == Mark::Sent).count(), 3);
@@ -450,4 +469,35 @@ async fn admin_rows_for_admins_and_reports_to_review_for_moderators() {
         .await
         .unwrap();
     assert_eq!(stored, 0);
+}
+
+/// #1543: a login or reset link's token doesn't stay in the inbox row once its email went (or stopped).
+#[tokio::test]
+async fn a_secret_link_is_cleared_once_its_email_went() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "secret-ana").await;
+    let reset = email_requested(&pool, ana, Type::PasswordResetLink, &format!("R-{}", Uuid::now_v7())).await;
+    let other = email_requested(&pool, ana, Type::AccessRestored, &format!("A-{}", Uuid::now_v7())).await;
+    for id in [reset, other] {
+        sqlx::query("UPDATE notification.notifications SET link = '/reset-password?token=abc' WHERE id = $1")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let (mailer, outbox) = Mailer::memory();
+    email::send_due(&pool, &mailer, &links(), NOW).await.unwrap();
+    assert!(outbox.lock().unwrap().sent.iter().any(|m| m.text.contains("token=abc")), "the email has it");
+    let link = |id: Uuid| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Option<String>>("SELECT link FROM notification.notifications WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(link(reset).await, None, "the stored row doesn't");
+    assert!(link(other).await.is_some(), "other links stay");
 }

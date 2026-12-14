@@ -21,7 +21,7 @@ export function CampusCalendarPage() {
 
   return (
     <>
-      <PageHeader title="Campus calendar" actions={<CalendarFeedButton />} />
+      <PageHeader title="Calendar" actions={<CalendarFeedButton />} />
       <Tabs value={scope} onValueChange={(value) => setScope(value as "all" | "mine")} className="mb-4">
         <TabsList>
           <TabsTrigger value="all">All events</TabsTrigger>

@@ -149,7 +149,7 @@ export function MergeAccountsPage() {
                   <label htmlFor="merge-confirm">Type <span className="rounded bg-muted px-1 font-mono text-sm">{keep.handle}</span> to confirm</label>
                   <Input id="merge-confirm" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} className="max-w-xs" />
                 </div>
-                <Button variant="destructive" className="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
+                <Button variant="destructive" className="bg-destructive text-on-destructive hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
                         disabled={!matches || !reason.trim() || merge.isPending} onClick={() => void confirm()}>
                   Merge @{mergeIn.handle} into @{keep.handle}
                 </Button>

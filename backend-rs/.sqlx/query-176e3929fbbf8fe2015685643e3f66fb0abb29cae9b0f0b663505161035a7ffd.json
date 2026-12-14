@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id AS \"id!\" FROM unnest($2::uuid[]) AS t(id)\n           JOIN identity.users u ON u.id = t.id\n           WHERE t.id <> $1\n             AND NOT EXISTS (SELECT 1 FROM identity.blocks b\n                             WHERE (b.blocker_id = $1 AND b.blocked_id = t.id) OR (b.blocker_id = t.id AND b.blocked_id = $1))\n             AND (EXISTS (SELECT 1 FROM social.friendships f\n                          WHERE f.user_a = least($1, t.id) AND f.user_b = greatest($1, t.id))\n                  OR (coalesce((SELECT s.from_club_members FROM conversation.settings s WHERE s.user_id = t.id), false)\n                      AND EXISTS (SELECT 1 FROM membership.memberships mine\n                                  JOIN membership.memberships theirs ON theirs.club_id = mine.club_id\n                                  WHERE mine.user_id = $1 AND mine.status = 'ACTIVE'\n                                    AND theirs.user_id = t.id AND theirs.status = 'ACTIVE')))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "176e3929fbbf8fe2015685643e3f66fb0abb29cae9b0f0b663505161035a7ffd"
+}
