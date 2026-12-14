@@ -57,7 +57,7 @@ route = [
   { method = "POST", path = "/api/admin/users/{userId}/restore-access",                  served = "java", crate = "identity", role = "api", java = "identity/AdminUserController" },
   { method = "DELETE", path = "/api/admin/users/{userId}/tokens",                        served = "java", crate = "identity", role = "api", java = "identity/AdminUserController" },
   { method = "DELETE", path = "/api/admin/users/{userId}/two-factor",                    served = "java", crate = "identity", role = "api", java = "identity/AdminUserController" },
-  { method = "GET", path = "/api/auth/csrf",                                             served = "java", crate = "identity", role = "api", java = "identity/AuthController" },
+  { method = "GET", path = "/api/auth/csrf",                                             served = "rust", crate = "identity", role = "api", java = "identity/AuthController" },
   { method = "POST", path = "/api/auth/login",                                           served = "rust", crate = "identity", role = "api", java = "identity/AuthController" },
   { method = "GET", path = "/api/auth/two-factor",                                       served = "rust", crate = "identity", role = "api", java = "identity/AuthController" },
   { method = "POST", path = "/api/auth/two-factor",                                      served = "rust", crate = "identity", role = "api", java = "identity/AuthController" },
@@ -343,7 +343,7 @@ route = [
 # WebSocket, and the sign-in bridge.
 extra = [
   { method = "GET", path = "/internal/whoami", served = "java", crate = "identity", role = "api", java = "identity/WhoAmIController", note = "the sign-in bridge (E61-S02), nginx only; goes with S11" },
-  { method = "POST", path = "/api/auth/logout", served = "java", crate = "identity", role = "api", java = "identity/SecurityConfig", note = "Spring Security logout filter" },
+  { method = "POST", path = "/api/auth/logout", served = "rust", crate = "identity", role = "api", java = "identity/SecurityConfig", note = "Spring Security logout filter; #597 C2: Rust's with rust-login" },
   { method = "GET", path = "/oauth2/authorization/fortytwo", served = "java", crate = "identity", role = "api", java = "identity/SecurityConfig", note = "Login with 42: start (OAuth client)" },
   { method = "GET", path = "/login/oauth2/code/fortytwo", served = "java", crate = "identity", role = "api", java = "identity/SecurityConfig", note = "Login with 42: callback (OAuth client)" },
   { method = "GET", path = "/oauth2/authorize", served = "java", crate = "identity", role = "api", java = "identity/OAuthServerConfig", note = "apps' OAuth (Spring Authorization Server)" },

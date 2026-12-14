@@ -1,6 +1,7 @@
 //! #597 C2: logging in with a password against a real database and Redis, as Java's login answers, with the throttle
 //! in Java's own keys. Skipped without `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
 
+use base64::Engine as _;
 use identity::login::{self, Error, Refusal};
 use identity::password_check;
 use identity::secrets;
@@ -223,4 +224,55 @@ async fn a_recovery_code_finishes_a_sign_in_once() {
         .await
         .unwrap();
     assert_eq!(failed, 1, "the right one reset the count; the used-up one counted");
+}
+
+/// #597 C2: logging out ends the Rust session behind the cookie and the Java one the browser also sent, and tells push
+/// each signed-in one signed out.
+#[tokio::test]
+async fn logging_out_ends_both_sessions_and_tells_push() {
+    let (Some(pool), Some(redis)) = (platform::testing::database().await, platform::testing::redis().await) else {
+        return;
+    };
+    let tag = &Uuid::now_v7().simple().to_string()[22..];
+    let lou = person(&pool, &format!("lou{tag}"), &format!("l{tag}"), "lou's long password").await;
+    let mut c = pool.acquire().await.unwrap();
+    let signed =
+        login::login(&mut c, &redis, &format!("lou{tag}"), "lou's long password", None, false, now()).await.unwrap();
+    // a Java login of Lou's in the same browser, handed off as Java writes it
+    let java_id = Uuid::new_v4().to_string();
+    let json = format!(
+        r#"{{"v":1,"factor":"done","userId":"{lou}","started":null,"lastActive":null,"authTime":"2026-12-14T10:00:00Z","amr":"pwd","lastProof":null}}"#
+    );
+    let mut bytes = vec![0xAC, 0xED, 0x00, 0x05, 0x74];
+    bytes.extend(u16::try_from(json.len()).unwrap().to_be_bytes());
+    bytes.extend(json.as_bytes());
+    redis::pipe()
+        .hset(identity::revocation::keys::java_session(&java_id), "sessionAttr:vc:handoff", bytes)
+        .set(identity::revocation::keys::java_expires(&java_id), "")
+        .query_async::<()>(&mut redis.clone())
+        .await
+        .unwrap();
+    let mut headers = axum::http::HeaderMap::new();
+    let java_cookie = base64::engine::general_purpose::STANDARD.encode(&java_id);
+    headers.insert(
+        "cookie",
+        format!("{}={}; SESSION={java_cookie}", identity::sessions::COOKIE, signed.cookie).parse().unwrap(),
+    );
+    identity::auth_http::log_out(&mut c, &redis, &headers).await.unwrap();
+
+    assert_eq!(identity::sessions::read(&redis, &signed.cookie).await.unwrap(), None, "the Rust session ended");
+    let java_left: bool = redis::cmd("EXISTS")
+        .arg(identity::revocation::keys::java_session(&java_id))
+        .query_async(&mut redis.clone())
+        .await
+        .unwrap();
+    assert!(!java_left, "the Java one too");
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->>'sessionHash' FROM outbox.messages WHERE kind = 'identity.signed_out' AND payload->>'userId' = $1",
+    )
+    .bind(lou.to_string())
+    .fetch_all(&mut *c)
+    .await
+    .unwrap();
+    assert!(told.contains(&signed.record.hash) && told.contains(&secrets::token_hash(&java_id)), "{told:?}");
 }

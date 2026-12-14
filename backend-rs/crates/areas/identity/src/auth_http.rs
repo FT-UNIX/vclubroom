@@ -4,7 +4,7 @@
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::{HeaderMap, HeaderValue, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use domain::problem::{FieldError, Problem};
 use platform::AppState;
@@ -26,6 +26,8 @@ pub fn routes() -> ApiRoutes<AppState> {
         .post("/api/auth/login", Access::Public, login)
         .get("/api/auth/two-factor", Access::Public, waiting)
         .post("/api/auth/two-factor", Access::Public, second_factor)
+        .get("/api/auth/csrf", Access::Public, csrf)
+        .post("/api/auth/logout", Access::Public, logout)
 }
 
 /// `{noop}` passwords: never in production (the code review); `APP_NOOP_PASSWORDS=true` for development only.
@@ -223,6 +225,86 @@ async fn second_factor(
     response
 }
 
+/// GET /api/auth/csrf: 204, and an `XSRF-TOKEN` cookie when the browser has none (Spring's cookie repository keeps one
+/// it already has).
+async fn csrf(headers: HeaderMap) -> Response {
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    if platform::http::csrf::cookie(&headers, "XSRF-TOKEN").is_none_or(str::is_empty)
+        && let Ok(value) = HeaderValue::from_str(&xsrf_cookie(&Uuid::new_v4().to_string()))
+    {
+        response.headers_mut().append(header::SET_COOKIE, value);
+    }
+    response
+}
+
+/// POST /api/auth/logout: 204, signed in or not. The Rust session behind the cookie ends and so does any Java session
+/// the browser sent; each signed-in one tells push it signed out (a session still waiting for its code doesn't, as
+/// Java's). The browser drops both cookies and the `XSRF-TOKEN`, and its cache of our pages (`Clear-Site-Data`, #1188).
+/// Logging out's work: the Rust session behind the cookie and any Java session sent end; each signed-in one tells push.
+///
+/// # Errors
+/// Redis's or the database's, in words.
+pub async fn log_out(
+    conn: &mut PgConnection,
+    redis: &platform::kv::ConnectionManager,
+    headers: &HeaderMap,
+) -> Result<(), String> {
+    let cookie = |name: &str| platform::http::csrf::cookie(headers, name).map(str::to_owned);
+    if let Some(sent) = cookie(sessions::COOKIE)
+        && let Ok(Some(record)) = sessions::read(redis, &sent).await
+        && let Some(user) = record.user()
+    {
+        sessions::revoke(redis, &record.hash, user).await.map_err(|e| e.to_string())?;
+        if record.fields.get("factor").map(String::as_str) == Some("done") {
+            let out = json!({ "userId": user, "sessionHash": record.hash });
+            outbox::append(conn, Target::Rust, revocation::SIGNED_OUT, &out).await.map_err(|e| e.to_string())?;
+        }
+    }
+    if let Some(id) = cookie("SESSION").and_then(|c| sessions::java_session_id(&c)) {
+        // a signed-in Java session says whose it is in its handoff; one waiting for a code has none
+        let handoff = sessions::read_handoff(redis, &id).await.ok().flatten();
+        redis::pipe()
+            .del(keys::java_session(&id))
+            .del(keys::java_expires(&id))
+            .query_async::<()>(&mut redis.clone())
+            .await
+            .map_err(|e| e.to_string())?;
+        if let Some(h) = handoff {
+            let out = json!({ "userId": h.user, "sessionHash": crate::secrets::token_hash(&id) });
+            outbox::append(conn, Target::Rust, revocation::SIGNED_OUT, &out).await.map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let mut conn = match state.pool.acquire().await {
+        Ok(conn) => conn,
+        Err(e) => return internal("the database", &e),
+    };
+    if let Err(e) = log_out(&mut conn, &state.redis, &headers).await {
+        return internal("ending this browser's sessions", &e);
+    }
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    let secure = if secure() { "; Secure" } else { "" };
+    for cookie in [
+        format!("{}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax", sessions::COOKIE),
+        format!("SESSION=; Path=/; Max-Age=0{secure}; HttpOnly; SameSite=Lax"),
+        format!("XSRF-TOKEN=; Path=/; Max-Age=0{secure}; SameSite=Strict"),
+    ] {
+        if let Ok(value) = HeaderValue::from_str(&cookie) {
+            response.headers_mut().append(header::SET_COOKIE, value);
+        }
+    }
+    response.headers_mut().insert(HeaderName::from_static("clear-site-data"), HeaderValue::from_static("\"cache\""));
+    response
+}
+
+fn xsrf_cookie(token: &str) -> String {
+    let secure = if secure() { "; Secure" } else { "" };
+    format!("XSRF-TOKEN={token}; Path=/{secure}; SameSite=Strict")
+}
+
 /// The new session's cookie, Java's `SESSION` dropped, and a new `XSRF-TOKEN` (Java's attributes: readable by the
 /// app, `SameSite=Strict`).
 fn signed_in_cookies(session: &str) -> Vec<String> {
@@ -230,7 +312,7 @@ fn signed_in_cookies(session: &str) -> Vec<String> {
     vec![
         format!("{}={session}; Path=/; Secure; HttpOnly; SameSite=Lax", sessions::COOKIE),
         format!("SESSION=; Path=/; Max-Age=0{secure}; HttpOnly; SameSite=Lax"),
-        format!("XSRF-TOKEN={}; Path=/{secure}; SameSite=Strict", Uuid::new_v4()),
+        xsrf_cookie(&Uuid::new_v4().to_string()),
     ]
 }
 
