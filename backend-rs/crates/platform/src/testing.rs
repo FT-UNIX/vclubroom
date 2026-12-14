@@ -2,8 +2,9 @@
 //!
 //! [`database`] gives a test its own PostgreSQL database, migrated by the Java backend's Flyway files exactly as
 //! production is (ARCHITECTURE.md §11), on the server `TEST_DATABASE_URL` names. Without it the test skips itself, as
-//! the Redis tests do without `TEST_REDIS_URL`; CI sets both. The databases are never dropped: point it at a
-//! throwaway server (CI's service container, or a local `docker run`).
+//! the Redis tests do without `TEST_REDIS_URL`; CI sets both. Each test's database is dropped when the test's thread
+//! ends, passed or failed, and the first test of a run sweeps away whatever an earlier run left behind (a killed one)
+//! once it's an hour old: a local server kept 2128 of them (23 GB) before.
 //!
 //! `#[sqlx::test]` isn't used: it reads `DATABASE_URL`, which also switches the query macros to online mode, and it
 //! needs sqlx's migrator, several times slower than one script for Flyway's ~100 files.
@@ -84,6 +85,7 @@ pub async fn database() -> Option<PgPool> {
     let template = TEMPLATE.get_or_init(|| migrated_template(&server)).await;
     let name = format!("vcr_test_{}", uuid::Uuid::now_v7().simple());
     execute(&server, &format!("CREATE DATABASE {name} TEMPLATE {template}")).await;
+    MINE.with(|mine| mine.0.borrow_mut().push((server.clone(), name.clone())));
     Some(
         PgPoolOptions::new()
             .max_connections(5)
@@ -95,7 +97,64 @@ pub async fn database() -> Option<PgPool> {
 
 static TEMPLATE: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
 
+thread_local! {
+    /// The databases this thread's tests made, dropped when the thread ends: libtest runs each test on its own thread,
+    /// and a thread's locals are dropped as it ends, after a panic too.
+    static MINE: Mine = const { Mine(std::cell::RefCell::new(Vec::new())) };
+}
+
+/// (server, database) pairs to drop.
+struct Mine(std::cell::RefCell<Vec<(String, String)>>);
+
+impl Drop for Mine {
+    fn drop(&mut self) {
+        let mine = std::mem::take(self.0.get_mut());
+        if mine.is_empty() {
+            return;
+        }
+        // The test's runtime is gone by now: a small one of its own, on its own thread. FORCE: the test's pool may still
+        // hold connections the server hasn't seen close.
+        let dropped = std::thread::spawn(move || {
+            let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+            runtime.block_on(async {
+                for (server, name) in mine {
+                    if let Ok(mut admin) = PgConnection::connect(&server).await {
+                        let sql = format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+                        let _ = sqlx::raw_sql(AssertSqlSafe(sql).into_sql_str()).execute(&mut admin).await;
+                        admin.close().await.ok();
+                    }
+                }
+            });
+        });
+        let _ = dropped.join();
+    }
+}
+
+/// What earlier runs left behind (a run killed before its threads ended, or a test binary's template): test databases
+/// an hour old and templates six hours old, with nobody connected. Best effort: a server that won't say how old they are (a
+/// login without `pg_stat_file`'s rights) keeps them.
+async fn sweep(server: &str) {
+    let Ok(mut admin) = PgConnection::connect(server).await else { return };
+    let old: Vec<String> = sqlx::query_scalar(
+        "SELECT d.datname FROM pg_database d
+         WHERE NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname = d.datname)
+           AND ((d.datname LIKE 'vcr\\_test\\_%'
+                 AND (pg_stat_file('base/' || d.oid || '/PG_VERSION')).modification < now() - interval '1 hour')
+             OR (d.datname LIKE 'vcr\\_template\\_%'   -- a long run elsewhere may still copy its template
+                 AND (pg_stat_file('base/' || d.oid || '/PG_VERSION')).modification < now() - interval '6 hours'))",
+    )
+    .fetch_all(&mut admin)
+    .await
+    .unwrap_or_default();
+    for name in old {
+        let sql = format!("DROP DATABASE IF EXISTS \"{name}\"");
+        let _ = sqlx::raw_sql(AssertSqlSafe(sql).into_sql_str()).execute(&mut admin).await;
+    }
+    admin.close().await.ok();
+}
+
 async fn migrated_template(server: &str) -> String {
+    sweep(server).await;
     let name = format!("vcr_template_{}", uuid::Uuid::now_v7().simple());
     execute(server, &format!("CREATE DATABASE {name}")).await;
     let mut conn = PgConnection::connect(&with_database(server, &name)).await.expect("the template database");
@@ -142,5 +201,37 @@ mod tests {
         assert!(FLYWAY.len() > 50, "{}", FLYWAY.len());
         assert!(FLYWAY.windows(2).all(|w| w[0].version < w[1].version), "versions are unique and sorted");
         assert!(FLYWAY.iter().any(|f| f.name == "outbox"));
+    }
+
+    /// A test's database goes when its thread ends, a failed test's too. Skipped without `TEST_DATABASE_URL`.
+    #[test]
+    fn a_tests_database_is_dropped_when_its_thread_ends() {
+        let Ok(server) = std::env::var("TEST_DATABASE_URL") else { return };
+        let made = |fail: bool| {
+            std::thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+                let name: String = runtime.block_on(async {
+                    let pool = database().await.unwrap();
+                    sqlx::query_scalar("SELECT current_database()").fetch_one(&pool).await.unwrap()
+                });
+                assert!(!fail, "{name}"); // a failing test: the panic carries the name
+                name
+            })
+            .join()
+            .map_err(|e| e.downcast_ref::<String>().cloned().unwrap_or_default())
+        };
+        let passed = made(false).unwrap();
+        let failed = made(true).unwrap_err();
+        let check = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let left: Vec<String> = check.block_on(async {
+            let mut admin = PgConnection::connect(&server).await.unwrap();
+            sqlx::query_scalar("SELECT datname FROM pg_database WHERE datname = ANY($1)")
+                .bind(vec![passed.clone(), failed.clone()])
+                .fetch_all(&mut admin)
+                .await
+                .unwrap()
+        });
+        assert!(passed.starts_with("vcr_test_") && failed.contains("vcr_test_"), "{passed} / {failed}");
+        assert!(left.is_empty(), "left behind: {left:?}");
     }
 }
