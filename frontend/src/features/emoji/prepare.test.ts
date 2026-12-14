@@ -16,8 +16,8 @@ describe("emoji images (E39-S01)", () => {
   });
 
   it("checks type and size, and suggests a name from the file", () => {
-    expect(problemWith(new File(["x"], "a.jpg", { type: "image/jpeg" }))).toBe("Emoji can be PNG, GIF or WebP.");
-    expect(problemWith(new File([new Uint8Array(300 * 1024)], "a.png", { type: "image/png" }))).toBe("Emoji can be up to 256 KB.");
+    expect(problemWith(new File(["x"], "a.jpg", { type: "image/jpeg" }))).toBe("a.jpg can't be an emoji. Use PNG, GIF or WebP.");
+    expect(problemWith(new File([new Uint8Array(300 * 1024)], "a.png", { type: "image/png" }))).toBe("a.png is too big. Emoji can be up to 256 KB.");
     expect(problemWith(new File(["x"], "a.png", { type: "image/png" }))).toBeNull();
     expect(nameFrom("Party Parrot!.gif")).toBe("party_parrot");
     expect(typedName("Party Parrot-2!")).toBe("party_parrot_2");                                  // mapped, not swallowed

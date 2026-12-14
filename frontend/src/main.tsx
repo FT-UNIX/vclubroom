@@ -5,10 +5,13 @@ import "./app/theme.css";
 import { Providers } from "./app/providers";
 import { router } from "./app/router";
 import { bootstrapCsrf } from "./shared/api/client";
+import { noteStaleCode } from "./shared/lib/appUpdate";
 import { listenForInstallPrompt } from "./shared/lib/installPrompt";
 import { trackVisualViewport } from "./shared/lib/visualViewport";
 listenForInstallPrompt(); // E42-S05: the event can come before the first render
 void bootstrapCsrf(); // ensures the XSRF-TOKEN cookie exists before the first POST
+// UP-1 (EF-4): a page's file is gone after a deploy; the update bar goes up and the route's error page says Reload
+window.addEventListener("vite:preloadError", noteStaleCode);
 trackVisualViewport(); // E57-S10: the chat and sheets stay above the iOS keyboard
 
 createRoot(document.getElementById("root")!).render(

@@ -8,6 +8,7 @@ import { Input } from "@/shared/ui/input";
 import { type CreatedToken, type Token, useRevokeToken, useTokens } from "./api";
 import { CreateTokenDialog } from "./CreateTokenDialog";
 import { MAX_ACTIVE_TOKENS, describeScopes } from "./scopes";
+import { Link } from "@/shared/navigation";
 import { copyText } from "@/shared/lib/copyText";
 
 /**
@@ -26,14 +27,14 @@ export function TokensPanel() {
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">
         Let your own scripts and apps use the Clubroom API as you, within the scopes you choose. Send the token in
-        an <code>Authorization: Bearer</code> header; the <a className="text-link underline underline-offset-4" href="/swagger-ui.html">API docs</a> name
+        an <code>Authorization: Bearer</code> header; the <Link className="text-link underline underline-offset-4" to="/developers/api">API docs</Link> name
         the scope each endpoint needs.
       </p>
       {created && (
         <div className="space-y-2 rounded-lg border p-3">
           <p className="font-medium">“{created.details?.name}” is ready. Copy it now: it won't be shown again.</p>
           <div className="flex gap-2">
-            <Input id="new-token" aria-label="New token" readOnly value={created.token ?? ""} className="font-mono text-xs"
+            <Input id="new-token" aria-label="New token" readOnly value={created.token ?? ""} className="font-mono text-base sm:pointer-fine:text-xs"
                    onFocus={(e) => e.target.select()} />
             <Button variant="outline"
                     onClick={() => void copyText(created.token ?? "", "Token", { select: "new-token" })}>
@@ -61,7 +62,7 @@ export function TokensPanel() {
                 {token.lastUsedAt ? ` · Last used ${formatDateTime(token.lastUsedAt)}` : " · Never used"}
               </p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setRevoking(token)}>Revoke</Button>
+            <Button variant="outline" size="sm" onClick={() => setRevoking(token)}>Revoke…</Button>
           </li>
         ))}
       </ul>
@@ -71,7 +72,7 @@ export function TokensPanel() {
         <CreateTokenDialog onClose={() => setCreating(false)}
                            onCreated={(token) => { setCreated(token); setCreating(false); }} />
       )}
-      <ConfirmDialog open={revoking !== null} title={`Revoke “${revoking?.name ?? ""}”?`} confirmLabel="Revoke"
+      <ConfirmDialog action="revoke the token" open={revoking !== null} title={`Revoke “${revoking?.name ?? ""}”?`} confirmLabel="Revoke"
                      description="The scripts and apps using it stop working at once. This can't be undone."
                      onConfirm={async () => {
                        await revoke.mutateAsync(revoking?.id ?? "");

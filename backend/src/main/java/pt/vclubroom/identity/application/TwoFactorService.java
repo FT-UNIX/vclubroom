@@ -177,6 +177,12 @@ public class TwoFactorService {
         return cipher.requiredForAdmins() && users.findById(userId).map(User::isAdmin).orElse(false) && !isOn(userId);
     }
 
+    /** #1188 (SD-2): a code from the app or a recovery code, to confirm it's still them before something sensitive. */
+    @Transactional(noRollbackFor = WrongCode.class)    // the wrong-code count must be kept
+    public void confirmIdentity(UUID userId, String code) {
+        checkAppOrRecoveryCode(requireOn(userId), code);
+    }
+
     /** A code from the app, or else a recovery code (used up by this): E23-S02's second step. */
     @Transactional(noRollbackFor = WrongCode.class)    // the wrong-code count must be kept
     public void verify(UUID userId, String appCode, String recoveryCode) {

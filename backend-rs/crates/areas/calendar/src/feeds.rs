@@ -19,7 +19,7 @@ use crate::calendars::in_range;
 use crate::events::{clubs_by_id, micros};
 
 /// Makes or replaces someone's secret and returns it: the only time it's ever shown.
-pub async fn rotate(pool: &PgPool, user: Uuid, now: OffsetDateTime) -> Result<String, sqlx::Error> {
+pub async fn rotate(db: impl sqlx::PgExecutor<'_>, user: Uuid, now: OffsetDateTime) -> Result<String, sqlx::Error> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| sqlx::Error::Protocol(format!("no randomness: {e}")))?;
     let token = URL_SAFE_NO_PAD.encode(bytes);
@@ -30,7 +30,7 @@ pub async fn rotate(pool: &PgPool, user: Uuid, now: OffsetDateTime) -> Result<St
         hash(&token),
         micros(now)
     )
-    .execute(pool)
+    .execute(db)
     .await?;
     Ok(token)
 }

@@ -25,8 +25,10 @@ export type Removal = { reason: string; note?: string };
  * OM-4, MO-3 (#1185): a removal by a moderator takes a reason, a rule or "Something else" with text, and an optional
  * note. The person is told both, never who removed it (NT-6). Club rules (#1131) join the list later.
  */
-export function RemoveWithReasonDialog({ open, onClose, title, description, confirmLabel, onConfirm }: {
+export function RemoveWithReasonDialog({ open, onClose, title, description, confirmLabel, action, onConfirm }: {
   open: boolean;
+  /** #1348: what failed, in the dialog's error line ("Couldn't remove the post. Try again.") */
+  action: string;
   onClose: () => void;
   title: ReactNode;
   description: ReactNode;
@@ -42,7 +44,7 @@ export function RemoveWithReasonDialog({ open, onClose, title, description, conf
   const rulesId = useId();
   const close = () => { setRule(null); setOther(""); setOtherMissing(false); setRuleMissing(false); onClose(); };
   return (
-    <ConfirmDialog open={open} onClose={close} tone="danger" title={title} description={description}
+    <ConfirmDialog action={action} open={open} onClose={close} tone="danger" title={title} description={description}
                    confirmLabel={confirmLabel} busyLabel="Removing…"
                    // F368-1: Remove stays enabled (PT-30); with no rule chosen it says so under the rules and goes to the
                    // first one, and "Something else" left empty says so at its field

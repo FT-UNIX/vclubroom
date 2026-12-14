@@ -8,7 +8,8 @@ import { formatDate } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
+import { AUDIT_REASON, ConfirmDialog, REASON_MISSING } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
@@ -17,13 +18,23 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
+import { Textarea } from "@/shared/ui/textarea";
 import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser, useExpectFortyTwoLogin, useRestoreAccess, useFortyTwoLoginVisibility, useOverrideLabel } from "./api";
 import { temporaryPassword } from "./temporaryPassword";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import { copyText } from "@/shared/lib/copyText";
 
-type Confirm = { title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
+/** PT-31: a reason for the audit log takes up to 500 characters. */
+const REASON_LIMIT = 500;
+
+type Confirm = {
+  title: string; description: string; label: string; action: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean; tone?: "default" | "danger";
+  busy?: string;
+  /** The toast once it's done (#1064: every account action says so). */
+  done: string;
+} | null;
 
 /**
  * /admin/people, formerly /admin/users (E15-S02, E34-S06): every account, searchable. Admins create local accounts (D-09), make or unmake admins,
@@ -34,7 +45,8 @@ export function UsersPage() {
   const { data: me } = useMe();
   const [params] = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? "");   // /admin/people?q=login, from a notification
-  const { data, isPending } = useAdminUsers(useDeferredValue(query.trim()));
+  const users = useAdminUsers(useDeferredValue(query.trim()));
+  const { data, isPending } = users;
   const update = useUpdateUser();
   const revokeTokens = useRevokeUserTokens();
   const resetTwoFactor = useResetUserTwoFactor();
@@ -46,13 +58,27 @@ export function UsersPage() {
 
   function ask(user: AdminUser, change: { platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }, label: string) {
     const name = user.displayName ?? user.login;
+    const done = change.status === "DISABLED" ? `${name}'s account is disabled.` : change.status === "ACTIVE" ? `${name} can log in again.`
+      : change.platformRole === "ADMIN" ? `${name} is an admin.` : `${name} is no longer an admin.`;
     const [title, description] = change.status === "DISABLED"
-      ? [`Disable ${name}?`, "They are logged out everywhere and can't log in until an admin enables the account. Their clubs and posts stay."]
-      : change.platformRole === "ADMIN"
-        ? [`Make ${name} an admin?`, "They are logged out everywhere, and have admin rights when they log in again."]
-        : [`Remove ${name}'s admin rights?`, "They are logged out everywhere, and log in again as a regular user."];
-    const withReason = change.status === "DISABLED" || change.platformRole === "USER";          // U-21
-    setConfirm({ title, description, label, withReason, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
+      // R9A-6 (until U-243): what Enable doesn't bring back
+      ? [`Disable ${name}'s account?`, "They're logged out everywhere and can't log in until an admin enables the account. Their personal tokens and "
+        + "the apps they allowed stop working, and won't come back if you enable them again. Their clubs and posts stay."]
+      : change.status === "ACTIVE"
+        // R9A-5: Enable is no longer one silent click, least of all for an admin
+        ? [`Enable ${name}'s account?`, user.role === "ADMIN"
+          ? `${name} is an admin, so they get admin rights back as soon as they log in. Remove admin first if they shouldn't.`
+          : `${name} can log in again.`]
+        : change.platformRole === "ADMIN"
+          ? [`Make ${name} an admin?`, "They're logged out everywhere, and have admin rights when they log in again."]
+          : [`Remove ${name}'s admin rights?`, "They're logged out everywhere, and log in again as a regular user."];
+    // U-21, #1251: all four ask why; the reason goes in the audit log
+    const tone = change.status === "DISABLED" || change.platformRole === "USER" ? "danger" : "default";
+    const busy = change.status === "ACTIVE" ? "Enabling…" : undefined;
+    // #1348: what failed, in words ("Couldn't disable the account. Try again.")
+    const action = change.status === "DISABLED" ? "disable the account" : change.status === "ACTIVE" ? "enable the account"
+      : change.platformRole === "ADMIN" ? `make ${name} an admin` : `remove ${name}'s admin rights`;
+    setConfirm({ title, description, label, action, withReason: true, tone, busy, done, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
   }
 
   return (
@@ -63,6 +89,7 @@ export function UsersPage() {
         <Input aria-label="Search users" placeholder="Login, name or email" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       {isPending && <Skeleton className="h-24" />}
+      {failedLoad(users, "people")}
       {data?.items?.length === 0 && <NoResults query={query} onClear={query ? () => setQuery("") : undefined} />}
       <ul aria-label="Users" className="space-y-2">
         {data?.items?.map((user) => {
@@ -83,7 +110,7 @@ export function UsersPage() {
                         ? <Badge variant="outline" title="Signs in with an authenticator app too">Second factor</Badge>
                         : user.role === "ADMIN" && <Badge variant="destructive" title="No admin rights until it's set up">No second factor</Badge>}
                       {user.expectedFortyTwoLogin && (
-                        <Badge variant="outline" title="Their first Login with 42 with this login lands in this account">Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
+                        <Badge variant="outline" title={`When they first log in with 42 as ${user.expectedFortyTwoLogin}, they land in this account.`}>Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
                       )}
                       {user.mergedIntoHandle
                         ? <Badge variant="secondary">Merged into @{user.mergedIntoHandle}</Badge>
@@ -101,7 +128,7 @@ export function UsersPage() {
                         ? <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "USER" }, "Remove admin")}>Remove admin</Button>
                         : <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "ADMIN" }, "Make admin")}>Make admin</Button>}
                       {disabled
-                        ? <Button variant="outline" size="sm" onClick={() => update.mutate({ userId: user.id ?? "", status: "ACTIVE" }, { onError: (e) => toast.error(e.message) })}>Enable</Button>
+                        ? <Button variant="outline" size="sm" onClick={() => ask(user, { status: "ACTIVE" }, "Enable account")}>Enable</Button>
                         : <Button variant="outline" size="sm" onClick={() => ask(user, { status: "DISABLED" }, "Disable account")}>Disable</Button>}
                       {user.provider === "LOCAL" && (
                         <Button variant="ghost" size="sm" onClick={() => setResetting(user)}><KeyRoundIcon aria-hidden="true" /> Reset password</Button>
@@ -122,16 +149,20 @@ export function UsersPage() {
                         title: `Revoke ${user.displayName ?? user.login}'s tokens?`,
                         description: "Every personal access token they made stops working at once. Their scripts and apps need new ones.",
                         label: "Revoke tokens",
+                        action: "revoke the tokens",
                         withReason: true,
+                        done: `${user.displayName ?? user.login}'s tokens are revoked.`,
                         run: (reason) => revokeTokens.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                       })}>Revoke tokens</Button>
                       {user.twoFactorEnabled && (
                         <Button variant="ghost" size="sm" onClick={() => setConfirm({
                           title: `Reset ${user.displayName ?? user.login}'s second factor?`,
-                          description: "Their authenticator app and recovery codes stop working, and they sign in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
+                          description: "Their authenticator app and recovery codes stop working, and they log in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
                             + (user.role === "ADMIN" ? " As an administrator, they'll have to set it up again before using admin rights." : ""),
                           label: "Reset second factor",
+                          action: "reset the second factor",
                           withReason: true,
+                          done: `${user.displayName ?? user.login}'s second factor is reset.`,
                           run: (reason) => resetTwoFactor.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                         })}>Reset second factor</Button>
                       )}
@@ -147,8 +178,8 @@ export function UsersPage() {
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
       {preparing && <PrepareFortyTwoDialog user={preparing} onClose={() => setPreparing(null)} />}
       {restoring && <RestoreAccessDialog user={restoring} onClose={() => setRestoring(null)} />}
-      <ConfirmDialog open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
-                     confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} onConfirm={(reason) => confirm!.run(reason)}
+      <ConfirmDialog action={confirm?.action ?? "change the account"} open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
+                     confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} tone={confirm?.tone} busyLabel={confirm?.busy} onConfirm={async (reason) => { const { run, done } = confirm!; await run(reason); toast.success(done); }}
                      onClose={() => setConfirm(null)} />
     </>
   );
@@ -177,11 +208,22 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState(() => temporaryPassword());
   const [admin, setAdmin] = useState(false);
+  const [reason, setReason] = useState("");             // #1251, R9A-1: an admin from the start says why
+  const [reasonError, setReasonError] = useState<string | null>(null);
   const [fortyTwo, setFortyTwo] = useState("");
   const [label, setLabel] = useState<"GUEST" | "PARTNER">("GUEST");
 
   function onCreate() {
+    if (admin) {
+      const problem = !reason.trim() ? REASON_MISSING : overLimitError(textLength(reason.trim()), REASON_LIMIT);
+      if (problem) {
+        setReasonError(problem);
+        document.getElementById("new-admin-reason")?.focus();
+        return;
+      }
+    }
     create.mutate({ username: username.trim(), displayName: displayName.trim(), email: email.trim() || undefined, temporaryPassword: password, admin, label,
+      ...(admin ? { reason: reason.trim() } : {}),
       ...(fortyTwo.trim() ? { expectedFortyTwoLogin: fortyTwo.trim() } : {}) }, {
       onSuccess: (user) => {
         toast.success(`${user.displayName} can now log in as ${user.login}.`);
@@ -199,22 +241,22 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
           <DialogDescription>For staff and partners without a 42 account. Give them the login and the temporary password.</DialogDescription>
         </DialogHeader>
         <Field>
-          <FieldLabel htmlFor="new-username">Login</FieldLabel>
-          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva`" />
+          <FieldLabel htmlFor="new-username">Clubroom name</FieldLabel>
+          <Input id="new-username" maxLength={30} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva" />
         </Field>
         <Field>
           <FieldLabel htmlFor="new-display-name">Name</FieldLabel>
           <Input id="new-display-name" maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
         </Field>
         <Field>
-          <FieldLabel htmlFor="new-email">Email (optional, for notifications)</FieldLabel>
+          <FieldLabel htmlFor="new-email">Email (optional; needed to reset their password and get emails)</FieldLabel>
           <Input id="new-email" type="email" maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <PasswordField id="new-password" value={password} onChange={setPassword} />
         <Field>
           <FieldLabel htmlFor="new-forty-two">Their 42 login (optional)</FieldLabel>
           <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => setFortyTwo(e.target.value.toLowerCase())} placeholder="jsilva" />
-          <p className="text-xs text-muted-foreground">Their first Login with 42 with this login lands in this account, with everything you set up.</p>
+          <p className="text-xs text-muted-foreground">When they first log in with 42 as that login, they land in this account, with everything you set up.</p>
         </Field>
         <Field>
           <FieldLabel htmlFor="new-label">Label</FieldLabel>
@@ -225,6 +267,18 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         <label className="flex items-center gap-3 text-sm">
           <Switch checked={admin} onCheckedChange={setAdmin} aria-label="Admin" /> Admin
         </label>
+        {admin && (
+          <Field>
+            <FieldLabel htmlFor="new-admin-reason">{AUDIT_REASON.label} (required)</FieldLabel>
+            <Textarea id="new-admin-reason" rows={2} placeholder={AUDIT_REASON.placeholder} value={reason} aria-required
+                      aria-invalid={!!reasonError || undefined}
+                      aria-describedby={[reasonError && "new-admin-reason-error", "new-admin-reason-hint", counterShown(textLength(reason.trim()), REASON_LIMIT) && "new-admin-reason-count"].filter(Boolean).join(" ")}
+                      onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />
+            {reasonError && <p id="new-admin-reason-error" className="text-xs font-medium text-destructive-ink">{reasonError}</p>}
+            <p id="new-admin-reason-hint" className="text-xs text-muted-foreground">{AUDIT_REASON.hint}</p>
+            <CharacterCount id="new-admin-reason-count" length={textLength(reason.trim())} limit={REASON_LIMIT} />
+          </Field>
+        )}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!username.trim() || !displayName.trim() || password.length < 10 || create.isPending} onClick={onCreate}>Create account</Button>
@@ -244,9 +298,9 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
     restore.mutate({ userId: user.id ?? "", method, ticket: ticket.trim() || undefined }, {
       onSuccess: (r) => {
         if (r.temporaryPassword) setTemporary(r.temporaryPassword);
-        else { toast.success(`Sign-in link sent to ${r.sentTo}.`); onClose(); }
+        else { toast.success(`Login link sent to ${r.sentTo}.`); onClose(); }
       },
-      onError: (e) => toast.error(e.message),
+      onError: () => toast.error("Couldn't restore access. Try again."),
     });
   }
   return (
@@ -258,14 +312,17 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
         </DialogHeader>
         {temporary ? (
           <div className="space-y-2 text-sm">
-            <p>Temporary password: <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{temporary}</code></p>
+            <p className="flex flex-wrap items-center gap-2">Temporary password: <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{temporary}</code>
+              {/* PE-28 (#1064): "copy it now" comes with a way to */}
+              <Button type="button" variant="outline" size="sm"
+                      onClick={() => void navigator.clipboard?.writeText(temporary).then(() => toast.success("Password copied."), () => toast.error("Couldn't copy. Select the password and copy it."))}>Copy</Button></p>
             <p className="text-muted-foreground">Copy it now: it won't be shown again. Share it with them privately, never in a public channel.</p>
             <DialogFooter><Button onClick={onClose}>Done</Button></DialogFooter>
           </div>
         ) : confirming ? (
           <div className="space-y-3 text-sm">
             <p>{confirming === "SIGN_IN_LINK"
-              ? `Send a one-time sign-in link to ${user.email}? It works once, for 30 minutes.`
+              ? `Send a one-time login link to ${user.email}? It works once, for 30 minutes.`
               : "They'll have to choose a new password right after logging in. Share it with them privately, never in a public channel."}</p>
             <DialogFooter>
               <Button variant="ghost" onClick={() => setConfirming(null)}>Back</Button>
@@ -275,12 +332,12 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
         ) : (
           <div className="space-y-3">
             <Field>
-              <FieldLabel htmlFor="restore-ticket">Ticket (optional)</FieldLabel>
-              <Input id="restore-ticket" placeholder="T-123" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
+              <FieldLabel htmlFor="restore-ticket">Request (optional)</FieldLabel>
+              <Input id="restore-ticket" placeholder="T-214" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
             </Field>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!user.email} title={user.email ? undefined : "No email on this account"}
-                      onClick={() => setConfirming("SIGN_IN_LINK")}>Send a sign-in link</Button>
+                      onClick={() => setConfirming("SIGN_IN_LINK")}>Send a login link</Button>
               <Button variant="outline" onClick={() => setConfirming("TEMPORARY_PASSWORD")}>Set a temporary password</Button>
             </div>
           </div>
@@ -299,11 +356,11 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Prepare {user.displayName} for 42</DialogTitle>
-          <DialogDescription>Their first Login with 42 with this login lands in this account and links it. Leave it empty to stop waiting.</DialogDescription>
+          <DialogDescription>When they first log in with 42 as that login, they land in this account and it's linked. Leave it empty to stop waiting.</DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="prepare-forty-two">42 login</FieldLabel>
-          <Input id="prepare-forty-two" maxLength={32} autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value.toLowerCase())} />
+          <Input id="prepare-forty-two" maxLength={32} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={login} onChange={(e) => setLogin(e.target.value.toLowerCase())} />
         </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -336,7 +393,7 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Reset {user.displayName}'s password</DialogTitle>
-          <DialogDescription>They are logged out everywhere and log in with this temporary password.</DialogDescription>
+          <DialogDescription>They're logged out everywhere and log in with this temporary password.</DialogDescription>
         </DialogHeader>
         <PasswordField id="reset-password" value={password} onChange={setPassword} />
         <DialogFooter>
