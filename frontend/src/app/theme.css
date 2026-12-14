@@ -134,6 +134,7 @@
     --duck: #ffd23f;
     --on-duck: #12152a;
     --duck-soft: #fff1b8;
+    --highlight-border: #8a6400;   /* PT-5, PT-14: 4.98:1 on the background */
     --on-duck-soft: #5a4300;
     --spot: #12152a;
     --on-spot: #ffd23f;
@@ -206,6 +207,7 @@
     --duck: #ffd23f;
     --on-duck: #12152a;
     --duck-soft: #3a3315;
+    --highlight-border: var(--duck);
     --on-duck-soft: #ffe07a;
     --spot: #ffd23f;
     --on-spot: #12152a;
@@ -422,3 +424,9 @@ html[data-short]:not([data-keyboard="open"]) {
   --bottom-tabs-height: 3.5rem;
 }
 
+/* PT-14: the item a link or a notification jumped to, for 2 s (shared/lib/jumpTo.ts) */
+[data-jump-target] {
+  outline: 2px solid var(--highlight-border);
+  outline-offset: 2px;
+  background-color: var(--duck-soft);
+}
