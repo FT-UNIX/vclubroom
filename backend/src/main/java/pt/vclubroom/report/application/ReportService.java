@@ -244,6 +244,9 @@ public class ReportService {
         if (!allowed) {
             throw new ForbiddenException("PERMISSION_DENIED", "You can't handle this report.");
         }
+        if (actor.userId().equals(row.get("target_author_id"))) {                  // #1425: never your own, as decide
+            throw new ForbiddenException("REPORT_ABOUT_YOU", "This report is about you, so someone else will decide it.");
+        }
         if (!"OPEN".equals(row.get("status"))) {
             throw new ConflictException("REPORT_ALREADY_HANDLED", "Someone already handled this report.");
         }
@@ -367,10 +370,14 @@ public class ReportService {
             String type = (String) r.get("target_type");
             String targetId = (String) r.get("target_id");
             Target t = resolve(type, targetId).orElse(new Target(null, null, null, null, null, null, true));
+            boolean copyHidden = false;
             if (viewer != null && t.channelId() != null && channelGone(t, viewer)) {
-                // #376: its channel was deleted. Shown as gone (nothing of the content is left to leak), not hidden,
-                // so moderators can close it.
+                // #376: its channel was deleted. Shown as gone, not hidden, so moderators can close it. #1425: who could
+                // read it is gone with the channel, so the copy taken at report time shows only to those who read
+                // every space.
                 t = new Target(t.clubId(), t.channelId(), t.conversationId(), t.authorId(), null, null, true);
+                UUID club = (UUID) r.get("club_id");
+                copyHidden = club == null || !authorization.hasPermission(club, viewer, ClubPermission.SPACE_ACCESS_ALL);
             } else if (viewer != null && t.channelId() != null && !canRead(viewer, t)) {
                 return null;
             }
@@ -378,7 +385,7 @@ public class ReportService {
                 authors.get((UUID) r.get("target_author_id")), (String) r.get("reason"), (String) r.get("details"),
                 t.excerpt(), t.link(), t.deleted(), ((Timestamp) r.get("created_at")).toInstant(), (String) r.get("picture_url"),
                 r.get("sent_to_admins_at") != null || Boolean.TRUE.equals(r.get("sent_any")),
-                snapshot(r, t));
+                copyHidden ? null : snapshot(r, t));
         }).filter(java.util.Objects::nonNull).toList();
     }
 }

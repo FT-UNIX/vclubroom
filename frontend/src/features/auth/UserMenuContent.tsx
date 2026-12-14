@@ -2,14 +2,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { DownloadIcon, LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserIcon } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "@/shared/navigation";
-import { toast } from "sonner";
-import { CustomStatusDialog, StatusMenuItems, useMyPresence } from "@/features/presence";
+import { BusyDateDialog, CustomStatusDialog, StatusMenuItems, useMyPresence } from "@/features/presence";
 import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu-real";   // already loaded on demand (#718): no second step
 import { logout } from "./logout";
+import { showLogoutFailed } from "./logoutFailed";
+import { endSessionHere } from "./sessionEnd";
 import type { Me } from "./useMe";
 import { ACCOUNT_TRIGGER_CLASS, AccountAvatar } from "./UserMenu";
 import { pageForReport } from "@/shared/lib/pageForReport";
@@ -24,6 +25,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
   const queryClient = useQueryClient();
   const name = me.displayName || me.login || "Me";
   const [editingStatus, setEditingStatus] = useState(false);
+  const [choosingBusyDate, setChoosingBusyDate] = useState(false);
   const canInstall = useCanInstall();                  // E42-S05: only when the browser offers it
   const presence = useMyPresence();                     // E44-S01: my status on my avatar
 
@@ -31,18 +33,18 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
     try {
       await logout();
     } catch {
-      toast.error("Logging out didn't work. Try again.");
+      showLogoutFailed();                    // SD-3: a banner that stays, not a toast
       return;
     }
     queryClient.clear();                     // nothing cached for this user survives
-    queryClient.setQueryData(["me"], null);  // the top bar switches to "Log in" immediately
-    navigate("/", { replace: true });
+    endSessionHere(me.provider !== "LOCAL" || !!me.fortyTwoLogin);   // every tab, then a full load of Log in
   }
 
   return (
     <>
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger
+        data-account-menu=""                    // F378-5: where focus goes back when a dialog opened from the menu closes
         aria-label={`Account menu, ${presence.label}`}
         // the avatar is the visible target; on touch its hit area is 44 px (E57-S04), centred on it
         className={ACCOUNT_TRIGGER_CLASS}
@@ -57,7 +59,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} />
+        <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} onChooseBusyDate={() => setChoosingBusyDate(true)} />
         <DropdownMenuSeparator />
         {me.login && (
           <DropdownMenuItem onClick={() => navigate(`/u/${encodeURIComponent(me.login ?? "")}`)}>
@@ -87,6 +89,11 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
       </DropdownMenuContent>
     </DropdownMenu>
     <CustomStatusDialog open={editingStatus} onClose={() => setEditingStatus(false)} />
+    {/* F378-5: the menu item that opened it is gone, so focus goes back to the account menu's button */}
+    {choosingBusyDate && <BusyDateDialog open onClose={() => {
+      setChoosingBusyDate(false);
+      window.setTimeout(() => document.querySelector<HTMLElement>("[data-account-menu]")?.focus(), 0);
+    }} />}
     </>
   );
 }

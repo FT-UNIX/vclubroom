@@ -12,7 +12,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useChangeGoal, useDeleteGoal, useGoal, useJoinGoal } from "./api";
 import { Faces } from "./Faces";
 import { CheckInButton } from "./CheckInButton";
-import { readOnlyLine } from "./FeaturedGoalStrip";
+import { readOnlyLine } from "./readOnlyLine";
 import { LeaderboardPanel } from "./LeaderboardPanel";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
@@ -69,7 +69,7 @@ export function GoalPage() {
             <StreakRow challenge={goal.challenge} />
             <div className="flex flex-wrap items-center gap-3 text-sm">
               {writable && <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} />}
-              <span className="text-muted-foreground">{goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in {goal.cadence === "WEEKLY" ? "this week" : "today"} · days end at 4 a.m.</span>
+              <span className="text-muted-foreground">{goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in {goal.cadence === "WEEKLY" ? "this week" : "today"} · days end at 04:00</span>
             </div>
           </div>
         ) : (

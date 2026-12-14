@@ -10,6 +10,7 @@ import { ChatThread } from "./ChatThread";
 import { sendChatTyping } from "./typing";
 import { useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
+import { useBlockedIds } from "@/features/profiles";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
 export interface ChatChannel {
@@ -68,7 +69,8 @@ export function ChatRoom({ channel, readFrom }: {
       if (last !== undefined) markRead({ channelId, lastSeenMessageId: last });
     };
   }, [reading, channelId, markRead]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const typists = useTypists(me?.id);
+  const blocked = useBlockedIds();
+  const typists = useTypists(me?.id, blocked);                          // R9V-13: never across a block
   const typingSignal = useTypingSignal(useCallback(() => sendChatTyping(channelId), [channelId]));
   useChatLive(viewingHistory ? "" : channelId, (message) => {
     typists.stopped(message.author?.id);                     // their message ends their typing line

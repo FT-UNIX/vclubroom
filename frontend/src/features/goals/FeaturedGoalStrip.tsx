@@ -6,18 +6,13 @@ import { Faces } from "./Faces";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakCount } from "./StreakCount";
 import { useTickWithUndo } from "./useTickWithUndo";
+export { readOnlyLine } from "./readOnlyLine";
 
 /**
  * The club's featured goal, as a slim strip on the club page (E36-S01): one focal point, finishers' faces only, and a
  * one-tap "I'm done" for my next unfinished item. A featured challenge reads like the goals list instead: streak, who
  * checked in today, and the check-in button. Nothing for non-members, or when nothing is featured.
  */
-/** GA-1 (R6D-6, FGA1-1): why a club's goals can't change: archived, or suspended (paused). */
-export function readOnlyLine(club: string | undefined, status: string | undefined) {
-  const name = club ?? "This club";
-  return status === "SUSPENDED" ? `${name} is suspended, so this goal is paused.` : `${name} is archived, so this goal is read-only.`;
-}
-
 export function FeaturedGoalStrip({ clubId, slug, readOnly }: {
   clubId: string; slug: string;
   /** GA-1 (R6D-6): set while the club isn't active, saying why (readOnlyLine); no check-in or tick then. */

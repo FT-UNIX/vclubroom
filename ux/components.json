@@ -1,0 +1,29 @@
+{
+ "version": 1,
+ "codeRoot": "frontend/src",
+ "components": {
+  "Button": "shared/ui/button.tsx",
+  "Pill": "shared/ui/badge.tsx",
+  "Avatar": "shared/ui/avatar.tsx (PresenceAvatar: features/presence/PresenceAvatar.tsx)",
+  "Club avatar": "shared/ui/ClubAvatar.tsx",
+  "Switch": "shared/ui/switch.tsx",
+  "Count": "shared/ui/CountBadge.tsx",
+  "Input": "shared/ui/input.tsx + shared/ui/field.tsx",
+  "Tab": "shared/ui/tabs.tsx (TabRow: shared/ui/TabRow.tsx)",
+  "Segment": "shared/ui/segmented-control.tsx",
+  "Toast": "shared/ui/sonner.tsx (toastError: shared/ui/toastError.ts)",
+  "Banner": "no shared component yet: inline notices (role=status/note); candidate shared/ui/Notice.tsx",
+  "Topic chip": "features/community/CommunityTopicsPage.tsx (chips)",
+  "Nav link": "app/layouts/AppLayout.tsx (top nav NavLink)",
+  "Top bar": "app/layouts/AppLayout.tsx (header)",
+  "Tab bar": "app/layouts/BottomTabs.tsx",
+  "Tab bar item": "app/layouts/BottomTabs.tsx (item)",
+  "You tab": "app/layouts/BottomTabs.tsx (You item)",
+  "Status bar": "none (the operating system's)",
+  "Page top": "shared/ui/BackLink.tsx (BackTo) + shared/ui/PageHeader.tsx",
+  "Large title": "shared/ui/PageHeader.tsx",
+  "Brand/Duck": "public/logo.svg (AppLayout)",
+  "Duck/*": "shared/ui/Duck.tsx (public/duck/*.svg)",
+  "Badge/*": "features/goals/badges/*.svg (features/goals/BadgeList.tsx)"
+ }
+}

@@ -3,6 +3,8 @@ import { Markdown } from "@/shared/ui/Markdown";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useCommunityRules } from "./api";
+import { BackTo } from "@/shared/ui/BackLink";
+import { useMe } from "@/features/auth";
 
 /**
  * /rules (E42-S09, E42-S10): the community rules, the newest version admins published. Public, one prose column; the
@@ -10,8 +12,11 @@ import { useCommunityRules } from "./api";
  */
 export function RulesPage() {
   const { data: rules, isError } = useCommunityRules();
+  const { data: me } = useMe();
   return (
     <article className="mx-auto max-w-prose py-2">
+      {/* public: logged out, Community isn't open to you, so back is the landing page */}
+      {me ? <BackTo to="/community" label="Community" /> : <BackTo to="/" label="Home" />}
       <PageHeader title="Community rules" description={rules && (
         <>
           <span className="block">Last updated: {formatDate(rules.publishedAt)}</span>

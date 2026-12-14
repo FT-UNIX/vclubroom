@@ -431,6 +431,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "toml",
+ "uuid",
 ]
 
 [[package]]
@@ -1823,6 +1824,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "messages"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "clubs",
+ "domain",
+ "emoji",
+ "identity",
+ "media",
+ "notify",
+ "platform",
+ "redis",
+ "serde",
+ "serde_json",
+ "social",
+ "sqlx",
+ "time",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "micromap"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1919,6 +1942,7 @@ dependencies = [
  "base64 0.22.1",
  "domain",
  "identity",
+ "jiff 0.2.46",
  "p256",
  "platform",
  "serde",
@@ -2793,6 +2817,7 @@ dependencies = [
  "history",
  "http-body-util",
  "media",
+ "messages",
  "mimalloc",
  "moderation",
  "notify",

@@ -79,7 +79,9 @@ class WhoAmIController {
             return passwordChangeRequired(user.userId());
         }
         boolean heldBack = request.getAttribute(AdminSecondFactorFilter.HELD_BACK) != null;
+        java.time.Instant proof = SecondFactorSessions.lastProof(request.getSession(false));     // #1188 (SD-2)
         return answer("session").header("X-Vc-User-Id", user.userId().toString())
+            .header("X-Vc-Last-Proof", proof == null ? "" : Long.toString(proof.getEpochSecond()))
             .header("X-Vc-Admin", Boolean.toString(user.admin()))
             .header("X-Vc-Admin-Held-Back", Boolean.toString(heldBack))
             .build();

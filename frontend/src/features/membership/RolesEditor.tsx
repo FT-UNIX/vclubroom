@@ -145,10 +145,10 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
               <FieldLabel htmlFor="role-name">Name</FieldLabel>
               <Input id="role-name" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} placeholder="Event lead" />
             </Field>
-            <div role="radiogroup" aria-label="Colour" className="flex gap-2">
+            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2 pointer-coarse:gap-3">
               {COLORS.map((c) => (
                 <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={c} onClick={() => setColor(c)}
-                        className="size-7 rounded-full outline-hidden ring-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-checked:ring-2 aria-checked:ring-foreground"
+                        className="size-7 rounded-full outline-hidden pointer-coarse:size-11 ring-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-checked:ring-2 aria-checked:ring-foreground"
                         style={{ backgroundColor: c }} />
               ))}
             </div>

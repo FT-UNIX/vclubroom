@@ -36,7 +36,7 @@ export function ChooseNewPasswordGate({ me }: { me: Me }) {
               <Input id="own-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
             </Field>
             {next.length > 0 && next.length < MIN && <p className="text-xs text-destructive">At least {MIN} characters.</p>}
-            {again.length > 0 && again !== next && <p className="text-xs text-destructive">The two passwords differ.</p>}
+            {again.length > 0 && again !== next && <p className="text-xs text-destructive">The two passwords don't match.</p>}
             {save.isError && <p role="alert" className="text-sm text-destructive">{save.error.message}</p>}
             <Button type="submit" className="w-full" disabled={next.length < MIN || again !== next || save.isPending}>Save password</Button>
           </form>

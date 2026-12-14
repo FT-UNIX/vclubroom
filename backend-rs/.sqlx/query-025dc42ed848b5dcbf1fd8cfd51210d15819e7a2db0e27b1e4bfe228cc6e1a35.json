@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.conversations (id, kind, direct_key, created_by, created_at)\n             VALUES ($1, 'DIRECT', $2, $3, $4) ON CONFLICT (direct_key) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "025dc42ed848b5dcbf1fd8cfd51210d15819e7a2db0e27b1e4bfe228cc6e1a35"
+}

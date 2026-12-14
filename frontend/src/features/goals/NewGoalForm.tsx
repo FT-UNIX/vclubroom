@@ -7,6 +7,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { useCreateGoal } from "./api";
 import { TemplatePicker } from "./TemplatePicker";
 import { RadioGroup, RadioOption } from "@/shared/ui/radio-group";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { toastError } from "@/shared/ui/toastError";
 
 /**
@@ -17,6 +18,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
   const create = useCreateGoal(clubId);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [long, setLong] = useState(false);                 // FM-1: tried to start a goal with a description over the limit
   const [kind, setKind] = useState<"MILESTONES" | "CHECKLIST" | "CHALLENGE">("MILESTONES");
   const [cadence, setCadence] = useState<"DAILY" | "WEEKLY">("DAILY");
   const [progress, setProgress] = useState<"PERSONAL" | "SHARED">("PERSONAL");
@@ -27,6 +29,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
   return (
     <form className="space-y-3 rounded-xl border p-4" onSubmit={(e) => {
       e.preventDefault();
+      if (textLength(description) > 1000) { setLong(true); document.getElementById("goal-description")?.focus(); return; }   // FM-1
       create.mutate({ title, description, kind, progress: challenge ? "PERSONAL" : progress, ...(challenge ? { cadence } : {}),
         items: challenge ? [] : items.filter((i) => i.title.trim()).map((i) => ({ title: i.title, ...(i.dueOn ? { dueOn: i.dueOn } : {}) })) }, {
         onSuccess: () => { toast.success("Goal started"); onDone(); },
@@ -42,8 +45,11 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
         setItems(fill.items.length ? fill.items : [{ title: "", dueOn: "" }]);
       }} />
       <Input aria-label="Goal title" placeholder="Read Dune together" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
-      <Textarea aria-label="Description" placeholder="What is it, and why? (optional)" rows={2} maxLength={1000}
-                value={description} onChange={(e) => setDescription(e.target.value)} />
+      <Textarea id="goal-description" aria-label="Description" placeholder="What is it, and why? (optional)" rows={2}
+                value={description} onChange={(e) => setDescription(e.target.value)}
+                aria-invalid={(long && textLength(description) > 1000) || undefined} aria-describedby={long && textLength(description) > 1000 ? "goal-description-count goal-description-error" : "goal-description-count"} />
+      <CharacterCount id="goal-description-count" length={textLength(description)} limit={1000} className="block" />
+      {long && textLength(description) > 1000 && <span id="goal-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 1000)}</span>}
       <div className="flex flex-wrap gap-4 text-sm">
         <RadioGroup aria-label="Kind" className="flex flex-wrap gap-x-3 gap-y-0" value={kind} onValueChange={(k) => setKind(k as typeof kind)}>
           {(["MILESTONES", "CHECKLIST", "CHALLENGE"] as const).map((k) => (
@@ -60,7 +66,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
         </RadioGroup>
         )}
       </div>
-      {challenge ? <p className="text-xs text-muted-foreground">Members check in once a {cadence === "DAILY" ? "day" : "week"}; days end at 4 a.m.</p> : (
+      {challenge ? <p className="text-xs text-muted-foreground">Members check in once a {cadence === "DAILY" ? "day" : "week"}; days end at 04:00</p> : (
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">{kind === "MILESTONES" ? "Milestones" : "Items"}</legend>
         {items.map((item, i) => (
