@@ -78,6 +78,8 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   }, [wantsToJoin, membership, params, setParams, joinable, join, club.name, club.joinPolicy, location.pathname]);
 
   if (!me) {
+    // #1616: only a club that can be joined offers Log in to join; an archived or not-yet-open club has no button
+    if (club.status !== "ACTIVE") return null;
     const returnTo = encodeURIComponent(`${location.pathname}?intent=join`);
     return <Button onClick={() => { rememberJoinIntent(location.pathname); navigate(`/login?returnTo=${returnTo}`); }}>Log in to join</Button>;
   }

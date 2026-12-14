@@ -71,9 +71,9 @@ class IdentityNotificationListener {
     @ApplicationModuleListener
     void on(TwoFactorReset e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.TWO_FACTOR_RESET,
-            "Two-factor sign-in was turned off on your account",
-            "An administrator reset it on " + day.format(e.at()) + ", after a request about a lost phone. "
-                + "If this wasn't you, change your password and tell us. Turn it on again in Settings › Two-factor sign-in.",
+            "Two-factor login was turned off on your account",                 // #1607 (IP-2)
+            "A Clubroom admin reset it on " + day.format(e.at()) + ", after a request about a lost phone. "
+                + "If this wasn't you, change your password and tell us. Turn it on again in Settings › Account and security.",
             AppLinks.securitySettings(), Map.of(), "TWO_FACTOR_RESET:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
@@ -85,7 +85,9 @@ class IdentityNotificationListener {
     @ApplicationModuleListener
     void on(pt.vclubroom.identity.events.AccessRemoved e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_REMOVED, "We removed your tokens and app access",
-            accessRemovedBody(e.cause(), e.tokens(), e.apps(), e.calendarLinkRemoved()), AppLinks.tokenSettings(),
+            accessRemovedBody(e.cause(), e.tokens(), e.apps(), e.calendarLinkRemoved()),
+            e.tokens() > 0 ? AppLinks.tokenSettings()                          // #1607 (IP-1): the first part that went
+                : !e.apps().isEmpty() ? AppLinks.connectedAppsSettings() : AppLinks.calendarSettings(),
             Map.of("cause", e.cause(), "calendarLinkRemoved", e.calendarLinkRemoved()),
             "ACCESS_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
     }

@@ -1,4 +1,5 @@
 import { InboxIcon } from "lucide-react";
+import { toastError } from "@/shared/ui/toastError";
 import { useState } from "react";
 import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
@@ -46,7 +47,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
   function onApprove() {
     approve.mutate(club.id!, {
       onSuccess: () => toast.success(`${isolate(club.name)} is now active.`),
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "approve the club"),
     });
   }
 
