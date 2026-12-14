@@ -3,6 +3,7 @@
 
 pub mod changelog;
 pub mod collect;
+pub mod release;
 pub mod status;
 
 use axum::Json;
@@ -23,9 +24,21 @@ pub fn routes() -> ApiRoutes<AppState> {
     ApiRoutes::new().get("/api/admin/platform/health", Access::Admin, health_route)
 }
 
+/// The changelog with when carried-over logins end (#1611 SWW-4), for public pages: Java's `Changelog`.
+#[derive(Debug, serde::Serialize)]
+struct ChangelogAnswer {
+    #[serde(flatten)]
+    changelog: changelog::Changelog,
+    #[serde(rename = "sessionsEndAt", with = "platform::instant::option")]
+    sessions_end_at: Option<time::OffsetDateTime>,
+}
+
 /// Public (E19-S03): nginx caches it for seconds, like every public route.
-async fn changelog_route(State(state): State<AppState>) -> Json<changelog::Changelog> {
-    Json(changelog::read(state.release_notes.as_deref()).as_ref().clone())
+async fn changelog_route(State(state): State<AppState>) -> Json<ChangelogAnswer> {
+    Json(ChangelogAnswer {
+        changelog: changelog::read(state.release_notes.as_deref()).as_ref().clone(),
+        sessions_end_at: changelog::sessions_end_at(),
+    })
 }
 
 /// Public (E19-S02, E61-S14): checked at most every 10 s per process, and cached for seconds by nginx.

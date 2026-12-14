@@ -192,3 +192,39 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+/// #1611 SWW-4: when logins carried over from before the 1.5.0 cut-over end, the cut-over (`CLUBROOM_CUTOVER_AT`, as
+/// Java reads it) + 7 days; None while it's unset. Read once. A malformed value stops Java's start, so a deploy rolls
+/// back; here it's logged and read as unset.
+#[must_use]
+pub fn sessions_end_at() -> Option<OffsetDateTime> {
+    static AT: std::sync::OnceLock<Option<OffsetDateTime>> = std::sync::OnceLock::new();
+    *AT.get_or_init(|| cutover_plus_carry(std::env::var("CLUBROOM_CUTOVER_AT").ok().as_deref()))
+}
+
+fn cutover_plus_carry(raw: Option<&str>) -> Option<OffsetDateTime> {
+    let raw = raw.map(str::trim).filter(|r| !r.is_empty())?;
+    match OffsetDateTime::parse(raw, &time::format_description::well_known::Rfc3339) {
+        Ok(at) => Some(at + time::Duration::days(7)),
+        Err(e) => {
+            tracing::error!(error = %e, "CLUBROOM_CUTOVER_AT isn't an instant like 2026-12-20T10:00:00Z");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod cutover_tests {
+    use super::cutover_plus_carry;
+
+    #[test]
+    fn carried_over_logins_end_seven_days_after_the_cutover() {
+        assert_eq!(cutover_plus_carry(None), None);
+        assert_eq!(cutover_plus_carry(Some("  ")), None);
+        assert_eq!(cutover_plus_carry(Some("next friday")), None);
+        assert_eq!(
+            cutover_plus_carry(Some(" 2026-12-20T10:00:00Z ")),
+            Some(time::macros::datetime!(2026-12-27 10:00 UTC))
+        );
+    }
+}

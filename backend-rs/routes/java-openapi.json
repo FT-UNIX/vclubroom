@@ -763,6 +763,10 @@
               "$ref" : "#/components/schemas/Release"
             },
             "type" : "array"
+          },
+          "sessionsEndAt" : {
+            "format" : "date-time",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -3021,6 +3025,10 @@
             "type" : "boolean"
           },
           "provider" : {
+            "type" : "string"
+          },
+          "sessionEndsAt" : {
+            "format" : "date-time",
             "type" : "string"
           },
           "twoFactorSetupRequired" : {
