@@ -36,6 +36,7 @@ public enum NotificationType {
     FT_LOGIN_SHOWN_BY_ADMIN(true, true),        // U-15: an admin made your 42 login visible again (locked: emailed, #407)
     PROFILE_PICTURE_REMOVED(true, true),        // E42-S02: an admin removed your profile picture after a report
     TWO_FACTOR_LOCKOUTS(true, true),            // #376, admins: an account's code checks locked 3 times in a day
+    ADMIN_RIGHTS_CHANGED(true, true),                  // R9A-10/11, admins: another admin made, removed, disabled or reset an admin
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
     REPORT_HANDLED(true, false),                // E25: a report you made was handled
     FRIEND_REQUEST_RECEIVED(true, false),       // E26: someone asks to be your friend
@@ -76,7 +77,7 @@ public enum NotificationType {
             case FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, COMMUNITY_CONTENT_REMOVED, COMMUNITY_RULES_UPDATED -> Group.PEOPLE;
             case REPORT_RECEIVED, REPORT_HANDLED -> Group.MODERATION;
             case CLUB_CREATION_SUBMITTED, CLUB_REVIVAL_REQUESTED, TWO_FACTOR_LOCKOUTS,
-                 FORTY_TWO_APP_REJECTED -> Group.ADMIN;   // #1363: about Clubroom itself; locked, so never in the form
+                 FORTY_TWO_APP_REJECTED, ADMIN_RIGHTS_CHANGED -> Group.ADMIN;   // #1363: about Clubroom itself; R9A-10/11
             default -> Group.ACCOUNT;      // support, tokens, sign-in and profile notices
         };
     }

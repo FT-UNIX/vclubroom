@@ -116,6 +116,24 @@ class AdminUserIntegrationTests {
         change(rui.toString(), "{\"platformRole\":\"USER\",\"reason\":\"Done\"}").andExpect(status().isOk());   // others exist again
     }
 
+    /** R9A-10/11 (#1251): the other admins hear of an admin change, with the reason; the one it's about doesn't. */
+    @org.junit.jupiter.api.Test
+    void otherAdminsAreToldOfAdminChanges() throws Exception {
+        String watcher = account("watch-" + TestRequests.suffix(), "temporary-123");
+        change(watcher, "{\"platformRole\":\"ADMIN\",\"reason\":\"Joins the team\"}").andExpect(status().isOk());
+        String target = account("target-" + TestRequests.suffix(), "temporary-123");
+        change(target, "{\"platformRole\":\"ADMIN\",\"reason\":\"Runs events\"}").andExpect(status().isOk());
+        change(target, "{\"platformRole\":\"USER\",\"reason\":\"Stepped down\"}").andExpect(status().isOk());
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select title || '|' || body || '|' || link from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED' order by created_at",
+                String.class, UUID.fromString(watcher)))
+            .containsExactly(
+                "Admin change|An admin made Nina Partner an admin. Reason: “Runs events”.|/admin/audit?person=" + target,
+                "Admin change|An admin removed Nina Partner's admin rights. Reason: “Stepped down”.|/admin/audit?person=" + target));
+        assertThat(jdbc.queryForObject("select count(*) from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED'",
+            Long.class, UUID.fromString(target))).isZero();
+    }
+
     private String xsrfToken() throws Exception {
         return mvc.perform(get("/api/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN").getValue();
     }

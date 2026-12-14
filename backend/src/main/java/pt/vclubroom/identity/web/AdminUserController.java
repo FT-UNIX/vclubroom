@@ -1,5 +1,6 @@
 package pt.vclubroom.identity.web;
 
+import pt.vclubroom.identity.events.AdminRightsChanged;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -38,10 +39,16 @@ class AdminUserController {
     private final pt.vclubroom.audit.api.AuditTrail audit;
     private final pt.vclubroom.identity.api.UserDirectory users;
 
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final java.time.Clock clock;
+
     AdminUserController(LocalAccountService accounts, AccessTokenService tokens, TwoFactorService twoFactor,
                         pt.vclubroom.audit.api.AuditTrail audit, pt.vclubroom.identity.api.UserDirectory users,
-                        pt.vclubroom.identity.application.AccessRestoreService restore) {
+                        pt.vclubroom.identity.application.AccessRestoreService restore,
+                        org.springframework.context.ApplicationEventPublisher events, java.time.Clock clock) {
         this.restore = restore;
+        this.events = events;
+        this.clock = clock;
         this.audit = audit;
         this.users = users;
         this.accounts = accounts;
@@ -91,8 +98,10 @@ class AdminUserController {
         String reason = roleChanges || statusChanges ? pt.vclubroom.shared.error.AuditReasons.require(request.reason()) : null;
         AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status(), request.removePosts());
         if (roleChanges) {
-            audit.record(me.userId(), request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN ? "ADMIN_GRANTED" : "ADMIN_REMOVED",
+            boolean granted = request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN;
+            audit.record(me.userId(), granted ? "ADMIN_GRANTED" : "ADMIN_REMOVED",
                 "USER", userId.toString(), updated.login(), java.util.Map.of("reason", reason));
+            tellAdmins(me, userId, granted ? AdminRightsChanged.Change.GRANTED : AdminRightsChanged.Change.REMOVED, reason);
         }
         if (statusChanges) {
             java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
@@ -102,6 +111,10 @@ class AdminUserController {
             }
             audit.record(me.userId(), request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED ? "ACCOUNT_DISABLED" : "ACCOUNT_ENABLED",
                 "USER", userId.toString(), updated.login(), details);
+            if (request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED
+                && before.role() == pt.vclubroom.identity.api.PlatformRole.ADMIN) {
+                tellAdmins(me, userId, AdminRightsChanged.Change.DISABLED, reason);
+            }
         }
         if (request.labelOverride() != null) {                                               // U-16: "" back to automatic
             updated = accounts.overrideLabel(userId, request.labelOverride());
@@ -165,8 +178,17 @@ class AdminUserController {
                         @RequestBody(required = false) ReasonRequest body,
                         @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
         String why = pt.vclubroom.shared.error.AuditReasons.require(reasonOf(body, reason));   // U-21, F384-7
+        boolean ofAnAdmin = accounts.find(userId).role() == pt.vclubroom.identity.api.PlatformRole.ADMIN;
         twoFactor.resetByAdmin(me.actor(), userId);
         audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
+        if (ofAnAdmin) {
+            tellAdmins(me, userId, AdminRightsChanged.Change.TWO_FACTOR_RESET, why);
+        }
+    }
+
+    /** R9A-10/11: the other admins hear of it, after the commit, with the reason. */
+    private void tellAdmins(AuthenticatedUser me, UUID userId, AdminRightsChanged.Change change, String reason) {
+        events.publishEvent(new AdminRightsChanged(me.userId(), userId, change, reason, clock.instant()));
     }
 
     /** #496 (R9A-7): a reason goes in the body, never the URL (access logs keep URLs). */

@@ -231,7 +231,8 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::GroupInvited
         | Type::GroupRemoved
         | Type::FortyTwoAppRejected // #1363: an admin notice, never pushed
-        | Type::ClubMembershipRemoved => Said::Keep, // #1142: told in the bell and by email, never pushed
+        | Type::ClubMembershipRemoved // #1142: told in the bell and by email, never pushed
+        | Type::AdminRightsChanged => Said::Keep, // R9A-10/11: for admins; its title names no message
     })
 }
 

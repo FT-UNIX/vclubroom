@@ -11,6 +11,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.identity.events.AccessTokenExpiring;
+import pt.vclubroom.identity.events.AdminRightsChanged;
 import pt.vclubroom.identity.events.TwoFactorLockedOutRepeatedly;
 import pt.vclubroom.identity.events.TwoFactorReset;
 import pt.vclubroom.notification.domain.NotificationType;
@@ -190,6 +191,29 @@ class IdentityNotificationListener {
             "An admin removed your profile picture because it didn't follow the community rules. You can upload a different one "
                 + "in Settings › Profile.\n\nCommunity rules: " + rulesUrl + "\n\n" + Recourse.LINE,             // plain text in the app and email: the full address
             AppLinks.profileSettings(), Map.of(), "PROFILE_PICTURE_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
+    }
+
+    /**
+     * R9A-10/11 (#1251): every other active admin hears of an admin change, in the bell and by email, with the reason;
+     * not the one who made it, nor the one it's about. The link opens the audit log on that person.
+     */
+    @ApplicationModuleListener
+    void on(AdminRightsChanged e) {
+        String actor = users.findById(e.actorId()).map(u -> u.displayName()).orElse("An admin");
+        String person = users.findById(e.userId()).map(u -> u.displayName()).orElse("an account");
+        String did = switch (e.change()) {
+            case GRANTED -> actor + " made " + person + " an admin.";
+            case REMOVED -> actor + " removed " + person + "'s admin rights.";
+            case DISABLED -> actor + " disabled the account of " + person + ", an admin.";
+            case TWO_FACTOR_RESET -> actor + " reset two-factor login for " + person + ", an admin.";
+        };
+        Set<java.util.UUID> others = new java.util.HashSet<>(users.adminIds());
+        others.remove(e.actorId());
+        others.remove(e.userId());
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ADMIN_RIGHTS_CHANGED, "Admin change",
+            did + " Reason: “" + e.reason() + "”.", AppLinks.adminAudit(e.userId()),
+            Map.of("userId", e.userId().toString(), "change", e.change().name()),
+            "ADMIN_RIGHTS_CHANGED:" + e.change() + ":" + e.userId() + ":" + e.at().toEpochMilli()), others);
     }
 
     /** #376: someone may be guessing an account's codes with its password in hand; admins look (and can disable it). */
