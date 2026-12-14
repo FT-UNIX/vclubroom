@@ -13,7 +13,7 @@ export { useMe, type Me } from "./useMe";
 export { UserMenu } from "./UserMenu";
 export { logout } from "./logout";
 export { rememberReturnTo } from "./returnTo";
-export { LogoutFailedBanner } from "./LogoutFailedBanner";
+export { LogoutFailedBanner } from "./LazyLogoutFailedBanner";
 export { SessionWatch } from "./SessionWatch";
 export { SessionsCard } from "./SessionsCard";
 export { ConfirmIdentityDialog } from "./LazyConfirmIdentityDialog";
