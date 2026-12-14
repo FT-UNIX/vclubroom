@@ -4,7 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
-import { EventPage, isStreetAddress } from "./EventPage";
+import { EventPage, isStreetAddress, startsWithinADay } from "./EventPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -109,5 +109,14 @@ describe("Maps beside a place (design QA, #343)", () => {
       "https://meet.example/rua-augusta", "www.largo.pt"]) {
       expect(isStreetAddress(room), room).toBe(false);
     }
+  });
+
+  it("points the people running it to the club's chat from 24 h before (EV-3, ED-12)", async () => {
+    const soon = new Date(Date.now() + 3 * 3_600_000).toISOString();
+    renderPage({ ...blitz, startsAt: soon, endsAt: new Date(Date.now() + 5 * 3_600_000).toISOString() });
+    expect(await screen.findByText("Need to tell people something? Post in # Lounge so people coming see it.", {}, { timeout: 3000 })).toBeTruthy();
+    expect(startsWithinADay(soon)).toBe(true);
+    expect(startsWithinADay(new Date(Date.now() + 25 * 3_600_000).toISOString())).toBe(false);
+    expect(startsWithinADay(new Date(Date.now() - 60_000).toISOString())).toBe(false);
   });
 });
