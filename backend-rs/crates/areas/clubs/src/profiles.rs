@@ -33,6 +33,10 @@ pub struct ProfileClub {
 pub struct ProfilePage {
     pub person: Profile,
     pub clubs: Vec<ProfileClub>,
+    /// #1630 (U-152 A): whether Follow, Friend and Message may show: false across a block, either way. The name says
+    /// nothing about a block, and nothing else on the page changes with one.
+    #[serde(rename = "canConnect")]
+    pub can_connect: bool,
 }
 
 /// Java's `String.CASE_INSENSITIVE_ORDER`; #1233 moves both backends to `domain::text::name_order`.
@@ -47,7 +51,8 @@ fn by_name(a: &str, b: &str) -> Ordering {
     a.encode_utf16().map(fold).cmp(b.encode_utf16().map(fold))
 }
 
-/// The page at /u/{login}. None: missing, merged away without a successor, or blocked by them (one answer for all).
+/// The page at /u/{login}. None: missing, or merged away without a successor. Across a block it shows, with
+/// `canConnect` false.
 ///
 /// # Errors
 /// The database's.
@@ -57,9 +62,11 @@ pub async fn by_login(
     viewer: Uuid,
     login: &str,
 ) -> Result<Option<ProfilePage>, sqlx::Error> {
-    let Some(person) = people::profile_by_login(conn, viewer, login).await? else { return Ok(None) };
+    let Some(person) = people::profile_by_login(conn, login).await? else { return Ok(None) };
+    let can_connect = !identity::blocked_either_way(&mut *conn, viewer).await?.contains(&person.id);
     if !person.active {
-        return Ok(Some(ProfilePage { person, clubs: Vec::new() })); // a disabled account shows nothing more
+        // a disabled account shows nothing more
+        return Ok(Some(ProfilePage { person, clubs: Vec::new(), can_connect }));
     }
     let theirs = sqlx::query!(
         r#"SELECT c.id, c.slug, c.name, c.avatar_media_id,
@@ -88,7 +95,7 @@ pub async fn by_login(
         .filter(|c| c.shared || c.owner)
         .collect();
     clubs.sort_by(|a, b| by_name(&a.name, &b.name));
-    Ok(Some(ProfilePage { person, clubs }))
+    Ok(Some(ProfilePage { person, clubs, can_connect }))
 }
 
 /// This route: the profile area for tokens (Java's `ApiScopes`: /api/users/**).

@@ -44,7 +44,14 @@ async fn a_clubroom_name_changes_once_a_month_and_never_to_someone_elses() {
         .execute(&mut *c)
         .await
         .unwrap();
-    let ruis = handle_of(&mut c, rui).await;
+    // a well-formed Clubroom name of Rui's (the test person's has a hyphen, which no chosen name may)
+    let ruis = format!("taken{}", &Uuid::now_v7().simple().to_string()[20..]);
+    sqlx::query("UPDATE identity.users SET handle = $2 WHERE id = $1")
+        .bind(rui)
+        .bind(&ruis)
+        .execute(&mut *c)
+        .await
+        .unwrap();
 
     assert_eq!(name_refusal(names::change(&mut c, ana, Some("ab"), now()).await), NameRefusal::Invalid);
     assert_eq!(name_refusal(names::change(&mut c, ana, Some("Admin"), now()).await), NameRefusal::Reserved);
@@ -146,18 +153,18 @@ async fn finding_people_leaves_out_blocks_and_blocking_tells_java() {
     assert!(!found.iter().any(|u| u.id == rui), "blocked: never found");
     let mine = people::blocks(&mut c, ana).await.unwrap();
     assert_eq!(mine.iter().map(|b| b.person.id).collect::<Vec<_>>(), [rui]);
-    // Blocked by them: their profile isn't mine to see, and answers like a missing one
+    // #1630 (U-152 A): across a block, either way, a profile shows as to anyone else
     let ana_handle = handle_of(&mut c, ana).await;
-    assert!(people::profile_by_login(&mut c, rui, &ana_handle).await.unwrap().is_some());
+    assert!(people::profile_by_login(&mut c, &ana_handle).await.unwrap().is_some());
     let rui_handle = handle_of(&mut c, rui).await;
-    assert!(people::profile_by_login(&mut c, rui, &ana_handle.to_uppercase()).await.unwrap().is_some(), "any case");
+    assert!(people::profile_by_login(&mut c, &ana_handle.to_uppercase()).await.unwrap().is_some(), "any case");
     sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
         .bind(rui)
         .bind(ana)
         .execute(&mut *c)
         .await
         .unwrap();
-    assert!(people::profile_by_login(&mut c, ana, &rui_handle).await.unwrap().is_none());
+    assert!(people::profile_by_login(&mut c, &rui_handle).await.unwrap().is_some(), "U-152 A: across a block it shows");
     people::unblock(&mut c, ana, rui).await.unwrap();
     assert!(people::blocks(&mut c, ana).await.unwrap().is_empty(), "unblocked: nobody listed");
 }

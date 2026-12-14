@@ -227,16 +227,11 @@ pub struct Profile {
 }
 
 /// The profile at /u/{login} (by Clubroom name, any case); a merged account's old name leads on to the account it went
-/// into (E37-S04). None: missing, or (#1630, PF-1, NX-3) blocked by them, which answers alike so a block can't be
-/// probed.
+/// into (E37-S04). None: missing (#1630, NX-3). Across a block the profile shows as to anyone else (U-152 A).
 ///
 /// # Errors
 /// The database's.
-pub async fn profile_by_login(
-    conn: &mut PgConnection,
-    viewer: Uuid,
-    login: &str,
-) -> Result<Option<Profile>, sqlx::Error> {
+pub async fn profile_by_login(conn: &mut PgConnection, login: &str) -> Result<Option<Profile>, sqlx::Error> {
     let found =
         sqlx::query!("SELECT id, merged_into FROM identity.users WHERE lower(handle) = lower($1) LIMIT 1", login)
             .fetch_optional(&mut *conn)
@@ -252,16 +247,6 @@ pub async fn profile_by_login(
         }
         None => found.id,
     };
-    let blocked_me = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM identity.blocks WHERE blocker_id = $1 AND blocked_id = $2) AS "b!""#,
-        id,
-        viewer
-    )
-    .fetch_one(&mut *conn)
-    .await?;
-    if blocked_me {
-        return Ok(None);
-    }
     let Some(summary) = crate::summaries(&mut *conn, &[id]).await?.remove(&id) else { return Ok(None) };
     let row = sqlx::query!("SELECT bio, created_at, status FROM identity.users WHERE id = $1", id)
         .fetch_one(&mut *conn)
