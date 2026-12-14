@@ -30,6 +30,9 @@ pub struct SpaceAccess {
     pub sees_archived: bool,
     /// The read rule lets them in (or `SPACE_ACCESS_ALL`), archived or not (Java's `passesReadRule`).
     pub passes_read_rule: bool,
+    /// #1119: the club is public, or they're a member or an administrator. When it isn't, the space doesn't exist for
+    /// them: [`access`] and [`channel`] answer None, so a hidden club's space can't be told from a missing one.
+    pub shown: bool,
 }
 
 /// A channel's kind (Java's `ChannelType`).
@@ -97,6 +100,7 @@ pub async fn channel(
     else {
         return Ok(None);
     };
+    // a hidden club's channel is no channel (access answers None for its space)
     let Some(space) = access(conn, row.space_id, actor).await? else {
         return Ok(None);
     };
@@ -119,8 +123,8 @@ fn narrowed(channel: Uuid, kind: String, archived: bool, space: &SpaceAccess) ->
     }
 }
 
-/// The access of each of these channels, with one evaluation of their spaces; a channel that doesn't exist is left
-/// out.
+/// The access of each of these channels, with one evaluation of their spaces; a channel that doesn't exist, or whose
+/// club hides it from them (#1119), is left out.
 ///
 /// # Errors
 /// The database's.
@@ -143,7 +147,10 @@ pub async fn channels(
     let access = evaluate_all(conn, &spaces, actor).await?;
     Ok(rows
         .into_iter()
-        .filter_map(|r| access.get(&r.space_id).map(|space| (r.id, narrowed(r.id, r.kind, r.archived, space))))
+        .filter_map(|r| {
+            let space = access.get(&r.space_id).filter(|a| a.shown)?; // a hidden club's channel is left out too
+            Some((r.id, narrowed(r.id, r.kind, r.archived, space)))
+        })
         .collect())
 }
 
@@ -203,12 +210,13 @@ struct Space {
     current_era: i32,
 }
 
-/// The access of one space; None when there's no such space (Java's `SPACE_NOT_FOUND`).
+/// The access of one space; None when there's no such space, or none for them: a club that isn't public hides its
+/// spaces from anyone but its members and administrators (#1119; Java's `SPACE_NOT_FOUND` either way).
 ///
 /// # Errors
 /// The database's.
 pub async fn access(conn: &mut PgConnection, space: Uuid, actor: Actor) -> Result<Option<SpaceAccess>, sqlx::Error> {
-    Ok(evaluate_all(conn, &[space], actor).await?.remove(&space))
+    Ok(evaluate_all(conn, &[space], actor).await?.remove(&space).filter(|a| a.shown))
 }
 
 /// Of these spaces, those this person can read (Java's `filterReadableSpaces`). Unknown ids are left out.
@@ -308,6 +316,7 @@ fn evaluate(space: &Space, actor: Actor, held: &Held, groups: &HashSet<Uuid>) ->
         can_moderate,
         sees_archived,
         passes_read_rule,
+        shown,
     }
 }
 
@@ -414,12 +423,15 @@ mod tests {
         waiting.club_public = false;
         let outsider = evaluate(&waiting, person(false), &Held::default(), &none);
         assert!(!outsider.can_read && !outsider.passes_read_rule && !outsider.can_write, "{outsider:?}");
+        assert!(!outsider.shown, "to an outsider it doesn't exist: access() answers None");
+        assert!(evaluate(&waiting, person(false), &member(&[]), &none).shown);
         assert!(evaluate(&waiting, person(false), &member(&[]), &none).can_read, "its members read it");
         assert!(evaluate(&waiting, person(true), &Held::default(), &none).can_read, "administrators do");
         // an archived club is public: anyone reads its PUBLIC spaces
         let mut archived = space("PUBLIC", vec![], false);
         archived.club_active = false;
         assert!(evaluate(&archived, person(false), &Held::default(), &none).can_read);
+        assert!(evaluate(&archived, person(false), &Held::default(), &none).shown);
     }
 
     #[test]

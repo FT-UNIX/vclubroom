@@ -183,7 +183,15 @@ class SpaceAccessEvaluatorTests {
         for (ClubStatus hidden : List.of(ClubStatus.PENDING_APPROVAL, ClubStatus.REJECTED)) {
             clubIs(hidden);
             Space open = space(AccessRule.publicRule(), AccessRule.publicRule());
-            org.assertj.core.api.Assertions.assertThat(access(open, stranger).canRead()).as(hidden.name()).isFalse();
+            // to a stranger it reads as a missing space: 404 SPACE_NOT_FOUND, never 403 (the code review)
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> access(open, stranger)).as(hidden.name())
+                .isInstanceOf(pt.vclubroom.shared.error.NotFoundException.class).hasMessage("Space not found")
+                .extracting("code").isEqualTo("SPACE_NOT_FOUND");
+            Channel talk = open.addChannel(ChannelType.CHAT, "Talk", NOW);
+            given(channels.findById(talk.id())).willReturn(Optional.of(talk));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> evaluator.forChannel(talk.id(), stranger))
+                .isInstanceOf(pt.vclubroom.shared.error.NotFoundException.class).extracting("code").isEqualTo("CHANNEL_NOT_FOUND");
+            org.assertj.core.api.Assertions.assertThat(evaluator.forChannel(talk.id(), member).canRead()).isTrue();
             org.assertj.core.api.Assertions.assertThat(access(open, member).canRead()).as(hidden.name()).isTrue();
             org.assertj.core.api.Assertions.assertThat(access(open, admin).canRead()).as(hidden.name()).isTrue();
         }

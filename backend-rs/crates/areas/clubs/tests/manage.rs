@@ -163,3 +163,31 @@ async fn a_space_manager_outside_a_group_space_cant_open_it() {
         Refusal::ClubNotActive("ARCHIVED".into())
     );
 }
+
+/// #1119 (the code review): to an outsider a waiting club's space and channel don't exist, as a missing one; its members
+/// and administrators read them.
+#[tokio::test]
+async fn a_hidden_club_s_space_reads_as_no_such_space() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let (owner, stranger) = (Uuid::now_v7(), Uuid::now_v7());
+    let club = clubs::testing::club(&pool, owner, &[]).await;
+    let hall = clubs::testing::space(&pool, club, "PUBLIC", &[]).await;
+    let mut c = pool.acquire().await.unwrap();
+    let now = OffsetDateTime::now_utc();
+    let chat = manage::add_channel(&mut c, me(owner), hall, Kind::Chat, "Talk", now).await.unwrap().id;
+    sqlx::query("UPDATE club.clubs SET status = 'PENDING_APPROVAL' WHERE id = $1")
+        .bind(club)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+
+    assert_eq!(refused(manage::space(&mut c, me(stranger), hall).await), Refusal::SpaceNotFound);
+    assert_eq!(refused(manage::channel(&mut c, me(stranger), chat).await), Refusal::ChannelNotFound);
+    assert_eq!(
+        refused(manage::space(&mut c, me(stranger), Uuid::now_v7()).await),
+        Refusal::SpaceNotFound,
+        "the same answer"
+    );
+    manage::space(&mut c, me(owner), hall).await.unwrap();
+    manage::channel(&mut c, Actor { user: stranger, admin: true }, chat).await.unwrap();
+}
