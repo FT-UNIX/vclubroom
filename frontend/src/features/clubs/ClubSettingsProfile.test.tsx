@@ -65,8 +65,9 @@ describe("ClubSettingsProfile", () => {
     const name = await screen.findByLabelText("Name");
     fireEvent.change(name, { target: { value: "Ph" } });
     fireEvent.blur(name);
-    expect(await screen.findByText("Use at least 3 characters.")).toBeTruthy();
+    expect(screen.queryByText("Use at least 3 characters.")).toBeNull();          // FM-4 (#1355): nothing before Save
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Use at least 3 characters.")).toBeTruthy();
     await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"));
     expect(api.PATCH).not.toHaveBeenCalled();
   });

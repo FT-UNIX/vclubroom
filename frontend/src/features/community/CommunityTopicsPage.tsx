@@ -62,7 +62,7 @@ export function CommunityTopicsPage() {
           // CO-7 (#1064): appointing and dismissing say they're done (the person's own notice comes with #1353)
           moderatorAction.mutate({ appoint: who }, { onSuccess: () => { setLogin(""); toast.success(`@${who} is a Community moderator.`); }, onError });
         }}>
-          <Input aria-label="Login of the new moderator" placeholder="Their login" value={login} onChange={(e) => setLogin(e.target.value)} className="w-48" />
+          <Input aria-label="Login of the new moderator" placeholder="Their login" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={login} onChange={(e) => setLogin(e.target.value)} className="w-48" />
           <Button type="submit" disabled={!login.trim() || moderatorAction.isPending}>Appoint</Button>
         </form>
         {failedLoad(moderatorsQuery, "the moderators", { compact: true })}
