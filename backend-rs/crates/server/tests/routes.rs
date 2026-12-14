@@ -455,6 +455,14 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/me/sign-in-methods", Access::SessionOnly),
             ("PUT", "/api/me/sign-in-methods/password", Access::SessionOnly),
             ("DELETE", "/api/me/sign-in-methods/password", Access::SessionOnly),
+            // #597 B1a: people, for administrators
+            ("GET", "/api/admin/users", Access::Admin),
+            ("POST", "/api/admin/users", Access::Admin),
+            ("PATCH", "/api/admin/users/{userId}", Access::Admin),
+            ("POST", "/api/admin/users/{userId}/restore-access", Access::Admin),
+            ("POST", "/api/admin/users/{userId}/password", Access::Admin),
+            ("DELETE", "/api/admin/users/{userId}/tokens", Access::Admin),
+            ("DELETE", "/api/admin/users/{userId}/two-factor", Access::Admin),
         ]
     );
 }

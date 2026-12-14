@@ -3,3 +3,4 @@
 
 pub mod audit;
 pub mod forty_two_logins;
+pub mod users;
