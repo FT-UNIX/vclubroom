@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, routerAnnounces, useLocation } from "@/shared/navigation";
-import { ConfirmIdentityDialog, LogoutFailedBanner, PostLoginRedirect, SessionEndBanner, SessionEndedBanner, SessionWatch, TroubleBar, UserMenu, useWhoAmI } from "@/features/auth";
+import { ConfirmIdentityDialog, LogoutFailedBanner, PostLoginRedirect, SessionEndBanner, SessionEndedBanner, SessionWatch, SettleKeptForms, TroubleBar, UserMenu, useWhoAmI } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell, PushBridge } from "@/features/notifications";
@@ -96,6 +96,7 @@ export function AppLayout() {
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
         <main id="main" tabIndex={-1} className={cn("outline-hidden", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
           <SessionEndedBanner />
+          <SettleKeptForms />
           {/* Home places them among its cards (LY-8, #1208); every other page shows them on top. PW-B (#1074): never
               inside a chat, where it took the messages' room */}
           {me && location.pathname !== "/" && !chat && <OwnershipInvitations />}

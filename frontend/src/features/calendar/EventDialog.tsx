@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useNavigate } from "@/shared/navigation";
@@ -60,6 +61,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
     mode: "onSubmit",
   });
   const { errors } = form.formState;
+  useUnsaved("event", form.formState.isDirty);           // EF-1c (#1582): Log in opens in a new tab while it's filled in
   const spaceId = form.watch("spaceId");
   const readLevel = spaces.find((space) => space.id === spaceId)?.readLevel;
   const firstSpaceId = openSpaces[0]?.id;
