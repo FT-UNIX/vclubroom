@@ -22,9 +22,11 @@ import {
 } from "./api";
 import { ChannelIcon } from "./ChannelIcon";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { isolate } from "@/shared/lib/bidi";
 
-type Confirm = { title: string; description: string; label: string; run: () => Promise<unknown> } | null;
+type Confirm = { title: string; description: string; label: string; action: string; run: () => Promise<unknown> } | null;
 
 /**
  * Club settings › Spaces (E05-S03, SPACE_MANAGE): the club's spaces in order, who can read and post each one, and
@@ -64,7 +66,7 @@ export function SpaceSettings() {
   const active = spaces.filter((s) => !s.archived);
 
   function move(space: Space, by: number) {
-    save.mutate({ spaceId: space.id, position: (space.position ?? 0) + by }, { onError: (error) => toast.error(error.message) });
+    save.mutate({ spaceId: space.id, position: (space.position ?? 0) + by }, { onError: (error) => toastError(error, "move the space") });
   }
 
   return (
@@ -115,13 +117,14 @@ function SpaceCard({ clubId, space, sentence, first, last, onMove, onEdit, onCon
         </div>
         {!archived && (
           <div className="flex flex-wrap gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${space.name} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUpIcon /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${space.name} down`} disabled={last} onClick={() => onMove(1)}><ArrowDownIcon /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUpIcon /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} down`} disabled={last} onClick={() => onMove(1)}><ArrowDownIcon /></Button>
             <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
             <Button variant="outline" size="sm" onClick={() => onConfirm({
-              title: `Archive ${space.name}?`,
+              title: `Archive ${isolate(space.name)}?`,
               description: "It becomes read-only and leaves the sidebar. What was posted stays readable for those who could read it.",
               label: "Archive space",
+              action: "archive the space",
               run: () => archive.mutateAsync(space.id ?? ""),
             })}>Archive…</Button>
           </div>
@@ -143,7 +146,7 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
   const [name, setName] = useState("");
   const channels = space.channels ?? [];
   const active = channels.filter((c) => !c.archived);
-  const fail = (error: Error) => toast.error(error.message);
+  const fail = (error: Error) => toastError(error, "save the change");
 
   function onAdd(event: React.FormEvent) {
     event.preventDefault();
@@ -153,22 +156,23 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
   return (
     <>
       {channels.length > 0 && (
-        <ul aria-label={`Channels of ${space.name}`} className="divide-y rounded-lg border">
+        <ul aria-label={`Channels of ${isolate(space.name)}`} className="divide-y rounded-lg border">
           {channels.map((channel) => (
             <li key={channel.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
               <ChannelIcon type={channel.type} />
               <span className="min-w-0 flex-1 truncate">{channel.name}</span>
               {channel.archived ? <Badge variant="secondary">Archived</Badge> : !space.archived && (
                 <span className="flex gap-1">
-                  <Button variant="ghost" size="icon-sm" aria-label={`Move ${channel.name} up`} disabled={active[0]?.id === channel.id}
+                  <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(channel.name)} up`} disabled={active[0]?.id === channel.id}
                           onClick={() => update.mutate({ channelId: channel.id ?? "", position: (channel.position ?? 0) - 1 }, { onError: fail })}><ArrowUpIcon /></Button>
-                  <Button variant="ghost" size="icon-sm" aria-label={`Move ${channel.name} down`} disabled={active.at(-1)?.id === channel.id}
+                  <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(channel.name)} down`} disabled={active.at(-1)?.id === channel.id}
                           onClick={() => update.mutate({ channelId: channel.id ?? "", position: (channel.position ?? 0) + 1 }, { onError: fail })}><ArrowDownIcon /></Button>
                   <Button variant="ghost" size="sm" onClick={() => setRenaming(channel)}>Rename</Button>
                   <Button variant="outline" size="sm" onClick={() => onConfirm({
-                    title: `Archive #${channel.name}?`,
+                    title: `Archive #${isolate(channel.name)}?`,
                     description: "It becomes read-only and leaves the sidebar.",
                     label: "Archive channel",
+                    action: "archive the channel",
                     run: () => archive.mutateAsync(channel.id ?? ""),
                   })}>Archive…</Button>
                 </span>
@@ -179,9 +183,9 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
       )}
       {!space.archived && (
         <form onSubmit={onAdd} className="flex flex-wrap gap-2">
-          <ChoiceSelect aria-label={`New channel type in ${space.name}`} value={type} onValueChange={(next) => next && setType(next)}
+          <ChoiceSelect aria-label={`New channel type in ${isolate(space.name)}`} value={type} onValueChange={(next) => next && setType(next)}
                         options={[{ value: "FORUM", label: "Forum" }, { value: "CHAT", label: "Chat" }] as const} />
-          <Input aria-label={`New channel name in ${space.name}`} placeholder="Channel name" maxLength={60} className="h-8 max-w-48"
+          <Input aria-label={`New channel name in ${isolate(space.name)}`} placeholder="Channel name" maxLength={60} className="h-8 max-w-48"
                  value={name} onChange={(e) => setName(e.target.value)} />
           <Button type="submit" size="sm" variant="outline" disabled={!name.trim() || add.isPending}>Add channel</Button>
         </form>
@@ -211,13 +215,13 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
         toast.success(space ? `${name.trim()} saved.` : `${name.trim()} created.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "save the space"),
     });
   }
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{space ? `Edit ${space.name}` : "New space"}</DialogTitle>
           <DialogDescription>{space ? "Its address stays the same." : "Add channels to it once it is created."}</DialogDescription>
@@ -257,7 +261,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!name.trim() || update.isPending}
-                  onClick={() => update.mutate({ channelId: channel.id ?? "", name: name.trim() }, { onSuccess: onClose, onError: (e) => toast.error(e.message) })}>
+                  onClick={() => update.mutate({ channelId: channel.id ?? "", name: name.trim() }, { onSuccess: onClose, onError: (e) => toastError(e, "rename the channel") })}>
             Rename
           </Button>
         </DialogFooter>
@@ -269,7 +273,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
 function ConfirmStep({ confirm, onClose }: { confirm: Confirm; onClose: () => void }) {
   const shown = useLastNonNull(confirm);                       // keeps its words while the dialog fades out
   return (
-    <ConfirmDialog open={confirm !== null} onClose={onClose} title={shown?.title ?? ""} description={shown?.description ?? ""}
+    <ConfirmDialog action={shown?.action ?? "archive it"} open={confirm !== null} onClose={onClose} title={shown?.title ?? ""} description={shown?.description ?? ""}
                    confirmLabel={shown?.label ?? ""} busyLabel="Archiving…" onConfirm={() => confirm?.run() ?? Promise.resolve()} />
   );
 }

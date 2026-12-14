@@ -12,3 +12,4 @@ export { ProfilePictureForm } from "./ProfilePictureForm";
 export { ProfileLinksEditor } from "./ProfileLinksEditor";
 
 export { FollowList } from "./FollowListPage";
+export { profileTitle } from "./profileTitle";

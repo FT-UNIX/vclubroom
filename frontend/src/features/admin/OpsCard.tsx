@@ -1,7 +1,7 @@
 import { ActivityIcon, CircleAlertIcon, CircleCheckIcon, ExternalLinkIcon } from "lucide-react";
 import { formatRelative } from "@/shared/lib/dates";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
-import { useOps } from "./api";
+import { useOps, useServicesDown } from "./api";
 
 /** A listener whose oldest unfinished event is older than this is shown as stuck. */
 const STUCK_AFTER_MS = 5 * 60_000;
@@ -16,6 +16,8 @@ const TRACKER_LATE_MS = 10 * 60_000;
 /** How the platform is doing, as the health card judges it: late (look now), retrying (worth a look) or ok. */
 export function useHealthState(): "late" | "retrying" | "ok" | "unknown" {
   const { data } = useOps();
+  const down = useServicesDown();                     // HE-3 (#1064): a service that's down is late too, not only the jobs
+  if (down) return "late";
   if (!data) return "unknown";
   const now = Date.now();
   const stuck = (data.outbox ?? []).some((l) => l.oldest && now - new Date(l.oldest).getTime() > STUCK_AFTER_MS);
@@ -76,9 +78,9 @@ export function OpsCard() {
           </div>
           {tickets && (
             <div>
-              <p className="font-medium">Tickets</p>
+              <p className="font-medium">Requests</p>
               <p className="text-muted-foreground">
-                {waitingForTracker === 0 ? "The tracker has every ticket." : `${waitingForTracker} waiting for the tracker.`}
+                {waitingForTracker === 0 ? "The tracker has every request." : `${waitingForTracker} waiting for the tracker.`}
                 {tickets.lastRead && <> Read <span suppressHydrationWarning>{formatRelative(tickets.lastRead)}</span>.</>}
               </p>
               {trackerLate && <p className="text-destructive">The tracker hasn't answered for a while.</p>}

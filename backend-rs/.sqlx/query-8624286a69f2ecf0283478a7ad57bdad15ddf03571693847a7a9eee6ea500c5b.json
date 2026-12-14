@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE conversation.participants\n           SET last_read_message_id = greatest(coalesce(last_read_message_id, 0),\n                   (SELECT max(id) FROM conversation.messages WHERE conversation_id = $1 AND id <= $3)),\n               last_read_at = $4\n           WHERE conversation_id = $1 AND user_id = $2\n           RETURNING last_read_message_id AS \"position!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "conversation.participants",
+            "name": "last_read_message_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "8624286a69f2ecf0283478a7ad57bdad15ddf03571693847a7a9eee6ea500c5b"
+}

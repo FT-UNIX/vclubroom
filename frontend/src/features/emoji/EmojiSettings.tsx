@@ -12,7 +12,9 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type Emoji, useAddEmoji, useEmojiSet, useRemoveEmoji } from "./api";
 import { EmojiImage } from "./EmojiImage";
 import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from "./prepare";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { emojiToken } from "@/shared/ui/customEmoji";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -46,6 +48,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
       {data?.canManage && emoji.length >= max && (
         <p className="text-sm text-muted-foreground">This set is full ({max} emoji). Remove one to add another.</p>
       )}
+      {/* #1064 AC-6: a failed load never reads as "No emoji yet" */}
       {isPending ? <Skeleton className="h-24" /> : failedLoad(emojiQuery, "the emoji", { compact: true }) ?? (emoji.length === 0 ? (
         <EmptyState icon={SmileIcon} title="No emoji yet" description="Add a picture and give it a :name: people can type." />
       ) : (
@@ -62,7 +65,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
                 )}
               </span>
               {data?.canManage && (
-                <Button variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={`Remove :${e.name}:`} onClick={() => setRemoving(e)}>
+                <Button variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={`Remove ${emojiToken(e.name)}`} onClick={() => setRemoving(e)}>
                   <Trash2Icon />
                 </Button>
               )}
@@ -71,7 +74,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
         </ul>
       ))}
       <p className="text-xs text-muted-foreground">{emoji.length} of {max} used.</p>
-      <ConfirmDialog open={!!removing} title={`Remove :${removing?.name ?? ""}:?`} confirmLabel="Remove"
+      <ConfirmDialog action="remove the emoji" open={!!removing} title={`Remove ${emojiToken(removing?.name ?? "")}?`} confirmLabel="Remove"
                      description="Where it was used, its name shows instead."
                      onClose={() => setRemoving(null)}
                      onConfirm={() => remove.mutateAsync(removing?.id ?? "").then(() => toast.success("Emoji removed."))} />
@@ -113,7 +116,7 @@ function AddEmojiForm({ clubId }: { clubId: string | null }) {
       setName("");
       setFileKey((k) => k + 1);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't add the emoji.");
+      toastError(e, "add the emoji");
     } finally {
       setBusy(false);
     }

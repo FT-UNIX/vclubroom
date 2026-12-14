@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { type ClubEvent, useEditEvent, useScheduleEvent } from "./api";
 import { emptyEventForm, eventFormSchema, eventToForm, toEditRequest, toEventRequest, type EventFormValues } from "./eventForm";
-import { failureText } from "@/shared/api/errors";
+import { showServerErrors } from "@/shared/api/formErrors";
 
 /** R-06: an event is seen by whoever can read its space. The hint says who that is before publishing. */
 const AUDIENCE: Record<string, string> = {
@@ -37,7 +37,7 @@ export function EventDialog({ clubId, event, open, onOpenChange }: {
   // Mounted only while open, so each opening starts from fresh values.
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         {open && <EventForm clubId={clubId} event={event} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -55,7 +55,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
   const form = useForm<EventFormValues>({
     resolver: zodResolver(eventFormSchema),
     defaultValues: event ? eventToForm(event) : emptyEventForm(openSpaces[0]?.id ?? ""),
-    mode: "onTouched",
+    mode: "onSubmit",
   });
   const { errors } = form.formState;
   const spaceId = form.watch("spaceId");
@@ -82,7 +82,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
     } catch (error) {
       // FC2-7: the failure in our words, never an exception's own message
       const action = event ? "save the event" : "schedule the event";
-      form.setError("root", { message: failureText(error, { action }).text || `Couldn't ${action}. Check the form and try again.` });
+      showServerErrors(form, error, action);              // #1146 (FC2-4): on the fields where they belong, else at the form
     }
   });
 

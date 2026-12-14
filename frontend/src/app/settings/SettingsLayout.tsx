@@ -19,8 +19,9 @@ export function SettingsLayout() {
   if (atIndex) return <Outlet />;
   return (
     <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10">
+      {/* R7F-15: a label, not an h2 ahead of the page's h1 */}
       <nav aria-label="Settings" className="hidden lg:block">
-        <h2 className="mb-3 px-3 font-display text-[28px] leading-none font-normal">Settings</h2>
+        <p aria-hidden="true" className="mb-3 px-3 font-display text-[28px] leading-none font-normal">Settings</p>
         {SECTIONS.map(({ group, items }) => (
           <div key={group} className="mb-4">
             <p className="px-3 pb-1 font-mono text-xs text-muted-foreground">{group.toLowerCase()}</p>

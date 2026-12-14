@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.name AS club, e.starts_at FROM calendar.events e JOIN club.clubs c ON c.id = e.club_id\n                     WHERE e.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "club",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "club.clubs",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "calendar.events",
+            "name": "starts_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "909bb45596aa0dcaa01a966bd5ef3df73f7d9a958b492e2ec4771f14300f6627"
+}

@@ -37,7 +37,7 @@ export function ConsentPage() {
   const [loggedOut, setLoggedOut] = useState(false);
 
   if (!clientId || !state) {
-    return <Notice>This page is part of signing in to an app. Start again from the app.</Notice>;
+    return <Notice>This page is part of logging in to an app. Start again from the app.</Notice>;
   }
   if (loggedOut) return <Notice>You're logged out. Go back to the app and log in again with your own account.</Notice>;
   if (isPending) return <FullPageSpinner />;
@@ -93,7 +93,7 @@ export function ConsentPage() {
         <CardContent className="space-y-4 text-sm">
           {request.description && <p>{request.description}</p>}
           <div>
-            <p className="mb-2 font-medium">{request.name} wants to:</p>
+            <p className="mb-2 font-medium"><bdi>{request.name}</bdi> wants to:</p>
             <ul className="space-y-2">
               {lines.map((l) => (
                 <li key={l.scope} className="flex items-start gap-2">
