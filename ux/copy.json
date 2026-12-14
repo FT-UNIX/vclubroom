@@ -1614,7 +1614,7 @@
    ]
   },
   "event.hostHint": {
-   "text": "Need to tell people something? Post in # Lounge so people coming see it.",
+   "text": "Need to tell people something? Post in the club's chat, so people coming see it.",
    "spec": "event-day.md",
    "where": [
     "frontend/src/features/calendar/**"
