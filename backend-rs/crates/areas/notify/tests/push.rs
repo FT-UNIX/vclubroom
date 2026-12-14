@@ -314,6 +314,13 @@ async fn message_text_can_stay_off_the_lock_screen() {
         request.draft.data = json!({ field: gone });
         assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().device_pushes, 0, "{kind:?}");
     }
+
+    // #1422 never_body: an admin change's reason stays off the lock screen even with message text shown
+    push::save_settings(&mut c, ana, push::Settings { show_message_text: true }).await.unwrap();
+    preferences::save(&mut c, ana, &[on(Type::AdminRightsChanged)]).await.unwrap();
+    dispatch::handle(&pool, &tell(Type::AdminRightsChanged, &format!("{key}-admin"), &[ana]), NOW).await.unwrap();
+    let admin = queued(&pool, phone).await.pop().unwrap();
+    assert_eq!(admin["body"], Value::Null, "the bell and email keep the reason");
 }
 
 /// The code review on #541: posts and comments are soft-deleted (their rows stay), and a cancelled event's reminder

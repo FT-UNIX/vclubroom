@@ -236,6 +236,12 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
     })
 }
 
+/// #1422: whether the push never carries the body, whatever "Show message text in push" says; the bell and email
+/// keep it. An admin change's reason (the code review, R9A-10/11) stays off lock screens.
+pub(crate) const fn never_body(kind: Type) -> bool {
+    matches!(kind, Type::AdminRightsChanged)
+}
+
 /// Whether the body goes entirely when hidden: an event's (its place and words) and a help reply's.
 pub(crate) const fn drops_body(kind: Type) -> bool {
     matches!(

@@ -9,5 +9,6 @@ import java.util.UUID;
  */
 public record AdminRightsChanged(UUID actorId, UUID userId, Change change, String reason, Instant at) {
 
-    public enum Change { GRANTED, REMOVED, DISABLED, TWO_FACTOR_RESET }
+    /** No TWO_FACTOR_RESET: since #1525 no admin can reset another admin's two-factor login. An enable isn't told. */
+    public enum Change { GRANTED, REMOVED, DISABLED }
 }

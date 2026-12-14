@@ -113,7 +113,11 @@ class AdminUserController {
                 "USER", userId.toString(), updated.login(), details);
             if (request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED
                 && before.role() == pt.vclubroom.identity.api.PlatformRole.ADMIN) {
-                tellAdmins(me, userId, AdminRightsChanged.Change.DISABLED, reason);
+                if (!roleChanges) {                                         // U-242 A: the disable removed admin rights too
+                    audit.record(me.userId(), "ADMIN_REMOVED", "USER", userId.toString(), updated.login(),
+                        java.util.Map.of("reason", reason, "withDisable", "true"));
+                }
+                tellAdmins(me, userId, AdminRightsChanged.Change.DISABLED, reason);   // one notice covers both
             }
         }
         if (request.labelOverride() != null) {                                               // U-16: "" back to automatic
@@ -178,12 +182,8 @@ class AdminUserController {
                         @RequestBody(required = false) ReasonRequest body,
                         @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
         String why = pt.vclubroom.shared.error.AuditReasons.require(reasonOf(body, reason));   // U-21, F384-7
-        boolean ofAnAdmin = accounts.find(userId).role() == pt.vclubroom.identity.api.PlatformRole.ADMIN;
         twoFactor.resetByAdmin(me.actor(), userId);
         audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
-        if (ofAnAdmin) {
-            tellAdmins(me, userId, AdminRightsChanged.Change.TWO_FACTOR_RESET, why);
-        }
     }
 
     /** R9A-10/11: the other admins hear of it, after the commit, with the reason. */
