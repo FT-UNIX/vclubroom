@@ -1,4 +1,5 @@
 import { CountBadge } from "@/shared/ui/CountBadge";
+import { noticeLink } from "./noticeLink";
 import { BellIcon } from "lucide-react";
 import { useNavigate } from "@/shared/navigation";
 import {
@@ -24,7 +25,7 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
   function open(notification: Notification) {
     // errors: opening still works; if marking fails it just stays unread
     if (!notification.read && notification.id) markRead.mutate(notification.id);
-    if (notification.link) void navigate(notification.link);
+    void navigate(noticeLink(notification));                    // MS-14: never a dead tap
   }
 
   return (
@@ -36,7 +37,7 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
         <BellIcon className="size-4" />
         <CountBadge count={unread} appear={false} className={bellBadgeClass(unread)} />{/* it replaces the light trigger's, already shown */}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align="end" className="w-80" data-bell>
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center justify-between">
             Notifications

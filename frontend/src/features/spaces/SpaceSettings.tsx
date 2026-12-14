@@ -146,12 +146,19 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
   const [renaming, setRenaming] = useState<Channel | null>(null);
   const [type, setType] = useState<"FORUM" | "CHAT">("FORUM");
   const [name, setName] = useState("");
+  const [noName, setNoName] = useState(false);
   const channels = space.channels ?? [];
   const active = channels.filter((c) => !c.archived);
   const fail = (error: Error) => toastError(error, "save the change");
 
   function onAdd(event: React.FormEvent) {
     event.preventDefault();
+    if (add.isPending) return;
+    if (!name.trim()) {                                            // SR-2 (PT-30): say what's missing, at the field
+      setNoName(true);
+      document.getElementById(`new-channel-${space.id}`)?.focus();
+      return;
+    }
     add.mutate({ spaceId: space.id ?? "", type, name: name.trim() }, { onSuccess: () => setName(""), onError: fail });
   }
 
@@ -187,9 +194,11 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
         <form onSubmit={onAdd} className="flex flex-wrap gap-2">
           <ChoiceSelect aria-label={`New channel type in ${isolate(space.name)}`} value={type} onValueChange={(next) => next && setType(next)}
                         options={[{ value: "FORUM", label: "Forum" }, { value: "CHAT", label: "Chat" }] as const} />
-          <Input aria-label={`New channel name in ${isolate(space.name)}`} placeholder="Channel name" maxLength={60} className="h-8 max-w-48"
-                 value={name} onChange={(e) => setName(e.target.value)} />
-          <Button type="submit" size="sm" variant="outline" disabled={!name.trim() || add.isPending}>Add channel</Button>
+          <Input id={`new-channel-${space.id}`} aria-label={`New channel name in ${isolate(space.name)}`} placeholder="Channel name" maxLength={60} className="h-8 max-w-48"
+                 value={name} onChange={(e) => { setName(e.target.value); setNoName(false); }}
+                 aria-invalid={noName || undefined} aria-describedby={noName ? `new-channel-${space.id}-error` : undefined} />
+          <Button type="submit" size="sm" variant="outline" aria-disabled={add.isPending || undefined}>Add channel</Button>
+          {noName && <p id={`new-channel-${space.id}-error`} className="basis-full text-xs font-medium text-destructive-ink">Give the channel a name.</p>}
         </form>
       )}
       {renaming && <RenameChannelDialog clubId={clubId} channel={renaming} onClose={() => setRenaming(null)} />}

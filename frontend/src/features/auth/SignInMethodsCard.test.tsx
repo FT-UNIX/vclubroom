@@ -61,4 +61,17 @@ describe("Sign-in methods (E37-S01)", () => {
     expect(screen.queryByText(/last 10 minutes/)).toBeNull();
     answerConfirm(false);
   });
+
+  it("a first password logs out other devices too unless unticked (SD-1, #1188)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { fortyTwoLinked: true, fortyTwoLogin: "ana", passwordSet: false, canUnlinkFortyTwo: false } } as never);
+    vi.mocked(api.PUT).mockResolvedValue({ data: { fortyTwoLinked: true, passwordSet: true } } as never);
+    wrap();
+    const tick = await screen.findByRole("checkbox", { name: "Log out other devices too" });
+    expect(tick.getAttribute("aria-checked") ?? String((tick as HTMLInputElement).checked)).toBe("true");
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "long-enough-1" } });
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "long-enough-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Set password" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/sign-in-methods/password",
+      { body: { newPassword: "long-enough-1", logOutOtherDevices: true } }));
+  });
 });

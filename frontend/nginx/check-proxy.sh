@@ -100,6 +100,8 @@ media GET  "/media-public/club_avatar/x?response-content-type=text/html&response
 media HEAD "/media-public/club_avatar/x?response-content-type=text/html" ""
 media PUT  "/media-public/club_avatar/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
 media GET  "/media-private/post_attachment/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
+# A presigned private read that asks storage for HTML: its signed query can't change, and the answer is still inert
+media GET  "/media-private/post_attachment/x?X-Amz-Signature=abc&response-content-type=text/html" "X-Amz-Signature=abc&response-content-type=text/html"
 
 # The bridge hears the real method and path, even when a visitor sends their own X-Vc-Original-* (#1188)
 : > /tmp/whoami.log
