@@ -41,6 +41,15 @@ describe("DateField and DateTimeField (R8C-7)", () => {
     expect(screen.getByText(/^Fri 23 Oct, 18:00/)).toBeTruthy();
   });
 
+  it("names its calendar button, and falls back to typing when the browser refuses its month grid", () => {
+    render(<Day />);
+    const button = screen.getByRole("button", { name: "Choose the day on a calendar" });
+    const grid = document.querySelector<HTMLInputElement>("input[type=date]")!;
+    grid.showPicker = () => { throw new DOMException("no", "NotAllowedError"); };
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(screen.getByLabelText("Day"));
+  });
+
   it("says why a typed day is outside the allowed ones", () => {
     function Expiry() {
       const [value, setValue] = useState("");

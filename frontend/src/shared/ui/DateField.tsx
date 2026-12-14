@@ -77,17 +77,26 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
                value={typed.text}
                onChange={(event) => { typed.setText(event.target.value); set(parseDayInput(event.target.value) ?? ""); }}
                onBlur={() => { if (parsed) typed.setText(dayInputText(parsed)); }} />
-        <Button type="button" variant="outline" size="icon" disabled={shared.disabled}
-                aria-label={calendarLabel ?? (shared["aria-label"] ? `Choose ${shared["aria-label"].toLowerCase()} on a calendar` : "Choose a date on a calendar")}
-                onClick={() => {
-                  // older Safari has no showPicker: typing is the way there
-                  if (picker.current?.showPicker) picker.current.showPicker(); else field.current?.focus();
-                }}>
-          <CalendarIcon aria-hidden="true" />
-        </Button>
-        {/* the browser's month grid only: never typed into or read out */}
-        <input ref={picker} type="date" tabIndex={-1} aria-hidden="true" className="sr-only" min={min} max={max} value={parsed ?? ""}
-               onChange={(event) => { typed.setText(dayInputText(event.target.value)); set(event.target.value); }} />
+        <span className="relative inline-flex shrink-0">
+          <Button type="button" variant="outline" size="icon" disabled={shared.disabled}
+                  aria-label={calendarLabel ?? (shared["aria-label"] ? `Choose the ${shared["aria-label"].toLowerCase()} on a calendar` : "Choose a date on a calendar")}
+                  onClick={() => {
+                    // older Safari has no showPicker, and it can refuse (NotAllowedError, InvalidStateError): typing is the way then
+                    try {
+                      if (picker.current?.showPicker) picker.current.showPicker();
+                      else field.current?.focus();
+                    } catch {
+                      field.current?.focus();
+                    }
+                  }}>
+            <CalendarIcon aria-hidden="true" />
+          </Button>
+          {/* the browser's month grid only, never typed into or read out; over the button, as iOS anchors its popover
+              to the input's own box */}
+          <input ref={picker} type="date" tabIndex={-1} aria-hidden="true" min={min} max={max} value={parsed ?? ""}
+                 className="pointer-events-none absolute inset-0 size-full opacity-0"
+                 onChange={(event) => { typed.setText(dayInputText(event.target.value)); set(event.target.value); }} />
+        </span>
       </div>
       {(words || problem !== null) && (
         <p id={wordsId} className={cn("text-xs", problem ? "text-destructive-ink" : "text-muted-foreground")}>{line}</p>
@@ -108,7 +117,7 @@ export function TimeField({ value, onChange, onTyped, words = true, ...shared }:
   const wrong = typed.text.trim() !== "" && !parsed;
   const errorId = shared.id ? `${shared.id}-wrong` : undefined;
   const input = (
-    <Input id={shared.id} inputMode="numeric" autoComplete="off" placeholder="18:00" disabled={shared.disabled}
+    <Input id={shared.id} inputMode="decimal" autoComplete="off" placeholder="18:00" disabled={shared.disabled}
            aria-label={shared["aria-label"]} aria-describedby={describedBy(shared["aria-describedby"], words && wrong && errorId)}
            aria-invalid={shared.invalid || wrong || undefined} className={words ? undefined : shared.className} value={typed.text}
            onChange={(event) => {
