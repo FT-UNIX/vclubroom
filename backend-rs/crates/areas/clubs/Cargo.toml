@@ -8,8 +8,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-axum.workspace = true
+axum = { workspace = true, features = ["json"] }
+identity.workspace = true
+media.workspace = true
 platform.workspace = true
+serde.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid"] }
 uuid = { workspace = true, features = ["serde"] }
 

@@ -2,6 +2,7 @@
 //! them, read-only over Java's `club`, `membership`, `space` and `groups` tables: Java keeps every write until this area
 //! moves (its catalog, `ClubAuthorization`, `SpaceAccessPolicy`).
 
+pub mod profiles;
 pub mod spaces;
 
 use std::collections::{HashMap, HashSet};

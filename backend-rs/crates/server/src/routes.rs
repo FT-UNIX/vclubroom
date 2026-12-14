@@ -42,6 +42,9 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(notify::routes())
         .merge(posts::routes())
         .merge(messages::routes())
+        .merge(identity::routes()) // #597 A: finding people, profiles, blocks, pictures, Clubroom names
+        .merge(clubs::profiles::routes()) // #597 A: the profile page (its clubs)
+        .merge(admin::forty_two_logins::routes()) // #597 A: the 42-logins setting (admins)
 }
 
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or

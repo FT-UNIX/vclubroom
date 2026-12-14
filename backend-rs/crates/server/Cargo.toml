@@ -12,8 +12,11 @@ name = "backend-rs"
 path = "src/main.rs"
 
 [dependencies]
+admin.workspace = true
 axum = { workspace = true, features = ["json", "tokio", "http1"] }
 calendar.workspace = true
+clubs.workspace = true
+identity.workspace = true
 posts.workspace = true
 messages.workspace = true
 discovery.workspace = true
