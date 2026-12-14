@@ -1,5 +1,5 @@
 import { InfoIcon, XIcon } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { formatTime, lisbonDay } from "@/shared/lib/dates";
 import { personalKey } from "@/shared/lib/signedInAs";
 import { useLocation } from "@/shared/navigation";
@@ -34,8 +34,19 @@ function dismissedToday(now: number): boolean {
  * is wrong), with Dismiss, which hides it until tomorrow for this person on this device. Without /api/me's
  * sessionEndsAt, nothing shows.
  */
-export function SessionEndBanner({ now = Date.now() }: { now?: number }) {
+export function SessionEndBanner({ now: fixedNow }: { now?: number }) {
   const { data: me } = useMe();
+  // PB-2: a tab left open across the window's start shows the strip then: one re-render at end − 24 h
+  const [, setTick] = useState(0);
+  const endsAtForTimer = me?.sessionEndsAt;
+  useEffect(() => {
+    if (!endsAtForTimer || fixedNow !== undefined) return;
+    const wait = Date.parse(endsAtForTimer) - DAY_MS - Date.now();
+    if (wait <= 0 || wait > 2 ** 31 - 1) return;                  // already in it, or too far for one timer
+    const timer = window.setTimeout(() => setTick((n) => n + 1), wait + 1000);
+    return () => window.clearTimeout(timer);
+  }, [endsAtForTimer, fixedNow]);
+  const now = fixedNow ?? Date.now();                              // read again on that re-render
   const { pathname } = useLocation();
   // the device's choice is read in the browser only: the server's render (the Next app) shows nothing, so they agree
   const inBrowser = useSyncExternalStore(noChange, () => true, () => false);
@@ -47,6 +58,8 @@ export function SessionEndBanner({ now = Date.now() }: { now?: number }) {
     const key = personalKey("session-end-banner");
     try { if (key) localStorage.setItem(key, lisbonDay(now)); } catch { /* hidden for this visit only */ }
     setHidden(true);
+    // PB-1: the strip goes from under the focused ×, so focus moves to the page
+    requestAnimationFrame(() => document.getElementById("main")?.focus());
   };
   return (
     <div role="status" className="flex items-start gap-2 border-b bg-muted px-4 py-2 text-sm">

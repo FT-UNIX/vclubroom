@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { TestRouter } from "@/shared/navigation/testing";
 import { SessionEndBanner, sessionEndBannerDue } from "./SessionEndBanner";
@@ -11,7 +11,7 @@ const before = (hours: number) => Date.parse(END) - hours * 3_600_000;
 function renderBanner(now: number, url = "/", me: object = { id: "u1", login: "ana", sessionEndsAt: END }) {
   const client = new QueryClient();
   client.setQueryData(["me"], me);
-  render(<QueryClientProvider client={client}><TestRouter url={url}><SessionEndBanner now={now} /></TestRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><TestRouter url={url}><SessionEndBanner now={now} /><main id="main" tabIndex={-1} /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => { cleanup(); localStorage.clear(); setSignedInAs(undefined); });
@@ -34,16 +34,33 @@ describe("the session-end banner (AN-1, #1236)", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("hides until tomorrow on this device once dismissed", () => {
+  it("hides until tomorrow on this device once dismissed, with focus on the page", async () => {
     setSignedInAs("u1");
     renderBanner(before(20));
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("status")).toBeNull();
+    await waitFor(() => expect(document.activeElement?.id).toBe("main"));                // PB-1: never the body
     cleanup();
     renderBanner(before(19));                            // the same Lisbon day
     expect(screen.queryByRole("status")).toBeNull();
     cleanup();
     renderBanner(before(3));                             // the next day (12 Jan)
     expect(screen.getByRole("status")).toBeTruthy();
+  });
+
+  it("appears in a tab left open when the 24 h start (PB-2)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      vi.setSystemTime(before(25));
+      setSignedInAs("u1");
+      const client = new QueryClient();
+      client.setQueryData(["me"], { id: "u1", login: "ana", sessionEndsAt: END });
+      render(<QueryClientProvider client={client}><TestRouter url="/"><SessionEndBanner /></TestRouter></QueryClientProvider>);
+      expect(screen.queryByRole("status")).toBeNull();
+      await act(async () => { vi.advanceTimersByTime(3_600_000 + 2_000); });
+      expect(screen.getByRole("status")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
