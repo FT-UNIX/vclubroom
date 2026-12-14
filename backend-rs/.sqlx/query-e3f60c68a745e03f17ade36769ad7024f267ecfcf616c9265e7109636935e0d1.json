@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH claimed AS (\n               SELECT d.id FROM notification.push_deliveries d\n               WHERE d.failed_at IS NULL AND d.sent_at IS NULL AND d.next_attempt_at <= $1 AND (d.claimed_until IS NULL OR d.claimed_until <= $1)\n               ORDER BY d.next_attempt_at LIMIT $2 FOR UPDATE SKIP LOCKED)\n           UPDATE notification.push_deliveries d SET claimed_until = $3\n           FROM claimed, notification.push_subscriptions s\n           WHERE d.id = claimed.id AND s.id = d.subscription_id\n           RETURNING d.id, d.subscription_id AS subscription, s.user_id, s.endpoint, s.p256dh, s.auth, d.payload,\n                     d.urgency, d.attempts",
+  "query": "WITH claimed AS (\n               SELECT d.id FROM notification.push_deliveries d\n               WHERE d.failed_at IS NULL AND d.sent_at IS NULL AND d.next_attempt_at <= $1 AND (d.claimed_until IS NULL OR d.claimed_until <= $1)\n               ORDER BY d.next_attempt_at LIMIT $2 FOR UPDATE SKIP LOCKED)\n           UPDATE notification.push_deliveries d SET claimed_until = $3\n           FROM claimed, notification.push_subscriptions s\n           WHERE d.id = claimed.id AND s.id = d.subscription_id\n           RETURNING d.id, d.subscription_id AS subscription, s.user_id, s.endpoint, s.p256dh, s.auth, d.payload,\n                     d.urgency, d.attempts, d.notification_id",
   "describe": {
     "columns": [
       {
@@ -101,6 +101,17 @@
             "name": "attempts"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "notification_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.push_deliveries",
+            "name": "notification_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -119,8 +130,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "db1811c4d031ae42751f66099e6b40e0501b80fd35a87492080e497ee58d86a2"
+  "hash": "e3f60c68a745e03f17ade36769ad7024f267ecfcf616c9265e7109636935e0d1"
 }
