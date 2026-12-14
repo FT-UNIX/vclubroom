@@ -43,6 +43,8 @@ function renderButton(club: JoinableClub, url = "/c/chess-club") {
 }
 
 afterEach(() => {
+  // a leave confirmed in a test that ends before its 10 s goes now, as on leaving the page, not in the next test
+  window.dispatchEvent(new Event("pagehide"));
   leaving = { rsvps: none, goals: none };
   cleanup();
   vi.clearAllMocks();
@@ -118,8 +120,11 @@ describe("JoinButton", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
     const dialog = await screen.findByRole("dialog");
+    vi.useFakeTimers({ shouldAdvanceTime: true });                         // its held leave goes in this test, not the next
     fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/clubs"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(16_000); });   // the arrival wait (no h1), then the 10 s
+    vi.useRealTimers();
   });
 
   it("leaving from inside a channel lands on the club's home, focused on its heading (#1288)", async () => {
@@ -143,7 +148,9 @@ describe("JoinButton", () => {
     expect(toast.success).not.toHaveBeenCalled();                                // heard after the h1, not over it
     // LC-2: the line now carries Undo, so it comes with its options
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
-  });
+    // its held leave goes in this test, not during the next one's 10 s
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalled(), { timeout: 12_000 });
+  }, 20_000);
 
   it("undoing a leave within 10 s sends nothing (LC-2)", async () => {
     backend(member, visitor);
@@ -202,7 +209,7 @@ describe("JoinButton", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     vi.useRealTimers();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      "Couldn't leave Chess Club. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first."));
+      "Couldn't leave Chess Club. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.", expect.anything()));
   });
 
   it("offers Try again when a held leave fails otherwise (LD-3)", async () => {
@@ -212,7 +219,7 @@ describe("JoinButton", () => {
     await confirmLeave();
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     vi.useRealTimers();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't leave Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't leave Chess Club. Try again.", expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
     const options = vi.mocked(toast.error).mock.calls.at(-1)![1] as unknown as { action: { onClick: () => void } };
     options.action.onClick();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledTimes(2));

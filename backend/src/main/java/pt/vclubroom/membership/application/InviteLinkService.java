@@ -190,11 +190,11 @@ public class InviteLinkService {
     }
 
     /**
-     * Whether their latest membership of the club ended in a moderation removal (one with a reason, CF-2, #1185): a
-     * plain removal lets an invite link bring them back like anyone. Blocks (#1142) are checked separately.
+     * Whether their latest membership of the club ended in a removal for moderation (CF-2): a plain removal lets an
+     * invite link bring them back like anyone. Blocks (#1142) are checked separately.
      */
     private boolean removed(UUID clubId, UUID userId) {
-        return memberships.latestEndedWithReason(clubId, userId);
+        return memberships.removedLast(clubId, userId);                     // shared with JoinService (#1519)
     }
 
     /**

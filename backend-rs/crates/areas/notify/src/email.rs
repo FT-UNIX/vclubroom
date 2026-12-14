@@ -112,6 +112,9 @@ struct Due {
 /// The email for a row, as Java writes it. A security email (one nobody can turn off) doesn't offer to choose which
 /// emails come, and has no `List-Unsubscribe`; it says where to tell us instead (#1019).
 fn compose(due: &Due, to: &str, links: &Links) -> Email {
+    if due.kind.is_some_and(Type::admin) {
+        return compose_admin(due, to, links);
+    }
     let support = due.kind.is_some_and(Type::support);
     let locked = due.kind.is_some_and(Type::locked);
     let mut text = String::new();
@@ -164,6 +167,30 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         ),
         text,
         unsubscribe: (!locked).then(|| links.settings()),
+    }
+}
+
+/// #1363 (admin-console AC-15): about Clubroom itself, to its admins. Locked, so no unsubscribe.
+fn compose_admin(due: &Due, to: &str, links: &Links) -> Email {
+    let mut text = String::new();
+    if let Some(body) = due.body.as_deref().filter(|b| !b.trim().is_empty()) {
+        text.push_str(body);
+        text.push_str("\n\n");
+    }
+    text.push_str("Logging in with a password still works for people who set one.\n\n");
+    if let Some(link) = &due.link {
+        text.push_str("Check the 42 app: ");
+        text.push_str(&links.public_url);
+        text.push_str(link);
+        text.push_str("\n\n");
+    }
+    text.push_str("--\nYou get this because you're a Clubroom admin.\n");
+    Email {
+        to: to.to_owned(),
+        sender: Sender::Default,
+        subject: format!("[Clubroom] {}", due.title),
+        text,
+        unsubscribe: None,
     }
 }
 
@@ -400,6 +427,28 @@ async fn listen(pool: &PgPool) -> Option<PgListener> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1363: an admin's 42 app notice, as Java's `EmailDispatchJob` writes it.
+    #[test]
+    fn the_42_app_notice_reads_as_an_admin_email() {
+        const BODY: &str = "Since 10:05, nobody can log in with 42 and the 42 sync is paused. If someone replaced or revoked the secret in the 42 intra, paste the current one in Settings › 42 app.";
+        let links = Links { public_url: "https://club.example".into() };
+        let mail = compose(
+            &due(Type::FortyTwoAppRejected, Some(BODY), Some("/admin/settings#forty-two-app")),
+            "admin@x.org",
+            &links,
+        );
+        assert_eq!(mail.subject, "[Clubroom] Title");
+        assert_eq!(mail.sender, Sender::Default);
+        assert_eq!(mail.unsubscribe, None);
+        assert_eq!(
+            mail.text,
+            format!(
+                "{BODY}\n\nLogging in with a password still works for people who set one.\n\nCheck the 42 app: \
+                 https://club.example/admin/settings#forty-two-app\n\n--\nYou get this because you're a Clubroom admin.\n"
+            )
+        );
+    }
 
     #[test]
     fn waits_add_up_to_about_two_hours() {

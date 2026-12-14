@@ -67,12 +67,6 @@ public class MemberService {
         events.publishEvent(new MemberLeft(clubId, actor.userId(), me.id(), "LEFT", actor.userId(), now));
     }
 
-    /**
-     * MEMBER_REMOVE ends someone else's membership (their history stays). Owners are never removed this way (BR-05):
-     * an admin first takes the ownership away (D-22). The Owner role row is locked, as for every ownership change,
-     * so the member cannot become an owner in between. Nor are members who hold a permission you lack (BR-14b).
-     */
-    @Transactional
     /** #1079: removing yourself would end as a removal (its notice, no invite links); leaving is the way out. */
     private static void refuseSelf(Actor actor, UUID userId) {
         if (actor.userId().equals(userId)) {
@@ -81,18 +75,30 @@ public class MemberService {
     }
 
     public void remove(Actor actor, UUID clubId, UUID userId) {
-        remove(actor, clubId, userId, null, null);
+        remove(actor, clubId, userId, null, null, null);
     }
 
-    /** #1185: with the moderator's reason and note (free text, either may be null), told to the person, audited. */
+    /**
+     * MEMBER_REMOVE ends someone else's membership (their history stays). Owners are never removed this way (BR-05):
+     * an admin first takes the ownership away (D-22). The Owner role row is locked, as for every ownership change,
+     * so the member cannot become an owner in between. Nor are members who hold a permission you lack (BR-14b).
+     * #1519 (CM2-10, CF-2): for moderation (broke the rules, spam: they must ask to come back, with the reason shown to
+     * moderators) or plain (asked, stopped coming: they join again per the club's rules); null: not said, read as
+     * moderation. A moderation removal needs its reason when it says so. #1185: the reason and the note (free text)
+     * are told to the person; a reason is audited.
+     */
     @Transactional
-    public void remove(Actor actor, UUID clubId, UUID userId, String reason, String note) {
+    public void remove(Actor actor, UUID clubId, UUID userId, Boolean forModeration, String reason, String note) {
+        if (Boolean.TRUE.equals(forModeration) && (reason == null || reason.isBlank())) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Add a reason. It goes in the audit log.");
+        }
+        checkReasonLength(reason);
         authorization.require(clubId, actor, ClubPermission.MEMBER_REMOVE);   // CLUB_NOT_ACTIVE / PERMISSION_DENIED
         refuseSelf(actor, userId);
         Membership member = memberships.findActive(clubId, userId)
             .orElseThrow(() -> new NotFoundException("MEMBER_NOT_FOUND", "This person is not a member of the club."));
         ensureRemovable(actor, clubId, userId);
-        end(actor, clubId, member, reason, note, false);
+        end(actor, clubId, member, forModeration, reason, note, false);
     }
 
     /**
@@ -111,8 +117,9 @@ public class MemberService {
             throw new ForbiddenException("BLOCK_OUTRANKED",
                 "Someone with more permissions than you blocked them, so only they or someone above can change it.");
         }
+        checkReasonLength(reason);
         Instant now = clock.instant();
-        String why = clean(reason, 300);
+        String why = clean(reason, 200);
         String said = clean(note, 1000);
         blocks.block(clubId, userId, actor.userId(), now, why, said);
         // CB-1: a request or an ownership invitation still waiting would let them back in: both end here.
@@ -126,7 +133,7 @@ public class MemberService {
             java.util.Map.of("clubId", clubId.toString(), "reason", why == null ? "" : why));
         Optional<Membership> member = memberships.findActive(clubId, userId);
         if (member.isPresent()) {
-            end(actor, clubId, member.get(), why, said, true);
+            end(actor, clubId, member.get(), true, why, said, true);          // a block is a moderation removal
         }
     }
 
@@ -157,18 +164,27 @@ public class MemberService {
         if (isOwner) {
             throw new ForbiddenException("CANNOT_REMOVE_OWNER", "Owners cannot be removed. An admin can take their ownership away first.");
         }
-        MemberRank.ensureNotAbove(authorization, roles, clubId, actor, userId);         // BR-14b
+        authorization.ensureNotAbove(clubId, actor, userId);                            // BR-14b, U-299 A
     }
 
-    private void end(Actor actor, UUID clubId, Membership member, String reason, String note, boolean blocked) {
+    /** #1519 (CF-2): one column for a removal's reason, for removals and blocks alike. */
+    private static void checkReasonLength(String reason) {
+        if (reason != null && reason.strip().length() > 200) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_TOO_LONG", "Use 200 characters or fewer for the reason.");
+        }
+    }
+
+    private void end(Actor actor, UUID clubId, Membership member, Boolean forModeration, String reason, String note,
+                     boolean blocked) {
         Instant now = clock.instant();
-        String why = clean(reason, 300);
-        member.remove(actor.userId(), now, why);
+        member.remove(actor.userId(), forModeration, reason, now);
+        String why = member.endReason();                                   // stripped; none for a plain removal
         if (why != null && !blocked) {
             audit.record(actor.userId(), "CLUB_MEMBER_REMOVED", "USER", member.userId().toString(), null,
                 java.util.Map.of("clubId", clubId.toString(), "reason", why));
         }
-        events.publishEvent(new MemberLeft(clubId, member.userId(), member.id(), "REMOVED", actor.userId(), now));
+        events.publishEvent(new MemberLeft(clubId, member.userId(), member.id(), "REMOVED", actor.userId(), now, why,
+            member.removedForModeration()));
         events.publishEvent(new pt.vclubroom.membership.events.MemberRemoved(clubId, member.userId(), why,
             clean(note, 1000), blocked, now));
     }

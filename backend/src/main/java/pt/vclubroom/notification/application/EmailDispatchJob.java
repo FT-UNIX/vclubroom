@@ -59,13 +59,22 @@ class EmailDispatchJob {
             try {
                 emailSender.send(n.type().support()
                     ? new OutgoingEmail(contact.email(), "[Clubroom Support] " + n.title(), supportText(n), supportFrom)
-                    : new OutgoingEmail(contact.email(), "[Clubroom] " + subject(n), text(n)));
+                    : new OutgoingEmail(contact.email(), "[Clubroom] " + subject(n), n.type().admin() ? adminText(n) : text(n)));
                 n.emailSent(now);
             } catch (EmailDeliveryException e) {
                 log.warn("Email for notification {} failed (attempt {}): {}", n.id(), n.emailAttempts() + 1, e.getMessage());
                 n.emailFailed(e.getMessage(), now);
             }
         }
+    }
+
+    /** #1363 (AC-15): about Clubroom itself, to its admins, as the Rust mail role writes it. */
+    private String adminText(Notification n) {
+        StringBuilder text = new StringBuilder();
+        if (n.body() != null && !n.body().isBlank()) text.append(n.body()).append("\n\n");
+        text.append("Logging in with a password still works for people who set one.\n\n");
+        if (n.link() != null) text.append("Check the 42 app: ").append(publicUrl).append(n.link()).append("\n\n");
+        return text.append("--\nYou get this because you're a Clubroom admin.\n").toString();
     }
 
     private String text(Notification n) {

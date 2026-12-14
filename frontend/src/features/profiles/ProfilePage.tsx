@@ -24,6 +24,7 @@ import { useBlock, useBlockedIds, usePinnedPost, useProfile, useProfileLook } fr
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ProfileLinks } from "./ProfileLinks";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
@@ -51,7 +52,7 @@ export function ProfilePage() {
   // EO-24, IV2-2: a failure that isn't a 404 says so with Try again, never "not found"
   const failed = failedLoad(profileQuery, "this profile");
   if (failed) return failed;
-  if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Please try again." />;
+  if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Try again." />;
   const person = profile.person;
   if (person.login && person.login.toLowerCase() !== login.toLowerCase()) {
     return <Navigate to={`/u/${person.login}`} replace />;                // E37-S04: a merged account's old link
@@ -95,7 +96,7 @@ export function ProfilePage() {
           {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
           {!isMe && person.id && (isBlocked
             ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
-                onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(e.message),
+                onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toastError(e, "unblock them"),
               })}>Unblock</Button>
             : null)}
           {/* Block is rare and destructive: it lives in the … menu, confirmed there, so the row fits one line on phones. */}
@@ -117,7 +118,7 @@ export function ProfilePage() {
       {person.id && reporting && (
         <ReportDialog targetType={reporting} targetId={person.id} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
       )}
-      <ConfirmDialog open={confirming} title={`Block ${name}?`}
+      <ConfirmDialog action="block them" open={confirming} title={`Block ${name}?`}
                      description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
                      confirmLabel="Block" onClose={() => setConfirming(false)}
                      onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${name} is blocked.`); })} />

@@ -6,6 +6,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -47,15 +48,20 @@ class MemberController {
             result.page(), result.size(), result.totalElements());
     }
 
-    /** #1185, #1142: what the moderator gave, both optional and free text ("Rule 1: Be respectful", or their own). */
-    record Removal(String reason, String note) { }
+    /**
+     * #1185, #1142, #1519 (CM2-10, CF-2): what the moderator gave. moderation: for moderation or not (not said:
+     * moderation; a block always is); reason: why, up to 200 characters, required for moderation; note: free text to
+     * the person. Reason and note: "Rule 1: Be respectful", or their own.
+     */
+    record Removal(Boolean moderation, String reason, String note) { }
 
     @DeleteMapping("/api/clubs/{clubId}/members/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void remove(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                 @PathVariable("userId") UUID userId,
                 @org.springframework.web.bind.annotation.RequestBody(required = false) Removal removal) {
-        members.remove(me.actor(), clubId, userId, removal == null ? null : removal.reason(), removal == null ? null : removal.note());
+        members.remove(me.actor(), clubId, userId, removal == null ? null : removal.moderation(),   // #1519 (CM2-10, CF-2)
+            removal == null ? null : removal.reason(), removal == null ? null : removal.note());
     }
 
     /** #1142: Remove and block (MEMBER_REMOVE): removed if a member, and kept from joining, asking or invite links. */
@@ -82,4 +88,5 @@ class MemberController {
             @AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {
         return queries.blocked(clubId, me.actor());
     }
+
 }

@@ -42,9 +42,6 @@ public class Membership {
     @Column(name = "role_id", nullable = false)
     private Set<UUID> roleIds = new HashSet<>();
 
-    @Column(name = "removal_reason")
-    private String removalReason;
-
     @Column(name = "joined_at", nullable = false)
     private Instant joinedAt;
 
@@ -53,6 +50,14 @@ public class Membership {
 
     @Column(name = "ended_by")
     private UUID endedBy;
+
+    /** #1519 (JR-1): a removal's reason, if the remover gave one. */
+    @Column(name = "end_reason")
+    private String endReason;
+
+    /** #1519 (CF-2): whether a removal was for moderation; null (removals before it, or not said) reads as yes. */
+    @Column(name = "end_for_moderation")
+    private Boolean endForModeration;
 
     @Version
     private Long version;
@@ -96,13 +101,27 @@ public class Membership {
     }
 
     public void remove(UUID by, Instant now) {
-        remove(by, now, null);
+        end(MembershipStatus.REMOVED, by, now);
     }
 
-    /** CF-2 (#1185): with the moderator's reason, it's a moderation removal (invite links can't bring them back). */
-    public void remove(UUID by, Instant now, String reason) {
+    /** #1519 (JR-1, CF-2): removed, for moderation or not (null: not said), with why (moderation only; blank: none). */
+    public void remove(UUID by, Boolean forModeration, String reason, Instant now) {
         end(MembershipStatus.REMOVED, by, now);
-        this.removalReason = reason;
+        this.endForModeration = forModeration;
+        this.endReason = Boolean.FALSE.equals(forModeration) || reason == null || reason.isBlank() ? null : reason.strip();
+    }
+
+    /** #1519 (CF-2): a removal for moderation (or one that didn't say). */
+    public boolean removedForModeration() {
+        return status == MembershipStatus.REMOVED && !Boolean.FALSE.equals(endForModeration);
+    }
+
+    public String endReason() {
+        return endReason;
+    }
+
+    public Instant endedAt() {
+        return endedAt;
     }
 
     private void end(MembershipStatus endStatus, UUID by, Instant now) {

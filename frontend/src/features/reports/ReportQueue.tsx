@@ -10,10 +10,10 @@ import { useState } from "react";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { type Report, useDecideReport, useRemoveReported, useRemoveReportedPicture } from "./api";
 import { RemoveWithReasonDialog } from "./RemoveWithReasonDialog";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad, type LoadedQuery } from "@/shared/ui/failedLoad";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
-import { toastError } from "@/shared/ui/toastError";
 
 /**
  * RQ-1 (#1448): someone else decided the report first, or it's about me. The server's words (approved with the ticket),
@@ -42,7 +42,8 @@ export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] |
   if (!reports?.length) return <EmptyState icon={FlagIcon} title="No open reports" description="When someone reports something, it shows up here." />;
   // AC-9 (#1185): a dismissal tells the reporter no rule was broken, not that it was "dealt with"
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
-    onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed. The reporter is told we didn't find a rule broken."),
+    // AC-9 (#1185), F426: either way everyone who reported it is told, with no count to get singular or plural
+    onSuccess: () => toast.success(handled ? "Marked handled. Everyone who reported it is told." : "Dismissed. Everyone who reported it is told no rule was broken."),
     onError: (error) => {
       toastError(error, "update the report", { known: DECIDED_ELSEWHERE, retry: () => act(reportId, handled) });
       if (error instanceof ApiError && error.code && error.code in DECIDED_ELSEWHERE) void queryClient.invalidateQueries({ queryKey: ["reports"] });
@@ -71,7 +72,7 @@ export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] |
             <Button size="sm" variant="outline" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", false); }}>Dismiss</Button>
             {r.targetType === "PROFILE_PICTURE"
               ? <Button size="sm" variant="destructive" onClick={() => setRemoving(r)}>Remove picture</Button>
-              : <Button size="sm" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", true); }}>Handled</Button>}
+              : <Button size="sm" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", true); }}>Mark handled</Button>}
             {/* OM-4 (#1185): one step from the queue, no trip to the post */}
             {(r.targetType === "POST" || r.targetType === "COMMENT") && !r.deleted && r.clubId && (
               <Button size="sm" variant="destructive" onClick={() => setRemovingContent(r)}>Remove…</Button>
@@ -91,7 +92,7 @@ function RemoveContentDialog({ report, onClose }: { report: Report | null; onClo
   const name = shown?.targetAuthor?.displayName;
   const what = shown?.targetType === "COMMENT" ? "comment" : "post";
   return (
-    <RemoveWithReasonDialog open={report !== null} onClose={onClose} confirmLabel={`Remove ${what}`}
+    <RemoveWithReasonDialog action={`remove the ${what}`} open={report !== null} onClose={onClose} confirmLabel={`Remove ${what}`}
                             title={`Remove ${name ? `${name}'s` : "this"} ${what}?`}
                             description="It disappears for members. They're told the reason and your note, never who removed it."
                             onConfirm={(removal) => remove.mutateAsync({ report: report!, removal })
@@ -108,7 +109,7 @@ function RemovePictureDialog({ report, onClose }: { report: Report | null; onClo
   const shown = useLastNonNull(report);                        // keeps the name while the dialog fades out
   const name = shown?.targetAuthor?.displayName;
   return (
-    <ConfirmDialog open={report !== null} onClose={onClose} title={`Remove ${name ? `${name}'s` : "this"} picture?`}
+    <ConfirmDialog action="remove the picture" open={report !== null} onClose={onClose} title={`Remove ${name ? `${name}'s` : "this"} picture?`}
                    description="Their profile shows initials instead. An uploaded picture is deleted; a 42 picture can't be used again until it changes on 42. They're told an admin removed it, but not your reason."
                    withReason confirmLabel="Remove picture" busyLabel="Removing…"
                    onConfirm={(reason) => remove.mutateAsync({ reportId: report?.id ?? "", reason: reason ?? "" })

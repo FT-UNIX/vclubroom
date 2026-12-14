@@ -48,7 +48,8 @@ public enum NotificationType {
     EVENT_HOST_CHANGED(true, true),             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
     GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
     GROUP_REMOVED(true, false),                 // #1203: whoever started a group removed you (never says who)
-    MEMBER_REMOVED(true, true);                 // #1142, #1185: you were removed from a club (locked; bell and email, no push)
+    MEMBER_REMOVED(true, true),                 // #1142, #1185: you were removed from a club (locked; bell and email, no push)
+    FORTY_TWO_APP_REJECTED(true, true);         // #1363, admins: 42 refuses Clubroom's app (its secret); locked, never pushed
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;
@@ -74,7 +75,8 @@ public enum NotificationType {
             case GOAL_DUE_SOON -> Group.GOALS;
             case FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, COMMUNITY_CONTENT_REMOVED, COMMUNITY_RULES_UPDATED -> Group.PEOPLE;
             case REPORT_RECEIVED, REPORT_HANDLED -> Group.MODERATION;
-            case CLUB_CREATION_SUBMITTED, CLUB_REVIVAL_REQUESTED, TWO_FACTOR_LOCKOUTS -> Group.ADMIN;
+            case CLUB_CREATION_SUBMITTED, CLUB_REVIVAL_REQUESTED, TWO_FACTOR_LOCKOUTS,
+                 FORTY_TWO_APP_REJECTED -> Group.ADMIN;   // #1363: about Clubroom itself; locked, so never in the form
             default -> Group.ACCOUNT;      // support, tokens, sign-in and profile notices
         };
     }
@@ -86,7 +88,10 @@ public enum NotificationType {
     public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
         || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED || this == MEMBER_REMOVED
         || this == OWNERSHIP_INVITATION_RECEIVED || this == PROFILE_PICTURE_REMOVED || this == FT_LOGIN_HIDDEN_BY_ADMIN
-        || this == FT_LOGIN_SHOWN_BY_ADMIN || this == CLUBROOM_NAME_ASSIGNED; }
+        || this == FT_LOGIN_SHOWN_BY_ADMIN || this == CLUBROOM_NAME_ASSIGNED || admin(); }
+
+    /** #1363: about Clubroom itself, for its admins (the FORTY_TWO_APP_ family, #1361's expiry notices too). */
+    public boolean admin() { return name().startsWith("FORTY_TWO_APP_"); }
 
     /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
     public boolean security() { return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_"); }

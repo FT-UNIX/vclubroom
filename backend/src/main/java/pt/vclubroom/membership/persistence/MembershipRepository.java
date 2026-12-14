@@ -33,12 +33,22 @@ public interface MembershipRepository extends JpaRepository<Membership, UUID> {
            """)
     List<pt.vclubroom.membership.domain.MembershipStatus> findStatusesLatestFirst(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
 
-    /** CF-2: whether their latest membership ended in a removal with a reason (a moderation removal). */
-    @Query(value = """
-           select coalesce((select status = 'REMOVED' and removal_reason is not null from membership.memberships
-                            where club_id = :clubId and user_id = :userId order by joined_at desc limit 1), false)""",
-           nativeQuery = true)
-    boolean latestEndedWithReason(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
+    /**
+     * #376, #1519: whether their latest membership of the club ended in a removal for moderation (CF-2). There's no ban
+     * (#1142 adds club blocks), so this is the guard:
+     * an invite link can't bring them back, and Join in an OPEN club asks instead of admitting.
+     */
+    /** #1519 (JR-1): their latest membership of the club, if it ended in a removal. */
+    @Query("""
+           select m from Membership m where m.clubId = :clubId and m.userId = :userId
+           order by m.joinedAt desc limit 1
+           """)
+    java.util.Optional<pt.vclubroom.membership.domain.Membership> findLatest(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
+
+    default boolean removedLast(UUID clubId, UUID userId) {
+        // #1519 (CF-2): only a removal for moderation bars the way back; a plain one joins again per the club's rules
+        return findLatest(clubId, userId).filter(pt.vclubroom.membership.domain.Membership::removedForModeration).isPresent();
+    }
 
     @Query("""
            select m from Membership m join m.roleIds r
