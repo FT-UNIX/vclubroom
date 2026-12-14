@@ -52,6 +52,21 @@ afterEach(() => {
 });
 
 describe("JoinButton", () => {
+  it("offers a visitor Log in to join only on a club that can be joined (#1616)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/me"
+      ? Promise.reject(new ApiError(401, { status: 401, code: "UNAUTHENTICATED" })) : Promise.reject(new Error(`unexpected GET ${path}`))) as never);
+    renderButton(open);
+    expect(await screen.findByRole("button", { name: "Log in to join" })).toBeTruthy();
+    cleanup();
+    for (const status of ["ARCHIVED", "PENDING_REVIEW"]) {
+      renderButton({ ...open, status });
+      await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/me"));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(screen.queryByRole("button", { name: "Log in to join" })).toBeNull();
+      cleanup();
+    }
+  });
+
   it("joins an open club in one click", async () => {
     backend(visitor, member);
     vi.mocked(api.POST).mockResolvedValue({ data: { status: "JOINED", membershipId: "m1" } } as never);
