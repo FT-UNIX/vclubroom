@@ -240,6 +240,31 @@ async fn sharing_is_on_by_default_and_closed_joins_keep_their_choice() {
     assert!(sharing::change(&mut c, ana, None).await.unwrap().share_with_friends, "no body shares");
 }
 
+/// What a `JOINED_CLUB` row points at: the actor's ACTIVE membership of the club (made if they have none), since the
+/// feed shows a join only while it lasts (#1246).
+async fn membership(pool: &sqlx::PgPool, club: Uuid, user: Uuid) -> Uuid {
+    if let Some(id) = sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM membership.memberships WHERE club_id = $1 AND user_id = $2 AND status = 'ACTIVE'",
+    )
+    .bind(club)
+    .bind(user)
+    .fetch_optional(pool)
+    .await
+    .unwrap()
+    {
+        return id;
+    }
+    let id = Uuid::now_v7();
+    sqlx::query("INSERT INTO membership.memberships (id, club_id, user_id, status, joined_at) VALUES ($1, $2, $3, 'ACTIVE', now())")
+        .bind(id)
+        .bind(club)
+        .bind(user)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
 #[tokio::test]
 async fn the_feed_shows_friends_who_share_and_never_blocked_people() {
     let Some(pool) = platform::testing::database().await else { return };
@@ -252,6 +277,7 @@ async fn the_feed_shows_friends_who_share_and_never_blocked_people() {
     let activity = |kind: &'static str, actor: Uuid, minutes: i64| {
         let pool = pool.clone();
         async move {
+            let target = if kind == "JOINED_CLUB" { membership(&pool, club, actor).await } else { Uuid::now_v7() };
             sqlx::query(
                 "INSERT INTO social.activities (id, kind, actor_id, club_id, target_id, at, private_join, closed_join)
                  VALUES ($1, $2, $3, $4, $5, now() - make_interval(mins => $6::int), false, false)",
@@ -260,7 +286,7 @@ async fn the_feed_shows_friends_who_share_and_never_blocked_people() {
             .bind(kind)
             .bind(actor)
             .bind(club)
-            .bind(Uuid::now_v7())
+            .bind(target)
             .bind(i32::try_from(minutes).unwrap())
             .execute(&pool)
             .await
@@ -364,6 +390,7 @@ async fn the_feed_leaves_out_inactive_people_and_clubs() {
     friends::send(&mut c, me, friend, now()).await.unwrap();
     friends::send(&mut c, friend, me, now()).await.unwrap();
     for (kind, actor) in [("JOINED_CLUB", friend), ("NEW_CLUB", other)] {
+        let target = if kind == "JOINED_CLUB" { membership(&pool, club, actor).await } else { Uuid::now_v7() };
         sqlx::query(
             "INSERT INTO social.activities (id, kind, actor_id, club_id, target_id, at, private_join, closed_join)
              VALUES ($1, $2, $3, $4, $5, now() - interval '1 minute', false, false)",
@@ -372,7 +399,7 @@ async fn the_feed_leaves_out_inactive_people_and_clubs() {
         .bind(kind)
         .bind(actor)
         .bind(club)
-        .bind(Uuid::now_v7())
+        .bind(target)
         .execute(&pool)
         .await
         .unwrap();
