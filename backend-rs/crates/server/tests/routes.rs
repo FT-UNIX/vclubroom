@@ -428,6 +428,18 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/messages/{messageId}", chat_write),
             ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
             ("DELETE", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
+            // #596 slice A: spaces and channels, the clubs area for tokens
+            ("GET", "/api/clubs/{clubId}/spaces", read),
+            ("POST", "/api/clubs/{clubId}/spaces", write),
+            ("GET", "/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}", read),
+            ("GET", "/api/clubs/{clubId}/busy", read),
+            ("GET", "/api/spaces/{spaceId}", read),
+            ("PATCH", "/api/spaces/{spaceId}", write),
+            ("POST", "/api/spaces/{spaceId}/archive", write),
+            ("POST", "/api/spaces/{spaceId}/channels", write),
+            ("GET", "/api/channels/{channelId}", read),
+            ("PATCH", "/api/channels/{channelId}", write),
+            ("POST", "/api/channels/{channelId}/archive", write),
         ]
     );
 }

@@ -2,7 +2,11 @@
 //! them, read-only over Java's `club`, `membership`, `space` and `groups` tables: Java keeps every write until this area
 //! moves (its catalog, `ClubAuthorization`, `SpaceAccessPolicy`).
 
+pub mod http;
+pub mod manage;
 pub mod spaces;
+
+pub use http::routes;
 
 use std::collections::{HashMap, HashSet};
 
@@ -146,6 +150,7 @@ pub enum Permission {
     EmojiManage,
     ContentModerate,
     EventManage,
+    SpaceManage,
 }
 
 impl Permission {
@@ -156,6 +161,7 @@ impl Permission {
             Self::EmojiManage => "EMOJI_MANAGE",
             Self::ContentModerate => "CONTENT_MODERATE",
             Self::EventManage => "EVENT_MANAGE",
+            Self::SpaceManage => "SPACE_MANAGE",
         }
     }
 }

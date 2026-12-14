@@ -374,8 +374,12 @@ name = "clubs"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "clubs",
+ "domain",
  "platform",
+ "serde",
  "sqlx",
+ "time",
  "tokio",
  "uuid",
 ]
@@ -2810,6 +2814,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "calendar",
+ "clubs",
  "discovery",
  "domain",
  "emoji",

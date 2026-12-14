@@ -28,6 +28,8 @@ pub struct SpaceAccess {
     pub can_moderate: bool,
     /// Administrators, the club's owners and `SPACE_MANAGE` see what was archived (E47-S03).
     pub sees_archived: bool,
+    /// The read rule lets them in (or `SPACE_ACCESS_ALL`), archived or not (Java's `passesReadRule`).
+    pub passes_read_rule: bool,
 }
 
 /// A channel's kind (Java's `ChannelType`).
@@ -215,6 +217,18 @@ pub async fn readable(conn: &mut PgConnection, spaces: &[Uuid], actor: Actor) ->
     Ok(evaluate_all(conn, spaces, actor).await?.into_values().filter(|a| a.can_read).map(|a| a.space).collect())
 }
 
+/// Each of these spaces' access, by id (unknown ids are left out).
+///
+/// # Errors
+/// The database's.
+pub async fn evaluate_many(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+    actor: Actor,
+) -> Result<HashMap<Uuid, SpaceAccess>, sqlx::Error> {
+    evaluate_all(conn, ids, actor).await
+}
+
 async fn evaluate_all(
     conn: &mut PgConnection,
     ids: &[Uuid],
@@ -272,8 +286,8 @@ fn evaluate(space: &Space, actor: Actor, held: &Held, groups: &HashSet<Uuid>) ->
     };
     let bypass = held.has(actor, "SPACE_ACCESS_ALL");
     let sees_archived = actor.admin || held.owner || held.has(actor, "SPACE_MANAGE");
-    let can_read =
-        (bypass || passes(Rule { level: &space.read.0, groups: &space.read.1 })) && (!space.archived || sees_archived);
+    let passes_read_rule = bypass || passes(Rule { level: &space.read.0, groups: &space.read.1 });
+    let can_read = passes_read_rule && (!space.archived || sees_archived);
     let writable = space.club_active && !space.archived && !held.blocked;
     let can_write =
         writable && (bypass || (can_read && passes(Rule { level: &space.write.0, groups: &space.write.1 })));
@@ -286,6 +300,7 @@ fn evaluate(space: &Space, actor: Actor, held: &Held, groups: &HashSet<Uuid>) ->
         can_write,
         can_moderate,
         sees_archived,
+        passes_read_rule,
     }
 }
 
