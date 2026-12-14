@@ -172,7 +172,7 @@ class CalendarFeedIntegrationTests {
             values (?, ?, 'Robot Planner', ?, 'abcd', 'events:read events:write', now(), now())""",
             UUID.randomUUID(), member.id(), "hash-" + UUID.randomUUID());
         String migration = new String(getClass().getResourceAsStream(
-            "/db/migration/calendar/V202612142600__calendar_rotate_app_made_feeds.sql").readAllBytes(),
+            "/db/migration/calendar/V202612172000__calendar_rotate_app_made_feeds.sql").readAllBytes(),
             java.nio.charset.StandardCharsets.UTF_8);
         jdbc.execute(migration);
         mvc.perform(get(path(url))).andExpect(status().isNotFound());
