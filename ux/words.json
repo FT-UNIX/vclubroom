@@ -1,7 +1,7 @@
 [
  {
   "id": "W-1",
-  "banned": "\\b[Ss]ign(?:ed|ing)?[ -]?(?:in|out)\\b",
+  "banned": "\\b[Ss]ign(?:ed|ing)?[ -]?(?:in|out)\\b(?! with Apple)",
   "preferred": "log in / log out",
   "why": "owner rule: never sign in or sign out",
   "level": "error",
@@ -169,7 +169,7 @@
  },
  {
   "id": "W-22",
-  "banned": "(?<![\\w.$/-])[Uu]sers?(?![\\w(?/-]|\\.\\w)",
+  "banned": "(?<![\\w.$/-])[Uu]sers?(?![\\w(?/-]|\\.\\w| agents?\\b)",
   "preferred": "people / person (or the person's name)",
   "why": "our word is people (the People page, SA-2); \"user\" is the code's word",
   "level": "warn",
