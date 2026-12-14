@@ -1,10 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useLocation } from "@/shared/navigation";
 import { TestRouter } from "@/shared/navigation/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
 import { UserMenu } from "./UserMenu";
 import type { Me } from "./useMe";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(async (path: string) => ({ data: path === "/api/me/status" ? status.current : undefined })), PUT: vi.fn() } }));
+const status = vi.hoisted(() => ({ current: { mode: "AUTO" } as { mode: string } }));
 
 function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
@@ -27,7 +31,7 @@ async function openMenu() {
   return screen.findByRole("menuitem", { name: "Settings" });
 }
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); status.current = { mode: "AUTO" }; vi.mocked(api.GET).mockClear(); });
 
 describe("UserMenu", () => {
   it("leads to my own profile", async () => {
@@ -41,5 +45,14 @@ describe("UserMenu", () => {
     renderMenu({ id: "u1", login: "ada", displayName: "Ada", admin: false } as Me);
     await openMenu();
     expect(screen.queryByRole("menuitem", { name: "Admin console" })).toBeNull();
+  });
+
+  it("gives focus back to the account menu's button when Choose a date… is cancelled (F378-5)", async () => {
+    status.current = { mode: "BUSY" };
+    renderMenu({ id: "u1", login: "ada", displayName: "Ada", admin: false } as Me);
+    await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Choose a date…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Account menu/ })));
   });
 });

@@ -41,6 +41,16 @@ class TrackerSyncJob {
     private static final Logger log = LoggerFactory.getLogger(TrackerSyncJob.class);
     private static final int BATCH = 20;
     private static final Duration OVERLAP = Duration.ofMinutes(2);
+    private static final int SKIPPED_KEPT = 1000;
+
+    /** #1428: replies skipped as not the team's, so the overlap doesn't ask and log again (the newest SKIPPED_KEPT). */
+    private final java.util.Set<Long> skipped = java.util.Collections.newSetFromMap(java.util.Collections.synchronizedMap(
+        new java.util.LinkedHashMap<>() {
+            @Override
+            protected boolean removeEldestEntry(java.util.Map.Entry<Long, Boolean> eldest) {
+                return size() > SKIPPED_KEPT;
+            }
+        }));
 
     private final TicketRepository tickets;
     private final TicketMessageRepository messages;
@@ -128,12 +138,28 @@ class TrackerSyncJob {
             return;
         }
         for (TrackerChanges.Comment comment : changes.comments()) {
-            if (comment.byTracker() || messages.existsByTrackerCommentId(comment.id())) {
+            if (comment.byTracker() || skipped.contains(comment.id()) || messages.existsByTrackerCommentId(comment.id())) {
                 continue;
             }
             Optional<String> answer = TeamReplies.forReporter(comment.body());
             Optional<Ticket> ticket = tickets.findByTrackerIssue(comment.issue());
             if (answer.isPresent() && ticket.isPresent()) {
+                boolean staff;
+                try {
+                    staff = tracker.isStaff(comment.author());
+                } catch (TrackerException e) {
+                    if (!e.refused()) {                                 // the tracker, not this person: stop, read again next run
+                        log.error("Could not check who wrote a reply on the tracker: {}", e.getMessage());
+                        cursor.failed(e.getMessage());
+                        return;
+                    }
+                    staff = false;                                      // Forgejo refused this login: not staff
+                }
+                if (!staff) {                                           // #1428: only the support team answers
+                    log.warn("Skipped a /reply on tracker issue {} by {}: not on the support team", comment.issue(), comment.author());
+                    skipped.add(comment.id());
+                    continue;
+                }
                 Ticket t = ticket.get();
                 TicketMessage m = messages.save(TicketMessage.fromTeam(t.id(), answer.get(), comment.id(), now));
                 events.publishEvent(new TicketReplied(t.id(), t.number(), t.ref(), t.reporterId(), t.title(), m.id(), m.body(), now));

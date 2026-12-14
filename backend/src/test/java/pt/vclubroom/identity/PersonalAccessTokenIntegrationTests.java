@@ -49,6 +49,10 @@ class PersonalAccessTokenIntegrationTests {
     MockMvc mvc;
 
     @Autowired
+    @SuppressWarnings("rawtypes")
+    org.springframework.session.SessionRepository sessionRepository;
+
+    @Autowired
     UserRepository users;
 
     @Autowired
@@ -59,6 +63,9 @@ class PersonalAccessTokenIntegrationTests {
 
     @Autowired
     ApplicationEvents events;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Test
     void aTokenIsShownOnceThenUsedListedAndRevoked() throws Exception {
@@ -165,9 +172,79 @@ class PersonalAccessTokenIntegrationTests {
             .containsOnlyOnce(soon).doesNotContain(later);
     }
 
+    /** #1188 (SD-2, DE-1): a token needs a sign-in or confirmation from the last 10 minutes; the password gives one. */
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void aTokenNeedsARecentProofAndThePasswordGivesOne() throws Exception {
+        User me = account(PlatformRole.USER);
+        org.springframework.session.Session stale = sessionRepository.createSession();          // signed in days ago
+        stale.setAttribute("vclubroom.authTime", Instant.now().minus(Duration.ofDays(2)));
+        sessionRepository.save(stale);
+        jakarta.servlet.http.Cookie cookie = new jakarta.servlet.http.Cookie("SESSION", java.util.Base64.getEncoder()
+            .encodeToString(stale.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        String json = "{\"name\":\"bot\",\"scopes\":[\"forum:read\"]}";
+
+        mvc.perform(post("/api/me/tokens").with(user(me.id(), false)).cookie(cookie).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(json))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        mvc.perform(post("/api/me/confirm-identity").with(user(me.id(), false)).cookie(cookie).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"wrong\"}"))
+            .andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+        mvc.perform(post("/api/me/confirm-identity").with(user(me.id(), false)).cookie(cookie).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"secret\"}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(post("/api/me/tokens").with(user(me.id(), false)).cookie(cookie).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(json))
+            .andExpect(status().isCreated());
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and title = 'New token “bot” created' "
+                + "and link = '/settings/developer#tokens' and body like 'This happened on % at __:__ (Lisbon time). If this was you, "
+                + "nothing to do. If it wasn''t you, delete the token “bot” in Settings › Developer › Tokens, then log out other "
+                + "devices and change your password.'",
+            Integer.class, me.id()) == 1);
+    }
+
     private ResultActions create(User owner, String json) throws Exception {
-        return mvc.perform(post("/api/me/tokens").with(user(owner.id(), false)).with(xsrf(mvc))
+        return mvc.perform(post("/api/me/tokens").with(user(owner.id(), false)).cookie(pt.vclubroom.TestRequests.signedInNow(sessionRepository)).with(xsrf(mvc))
             .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Autowired
+    org.springframework.context.ApplicationEventPublisher publisher;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
+
+    /** Q396-1: an account that signs in with 42 only is told to change its 42 password on the intra. */
+    @Test
+    void aFortyTwoOnlyAccountIsToldToChangeItsIntraPassword() {
+        UUID someone = account(PlatformRole.USER).id();
+        tx.executeWithoutResult(s -> publisher.publishEvent(new pt.vclubroom.identity.events.SecurityActionTaken(
+            someone, "OTHER_DEVICES_LOGGED_OUT", null, Instant.parse("2026-12-13T14:05:00Z"), false)));
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and body = ?", Integer.class, someone,
+            "This happened on 13 Dec at 14:05 (Lisbon time). If this was you, nothing to do. If it wasn't you, go to Settings › Security, "
+                + "log out other devices, then change your 42 password on the intra.") == 1);
+    }
+
+    /** #1331 on #396: wrong passwords in "Confirm it's you" count toward the same throttle as everywhere else. */
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void wrongPasswordsWhenConfirmingCountTowardTheThrottle() throws Exception {
+        User me = account(PlatformRole.USER);
+        org.springframework.session.Session stale = sessionRepository.createSession();
+        stale.setAttribute("vclubroom.authTime", Instant.now().minus(Duration.ofDays(2)));
+        sessionRepository.save(stale);
+        jakarta.servlet.http.Cookie cookie = new jakarta.servlet.http.Cookie("SESSION", java.util.Base64.getEncoder()
+            .encodeToString(stale.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(post("/api/me/confirm-identity").with(user(me.id(), false)).cookie(cookie).with(xsrf(mvc))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"wrong\"}"))
+                .andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+        }
+        mvc.perform(post("/api/me/confirm-identity").with(user(me.id(), false)).cookie(cookie).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"secret\"}"))
+            .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("PASSWORD_PAUSED"));
     }
 
     private User account(PlatformRole role) {

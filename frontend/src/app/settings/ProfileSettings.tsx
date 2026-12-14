@@ -7,7 +7,7 @@ export function ProfileSettings() {
   const { data: me } = useMe();
   return (
     <>
-      <PageHeader title="Profile" description="What people see on your profile page." />
+      <PageHeader section="Settings" title="Profile" description="What people see on your profile page." />
       {me?.login && (
         <div className="space-y-8">
           <ProfilePictureForm />

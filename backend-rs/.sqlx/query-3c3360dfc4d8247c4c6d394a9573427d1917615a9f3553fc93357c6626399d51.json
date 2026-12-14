@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"channel_id!\", r.last_read_message_id AS \"last_read?\",\n                  (SELECT count(*) FROM (\n                       SELECT 1 FROM chat.messages m\n                       WHERE m.channel_id = c.id AND m.era = $3 AND m.deleted_at IS NULL AND m.author_id <> $2\n                         AND NOT (m.author_id = ANY($4))\n                         AND (m.id > r.last_read_message_id\n                              OR (r.last_read_message_id IS NULL AND m.created_at > now() - interval '7 days'))\n                       LIMIT $5) u) AS \"unread!\"\n           FROM unnest($1::uuid[]) AS c(id)\n           LEFT JOIN chat.read_positions r ON r.user_id = $2 AND r.channel_id = c.id\n           ORDER BY c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_read?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "chat.read_positions",
+            "name": "last_read_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "unread!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Int4",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "3c3360dfc4d8247c4c6d394a9573427d1917615a9f3553fc93357c6626399d51"
+}

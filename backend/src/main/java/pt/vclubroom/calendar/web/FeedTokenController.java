@@ -21,7 +21,11 @@ class FeedTokenController {
     private final FeedTokenService tokens;
     private final String publicUrl;
 
-    FeedTokenController(FeedTokenService tokens, @Value("${app.public-url}") String publicUrl) {
+    private final pt.vclubroom.identity.api.RecentSignIn recent;
+
+    FeedTokenController(FeedTokenService tokens, @Value("${app.public-url}") String publicUrl,
+                        pt.vclubroom.identity.api.RecentSignIn recent) {
+        this.recent = recent;
         this.tokens = tokens;
         this.publicUrl = publicUrl.replaceAll("/+$", "");
     }
@@ -32,9 +36,12 @@ class FeedTokenController {
     }
 
     /** Creates or replaces it: the old URL stops working. */
+    /** The only time the link is shown: a recent sign-in or confirmation first, and its person is told (#1188, SD-2). */
     @PostMapping
-    CalendarFeedResponse rotate(@AuthenticationPrincipal AuthenticatedUser me) {
+    CalendarFeedResponse rotate(@AuthenticationPrincipal AuthenticatedUser me, jakarta.servlet.http.HttpServletRequest http) {
+        recent.require(http);
         String token = tokens.rotate(me.userId());
+        recent.tell(me.userId(), "CALENDAR_FEED_RESET");
         return new CalendarFeedResponse(publicUrl + "/ical/feeds/" + token + ".ics", tokens.createdAt(me.userId()).orElse(null));
     }
 

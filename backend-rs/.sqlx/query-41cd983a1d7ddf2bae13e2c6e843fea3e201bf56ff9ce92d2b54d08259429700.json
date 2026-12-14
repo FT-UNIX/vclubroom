@@ -1,0 +1,151 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.conversation_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.system,\n                m.reply_to_id, m.media_ids, m.client_nonce\n         FROM conversation.messages m\n         JOIN conversation.participants p ON p.conversation_id = m.conversation_id AND p.user_id = $2\n         WHERE m.conversation_id = $1 AND ($3::bigint IS NULL OR m.id < $3) AND m.created_at >= p.joined_at\n         ORDER BY m.id DESC LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "conversation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "conversation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "author_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "body",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "edited_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "edited_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "system",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "system"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "reply_to_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "reply_to_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "media_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "media_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "client_nonce",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "client_nonce"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "41cd983a1d7ddf2bae13e2c6e843fea3e201bf56ff9ce92d2b54d08259429700"
+}

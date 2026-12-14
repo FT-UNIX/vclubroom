@@ -1,5 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
+import { markSessionEnded } from "@/shared/lib/sessionEnded";
+import { forgetKeptMe } from "@/shared/lib/sessionTabs";
 
 /**
  * The app's query client. A 401 from any request means the session ended (it expired, the password was changed in
@@ -23,7 +25,11 @@ export function createQueryClient(): QueryClient {
 }
 
 function forgetSessionOn401(client: QueryClient, error: unknown) {
-  if (error instanceof ApiError && error.status === 401 && client.getQueryData(["me"])) {
+  if (error instanceof ApiError && error.status === 401 && error.code !== "TWO_FACTOR_REQUIRED" && client.getQueryData(["me"])) {
+    // EF-1 (#1221): someone is on a page: say the session ended and keep the page (and what they typed) until they
+    // choose Log in, which loads it afresh. Nothing is forgotten here, so nothing jumps.
+    forgetKeptMe();                                  // #432 review: a reload after this starts logged out
+    if (typeof window !== "undefined") { markSessionEnded(); return; }
     client.setQueryData(["me"], null);
     // Nothing else of theirs (who they blocked…) for whoever signs in next in this tab. ["me"] itself stays, now
     // null: RequireAuth watches it to send them to the login page.

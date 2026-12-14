@@ -1,11 +1,11 @@
 import { CircleCheckIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Link } from "@/shared/navigation";
 import { ApiError } from "@/shared/api/errors";
 import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Card, CardContent, CardHeader } from "@/shared/ui/card";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
@@ -37,12 +37,25 @@ const JOIN_STEP = 2;
 export function CreateClubWizard() {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState<Club | null>(null);
-  const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onTouched" });
+  const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onSubmit" });
   const requestClub = useRequestClub();
   const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("APPROVAL");      // D-10: Ask to join unless chosen
+  // OJ-1 (#1392): a step change moves focus to the new step's heading, so it's heard ("Step 2 of 4, Description and
+  // tags"); not on the first load, where focus stays where the page put it
+  const heading = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+  const goTo = (n: number) => { moved.current = true; setStep(n); };
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    heading.current?.focus();
+  }, [step, submitted]);
+  // WZ-1: once sent, focus goes to "Request sent", so it's heard and Tab reaches its links next
+  useEffect(() => { if (submitted) document.getElementById("request-sent-title")?.focus(); }, [submitted]);
 
   async function next() {
-    if (await form.trigger([...STEPS[step].fields])) setStep(step + 1);
+    // the first field in error takes focus, with its message
+    if (await form.trigger([...STEPS[step].fields], { shouldFocus: true })) goTo(step + 1);
   }
 
   const submit = form.handleSubmit(async (values) => {
@@ -53,6 +66,7 @@ export function CreateClubWizard() {
       form.setError("root", {
         message: error instanceof ApiError && error.code === "TOO_MANY_PENDING_REQUESTS"
           ? "You already have 3 clubs waiting for approval. You can ask for another once one is decided."
+          // KC-2: never the server's raw text; #1222's failureText takes over the rest
           : "Couldn't send your club. Try again.",
       });
     }
@@ -63,14 +77,15 @@ export function CreateClubWizard() {
       <EmptyState
         icon={CircleCheckIcon}
         title="Request sent"
-        description={`${submitted.name} is waiting for an admin's approval. Until then only you and the admins can see it.`}
+        titleId="request-sent-title"
+        description={`${submitted.name} is waiting for an admin's approval. Until then only you and the admins can see it. You'll get a notice when an admin decides. Follow it in My requests below.`}
         action={
           <div className="flex flex-col items-center gap-3">
             <StatusBadge status={submitted.status as ClubStatus} />
             <div className="flex gap-2">
               {/* R3E-1, MD-5: the pending club is the one place to go next */}
               <Link to={`/c/${submitted.slug}`} className={buttonVariants()}>See your request</Link>
-              <Button variant="outline" onClick={() => { form.reset(emptyClubForm); setJoinPolicy("APPROVAL"); setStep(0); setSubmitted(null); }}>
+              <Button variant="outline" onClick={() => { form.reset(emptyClubForm); setJoinPolicy("APPROVAL"); goTo(0); setSubmitted(null); }}>
                 Request another club
               </Button>
             </div>
@@ -83,18 +98,22 @@ export function CreateClubWizard() {
   return (
     <Card>
       <CardHeader>
-        <CardDescription>Step {step + 1} of {STEPS.length}</CardDescription>
-        <CardTitle>{STEPS[step].title}</CardTitle>
+        {/* the name as heard, exactly (a hidden comma between the spans gave different spacing in different engines) */}
+        <h2 ref={heading} tabIndex={-1} className="grid gap-1 outline-hidden" aria-label={`Step ${step + 1} of ${STEPS.length}, ${STEPS[step].title}`}>
+          <span className="text-sm font-normal text-muted-foreground">Step {step + 1} of {STEPS.length}</span>
+          <span className="font-heading text-[17px] leading-snug font-bold">{STEPS[step].title}</span>
+        </h2>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submit} noValidate className="space-y-6">
+        <form method="post" onSubmit={submit} noValidate className="space-y-6">   {/* #1564: never a GET before hydration */}
           {step === 0 && <BasicsStep form={form} />}
           {step === 1 && <DescriptionStep form={form} />}
           {step === JOIN_STEP && <JoinStep value={joinPolicy} onChange={setJoinPolicy} />}
-          {step === 3 && <PreviewStep values={form.getValues()} joinPolicy={joinPolicy} onEditJoin={() => setStep(JOIN_STEP)} />}
+          {step === 3 && <PreviewStep values={form.getValues()} joinPolicy={joinPolicy} onEditJoin={() => goTo(JOIN_STEP)} />}
           <FieldError errors={[form.formState.errors.root]} />
           <div className="flex justify-between">
-            <Button type="button" variant="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>Back</Button>
+            {/* OJ-1 (PT-30): no Back on the first step, rather than a disabled one */}
+            {step > 0 ? <Button type="button" variant="ghost" onClick={() => goTo(step - 1)}>Back</Button> : <span />}
             {/* Distinct keys: React must not turn the clicked "Next" button into the submit button, or the
                 browser submits the form on that very click and the preview step is skipped. */}
             {step < STEPS.length - 1 ? (
@@ -114,6 +133,7 @@ export function CreateClubWizard() {
 type WizardForm = ReturnType<typeof useForm<ClubFormValues>>;
 
 function BasicsStep({ form }: { form: WizardForm }) {
+  // load-state: picker options in a form
   const { data: categories = [] } = useCategories();
   const { errors } = form.formState;
   return (

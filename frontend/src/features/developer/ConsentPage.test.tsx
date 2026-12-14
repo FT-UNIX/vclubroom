@@ -99,7 +99,7 @@ describe("ConsentPage", () => {
   it("explains itself when opened without an app's request", () => {
     renderConsent(stats, "");
 
-    expect(screen.getByText(/part of signing in to an app/)).toBeTruthy();
+    expect(screen.getByText(/part of logging in to an app/)).toBeTruthy();
     expect(api.GET).not.toHaveBeenCalledWith("/api/oauth/consent", expect.anything());
   });
 });

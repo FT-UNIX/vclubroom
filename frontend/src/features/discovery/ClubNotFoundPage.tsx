@@ -11,7 +11,7 @@ export function ClubNotFoundPage() {
     <EmptyState
       pose="confused"
       page
-      title="We couldn't find that club."
+      title="This club isn't available."
       description="There's no public club at this address."
       action={<Link to="/clubs" className={buttonVariants()}>Browse clubs</Link>}
     />

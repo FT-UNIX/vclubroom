@@ -60,8 +60,9 @@ describe("LandingPage", () => {
     expect(within(numbers).getByText("2")).toBeTruthy();
     expect(within(numbers).getByText("4")).toBeTruthy();
 
-    const card = screen.getByRole("link", { name: /^Chess Club/ });
+    const card = screen.getByRole("link", { name: "Chess Club" });   // R7F-25: the name alone, the rest described
     expect(card.getAttribute("href")).toBe("/clubs/chess-club/about");
+    expect(card.getAttribute("aria-describedby")?.split(" ")).toHaveLength(3);
     expect(within(card).getByText("Blitz on Fridays")).toBeTruthy();
     expect(within(card).getByText(/3 members/)).toBeTruthy();
     expect(screen.getAllByRole("link", { name: /^Robotics/ })).toHaveLength(2);         // most active and newest

@@ -16,14 +16,14 @@ let member: APIRequestContext;
 
 /** [address, what the page says, the tab's title] */
 const MISSING: [string, string, string][] = [
-  [`/c/no-club-${suffix}`, "Club not found", "Club not found · Clubroom"],
-  [`/c/no-club-${suffix}/members`, "Club not found", "Club not found · Clubroom"],
+  [`/c/no-club-${suffix}`, "This club isn't available.", "Club isn't available · Clubroom"],
+  [`/c/no-club-${suffix}/members`, "This club isn't available.", "Club isn't available · Clubroom"],
   [`/u/no-one-${suffix}`, "Nobody by that name", "Nobody by that name · Clubroom"],
   [`/u/no-one-${suffix}/followers`, "Nobody by that name", "Nobody by that name · Clubroom"],
   [`/posts/${NO_ID}`, "Post not found", "Post not found · Clubroom"],
   [`/events/${NO_ID}`, "Event not found", "Event not found · Clubroom"],
   [`/messages/${NO_ID}`, "Conversation not found", "Conversation not found · Messages · Clubroom"],
-  ["/support/999999", "Ticket not found", "Ticket not found · Clubroom"],
+  ["/support/999999", "This request isn't available.", "Request isn't available · Clubroom"],
   ["/invite/no-such-token", "Invite link not found", "Invite link not found · Clubroom"],
   [`/community/posts/${NO_ID}`, "Post not found", "Post not found · Clubroom"],
 ];
@@ -67,7 +67,7 @@ test("an address that isn't a page at all is a real 404; under members' areas, a
   for (const [context, path] of [[member, `/no-such-page-${suffix}`], [visitor, `/no-such-page-${suffix}`], [member, "/settings/no-such-section"]] as const) {
     const response = await context.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(404);
-    expect(await response.text(), path).toContain("Page not found");
+    expect(await response.text(), path).toMatch(/This page isn(?:'|&#x27;|&#39;)t available\./);   // the raw HTML escapes the apostrophe
   }
   const away = await visitor.get("/settings/no-such-section", { maxRedirects: 0 });
   expect([307, 308]).toContain(away.status());                                // what's there is only shown once logged in

@@ -137,6 +137,29 @@ pub async fn club_by_slug(conn: &mut PgConnection, slug: &ClubSlug) -> sqlx::Res
 - The schema stays Flyway's until S12. Constraints live in the database: a rule Java enforced only in an entity
   annotation gets a migration that adds the matching `CHECK` or `UNIQUE`, raised with the coordinator when found.
 
+### Message keys (decided in E61-S09)
+
+Conversations, club chat and community rooms keep the key they have: one `bigint` per message from its table's own
+sequence (`bigserial` or `generated always as identity`), the database's default on insert. There is no bucket and no
+id made by the service.
+
+- **Order and paging.** A message's id orders it within its conversation, channel or room: every page is a keyset
+  query on `(conversation_id | channel_id | room, id desc)` with `id < :before`, the index each table already has.
+  Clients keep using the numbers they have today: cursors, `lastSeenMessageId`, reply targets and realtime
+  payloads are unchanged, so a port changes no client.
+- **Several writers.** Java and every Rust instance take ids from the same sequence, so ids never clash while both
+  backends write. An id is taken when the row is inserted, so ids follow insert order, though two concurrent sends
+  may commit in the other order; readers page by id and realtime pushes carry the id, so a client that missed one
+  fetches it on its next page. Equal times sort by id, never by `created_at` alone.
+- **Retries.** Idempotence is the `(channel, author, client_nonce)` unique index, not the id: a retried send finds
+  its row instead of making a second one. Club chat always has a nonce; conversations and community rooms have one
+  when the client sends it (older clients don't), so only those sends are retry-safe.
+- **Why no buckets.** A Discord-style `(channel, bucket, snowflake)` key serves a wide-column store, which this
+  isn't. In PostgreSQL the per-channel B-tree index pages a channel in O(log n) whatever its age, and the volume is
+  far from where one table strains (a few million messages a year). If a table ever needs it (around 100 million
+  rows, or retention that drops old messages), it is range-partitioned by id: the id stays the key and the sort, and
+  no client sees the change.
+
 ## 5. Types: make invalid states unrepresentable
 
 - **IDs** are newtypes in `domain::ids` (`UserId(Uuid)`, `ClubId(Uuid)`; nearly every key in the schema is a UUID). They
@@ -375,7 +398,7 @@ every port re-checks the ones it touches against the harness (S04).
 | # | What Java does | What Rust does |
 |---|---|---|
 | W2 | Errors Spring builds itself (unknown path, 405, 415, malformed JSON, a bad query parameter) have no `code`. | the same status with `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `MALFORMED_REQUEST`, `INVALID_PARAMETER` (proposed names, settled with the harness in S04) |
-| W3 | A signed-out 401 on `/api/**` and `/ws` has no body. | 401 problem `UNAUTHENTICATED`. A session waiting for its second factor still gets `TWO_FACTOR_REQUIRED`. |
+| W3 | A signed-out 401 on `/api/**` and `/ws` is problem `SESSION_ENDED` (#1221). | The same 401 problem `SESSION_ENDED` ("Log in to continue."). A session waiting for its second factor still gets `TWO_FACTOR_REQUIRED`. |
 | W4 | A missing role and a CSRF failure give a 403 in Spring Boot's `/error` JSON `{timestamp,status,error,path}`, and so do uncaught 500s. | 403 problem `FORBIDDEN` or `CSRF_FAILED`, and 500 `INTERNAL_ERROR` |
 | W14 | `/ical/feeds/{token}.ics` and `/api/link-icons/...` answer 404 with an empty body. | 404 problem `NOT_FOUND` (same rule; not in the coordinator's list, so flagged for review) |
 

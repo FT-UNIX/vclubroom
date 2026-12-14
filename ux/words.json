@@ -1,0 +1,186 @@
+[
+ {
+  "id": "W-1",
+  "banned": "\\b[Ss]ign(?:ed|ing)?[ -]?(?:in|out)\\b(?! with Apple)",
+  "preferred": "log in / log out",
+  "why": "owner rule: never sign in or sign out",
+  "level": "error",
+  "baseline_main": 21
+ },
+ {
+  "id": "W-2",
+  "banned": "\\bPlease\\b",
+  "preferred": "(leave it out)",
+  "why": "owner rule: no Please",
+  "level": "error",
+  "baseline_main": 0
+ },
+ {
+  "id": "W-3",
+  "banned": "\\bRetry\\b(?!-After)",
+  "preferred": "Try again",
+  "why": "owner rule",
+  "level": "error",
+  "baseline_main": 0
+ },
+ {
+  "id": "W-4",
+  "banned": "\\b[Tt]ickets?\\b",
+  "preferred": "request",
+  "why": "owner rule: Help & feedback has requests",
+  "level": "error",
+  "baseline_main": 16
+ },
+ {
+  "id": "W-5",
+  "banned": "—",
+  "preferred": "a comma, colon or full stop",
+  "why": "owner rule: no em-dashes",
+  "level": "error",
+  "baseline_main": 0
+ },
+ {
+  "id": "W-6",
+  "banned": "\\b\\d{1,2}(?::\\d{2})?\\s?(?:[ap]\\.?m\\.?)(?![a-z])",
+  "preferred": "24-hour Lisbon time (19:00)",
+  "why": "owner rule: Lisbon 24-hour times",
+  "level": "error",
+  "baseline_main": 3
+ },
+ {
+  "id": "W-7",
+  "banned": "Virtual Clubroom",
+  "preferred": "Clubroom",
+  "why": "platform name",
+  "level": "error",
+  "baseline_main": 0
+ },
+ {
+  "id": "W-8",
+  "banned": "Campus calendar",
+  "preferred": "Calendar",
+  "why": "calendar.md CA-2, #1536",
+  "level": "error",
+  "baseline_main": 1
+ },
+ {
+  "id": "W-9",
+  "banned": "This is final\\.",
+  "preferred": "Ana sees your reason and can change the request and ask again.",
+  "why": "CM2-8, FR-5",
+  "level": "error",
+  "baseline_main": 1
+ },
+ {
+  "id": "W-10",
+  "banned": "Settings › Security\\b",
+  "preferred": "Settings › Account and security",
+  "why": "the page's name (sections.ts)",
+  "level": "error",
+  "baseline_main": 3
+ },
+ {
+  "id": "W-11",
+  "banned": "\\bReject(?:ed|ing)?\\b",
+  "preferred": "Turn down",
+  "why": "admin-console.md AC (one word per action)",
+  "level": "warn",
+  "baseline_main": 2
+ },
+ {
+  "id": "W-12",
+  "banned": "Admin console",
+  "preferred": "Admin",
+  "why": "the menu's name since 0bc6fcb9",
+  "level": "warn",
+  "baseline_main": 0
+ },
+ {
+  "id": "W-13",
+  "banned": "Request to join",
+  "preferred": "Ask to join…",
+  "why": "U-295 A",
+  "level": "warn",
+  "baseline_main": 3
+ },
+ {
+  "id": "W-14",
+  "banned": "The owners will review it",
+  "preferred": "You'll be told when {club} answers.",
+  "why": "CV-1: approvers aren't only owners",
+  "level": "error",
+  "baseline_main": 1
+ },
+ {
+  "id": "W-15",
+  "banned": "The two passwords differ\\.|The two don't match\\.",
+  "preferred": "The two passwords don't match.",
+  "why": "F369-13",
+  "level": "warn",
+  "baseline_main": 4
+ },
+ {
+  "id": "W-16",
+  "banned": "\\bwas removed\\.\\\"",
+  "preferred": "isn't available.",
+  "why": "CQ-1: never say removed for a block",
+  "level": "warn",
+  "baseline_main": 2
+ },
+ {
+  "id": "W-17",
+  "banned": "\\\"Pending\\\"",
+  "preferred": "To approve",
+  "why": "admin-console.md AC-14 / UXW-37: one queue, one name (AD-2)",
+  "level": "warn",
+  "baseline_main": 1
+ },
+ {
+  "id": "W-18",
+  "banned": "Security · Clubroom|\\\"Security\\\"",
+  "preferred": "Account and security",
+  "why": "the page's name (sections.ts:19, PX-1)",
+  "level": "warn",
+  "baseline_main": 1
+ },
+ {
+  "id": "W-19",
+  "banned": "daily or weekly",
+  "preferred": "every day or every week",
+  "why": "GO-7, UXM-90",
+  "level": "error",
+  "baseline_main": 0
+ },
+ {
+  "id": "W-20",
+  "banned": "This topic is closed",
+  "preferred": "This topic is archived",
+  "why": "community-goals-r2.md:15, COMMUNITY_TOPIC_ARCHIVED",
+  "level": "error",
+  "baseline_main": 0
+ },
+ {
+  "id": "W-21",
+  "banned": "\\\"This student\\\"|\\\"Unknown user\\\"",
+  "preferred": "Someone",
+  "why": "JR-2: staff and alumni too; never \"user\"",
+  "level": "warn",
+  "baseline_main": 4
+ },
+ {
+  "id": "W-22",
+  "banned": "(?<![\\w.$/-])[Uu]sers?(?![\\w(?/-]|\\.\\w| agents?\\b)",
+  "preferred": "people / person (or the person's name)",
+  "why": "our word is people (the People page, SA-2); \"user\" is the code's word",
+  "level": "warn",
+  "baseline_main": 5
+ },
+ {
+  "id": "W-23",
+  "banned": "(?<!Club )(?<!club )Settings › (?:Ownership|Roles|Spaces|Blocked|Invite links|Verification|Join requests|Members|Groups)\\b",
+  "preferred": "Club settings › …",
+  "why": "a club's settings are Club settings; plain Settings is the person's own (settings-map.md, CM2)",
+  "level": "warn",
+  "baseline_main": 9
+ }
+]

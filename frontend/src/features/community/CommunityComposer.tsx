@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { MediaPicker } from "@/features/media";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -7,24 +6,37 @@ import { Textarea } from "@/shared/ui/textarea";
 import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { toastError } from "@/shared/ui/toastError";
+import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
+import { useDraftText } from "@/shared/chat/placeDrafts";
+
+/** FUB-1: where Community's composer keeps its text: per reply, quote or topic. */
+export const communityDraft = ({ replyTo, quoteOf, topicId }: { replyTo?: string; quoteOf?: string; topicId?: string }) =>
+  replyTo ? `community.reply.${replyTo}` : quoteOf ? `community.quote.${quoteOf}` : `community.post.${topicId ?? "any"}`;
+import { Link } from "@/shared/navigation";
 
 /**
  * Write a community post (in a topic) or a reply (replyTo): up to 500 characters and 4 images. Without a fixed topic,
  * the writer picks one.
  */
-export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placeholder = "What's on your mind?", onDone }: {
+export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placeholder = "What's on your mind?", onDone, onCancel }: {
   topics?: Topic[];
   topicId?: string;
   replyTo?: string;
   quoteOf?: string;
   placeholder?: string;
   onDone?: () => void;
+  /** A Cancel button (the quote box): gets the text, to discard the draft with Undo */
+  onCancel?: (text: string) => void;
 }) {
   const publish = usePublish();
-  const [body, setBody] = useState("");
+  // FUB-1: kept across a reload, per person, for this reply, quote or topic
+  const place = communityDraft({ replyTo, quoteOf, topicId });
+  const [body, setBody] = useDraftText(place);
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [chosenTopic, setChosenTopic] = useState("");
   const [mediaIds, setMediaIds] = useState<string[]>([]);
+  useHoldsUnsentFiles(mediaIds.length > 0);                         // UP-1: the update bar warns
   const [uploading, setUploading] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);
   const length = [...body].length;
@@ -32,14 +44,15 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   const ready = (body.trim() || mediaIds.length > 0) && length <= MAX_LENGTH && (replyTo || topic || quoteOf) && !uploading;
 
   function send() {
-    publish.mutate({ body, mediaIds, ...(replyTo ? { replyTo } : quoteOf ? { quoteOf } : { topicId: topic }) }, {
+    // the hook clears the draft, even if the box or the page is gone by then (#1359 review)
+    publish.mutate({ body, mediaIds, ...(replyTo ? { replyTo } : quoteOf ? { quoteOf } : { topicId: topic }), draft: place }, {
       onSuccess: () => {
         setBody("");
         setMediaIds([]);
         setPickerKey((k) => k + 1);
         onDone?.();
       },
-      onError: (e) => toast.error(e.message),
+      onError: (e) => toastError(e, "post"),
     });
   }
 
@@ -52,7 +65,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
       {/* E57-S07: one row on phones too: the paperclip, the topic taking what's left, the count and Post */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-start gap-2">
-          <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" accept="image/*" max={MAX_IMAGES} compact
+          <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" picturesOnly max={MAX_IMAGES} compact
                        onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
           {!replyTo && !topicId && !quoteOf && (
             <ChoiceSelect aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic} onValueChange={setChosenTopic}
@@ -63,11 +76,18 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
           <span aria-live="polite" className={cn("text-xs tabular-nums text-muted-foreground", length > MAX_LENGTH && "text-destructive")}>
             {length > MAX_LENGTH - 50 ? `${MAX_LENGTH - length}` : ""}
           </span>
+          {onCancel && <Button type="button" variant="ghost" size="sm" onClick={() => onCancel(body)}>Cancel</Button>}
           <Button size="sm" onClick={send} disabled={!ready || publish.isPending}>
             {uploading ? "Uploading…" : replyTo ? "Reply" : quoteOf ? "Quote" : "Post"}
           </Button>
         </div>
       </div>
+      {/* CO-2 / CF2-1 (#1209): the rules stay in reach after the first-post sheet; not under every reply */}
+      {!replyTo && (
+        <p className="text-xs text-muted-foreground">
+          By posting you agree to the <Link to="/rules" className="text-link underline underline-offset-4">Community rules</Link>
+        </p>
+      )}
     </div>
   );
 }

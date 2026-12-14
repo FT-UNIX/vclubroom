@@ -142,6 +142,9 @@ springdoc:
 
 app:
   public-url: ${APP_PUBLIC_URL:http://localhost:5173}
+  session:                             # #1188 (R5C-2): what a person does keeps them signed in, not an open tab
+    idle: 14d                          # without their doing anything (U-175 sets the numbers)
+    absolute: 14d                      # however busy
   oidc:                                # E28-S01: OpenID Connect for first-party platforms (off without a key)
     signing-key: ${APP_OIDC_SIGNING_KEY:}            # PKCS#8 PEM (\n allowed) or a file path
     next-signing-key: ${APP_OIDC_NEXT_SIGNING_KEY:}  # published in the JWKS before switching to it
@@ -237,3 +240,4 @@ app:
       token: ${TICKETS_FORGEJO_TOKEN:}
       repository: vclubroom/support
       development: vclubroom/vclubroom   # tickets can be linked to its issues (E18-S03)
+      staff-team: staff                  # #1428: the organisation's team whose members' /reply reaches reporters

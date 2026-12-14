@@ -45,9 +45,12 @@ public class RevivalService {
     private final UserDirectory users;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.club.spi.ClubManagementGuard guard;
 
     public RevivalService(RevivalRequestRepository requests, ClubRepository clubs, ClubDetailsAssembler assembler,
-                          UserDirectory users, ApplicationEventPublisher events, Clock clock) {
+                          UserDirectory users, ApplicationEventPublisher events, Clock clock,
+                          pt.vclubroom.club.spi.ClubManagementGuard guard) {
+        this.guard = guard;
         this.requests = requests;
         this.clubs = clubs;
         this.assembler = assembler;
@@ -65,6 +68,9 @@ public class RevivalService {
         if (club.status() != ClubStatus.ARCHIVED) {
             throw new BusinessRuleException("CLUB_NOT_ARCHIVED", "Only archived clubs can be revived.");
         }
+        if (guard.isBlocked(club.id(), actor.userId())) {
+            refuseBlocked(club);
+        }
         if (requests.existsByClubIdAndRequesterIdAndStatus(clubId, actor.userId(), RevivalStatus.PENDING)) {
             throw new ConflictException("REVIVAL_ALREADY_REQUESTED", "You already asked to revive this club.");
         }
@@ -81,6 +87,9 @@ public class RevivalService {
         RevivalRequest request = load(requestId);
         Club club = clubs.findWithErasById(request.clubId())
             .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+        if (guard.isBlockedLocked(club.id(), request.requesterId())) {   // #1142: blocked after they asked; under the
+            refuseBlocked(club);                                           // lock, so no ClubRevived for them
+        }
         Instant now = clock.instant();
 
         request.approve(actor.userId(), now);
@@ -119,13 +128,22 @@ public class RevivalService {
         Map<UUID, Club> byId = clubs.findByIdIn(page.stream().map(RevivalRequest::clubId).toList()).stream()
             .collect(Collectors.toMap(Club::id, Function.identity()));
         Map<UUID, UserSummary> people = users.findByIds(page.stream().map(RevivalRequest::requesterId).toList());
+        Map<UUID, java.util.Set<UUID>> blocked = page.stream().collect(Collectors.groupingBy(RevivalRequest::clubId,
+            Collectors.mapping(RevivalRequest::requesterId, Collectors.toSet()))).entrySet().stream()
+            .collect(Collectors.toMap(Map.Entry::getKey, e -> guard.blockedAmong(e.getKey(), e.getValue())));
         return page.stream().map(r -> {
             Club club = byId.get(r.clubId());
             UserSummary requester = people.get(r.requesterId());
             return new RevivalRequestView(r.id(), r.clubId(), club == null ? null : club.name(),
                 club == null ? null : club.slug(), r.requesterId(), requester == null ? null : requester.displayName(),
-                r.motivation(), r.status().name(), r.reviewNote(), r.createdAt());
+                r.motivation(), r.status().name(), r.reviewNote(), r.createdAt(),
+                blocked.getOrDefault(r.clubId(), java.util.Set.of()).contains(r.requesterId()));
         }).toList();
+    }
+
+    /** #1142 (design lead): someone blocked from the club can't revive it, nor be approved to. */
+    private void refuseBlocked(Club club) {
+        throw new ForbiddenException("CLUB_BLOCKED", "You can't revive " + club.name() + ".");
     }
 
     private RevivalRequest load(UUID requestId) {

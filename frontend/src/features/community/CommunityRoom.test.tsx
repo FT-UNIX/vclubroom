@@ -14,17 +14,21 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me" } }) }));
 vi.mock("@/features/profiles", () => ({
   useBlocks: () => ({ data: [{ person: { id: "pest" } }] }),
+  useBlockedIds: () => new Set(["pest"]),                       // ChatThread hides blocked people from the announcer
   BlockedContent: ({ children }: { children: ReactNode }) => children,
 }));
-const live: { destination: string | null; handler: ((e: RealtimeEnvelope<unknown>) => void) | null } = { destination: null, handler: null };
+// every subscription by destination; `handler` is the room's own topic
+const live = vi.hoisted(() => ({ by: new Map<string, (e: RealtimeEnvelope<unknown>) => void>(),
+  get handler() { return this.by.get("/topic/community/t1/messages"); } }));
 vi.mock("@/shared/realtime/RealtimeProvider", () => ({
-  useTopic: (destination: string | null, handler: (e: RealtimeEnvelope<unknown>) => void) => { live.destination = destination; live.handler = handler; },
+  useTopic: (destination: string | null, handler: (e: RealtimeEnvelope<unknown>) => void) => { if (destination) live.by.set(destination, handler); },
 }));
 
 const topic = { id: "t1", slug: "help", name: "Help" };
 const author = (id: string, name: string) => ({ id, login: id, displayName: name });
 
 afterEach(() => {
+  live.by.clear();
   cleanup();
   vi.clearAllMocks();
 });
@@ -34,6 +38,14 @@ function renderRoom() {
 }
 
 describe("CommunityRoom (E32-S02)", () => {
+  it("a history that failed to load says so with Retry, not \"No messages yet\", and has no composer (#1136, EO-21)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new Error("Something went wrong on our side."));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><CommunityRoom topic={topic} /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByRole("button", { name: /Try again|Retry/ })).toBeTruthy();
+    expect(screen.queryByText(/No messages yet/)).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
   it("shows the history, adds live messages, hides people I blocked, and sends", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { items: [
       { id: 1, author: author("ana", "Ana"), body: "Hi all", createdAt: "2026-12-03T10:00:00Z" },
@@ -43,9 +55,9 @@ describe("CommunityRoom (E32-S02)", () => {
     vi.mocked(api.DELETE).mockResolvedValue({} as never);
     renderRoom();
 
-    const log = await screen.findByRole("log", { name: "Help room" });
+    const log = (await screen.findAllByLabelText("Help room"))[0]!;
     expect(await within(log).findByText("Hi all")).toBeTruthy();
-    expect(live.destination).toBe("/topic/community/t1/messages");
+    expect([...live.by.keys()]).toEqual(["/topic/community/t1/messages", "/user/queue/community"]);
 
     act(() => {
       live.handler?.({ type: "message.created", payload: { id: 3, author: author("rui", "Rui"), body: "Live one" }, sentAt: "" });
@@ -71,6 +83,26 @@ describe("CommunityRoom (E32-S02)", () => {
     expect(await within(log).findByText("Anyone?")).toBeTruthy();
   });
 
+  it("takes new and edited messages from my own queue, for this room only, once each (#1255)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [
+      { id: 1, author: author("ana", "Ana"), body: "Hi all", createdAt: "2026-12-03T10:00:00Z" },
+    ], nextBefore: null } } as never);
+    renderRoom();
+    const log = (await screen.findAllByLabelText("Help room"))[0]!;
+    expect(await within(log).findByText("Hi all")).toBeTruthy();
+    const mine = live.by.get("/user/queue/community")!;
+    const fresh = { id: 6, author: author("rui", "Rui"), body: "From my queue", topicId: "t1" };
+    act(() => {
+      mine({ type: "message.created", payload: fresh, sentAt: "" });
+      live.handler?.({ type: "message.created", payload: fresh, sentAt: "" });               // during the switch, both
+      mine({ type: "message.created", payload: { id: 7, author: author("rui", "Rui"), body: "Another room", topicId: "t2" }, sentAt: "" });
+      mine({ type: "message.updated", payload: { id: 1, author: author("ana", "Ana"), body: "Hi all (edited)", topicId: "t1" }, sentAt: "" });
+    });
+    expect(within(log).getAllByText("From my queue")).toHaveLength(1);
+    expect(within(log).queryByText("Another room")).toBeNull();
+    expect(within(log).getByText("Hi all (edited)")).toBeTruthy();
+  });
+
   it("survives browsers whose scrollIntoView returns a promise, when messages arrive and when it closes", async () => {
     const original = Element.prototype.scrollIntoView;
     const scroll = vi.fn(() => Promise.resolve());
@@ -80,7 +112,7 @@ describe("CommunityRoom (E32-S02)", () => {
         { id: 1, author: author("ana", "Ana"), body: "Hi all", createdAt: "2026-12-03T10:00:00Z" },
       ], nextBefore: null } } as never);
       renderRoom();
-      const log = await screen.findByRole("log", { name: "Help room" });
+      const log = (await screen.findAllByLabelText("Help room"))[0]!;
       expect(await within(log).findByText("Hi all")).toBeTruthy();
 
       act(() => {

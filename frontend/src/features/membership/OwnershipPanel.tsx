@@ -15,6 +15,8 @@ import {
   type UserSummary, useClubInvitations, useInviteOwner, useMemberSummary, useMyMembership, useRevokeInvitation, useStepDown,
 } from "./api";
 import { UserPicker } from "./UserPicker";
+import { toastError } from "@/shared/ui/toastError";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * Club settings › Ownership (owners only, 08-frontend §9.3): the owners, inviting a co-owner or transferring
@@ -24,9 +26,14 @@ import { UserPicker } from "./UserPicker";
 export function OwnershipPanel() {
   const club = useOutletContext<{ id?: string; slug?: string; name?: string }>();
   const clubId = club.id ?? "";
-  const { data: membership } = useMyMembership(clubId);
-  const { data: summary } = useMemberSummary(clubId);
+  const membershipQuery = useMyMembership(clubId);
+  const membership = membershipQuery.data;
+  const summaryQuery = useMemberSummary(clubId);
+  const summary = summaryQuery.data;
 
+  // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
+  const failed = failedLoad([membershipQuery, summaryQuery], "ownership");
+  if (failed) return failed;
   if (!membership || !summary) return <FullPageSpinner />;
   if (!membership.owner) {
     return <EmptyState icon={LockIcon} title="Only owners manage ownership" />;
@@ -77,7 +84,7 @@ function InviteOwner({ clubId }: { clubId: string }) {
         toast.success(`Invitation sent to ${invitee.displayName}.`);
         setInvitee(null);
       },
-      onError: (error) => toast.error(error.message),          // e.g. INVITEE_NOT_MEMBER, INVITATION_PENDING
+      onError: (error) => toastError(error, "send the invitation"),          // e.g. INVITEE_NOT_MEMBER, INVITATION_PENDING
     });
   }
 
@@ -104,6 +111,7 @@ function InviteOwner({ clubId }: { clubId: string }) {
 }
 
 function PendingInvitations({ clubId }: { clubId: string }) {
+  // load-state: a strip shown only when something waits
   const { data: invitations = [] } = useClubInvitations(clubId);
   // One mutation for the list: it stays mounted while the revoked row disappears, so the toast still runs.
   const revoke = useRevokeInvitation(clubId);
@@ -127,7 +135,7 @@ function PendingInvitations({ clubId }: { clubId: string }) {
                 disabled={revoke.isPending}
                 onClick={() => revoke.mutate(invitation.id ?? "", {
                   onSuccess: () => toast.success("Invitation revoked."),
-                  onError: (error) => toast.error(error.message),
+                  onError: (error) => toastError(error, "withdraw the invitation"),
                 })}
               >
                 Revoke
@@ -167,7 +175,7 @@ function StepDown({ club, lastOwner }: { club: { id: string; slug: string; name:
           <CrownIcon /> Step down as owner
         </Button>
       </CardContent>
-      <ConfirmDialog open={open} onClose={() => setOpen(false)} title={`Step down as owner of ${club.name}?`}
+      <ConfirmDialog action="step down" open={open} onClose={() => setOpen(false)} title={`Step down as owner of ${club.name}?`}
                      description="To become an owner again, another owner has to invite you."
                      confirmLabel="Step down" busyLabel="Stepping down…" onConfirm={confirm} />
     </Card>
