@@ -31,4 +31,12 @@ async fn the_break_glass_turns_two_factor_off_audits_and_emails() {
     .unwrap();
     assert_eq!(asked["draft"]["type"], "TWO_FACTOR_RESET");
     assert_eq!(asked["draft"]["link"], "/settings/security");
+    let ended: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox.messages WHERE target = 'java' AND kind = 'identity.sessions_end' AND payload->>'userId' = $1",
+    )
+    .bind(id.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(ended, 1, "its sessions end too");
 }

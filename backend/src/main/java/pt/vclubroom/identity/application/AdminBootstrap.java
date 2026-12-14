@@ -18,10 +18,6 @@ import pt.vclubroom.identity.persistence.UserRepository;
 @Component
 class AdminBootstrap implements ApplicationRunner {
 
-    /** .env.example's bootstrap password. */
-    static final String EXAMPLE_PASSWORD = "change-me-admin";
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AdminBootstrap.class);
-
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final IdentityProperties properties;

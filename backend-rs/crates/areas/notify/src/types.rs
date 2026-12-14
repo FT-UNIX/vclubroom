@@ -247,7 +247,7 @@ impl Type {
     /// outbox row isn't kept.
     #[must_use]
     pub const fn carries_secret(self) -> bool {
-        matches!(self, Self::PasswordResetLink | Self::SignInLink)
+        matches!(self, Self::PasswordResetLink | Self::SignInLink | Self::EmailConfirmationLink) // #1338: its link too
     }
 
     /// About one of your support tickets: sent as a support email, from its own address (E17-S03).

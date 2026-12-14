@@ -59,10 +59,16 @@ class AdminSetupIntegrationTests {
     @Autowired
     ApplicationEvents events;
 
+    /**
+     * The bootstrap admin as AdminBootstrap makes it on a fresh system (its own name, email and password still to
+     * choose). Made here directly: the bootstrap itself runs only while there's no admin at all, and this database has.
+     */
     private User firstAdmin() {
         String login = "first-" + TestRequests.suffix();
-        new AdminBootstrap(users, passwordEncoder, new IdentityProperties(null, login, "setup-password"), clock).run(null);
-        return users.findLocalByLogin(login).orElseThrow();
+        User admin = User.createLocal(login, "Administrator", null, passwordEncoder.encode("setup-password"),
+            PlatformRole.ADMIN, clock.instant());
+        admin.startAdminSetup();
+        return users.save(admin);
     }
 
     private ResultActions saveAccount(UUID who, String json) throws Exception {

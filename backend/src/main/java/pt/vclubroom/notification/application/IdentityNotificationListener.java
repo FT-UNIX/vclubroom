@@ -210,8 +210,11 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
-    /** #1338 (AE-1): the link to confirm an address, by email only. */
-    @ApplicationModuleListener
+    /**
+     * #1338 (AE-1): the link to confirm an address, by email only. In the publishing transaction (a plain listener), as
+     * the reset and sign-in links (#1543): the event carries the link's token, never kept in event_publication.
+     */
+    @EventListener
     void on(pt.vclubroom.identity.events.EmailConfirmationRequested e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.EMAIL_CONFIRMATION_LINK, "Confirm your Clubroom email",
             "Open this link to confirm " + e.email() + " for your Clubroom account. It works once, for 24 hours. "
