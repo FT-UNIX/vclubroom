@@ -1,0 +1,10 @@
+# #1544: started by vclubroom-backup.service when a run fails (OnFailure=): says so at error priority in the journal and
+# leaves a marker a health check can watch; the next successful run removes it. Installed with the other two units.
+[Unit]
+Description=Clubroom daily backup failed
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+ExecStart=/bin/sh -c 'echo "<3>Clubroom backup failed: see journalctl -u vclubroom-backup" && date -u +%%FT%%TZ > /home/deploy/vclubroom-backups/LAST_RUN_FAILED'

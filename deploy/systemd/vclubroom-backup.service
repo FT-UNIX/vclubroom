@@ -1,0 +1,29 @@
+# #1544 (U-208 A): the daily backup (scripts/backup.sh). Installed by the owner on the server, as root:
+#   cp deploy/systemd/vclubroom-backup{,-failed}.service deploy/systemd/vclubroom-backup.timer /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now vclubroom-backup.timer
+# Its output goes to the journal: journalctl -u vclubroom-backup. A failed run starts vclubroom-backup-failed.service,
+# which logs at error priority and leaves ~/vclubroom-backups/LAST_RUN_FAILED (a successful run removes it): a health
+# check can watch for that file, or for `systemctl is-failed vclubroom-backup`.
+[Unit]
+Description=Clubroom daily backup (database, uploads, tracker, encrypted .env)
+Wants=docker.service
+After=docker.service
+OnFailure=vclubroom-backup-failed.service
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+WorkingDirectory=/home/deploy/vclubroom
+ExecStart=/home/deploy/vclubroom/scripts/backup.sh
+ExecStartPost=/bin/rm -f /home/deploy/vclubroom-backups/LAST_RUN_FAILED
+# A backup never competes with the site for the CPU or the disk
+Nice=10
+IOSchedulingClass=idle
+# Hardening (#1544): docker runs the containers, so the script itself needs only the clone and the backup folder
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/deploy/vclubroom-backups /home/deploy/vclubroom
+UMask=0077
