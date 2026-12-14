@@ -1,4 +1,5 @@
 import { ClipboardListIcon } from "lucide-react";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { useState } from "react";
 import { Link, useOutletContext } from "@/shared/navigation";
 import { formatDate } from "@/shared/lib/dates";
@@ -45,7 +46,7 @@ export function ClubGoalsPage() {
   const club = useOutletContext<Club>();
   const [ended, setEnded] = useState(false);
   const [creating, setCreating] = useState(false);
-  const { data: goals, isPending, isError, error } = useClubGoals(club.id ?? "", ended);
+  const { data: goals, isPending, isError, refetch, isRefetching } = useClubGoals(club.id ?? "", ended);
   const active = useClubGoals(club.id ?? "", false);
   const canManage = club.status === "ACTIVE" && !!active.data?.length ? !!active.data[0].canManage : undefined;
   return (
@@ -54,7 +55,8 @@ export function ClubGoalsPage() {
                   actions={<Button variant="outline" size="sm" onClick={() => setEnded((e) => !e)}>{ended ? "Current goals" : "Ended goals"}</Button>} />
       {creating && club.id && <NewGoalForm clubId={club.id} onDone={() => setCreating(false)} />}
       {isPending ? <Skeleton className="h-32" /> : isError ? (
-        <p className="text-sm text-muted-foreground">{error.message}</p>
+        // RE-2 (#1586): the shared failure, with Try again, never the error's own text
+        <ErrorState what="the goals" onRetry={refetch} retrying={isRefetching} />
       ) : !goals?.length ? (
         <EmptyState icon={ClipboardListIcon} title={ended ? "No ended goals" : "No goals yet"}
                     description={ended ? undefined : "Start one and drag your club along. (Managers start goals; ask one if you can't.)"}

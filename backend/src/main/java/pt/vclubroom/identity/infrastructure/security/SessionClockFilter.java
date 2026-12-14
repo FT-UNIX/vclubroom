@@ -23,7 +23,8 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
  * open on a cluster iMac kept its session forever. This clock counts only what a person does: not the heartbeat
  * ({@code PUT /api/me/presence}), the WebSocket, or a request the app marks {@code X-Vc-Background: 1} (polls); for the
  * Rust routes' {@code /internal/whoami}, nginx names the original request in {@code X-Vc-Original-Method} and
- * {@code X-Vc-Original-Uri}, which it always sets itself. An ended session is invalidated (its WebSocket closes with
+ * {@code X-Vc-Original-Uri}, which it always sets itself; on any other request they'd be the client's own, so they're read
+ * on whoami alone (the code review). An ended session is invalidated (its WebSocket closes with
  * it) and its push devices go too, before Spring Security reads it: the request goes on as nobody's.
  */
 public final class SessionClockFilter extends OncePerRequestFilter {

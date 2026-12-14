@@ -222,6 +222,9 @@ class RecoveryEndsAccessIntegrationTests {
         assertThat(com.jayway.jsonpath.JsonPath.<Boolean>read(jdbc.queryForObject(
             "select data::text from notification.notifications where recipient_id = ? and type = 'ACCESS_REMOVED'", String.class, eva.id()),
             "$.calendarLinkRemoved")).isTrue();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(        // #1607 (IP-1): the first part that went
+            "select link from notification.notifications where recipient_id = ? and type = 'ACCESS_REMOVED'", String.class, eva.id()))
+            .isEqualTo("/settings/apps");
     }
 
     @Test

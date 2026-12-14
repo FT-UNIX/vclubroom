@@ -159,7 +159,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   return (
     <div className="space-y-3">
       <p className="text-sm">
-        <strong>Save these recovery codes</strong> somewhere safe. Each one signs you in once if you lose your phone.
+        <strong>Save these recovery codes</strong> somewhere safe. Each one logs you in once if you lose your phone.
         They won't be shown again.
       </p>
       <ul id="recovery-codes" aria-label="Recovery codes" className="grid max-w-sm grid-cols-2 gap-x-6 gap-y-1 rounded-lg border p-3 font-mono text-sm">
