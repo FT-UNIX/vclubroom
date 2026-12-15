@@ -1,7 +1,10 @@
+import { watchRootFontSize } from "./rootFontSize";
+
 /**
  * UXM-177 (#1646): the browser's text size, as the root font size. From 150% (24 px or more) html gets data-large-text,
  * and the tab bar hides its labels visually (they stay the links' names) and grows its icons. Zoom doesn't change the
- * root size; the text-size setting does. Re-read on resize, as the setting can change while the page is open.
+ * root size; the text-size setting does. Re-read on resize and, M-7 (#1726), whenever the root font size changes (the
+ * setting can change while the page is open, with no resize).
  */
 export function trackTextSize(): () => void {
   if (typeof window === "undefined") return () => {};
@@ -11,5 +14,6 @@ export function trackTextSize(): () => void {
   };
   update();
   window.addEventListener("resize", update);
-  return () => window.removeEventListener("resize", update);
+  const unwatch = watchRootFontSize(update);
+  return () => { window.removeEventListener("resize", update); unwatch(); };
 }
