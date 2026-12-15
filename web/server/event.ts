@@ -4,7 +4,7 @@ import { calendarKeys } from "@/features/calendar/keys";
 import type { components } from "@/shared/api/schema";
 import { clubKeys } from "@/features/clubs/keys";
 import { serverApi } from "./api";
-import { type Prefetch, prefetch } from "./prefetch";
+import { answered, type Prefetch, prefetch } from "./prefetch";
 
 type ClubEvent = components["schemas"]["EventView"];
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,8 +29,8 @@ export async function eventPage(eventId: string) {
   const slug = event.clubSlug ?? "";
   const queries: Prefetch[] = [
     [calendarKeys.attendees(eventId), async (api) =>
-      (await api.GET("/api/events/{eventId}/attendees", { params: { path: { eventId } } })).data ?? []],
+      answered((await api.GET("/api/events/{eventId}/attendees", { params: { path: { eventId } } })).data)],
   ];
-  if (slug) queries.push([clubKeys.detail(slug), async (api) => (await api.GET("/api/clubs/{idOrSlug}", { params: { path: { idOrSlug: slug } } })).data]);
+  if (slug) queries.push([clubKeys.detail(slug), async (api) => answered((await api.GET("/api/clubs/{idOrSlug}", { params: { path: { idOrSlug: slug } } })).data)]);
   return prefetch(queries, client);
 }

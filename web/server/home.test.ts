@@ -44,6 +44,17 @@ describe("memberHome (PF-1, #1733)", () => {
     expect(Object.fromEntries(calendar.searchParams)).toEqual({ from: "2026-12-15T12:00:00.000Z", to: "2026-12-29T18:00:00.000Z", scope: "mine" });
   });
 
+  it("leaves out a request that failed or answered nothing, never seeding it as an empty list (P1733-1)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path === "/api/me/memberships") throw new TypeError("fetch failed");       // the API unreachable
+      if (path === "/api/calendar") return new Response(null, { status: 204 });      // an answer with no data
+      return json([{ id: "x" }]);
+    }));
+    const seeded = data(await memberHome());
+    expect(Object.keys(seeded).sort()).toEqual(['["goals","today"]', '["me","club-requests"]', '["me","ownership-invitations"]']);
+  });
+
   it("leaves out what the API refuses: the browser asks, as before", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({}, 503)));
     expect((await memberHome()).queries).toEqual([]);

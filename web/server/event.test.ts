@@ -31,6 +31,17 @@ describe("eventPage (PF-2, #1734)", () => {
     });
   });
 
+  it("leaves out who's coming when that request fails, never seeding an empty list (P1733-1)", async () => {
+    const event = { id: ID, title: "Robot night", clubSlug: "robot-lab" };
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path === `/api/events/${ID}/attendees`) throw new TypeError("fetch failed");
+      if (path === "/api/clubs/robot-lab") return new Response(null, { status: 204 });
+      return json(event);
+    }));
+    expect(Object.keys(data(await eventPage(ID)))).toEqual([`["event","${ID}"]`]);
+  });
+
   it("seeds nothing for an event the API refuses, so the page says so as before", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ status: 404, code: "EVENT_NOT_FOUND" }, 404)));
     expect(await eventPage(ID)).toBeNull();
