@@ -256,6 +256,7 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::NewDirectMessage
         | Type::DirectMessageMention
         | Type::CommunityContentRemoved
+        | Type::CommunityContentRestored // the topic only, never what was said
         | Type::CommunityRulesUpdated
         | Type::CommunityReply // names and a topic only
         | Type::CommunityRepost

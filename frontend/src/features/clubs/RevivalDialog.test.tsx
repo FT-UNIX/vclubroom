@@ -37,7 +37,7 @@ describe("RevivalDialog", () => {
     renderDialog();
     await ask("  A new promo wants it back  ");
 
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Request sent. You will be notified when an admin decides."));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Request sent. You'll get a notice when an admin decides."));
     expect(api.POST).toHaveBeenCalledWith("/api/clubs/{clubId}/revival-requests",
       { params: { path: { clubId: "c1" } }, body: { motivation: "A new promo wants it back" } });
     expect(screen.queryByRole("dialog")).toBeNull();

@@ -91,6 +91,11 @@ public final class AppLinks {
 
     public static String communityThread(UUID rootPostId) { return "/community/posts/" + rootPostId; }
 
+    /** #1080 (MO-14): a room in the Community, opened at one of its messages. */
+    public static String communityRoomMessage(String roomSlug, String messageId) {
+        return "/community?room=" + roomSlug + "&message=" + messageId;
+    }
+
     public static String adminApprovals() { return "/admin/approvals"; }
 
     public static String adminRevivals() { return "/admin/revivals"; }

@@ -365,6 +365,7 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/community-rules/versions/{version}", Access::Admin),
             ("GET", "/api/community/moderation", session),
             ("POST", "/api/community/posts/{postId}/remove", session), // E61-S09c, #1185
+            ("POST", "/api/community/posts/{postId}/restore", session), // #1080 (MO-14)
             ("GET", "/api/admin/community/moderators", Access::Admin),
             ("PUT", "/api/admin/community/moderators/{login}", Access::Admin),
             ("DELETE", "/api/admin/community/moderators/{login}", Access::Admin), // Java's {userId}
