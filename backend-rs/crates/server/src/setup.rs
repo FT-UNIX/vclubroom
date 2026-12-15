@@ -93,7 +93,9 @@ pub async fn run(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     if command != "reset-two-factor" {
-        eprintln!("unknown admin command {command:?}: `admin reset-two-factor <login>`");
+        eprintln!(
+            "unknown admin command {command:?}: `admin reset-two-factor <login>` or `admin leaked-invites [--revoke]`"
+        );
         return ExitCode::from(2);
     }
     let var = |k: &str| std::env::var(k).ok();
