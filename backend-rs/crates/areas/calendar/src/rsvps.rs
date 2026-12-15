@@ -10,7 +10,7 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::events::{load, micros, require_read};
+use crate::events::{load, micros, require_read, require_shown};
 use crate::http::{Answer, AttendeeView};
 use crate::{Error, Refusal};
 
@@ -69,6 +69,7 @@ pub async fn answer(
     now: OffsetDateTime,
 ) -> Result<(), Error> {
     let found = load(tx, event, false).await?;
+    require_shown(tx, &found, actor).await?;
     require_read(tx, found.space_id, actor).await?;
     if !found.accepts_answers(now) {
         return Err(Refusal::RsvpClosed.into());
@@ -126,6 +127,7 @@ pub async fn attendees(
     wanted: &[Answer],
 ) -> Result<Vec<AttendeeView>, Error> {
     let found = load(conn, event, false).await?;
+    require_shown(conn, &found, actor).await?;
     require_read(conn, found.space_id, actor).await?;
     // #1119 (CE-3): who can't go is for the host (while still in the club) and the club's event managers only.
     let sees_not_going = (found.created_by == actor.user

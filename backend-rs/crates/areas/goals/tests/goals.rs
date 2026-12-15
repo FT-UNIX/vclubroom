@@ -248,6 +248,10 @@ async fn today_deadlines_and_reminders_follow_what_i_joined() {
     let reminders = w.events(notify::dispatch::REQUESTED).await;
     assert_eq!(reminders[0]["recipients"], serde_json::json!([w.ana.user]));
     assert_eq!(reminders[0]["draft"]["type"], "GOAL_DUE_SOON");
+    // NT-1 (NT-T6): the goal and its club, the item below; never "tomorrow"
+    let title = reminders[0]["draft"]["title"].as_str().unwrap();
+    assert!(title.starts_with("Read Dune in ") && title.ends_with(": check in today"), "{title}");
+    assert_eq!(reminders[0]["draft"]["body"], "Part 1");
     assert_eq!(reminders[0]["draft"]["dedupKey"], format!("GOAL_DUE_SOON:{}", goal.items[0].id));
     assert_eq!(reminders[0]["draft"]["data"]["itemId"], goal.items[0].id.to_string());
     assert!(w.events("goals.item_due_soon").await.is_empty(), "no longer raised for Java");
