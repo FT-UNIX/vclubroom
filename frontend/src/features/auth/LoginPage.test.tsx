@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { useLocation } from "@/shared/navigation";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -90,7 +90,9 @@ describe("LoginPage", () => {
     expect(notice.textContent).toContain("Clubroom is for 42 students. It opens for you when you start the 42 cursus. Until then, you can look at clubs and campus events like any visitor.");
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
     expect(screen.queryByRole("alert")).toBeNull();                                // not a fault
-    expect(screen.queryByRole("link", { name: "Can't log in?" })).toBeNull();
+    expect(within(notice).queryByRole("link", { name: "Can't log in?" })).toBeNull();   // the notice offers no help link
+    // LP-1 (#1666): the page's own "Can't log in?" is there, one link to Can't log in
+    expect(screen.getByRole("link", { name: "Can't log in?" }).getAttribute("href")).toBe("/cant-log-in");
   });
 
   it("says Clubroom was updated only to someone whose old login the cut ended (RD-2, AN-1)", () => {

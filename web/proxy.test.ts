@@ -4,6 +4,15 @@ import { forgetClubs } from "./server/club-exists";
 import { config, proxy } from "./proxy";
 
 /** NP-1 (#1128): an invite link is public, so a logged-out visitor or a crawler gets the page, not the login page. */
+describe("the page policy (cspFor, #1740)", () => {
+  it("lets the live connection start its heartbeat Worker from a blob, and keeps scripts to Clubroom's own", async () => {
+    const { cspFor } = await import("./proxy");
+    const policy = cspFor("n0nce").split("; ");
+    expect(policy).toContain("worker-src 'self' blob:");
+    expect(policy).toContain("script-src 'self' 'nonce-n0nce'");
+  });
+});
+
 describe("proxy", () => {
   it("renders /invite/{code} for a visitor without a session", async () => {
     const response = await proxy(new NextRequest("http://localhost/invite/x"));

@@ -53,4 +53,13 @@ describe("release notes (#1562)", () => {
     expect(later.filter((l) => l.startsWith("**Phone chat.**"))).toHaveLength(1);
     expect(later.find((l) => l.startsWith("**Phone chat.**"))).toContain("Back closes sheets first");
   });
+
+  it("shows today's lines from main's SHIPPED, and holds one whose server half is still to come (WN-1, WN-2, #1737)", () => {
+    const md = JSON.stringify(notesFor("1.5.0"));
+    expect(md).toContain("Live updates come back by themselves.");
+    expect(md).toContain("Pin an announcement.");
+    expect(md).toContain("Buttons say what's missing.");                          // WN-1: #1702
+    expect(md).not.toContain("Personal tokens expire.");                           // #1140-server: no marker yet
+    expect(JSON.stringify(notesFor("1.5.0", [...SHIPPED, "#1140-server"]))).toContain("Personal tokens expire.");
+  });
 });

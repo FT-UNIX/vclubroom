@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { focusFirstInvalid } from "@/shared/lib/focusFirstInvalid";
 import { fortyTwoLinkFailure } from "./fortyTwoErrors";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "@/shared/navigation";
@@ -145,7 +146,7 @@ export function SignInMethodsCard() {
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
           e.preventDefault();
           if (run.isPending) return;
-          if (!password) { setEmpty(true); return; }
+          if (!password) { setEmpty(true); focusFirstInvalid(e.currentTarget); return; }   // IV6-3 (#1384)
           run.mutate({ action: pending, proof: password });
         }}>
           <label className="grid gap-1 text-sm">

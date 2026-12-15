@@ -127,6 +127,6 @@ public class JoinService {
     private JoinRequest load(UUID clubId, UUID requestId) {
         return joinRequests.findById(requestId)
             .filter(r -> r.clubId().equals(clubId))
-            .orElseThrow(() -> new NotFoundException("JOIN_REQUEST_NOT_FOUND", "Join request not found"));
+            .orElseThrow(() -> new NotFoundException("JOIN_REQUEST_NOT_FOUND", "This join request isn't available."));
     }
 }

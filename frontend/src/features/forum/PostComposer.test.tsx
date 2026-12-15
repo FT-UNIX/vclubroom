@@ -36,7 +36,9 @@ describe("PostComposer", () => {
     vi.mocked(api.POST).mockResolvedValue({ data: { id: "p1" } } as never);
     renderComposer();
 
-    expect(postButton().disabled).toBe(true);                                       // nothing to post yet
+    fireEvent.click(postButton());                                                   // IV6-1 (#1384): says what's missing
+    expect(screen.getByText("Write something or attach a file.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "Blitz tonight!" } });
     fireEvent.click(screen.getByRole("button", { name: "attach ready file" }));
     fireEvent.click(postButton());
@@ -52,7 +54,7 @@ describe("PostComposer", () => {
     fireEvent.click(screen.getByRole("button", { name: "start an upload" }));
 
     expect(postButton().textContent).toBe("Uploading…");
-    expect(postButton().disabled).toBe(true);
+    expect(postButton().getAttribute("aria-busy")).toBe("true");
   });
 
   it("says a post the server finds too long under the box, keeping the text (#1704)", async () => {

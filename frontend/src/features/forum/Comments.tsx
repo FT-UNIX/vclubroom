@@ -22,7 +22,7 @@ import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { useDraftText } from "@/shared/chat/placeDrafts";
+import { draftBoxProps, useDraftText } from "@/shared/chat/placeDrafts";
 import { discardDraft } from "@/shared/chat/discardDraft";
 import { isolate, personName } from "@/shared/lib/bidi";
 
@@ -226,33 +226,38 @@ function CommentBox({ label, busy, autoFocus, initial = "", draft, submitLabel, 
   /** With the text in the box, for a draft to be discarded (or not) */
   onCancel?: (text: string) => void;
 }) {
-  const [drafted, setDrafted] = useDraftText(draft);
+  const [drafted, setDrafted, read] = useDraftText(draft);
   const [edited, setEdited] = useState(initial);
   const [body, setBody] = draft ? [drafted, setDrafted] : [edited, setEdited];
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const errorId = useId();
+  // IV6-1 (#1384): Comment stays pressable; sent empty, it says so under the box
+  const [emptyTried, setEmptyTried] = useState(false);
+  const shown = emptyTried && !body.trim() ? "Write a comment first." : error;
   useEffect(() => {                                                // the box with the problem gets focus (PT-30)
-    if (error) document.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(errorId)}"]`)?.focus();
-  }, [error, errorId]);
+    if (shown) document.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(errorId)}"]`)?.focus();
+  }, [shown, errorId]);
   return (
     <form
       className="flex flex-col gap-2 sm:flex-row sm:items-end"
       onSubmit={(event) => {
         event.preventDefault();
+        if (busy) return;
+        if (!body.trim()) { setEmptyTried(true); return; }
         onSend(body.trim(), () => setBody(""));
       }}
     >
       <div className="min-w-0 flex-1 space-y-1">
         <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
-                  aria-label={label} placeholder={`${label}…`} rows={1} className="min-h-9" autoFocus={autoFocus}
-                  value={body} onChange={(event) => { setBody(event.target.value); onEdited?.(); }}
-                  aria-invalid={!!error || undefined} aria-describedby={error ? errorId : undefined} />
+                  {...draftBoxProps(!draft || read)} aria-label={label} placeholder={`${label}…`} rows={1} className="min-h-9" autoFocus={autoFocus}
+                  value={body} onChange={(event) => { setBody(event.target.value); setEmptyTried(false); onEdited?.(); }}
+                  aria-invalid={!!shown || undefined} aria-describedby={shown ? errorId : undefined} />
         {emoji.list}
-        {error && <p id={errorId} className="text-xs font-medium text-destructive-ink">{error}</p>}
+        {shown && <p id={errorId} className="text-xs font-medium text-destructive-ink">{shown}</p>}
       </div>
       <div className="flex gap-2">
         {onCancel && <Button type="button" variant="ghost" size="sm" onClick={() => onCancel(body)}>Cancel</Button>}
-        <Button type="submit" size="sm" disabled={!body.trim() || busy}>{submitLabel ?? (onCancel ? "Send reply" : "Comment")}</Button>
+        <Button type="submit" size="sm" busy={busy}>{submitLabel ?? (onCancel ? "Send reply" : "Comment")}</Button>
       </div>
     </form>
   );

@@ -99,10 +99,26 @@ describe("RolesEditor", () => {
     const moderator = { id: "r5", name: "Moderator", color: "#10b981", system: false, owner: false, permissions: ["EVENT_MANAGE", "ROLE_MANAGE"], memberCount: 1 };
     renderEditor(["EVENT_MANAGE", "ROLE_MANAGE"], [...roles, moderator]);
     const said = await screen.findByText(wholeText("Moderator has every power you have, so only an owner can change it."), {}, { timeout: 3000 });
-    expect(within(said.closest("li") as HTMLElement).queryByRole("button")).toBeNull();
-    expect(within(said.closest("li") as HTMLElement).getByText("Manage roles")).toBeTruthy();       // its powers still show
+    const row = said.closest("li") as HTMLElement;
+    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["View"]);         // RC-1: View only
+    expect(within(row).getByText("Manage roles")).toBeTruthy();                                    // its powers still show
     const lead = screen.getByText("Event lead").closest("li") as HTMLElement;
     expect(within(lead).getByRole("button", { name: "Edit" })).toBeTruthy();                       // below me
+
+    // RC-1 (#1519): View opens the role read-only: its powers ticked and locked, Close only, never Save or Delete
+    fireEvent.click(within(row).getByRole("button", { name: "View" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Moderator" })).toBeTruthy();
+    expect(within(dialog).queryByLabelText("Name")).toBeNull();
+    const boxes = within(dialog).getAllByRole("checkbox");
+    expect(boxes.every((box) => box.getAttribute("aria-disabled") === "true" || box.hasAttribute("disabled") || box.hasAttribute("data-disabled"))).toBe(true);
+    expect(boxes.filter((box) => box.getAttribute("aria-checked") === "true")).toHaveLength(2);
+    for (const name of ["Save", "Cancel", /Delete/]) expect(within(dialog).queryByRole("button", { name })).toBeNull();
+    const closes = within(dialog).getAllByRole("button", { name: "Close" });                       // the footer's, and the corner X
+    fireEvent.click(closes.find((b) => b.textContent?.trim() === "Close")!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(api.PATCH).not.toHaveBeenCalled();
   });
 
   it("says a refused save under the list, in the dialog (CS-U2)", async () => {

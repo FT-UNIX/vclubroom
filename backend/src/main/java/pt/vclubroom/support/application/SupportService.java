@@ -166,7 +166,7 @@ public class SupportService {
 
     private Ticket mine(Actor actor, long number) {
         return tickets.findByNumberAndReporterId(number, actor.userId())
-            .orElseThrow(() -> new NotFoundException("TICKET_NOT_FOUND", "No such ticket."));
+            .orElseThrow(() -> new NotFoundException("TICKET_NOT_FOUND", "This request isn't available."));
     }
 
     /** Only a page of this app ("/c/chess?tab=x"): anything else is dropped rather than passed on to the team. */

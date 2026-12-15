@@ -39,11 +39,13 @@ impl Refusal {
     #[must_use]
     pub fn problem(&self) -> Problem {
         let (status, code, detail): (u16, &str, String) = match self {
-            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found".into()),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available.".into()),
             Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", format!("This club is {status} and is read-only.")),
-            Self::PermissionDenied => (403, "PERMISSION_DENIED", "Missing club permission GROUP_MANAGE.".into()),
+            Self::PermissionDenied => {
+                (403, "PERMISSION_DENIED", "You need the club's Manage groups permission (GROUP_MANAGE).".into())
+            }
             Self::MembersOnly => (403, "MEMBERS_ONLY", "Only members can see the club's groups.".into()),
-            Self::NotFound => (404, "GROUP_NOT_FOUND", "Group not found".into()),
+            Self::NotFound => (404, "GROUP_NOT_FOUND", "This group isn't available.".into()),
             Self::NameTaken { campus: false } => {
                 (409, "GROUP_NAME_TAKEN", "A group with this name already exists.".into())
             }
@@ -60,7 +62,7 @@ impl Refusal {
             ),
             Self::NotAMember => (422, "NOT_A_MEMBER", "Only members of the club can be in its groups.".into()),
             Self::Synced => (422, "GROUP_SYNCED", "This group is synchronised from 42 and cannot be edited.".into()),
-            Self::UserNotFound => (422, "USER_NOT_FOUND", "There is no such user.".into()),
+            Self::UserNotFound => (422, "USER_NOT_FOUND", "We couldn't find that person.".into()),
         };
         Problem::new(status, code, detail)
     }

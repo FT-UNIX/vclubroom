@@ -86,11 +86,12 @@ export function ClubLayout() {
   const showRail = open && (current !== "Channels" || inChannel);
   return (
     // E58-S05 (design review): in a chat channel the club's chrome tightens, so the thread gets the height
-    <div className={cn(chat ? cn(FILL, "gap-2") : "space-y-4")}>
+    // NS-1 (#1728): data-chat-* let theme.css lay a chat out like this before React knows it's one
+    <div data-chat-fill="gap" className={cn(chat ? cn(FILL, "gap-2") : "space-y-4")}>
       {/* Phones: a channel is a screen of its own, with a way back to the list. */}
       {/* PW-69 (#1074): a chat channel carries its back link in its own header row (ChannelPage), one bar, not two */}
       {inChannel && !chat && (
-        <Link to={`/c/${slug}/channels`} className={cn("-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground", !shortChat && "md:hidden")}>
+        <Link to={`/c/${slug}/channels`} data-chat-hide="" className={cn("-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground", !shortChat && "md:hidden")}>
           <ChevronLeftIcon aria-hidden="true" className="size-4" />{isolate(club.name)} · Channels
         </Link>
       )}
@@ -131,13 +132,13 @@ export function ClubLayout() {
         )}
       </div>
       {/* Laptops: the channel list stays on the left (U-08), except on the Channels tab, which is that list. */}
-      <div className={cn("grid gap-6", showRail && "md:grid-cols-[13rem_minmax(0,1fr)]", chat && "min-h-0 flex-1 grid-rows-[minmax(0,1fr)]")}>
+      <div data-chat-grid="" className={cn("grid gap-6", showRail && "md:grid-cols-[13rem_minmax(0,1fr)]", chat && "min-h-0 flex-1 grid-rows-[minmax(0,1fr)]")}>
         {showRail && (
           <aside aria-label="Channels" className={cn("hidden min-w-0 md:block", chat && "overflow-y-auto")}>
             <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} empty={<NoChannels club={club} compact />} />
           </aside>
         )}
-        <section className={cn("min-w-0", chat && FILL)}>
+        <section data-chat-fill="" className={cn("min-w-0", chat && FILL)}>
           {/* E39-S02: the club's own emoji in everything below, for its members */}
           <CustomEmojiProvider clubId={club.id ?? ""} label={club.name ?? "This club"} iconUrl={club.avatarUrl}
                                enabled={!!membership?.member || !!me?.admin}>

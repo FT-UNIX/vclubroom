@@ -78,14 +78,14 @@ export function AppDialog({ app, onClose, onRegistered }: {
             {noName && <p id="app-name-error" className="text-xs font-medium text-destructive-ink">Give the app a name.</p>}
           </Field>
           <Field>
-            <FieldLabel htmlFor="app-description">What it does</FieldLabel>
+            <FieldLabel htmlFor="app-description">What it does (optional)</FieldLabel>
             <Textarea id="app-description" rows={2} value={description} onChange={(e) => setDescription(e.target.value)}
                       aria-invalid={(long && textLength(description) > 500) || undefined} aria-describedby={long && textLength(description) > 500 ? "app-description-count app-description-error" : "app-description-count"} />
             <CharacterCount id="app-description-count" length={textLength(description)} limit={500} />
             {long && textLength(description) > 500 && <span id="app-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 500)}</span>}
           </Field>
           <Field>
-            <FieldLabel htmlFor="app-homepage">Homepage</FieldLabel>
+            <FieldLabel htmlFor="app-homepage">Homepage (optional)</FieldLabel>
             <Input id="app-homepage" type="url" placeholder="https://" value={homepageUrl} onChange={(e) => setHomepageUrl(e.target.value)} />
           </Field>
           <Field>

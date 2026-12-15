@@ -136,7 +136,7 @@ public class SpaceService {
      * (break-glass, noted with SPACE_MANAGE).
      */
     private Space manageable(Actor actor, UUID spaceId) {
-        Space space = spaces.findById(spaceId).orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
+        Space space = spaces.findById(spaceId).orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "This space isn't available."));
         authorization.require(space.clubId(), actor, ClubPermission.SPACE_MANAGE);    // CLUB_NOT_ACTIVE / PERMISSION_DENIED
         if (!actor.admin()) {
             access.forSpace(spaceId, actor).requireRead();                              // SPACE_READ_DENIED
@@ -145,7 +145,7 @@ public class SpaceService {
     }
 
     private Channel loadChannel(UUID channelId) {
-        return channels.findById(channelId).orElseThrow(() -> new NotFoundException("CHANNEL_NOT_FOUND", "Channel not found"));
+        return channels.findById(channelId).orElseThrow(() -> new NotFoundException("CHANNEL_NOT_FOUND", "This channel isn't available."));
     }
 
     private AccessRule rule(UUID clubId, Rule rule) {

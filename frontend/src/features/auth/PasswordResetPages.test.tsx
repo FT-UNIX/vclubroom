@@ -56,8 +56,10 @@ describe("Forgot password (E37-S03)", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("New password"));
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "brand-new-pass-1" } });
     fireEvent.click(set);
-    expect(screen.getByText("The two passwords don't match.")).toBeTruthy();
+    expect(screen.getByText("Fill this in.")).toBeTruthy();                        // F1384-1: empty, not "don't match"
     expect(document.activeElement).toBe(screen.getByLabelText("New password, again"));
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "brand-new-pass-2" } });
+    expect(screen.getByText("The passwords don't match.")).toBeTruthy();           // IV6-2: one line
     expect(api.POST).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "brand-new-pass-1" } });
     fireEvent.click(set);

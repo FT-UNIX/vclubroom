@@ -130,7 +130,9 @@ export function LoginPage() {
             <Separator className="flex-1" />
           </div>
           <LocalLoginForm returnTo={returnTo} focusPassword={!!failure?.focusPassword} />
-          <p className="text-center text-sm text-muted-foreground">Can't log in? <Link to="/cant-log-in" className="text-link underline underline-offset-4">Contact support</Link></p>
+          {/* LP-1 (#1666): one link, as the failure box has (help-support.md: never "Contact support"); while the box
+              offers its own, with the reason, it's the only one */}
+          {!failure?.help && <p className="text-center text-sm"><Link to="/cant-log-in" className="text-link underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">Can't log in?</Link></p>}
           {/* #1593: what logging in shares, before anyone does (privacy-page.md: linked from Log in) */}
           <p className="text-center text-sm text-muted-foreground"><Link to="/privacy" className="text-link underline underline-offset-4">Privacy</Link></p>
         </CardContent>

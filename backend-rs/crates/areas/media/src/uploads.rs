@@ -292,7 +292,7 @@ pub async fn complete(pool: &PgPool, objects: &ObjectStore, owner: Uuid, id: Uui
     )
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or_else(|| Error::Refused(Box::new(Problem::new(404, "MEDIA_NOT_FOUND", "Media not found"))))?;
+    .ok_or_else(|| Error::Refused(Box::new(Problem::new(404, "MEDIA_NOT_FOUND", "This picture isn't available."))))?;
     let stored = objects
         .head(&file.bucket, &file.storage_key)
         .await?
@@ -340,7 +340,7 @@ pub async fn complete(pool: &PgPool, objects: &ObjectStore, owner: Uuid, id: Uui
         let head_len = (crate::magic::NEEDED as u64).min(len);
         let head = objects.read_range(&file.bucket, &key, 0..head_len).await?;
         if copied != Some(stored.size_bytes) || !crate::magic::matches(&file.content_type, &head) {
-            let why = "The uploaded file does not match the declared type or size.";
+            let why = "This file can't be used. Try a different one.";
             return reject(tx, objects, id, &file.bucket, &file.storage_key, Some(&key), why).await;
         }
         (stored.size_bytes, None)
@@ -438,7 +438,7 @@ fn too_many_pixels(budget: u64) -> Error {
 
 /// The picture to keep: without its metadata, the type it says, and within its purpose's pixel budget; or why not.
 async fn checked_picture(purpose: UploadPurpose, content_type: &str, original: &[u8]) -> Result<Vec<u8>, Unkept> {
-    let mismatch = Unkept::Rejected("The uploaded file does not match the declared type or size.");
+    let mismatch = Unkept::Rejected("This file can't be used. Try a different one.");
     if !crate::magic::matches(content_type, original) {
         return Err(mismatch);
     }

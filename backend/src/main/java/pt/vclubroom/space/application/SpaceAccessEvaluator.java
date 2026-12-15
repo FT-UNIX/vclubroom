@@ -52,12 +52,12 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     @Override
     public ChannelAccess forChannel(UUID channelId, Actor actor) {
         Channel channel = channels.findById(channelId)
-            .orElseThrow(() -> new NotFoundException("CHANNEL_NOT_FOUND", "Channel not found"));
+            .orElseThrow(() -> new NotFoundException("CHANNEL_NOT_FOUND", "This channel isn't available."));
         Space space = spaces.findById(channel.spaceId())
-            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
+            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "This space isn't available."));
         ClubSnapshot club = clubs.require(space.clubId());
         if (!shown(actor, club)) {                       // #1119: a hidden club's channel reads as a missing one
-            throw new NotFoundException("CHANNEL_NOT_FOUND", "Channel not found");
+            throw new NotFoundException("CHANNEL_NOT_FOUND", "This channel isn't available.");
         }
         SpaceAccess s = evaluate(space, actor, club);
         boolean writable = !channel.isArchived();
@@ -69,10 +69,10 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     @Override
     public SpaceAccess forSpace(UUID spaceId, Actor actor) {
         Space space = spaces.findById(spaceId)
-            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
+            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "This space isn't available."));
         ClubSnapshot club = clubs.require(space.clubId());
         if (!shown(actor, club)) {                       // #1119: a hidden club's space reads as a missing one
-            throw new NotFoundException("SPACE_NOT_FOUND", "Space not found");
+            throw new NotFoundException("SPACE_NOT_FOUND", "This space isn't available.");
         }
         return evaluate(space, actor, club);
     }

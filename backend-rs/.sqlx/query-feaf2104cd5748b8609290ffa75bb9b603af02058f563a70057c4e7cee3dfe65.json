@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM report.reports\n             WHERE target_type = $1 AND target_id = $2 AND club_id IS NOT DISTINCT FROM $3 AND status = 'OPEN'\n               AND escalated_at IS NULL AND sent_to_admins_at IS NULL\n             ORDER BY id FOR UPDATE SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "feaf2104cd5748b8609290ffa75bb9b603af02058f563a70057c4e7cee3dfe65"
+}
