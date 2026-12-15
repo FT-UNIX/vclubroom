@@ -136,6 +136,13 @@ class RustSessionsIntegrationTests {
             .andExpect(status().isUnauthorized());                                         // idle
         mvc.perform(get("/api/me").cookie(record(ana.id(), Map.of("started", at(now.minus(Duration.ofDays(15)))))))
             .andExpect(status().isUnauthorized());                                         // absolute
+        // #618: a login carried over from 1.4.3 counts its 14 days from clockFrom, and the shared script times it so
+        Cookie carried = record(ana.id(), Map.of("started", at(now.minus(Duration.ofDays(40))),
+            "clockFrom", at(now.minus(Duration.ofHours(1)))));
+        mvc.perform(get("/api/me").cookie(carried)).andExpect(status().isOk());
+        Long left = redis.getExpire("vclubroom:rs:session:" + RustSessions.hash(carried.getValue()),
+            java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(left).as("its TTL runs to clockFrom + 14 d").isGreaterThan(Duration.ofDays(13).toSeconds());
         Cookie waiting = record(ana.id(), Map.of("factor", "pending"));
         mvc.perform(get("/api/me").cookie(waiting)).andExpect(status().isUnauthorized());
         mvc.perform(get("/internal/whoami").cookie(waiting)).andExpect(header().string("X-Vc-Auth", "second-factor-pending"))

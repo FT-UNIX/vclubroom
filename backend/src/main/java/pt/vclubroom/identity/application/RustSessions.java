@@ -78,6 +78,15 @@ public class RustSessions {
             return instant(fields.get("started"));
         }
 
+        /**
+         * #618 code review: where the absolute limit counts from, when that isn't the start (a login carried over from
+         * 1.4.3, which had no absolute limit); the start otherwise. The cut-over reads the start only.
+         */
+        public Instant clockFrom() {
+            Instant at = instant(fields.get("clockFrom"));
+            return at == null ? started() : at;
+        }
+
         public Instant lastActive() {
             Instant at = instant(fields.get("lastActive"));
             return at == null ? started() : at;
@@ -148,7 +157,7 @@ public class RustSessions {
         if (!"1".equals(r.fields().get("v")) || r.userId() == null || r.started() == null || r.authTime() == null) {
             return Verdict.REFUSED;                                         // §16: Rust always writes authTime
         }
-        if (!now.isBefore(r.started().plus(absolute)) || !now.isBefore(r.lastActive().plus(idle))) {
+        if (!now.isBefore(r.clockFrom().plus(absolute)) || !now.isBefore(r.lastActive().plus(idle))) {
             return Verdict.REFUSED;
         }
         return r.done() ? Verdict.ACCEPTED : "pending".equals(r.fields().get("factor")) ? Verdict.PENDING : Verdict.REFUSED;
