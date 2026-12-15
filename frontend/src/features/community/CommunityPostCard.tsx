@@ -1,4 +1,5 @@
 import { MessageCircleIcon, PinIcon, QuoteIcon, Repeat2Icon, ShieldXIcon, Trash2Icon } from "lucide-react";
+import { TeamPinLabel, TeamPinMenu } from "./TeamPin";
 import { useRef, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -66,6 +67,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           <PersonLink login={repostedBy.login} name={repostedBy.displayName ?? repostedBy.login} className="font-medium" /> reposted
         </p>
       )}
+      <TeamPinLabel post={post} />{/* #1669 TP-1: shows once the feed says the post is pinned */}
       <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
         <PersonLink login={post.author?.login} name={name} className="font-medium" />
         {post.author?.login && <span className="text-muted-foreground">@{post.author.login}</span>}
@@ -124,6 +126,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         ) : (
           <ReportButton targetType="COMMUNITY_POST" targetId={post.id ?? ""} variant="icon" />
         )}
+        <TeamPinMenu post={post} isPost={!item.repostOf && !post.rootId} />{/* #1669: admins only */}
         {moderation?.moderator && !post.mine && (
           <Button variant="ghost" size="sm" aria-label="Remove as moderator" disabled={moderate.isPending}
                   onClick={() => moderate.mutate(post.id ?? "", {

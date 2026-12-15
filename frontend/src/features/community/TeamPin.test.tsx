@@ -1,0 +1,86 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { api } from "@/shared/api/client";
+import { TeamPinLabel, TeamPinMenu } from "./TeamPin";
+import type { CommunityPost } from "./api";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+let admin = true;
+vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "a1", admin } }) }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  admin = true;
+});
+
+const post = { id: "p2", body: "Welcome week", author: { displayName: "Omar" } } as CommunityPost;
+const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+const current = (pin: object | null) => vi.mocked(api.GET).mockResolvedValue({ data: pin } as never);
+
+describe("the Clubroom team's pin, for admins (#1669)", () => {
+  it("pins a post for 7 days with Undo, and isn't offered to members or on replies and reposts", async () => {
+    current(null);
+    vi.mocked(api.PUT).mockResolvedValue({ data: { postId: "p2", pinnedUntil: "2027-01-19T10:00:00Z", replaced: null } } as never);
+    wrap(<TeamPinMenu post={post} isPost />);
+    fireEvent.click(await screen.findByRole("button", { name: "More for this post" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Pin to the top for 7 days" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/admin/community/posts/{postId}/team-pin", { params: { path: { postId: "p2" } }, body: {} }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pinned to the top until Tue 19 Jan 2027.",
+      expect.objectContaining({ duration: 10_000, action: expect.objectContaining({ label: "Undo" }) })));
+    cleanup();
+    wrap(<TeamPinMenu post={post} isPost={false} />);
+    expect(screen.queryByRole("button", { name: "More for this post" })).toBeNull();
+    cleanup();
+    admin = false;
+    wrap(<TeamPinMenu post={post} isPost />);
+    expect(screen.queryByRole("button", { name: "More for this post" })).toBeNull();
+  });
+
+  it("asks before replacing another pin, naming whose post stops being pinned, and Undo puts that one back", async () => {
+    current({ postId: "p1", pinnedUntil: "2027-01-12T10:00:00Z", author: { displayName: "Ana Silva" }, excerpt: "Kit list for Saturday…" });
+    vi.mocked(api.PUT).mockResolvedValue({ data: { postId: "p2", pinnedUntil: "2027-01-19T10:00:00Z",
+      replaced: { postId: "p1", pinnedUntil: "2027-01-12T10:00:00Z" } } } as never);
+    wrap(<TeamPinMenu post={post} isPost />);
+    fireEvent.click(await screen.findByRole("button", { name: "More for this post" }));
+    await waitFor(() => expect(api.GET).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Pin to the top for 7 days" }));
+    const dialog = await screen.findByRole("alertdialog").catch(() => screen.findByRole("dialog"));
+    expect(within(dialog).getByRole("heading", { name: "Replace the pinned post?" })).toBeTruthy();
+    expect(within(dialog).getByText(/Ana Silva's post “Kit list for Saturday…” stops being pinned\. This post stays at the top until/)).toBeTruthy();
+    expect(api.PUT).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pin this one" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const options = vi.mocked(toast.success).mock.calls[0]![1] as unknown as { action: { onClick: () => void } };
+    options.action.onClick();
+    await waitFor(() => expect(api.PUT).toHaveBeenLastCalledWith("/api/admin/community/posts/{postId}/team-pin",
+      { params: { path: { postId: "p1" } }, body: { until: "2027-01-12T10:00:00Z" } }));
+  });
+
+  it("unpins the pinned post, with Undo", async () => {
+    current({ postId: "p2", pinnedUntil: "2027-01-19T10:00:00Z", author: { displayName: "Omar" }, excerpt: "Welcome week" });
+    vi.mocked(api.DELETE).mockResolvedValue({} as never);
+    wrap(<TeamPinMenu post={post} isPost />);
+    fireEvent.click(await screen.findByRole("button", { name: "More for this post" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Unpin" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/community/posts/{postId}/team-pin", { params: { path: { postId: "p2" } } }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Unpinned.", expect.objectContaining({ duration: 10_000 })));
+  });
+});
+
+describe("the pinned post's line (TP-1's seam)", () => {
+  it("says it's from the Clubroom team once the feed sends teamPinnedUntil, with until when for admins only", () => {
+    wrap(<TeamPinLabel post={post} />);
+    expect(screen.queryByText(/From the Clubroom team/)).toBeNull();                // today's feed: no field, no line
+    cleanup();
+    wrap(<TeamPinLabel post={{ ...post, teamPinnedUntil: "2027-01-19T10:00:00Z" } as CommunityPost} />);
+    expect(screen.getByText("From the Clubroom team · until Tue 19 Jan 2027")).toBeTruthy();
+    cleanup();
+    admin = false;
+    wrap(<TeamPinLabel post={{ ...post, teamPinnedUntil: "2027-01-19T10:00:00Z" } as CommunityPost} />);
+    expect(screen.getByText("From the Clubroom team")).toBeTruthy();
+  });
+});
