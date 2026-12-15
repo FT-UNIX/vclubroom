@@ -1,7 +1,9 @@
 import { LockIcon } from "lucide-react";
 import { NoResults } from "@/shared/ui/NoResults";
-import { useId, useState, useEffect } from "react";
-import { useOutletContext } from "@/shared/navigation";
+import { useId, useRef, useState, useEffect } from "react";
+import { useOutletContext, useSearchParams } from "@/shared/navigation";
+import { focusAfterRowRemoval } from "@/shared/lib/focusAfterRowRemoval";
+import { cn } from "@/shared/lib/utils";
 import { toast } from "sonner";
 import { ApiError, failureLine } from "@/shared/api/errors";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
@@ -42,7 +44,17 @@ export function MembersPage() {
   const [text, setText] = useState("");
   const query = useDebounce(text, 300);
   const { data: membership } = useMyMembership(clubId);
-  const membersQuery = useMembers(clubId, query);
+  // CM2-2 (#1079): the Role filter, by the role's name in the address (/members?role=moderator, from a settings row)
+  const [params, setParams] = useSearchParams();
+  const { data: clubRoles } = useRoles(clubId, !!membership?.member);
+  const roleParam = (params.get("role") ?? "").toLowerCase();
+  const role = roleParam ? clubRoles?.find((r) => (r.name ?? "").toLowerCase() === roleParam) : undefined;
+  const chooseRole = (name: string) => setParams((p) => { if (name) p.set("role", name.toLowerCase()); else p.delete("role"); return p; }, { replace: true });
+  const membersQuery = useMembers(clubId, query, role?.id);
+  const list = useRef<HTMLUListElement>(null);
+  const headingId = useId();
+  // PT-2: a confirmed removal moves focus to the next row's first action, else the heading
+  const removed = (member: Member | null) => focusAfterRowRemoval(list.current, member?.userId ?? "", () => document.getElementById(headingId));
   const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = membersQuery;
   const [removing, setRemoving] = useState<Member | null>(null);
   const [blocking, setBlocking] = useState<Member | null>(null);
@@ -65,11 +77,14 @@ export function MembersPage() {
   /** Why a manager sees no buttons on a row (R2C-1, CS-U1): someone who can do more, or as much. */
   const hint = (member: Member) => {
     if (!(canAssign || canRemove) || member.owner || member.userId === me?.id || membership?.owner || !roles) return null;
-    if (removable(member) || assignable(member)) return null;
-    // the checklist's level line (MEMBER_ABOVE_YOU's words), so the card says why before anyone presses
-    return withinMine(member)
-      ? `${(member.displayName ?? member.login ?? "They").split(" ")[0]} has the same powers as you, so only an owner can change their roles or remove them.`
-      : "Has powers you don't have";
+    const first = (member.displayName ?? member.login ?? "They").split(" ")[0];
+    const noRoles = canAssign && !assignable(member);
+    const noRemove = canRemove && !removable(member);
+    if (!noRoles && !noRemove) return null;
+    if (!withinMine(member)) return removable(member) || assignable(member) ? null : "Only an owner can change them";
+    // CM2-2 with the split flags (#1519): the line names only what an owner has to do
+    const what = noRoles && noRemove ? "change their roles or remove them" : noRoles ? "change their roles" : "remove them";
+    return `${first} has the same powers as you, so only an owner can ${what}.`;
   };
   const members = data?.pages.flatMap((page) => page.items ?? []) ?? [];
   const total = data?.pages[0]?.totalElements ?? 0;
@@ -81,18 +96,46 @@ export function MembersPage() {
   }
   return (
     <>
-      <PageHeader level={2} title="Members" description={data ? `${total} ${total === 1 ? "member" : "members"}${query.trim() ? " found" : ""}` : undefined} />
-      <Input type="search" aria-label="Search members" placeholder="Name or login…" className="mb-4 max-w-sm"
-             value={text} onChange={(event) => setText(event.target.value)} />
+      <PageHeader level={2} title="Members" headingId={headingId} description={data ? `${total} ${total === 1 ? "member" : "members"}${query.trim() ? " found" : ""}` : undefined} />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Input type="search" aria-label="Search members" placeholder="Name or login…" className="max-w-sm"
+               value={text} onChange={(event) => setText(event.target.value)} />
+        {!!clubRoles?.length && (
+          // CM2-2 (#1079): "Role" beside the search; on phones a chip row
+          <label className="hidden items-center gap-2 text-sm sm:flex">
+            Role
+            <select className="h-9 rounded-md border bg-background px-2" value={role?.name?.toLowerCase() ?? ""} onChange={(e) => chooseRole(e.target.value)}>
+              <option value="">All roles</option>
+              {clubRoles.map((r) => <option key={r.id} value={(r.name ?? "").toLowerCase()}>{r.name}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      {!!clubRoles?.length && (
+        <div role="group" aria-label="Role" className="mb-4 flex gap-2 overflow-x-auto sm:hidden">
+          {[{ id: "", name: "All roles" }, ...clubRoles].map((r) => {
+            const on = r.id ? role?.id === r.id : !role;
+            return (
+              <Button key={r.id || "all"} type="button" size="sm" variant={on ? "secondary" : "outline"} aria-pressed={on}
+                      className={cn("shrink-0 rounded-full pointer-coarse:h-11")} onClick={() => chooseRole(r.id ? r.name ?? "" : "")}>
+                {r.name}
+              </Button>
+            );
+          })}
+        </div>
+      )}
       {isPending ? (
         <Skeleton className="h-40" aria-hidden="true" />
-      ) : failedLoad(membersQuery, "the members") ?? (members.length === 0 ? (
+      ) : failedLoad(membersQuery, "the members") ?? (members.length === 0 && role && !query.trim() ? (
+        <EmptyState title={`Nobody in ${isolate(club.name ?? "the club")} has the ${isolate(role.name)} role.`}
+                    action={<Button variant="outline" size="sm" onClick={() => chooseRole("")}>Show all members</Button>} />
+      ) : members.length === 0 ? (
         <NoResults query={text} onClear={() => setText("")}
                    wider={text.trim().length >= 2 ? { label: `Search everyone for “${text.trim()}”`, to: `/people/discover?q=${encodeURIComponent(text.trim())}` } : undefined} />
       ) : (
-        <ul aria-label="Members" className="divide-y rounded-xl border">
+        <ul ref={list} aria-label="Members" className="divide-y rounded-xl border">
           {members.map((member) => (
-            <li key={member.userId} className="flex flex-wrap items-center gap-3 p-3">
+            <li key={member.userId} data-row-key={member.userId} className="flex flex-wrap items-center gap-3 p-3">
               <ClubAvatar name={member.displayName ?? ""} url={member.avatarUrl} size="sm" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm">
@@ -108,12 +151,12 @@ export function MembersPage() {
               {hint(member) && <span className="text-xs text-muted-foreground">{hint(member)}</span>}
               {assignable(member) && (
                 <Button variant="ghost" size="sm" aria-label={`Roles of ${isolate(member.displayName)}`} onClick={() => setAssigning(member)}>
-                  Roles
+                  Roles…
                 </Button>
               )}
               {removable(member) && (
                 <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(member.displayName)}`} onClick={() => setRemoving(member)}>
-                  Remove
+                  Remove…
                 </Button>
               )}
               {removable(member) && (
@@ -133,8 +176,8 @@ export function MembersPage() {
           </Button>
         </div>
       )}
-      <RemoveMemberDialog clubId={clubId} clubName={club.name} member={removing} onClose={() => setRemoving(null)} />
-      <BlockMemberDialog clubId={clubId} clubName={club.name} member={blocking} onClose={() => setBlocking(null)} />
+      <RemoveMemberDialog clubId={clubId} clubName={club.name} member={removing} onClose={() => setRemoving(null)} onRemoved={() => removed(removing)} />
+      <BlockMemberDialog clubId={clubId} clubName={club.name} member={blocking} onClose={() => setBlocking(null)} onRemoved={() => removed(blocking)} />
       {assigning && (
         <AssignRolesDialog clubId={clubId} member={assigning} held={new Set(membership?.permissions ?? [])}
                            onClose={() => setAssigning(null)} />
@@ -143,11 +186,12 @@ export function MembersPage() {
   );
 }
 
-function BlockMemberDialog({ clubId, clubName, member, onClose }: {
+function BlockMemberDialog({ clubId, clubName, member, onClose, onRemoved }: {
   clubId: string;
   clubName?: string;
   member: Member | null;
   onClose: () => void;
+  onRemoved?: () => void;
 }) {
   const block = useBlockMember(clubId);
   const queryClient = useQueryClient();
@@ -158,7 +202,7 @@ function BlockMemberDialog({ clubId, clubName, member, onClose }: {
                    description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
                    confirmLabel="Remove and block"
                    onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal })
-                     .then(() => { toast.success(`${isolate(shown?.displayName)} was removed and blocked.`); }, refreshIfAbove(queryClient, clubId))} />
+                     .then(() => { toast.success(`${isolate(shown?.displayName)} was removed and blocked.`); onRemoved?.(); }, refreshIfAbove(queryClient, clubId))} />
   );
 }
 
@@ -174,11 +218,12 @@ const REMOVAL_REASONS = [
  * The choice says what it means right under it, and that they'll see it; a moderation removal turns off their invite
  * links and makes them ask to join again.
  */
-function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
+function RemoveMemberDialog({ clubId, clubName, member, onClose, onRemoved }: {
   clubId: string;
   clubName?: string;
   member: Member | null;
   onClose: () => void;
+  onRemoved?: () => void;
 }) {
   const remove = useRemoveMember(clubId);
   const queryClient = useQueryClient();
@@ -202,7 +247,7 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
                    onConfirm={() => remove.mutateAsync({
                      userId: member?.userId ?? "",
                      removal: { moderation: chosen?.moderation ?? true, reason: chosen?.label },
-                   }).then(() => { toast.success(`${isolate(shown?.displayName)} was removed.`); setWhy(null); }, refreshIfAbove(queryClient, clubId))}>
+                   }).then(() => { toast.success(`${isolate(shown?.displayName)} was removed.`); setWhy(null); onRemoved?.(); }, refreshIfAbove(queryClient, clubId))}>
       <RadioFieldset legend="Why?" value={why} id={whyId} onValueChange={(next) => { setWhy(next as string); setMissing(false); }}
                      aria-invalid={missing || undefined} aria-describedby={missing ? `${whyId}-missing` : chosen ? `${whyId}-means` : undefined}>
         {REMOVAL_REASONS.map((r) => <RadioOption key={r.value} value={r.value} label={r.label} />)}
