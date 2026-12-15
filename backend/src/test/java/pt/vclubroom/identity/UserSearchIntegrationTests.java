@@ -1,5 +1,7 @@
 package pt.vclubroom.identity;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import static pt.vclubroom.TestRequests.xsrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.hamcrest.Matchers.contains;
@@ -40,6 +42,9 @@ class UserSearchIntegrationTests {
 
     @Autowired
     TransactionTemplate tx;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private final UUID me = UUID.randomUUID();
     private String prefix;
@@ -85,6 +90,30 @@ class UserSearchIntegrationTests {
             .andExpect(jsonPath("$[*].login", org.hamcrest.Matchers.hasItems(prefix + "ada", prefix + "bob")));
     }
 
+    /**
+     * #1629 (SE-1): the exact person first, then a display name with a word that starts with it, even among 25 others that
+     * only contain it; someone who blocked me never takes a place before the limit; "@name" finds name.
+     */
+    @Test
+    void theExactPersonComesFirstAndABlockTakesNoPlace() throws Exception {
+        String token = "q" + TestRequests.suffix();
+        User viewer = saved(prefix + "view", "Viewer");
+        for (int i = 0; i < 25; i++) {
+            saved("z" + TestRequests.suffix() + i, "Ab" + token + "cd " + i);              // contains it: last
+        }
+        User costa = saved("c" + TestRequests.suffix(), Character.toUpperCase(token.charAt(0)) + token.substring(1) + " Costa");
+        User exact = saved(token, "Someone Else");
+        User blocker = saved(token + "blk", "Blocks Me");                                 // a name prefix: would rank 2nd
+        mvc.perform(put("/api/me/blocks/{id}", viewer.id()).with(user(blocker.id(), false)).with(xsrf(mvc)))
+            .andExpect(status().isNoContent());
+        mvc.perform(get("/api/users").param("query", "@" + token).param("limit", "20").with(user(viewer.id(), false)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(20)))
+            .andExpect(jsonPath("$[0].id").value(exact.id().toString()))
+            .andExpect(jsonPath("$[1].id").value(costa.id().toString()))
+            .andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(blocker.id().toString()))));
+    }
+
     @Test
     void oneLetterFindsNobody() throws Exception {
         mvc.perform(get("/api/users").param("query", "a").with(user(me, false)))
@@ -95,9 +124,16 @@ class UserSearchIntegrationTests {
     void oneUserByIdAndVisitorsMustLogIn() throws Exception {
         mvc.perform(get("/api/users/{id}", ada.id()).with(user(me, false)))
             .andExpect(jsonPath("$.login").value(prefix + "ada"));
-        mvc.perform(get("/api/users/{id}", UUID.randomUUID()).with(user(me, false)))
+        String missing = mvc.perform(get("/api/users/{id}", UUID.randomUUID()).with(user(me, false)))
             .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+            .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"))
+            .andExpect(jsonPath("$.detail").value("This profile isn't available.")).andReturn().getResponse().getContentAsString();
+        // #1630 (PF-1): an account merged away, by its id, answers exactly as a missing one
+        User merged = saved(prefix + "old", "Old Account");
+        jdbc.update("update identity.users set merged_into = ? where id = ?", ada.id(), merged.id());
+        String away = mvc.perform(get("/api/users/{id}", merged.id()).with(user(me, false)))
+            .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        assertThat(away.replaceAll("\"instance\":\"[^\"]*\"", "")).isEqualTo(missing.replaceAll("\"instance\":\"[^\"]*\"", ""));
         mvc.perform(get("/api/users").param("query", prefix))
             .andExpect(status().isUnauthorized());
     }
