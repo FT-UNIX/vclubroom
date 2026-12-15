@@ -23,4 +23,17 @@ for f in $(comm -13 <(list "$main" | sort) <(list "$head" | sort)); do
         echo "ok   V$v"
     fi
 done
+# #598: expand-only while a rollback to a release with Java is possible (check-expand-only.py says what that rules out).
+until_date=$(git show "$head:.github/java-rollback-until" 2>/dev/null | grep -Ev '^\s*(#|$)' | head -1 | tr -d '[:space:]')
+if [ "$until_date" = open ] || [[ "$until_date" > "$(date -u +%F)" ]] || [ "$until_date" = "$(date -u +%F)" ]; then
+    new=$(comm -13 <(list "$main" | sort) <(list "$head" | sort))
+    if [ -n "$new" ]; then
+        tmp=$(mktemp -d)
+        for f in $new; do mkdir -p "$tmp/$(dirname "$f")"; git show "$head:$f" > "$tmp/$f"; done
+        (cd "$tmp" && python3 -I "$OLDPWD/.github/scripts/check-expand-only.py" $new) || fail=1
+        rm -rf "$tmp"
+    fi
+else
+    echo "Java rollback window ended ($until_date): contract migrations allowed"
+fi
 exit $fail
