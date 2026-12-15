@@ -1,4 +1,5 @@
 import "@/app/theme.css";
+import "./fonts.css";
 import { dehydrate, QueryClient } from "@tanstack/react-query";
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
@@ -12,6 +13,7 @@ import { getMe } from "../server/session";
 import { shellCounts } from "../server/shell";
 import { Providers } from "./providers";
 import { Shell } from "./shell";
+import { displayFont } from "./fonts";
 
 // D1: the document renders per request, so Next can give every inline script the request's nonce (proxy.ts)
 export const instant = false;
@@ -67,7 +69,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   if (me) state.queries.push(...(await shellCounts()).queries);
   return (
     // theme-init.js may still switch the class before React hydrates: not a mismatch to report
-    <html lang="en" className={dark ? "dark" : undefined} suppressHydrationWarning>
+    <html lang="en" className={dark ? `dark ${displayFont.variable}` : displayFont.variable} suppressHydrationWarning>
       {/* Before the first paint. A file, not inline, so it needs no nonce. */}
       <head><script src="/theme-init.js" /></head>
       <body>

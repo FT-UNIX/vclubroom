@@ -283,7 +283,7 @@ export function ChatThread<M extends ThreadMessage>({
   ) : null;
 
   return (
-    <ChatView label={label} header={header} footer={footer} hideTabsOnPhone={hideTabsOnPhone}
+    <ChatView label={label} header={header} footer={footer} hideTabsOnPhone={hideTabsOnPhone} waiting={!!loading}
               scrollRef={scroll.scrollRef} scrollProps={{ ...scrollProps, onScroll: scroll.onScroll }}
               overlay={<>
                 <NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />

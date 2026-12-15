@@ -45,7 +45,8 @@ export function AppLayout() {
       return (
       // TL-07/09 (#1089): a short screen can't hold a chat in one fixed frame (top bar, headers, composer); there the
       // frame grows with it and the page scrolls, so the composer is always reachable
-      <div className={cn("flex flex-col bg-background", chat
+      // NS-1 (#1728): data-app-frame and data-app-main let theme.css give a chat its frame before React knows of it
+      <div data-app-frame="" className={cn("flex flex-col bg-background", chat
         ? "h-[var(--vv-height,100dvh)] overflow-hidden short:h-auto short:min-h-[var(--vv-height,100dvh)] short:overflow-visible" : "min-h-svh",
                          tabs && "pb-[calc(var(--bottom-tabs-height)+var(--sa-bottom))] lg:pb-0")}>
         {/* E57-S08: the first thing Tab reaches, past the top bar to the page */}
@@ -110,7 +111,7 @@ export function AppLayout() {
         <UpdateBar />
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
-        <main id="main" tabIndex={-1} className={cn("outline-hidden", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
+        <main id="main" data-app-main="" tabIndex={-1} className={cn("outline-hidden", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
           <SessionEndedBanner />
           <SettleKeptForms />
           {/* Home places them among its cards (LY-8, #1208); every other page shows them on top. PW-B (#1074): never
@@ -118,7 +119,7 @@ export function AppLayout() {
           {live && location.pathname !== "/" && !chat && <OwnershipInvitations />}
           <Outlet />
         </main>
-        {!chat && <SiteFooter />}
+        {!chat && <div data-site-footer="" className="contents"><SiteFooter /></div>}
         {/* Phones, in a conversation: it takes the whole screen (the mockup), so no tab bar, and toasts sit at the bottom */}
         {tabs && <BottomTabs live={live} />}
       </div>

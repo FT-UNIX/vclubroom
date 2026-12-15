@@ -132,7 +132,18 @@ export function MembersPage() {
         </div>
       )}
       {isPending ? (
-        <Skeleton className="h-40" aria-hidden="true" />
+        // #1728 (CLS): rows of a member row's own height (avatar, name, the Joined line), so the list arriving moves nothing
+        <ul aria-hidden="true" className="divide-y rounded-xl border">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="flex items-center gap-3 p-3">
+              <Skeleton className="size-6 shrink-0 rounded-full" />
+              <div className="flex-1">
+                <Skeleton className="my-0.5 h-4 w-40 max-w-full" />{/* the name's 20 px line */}
+                <Skeleton className="my-0.5 h-3 w-28 max-w-full" />{/* the Joined line's 16 px */}
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : failedLoad(membersQuery, "the members") ?? (members.length === 0 && role && !query.trim() ? (
         <EmptyState title={`Nobody in ${isolate(club.name ?? "the club")} has the ${isolate(role.name)} role.`}
                     action={<Button variant="outline" size="sm" onClick={() => chooseRole("")}>Show all members</Button>} />
