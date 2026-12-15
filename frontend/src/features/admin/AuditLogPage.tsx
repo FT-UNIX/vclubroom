@@ -50,7 +50,8 @@ export const WORDS: Record<string, string> = {
   EMOJI_REMOVED: "Emoji removed",
   FORTY_TWO_NO_PRIMARY_CAMPUS: "42 login with no main campus",
   PROFILE_PICTURE_REMOVED: "Profile picture removed",
-  REPORT_HANDLED: "Report handled",
+  // a report decision is recorded as REPORT_{outcome}: ACTIONED (AL-1's "handled") or DISMISSED
+  REPORT_ACTIONED: "Report handled",
   REPORT_DISMISSED: "Report dismissed",
   // recorded but not in the table yet: drafted in its style (TO REVIEW)
   ADMIN_SETUP_ACCOUNT: "First admin's account set up",
