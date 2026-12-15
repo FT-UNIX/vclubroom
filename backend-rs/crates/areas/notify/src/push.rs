@@ -372,46 +372,11 @@ pub async fn queue(
     if crate::hidden::gone(conn, draft.kind, &draft.data, &draft.dedup_key).await? {
         return Ok(0);
     }
-    let neutral_title = match crate::hidden::title(conn, draft, actor).await? {
-        crate::hidden::Said::Gone => return Ok(0),
-        crate::hidden::Said::Title(title) => Some(title),
-        crate::hidden::Said::Keep => None,
-    };
-    let icon = match actor {
-        Some(actor) => sqlx::query_scalar!("SELECT avatar_url FROM identity.users WHERE id = $1", actor)
-            .fetch_optional(&mut *conn)
-            .await?
-            .flatten(),
-        None => None,
-    };
+    let Some(said) = payloads_of(conn, rows, draft, actor, &hidden).await? else { return Ok(0) };
     let urgency = if draft.kind.security() || draft.kind.locked() { "high" } else { "normal" };
     let (mut ids, mut subscriptions, mut notifications, mut payloads) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (notification, recipient) in rows {
-        let hide = hidden.contains(recipient);
-        let body = if shows_request_title(draft.kind) {
-            request_title(draft, hide)
-        } else if crate::hidden::never_body(draft.kind) {
-            None
-        } else if hide {
-            hidden_body(draft)
-        } else {
-            draft.body.as_deref().map(first_chars)
-        };
-        let title = match &neutral_title {
-            Some(neutral) if hide || crate::hidden::always_quiet(draft.kind) => neutral.as_str(), // HR-8
-            _ => draft.title.as_str(),
-        };
-        let payload = json!({
-            "title": title,
-            "body": body,
-            "link": draft.link,
-            "tag": tag(draft.kind, &draft.data, *notification),
-            "icon": icon,
-            "renotify": renotify(draft.kind),
-            "type": draft.kind.name(),
-            "notificationId": notification,
-        });
+    for ((notification, recipient), payload) in rows.iter().zip(said) {
         for device in devices.iter().filter(|d| d.user_id == *recipient) {
             ids.push(Uuid::now_v7());
             subscriptions.push(device.id);
@@ -434,6 +399,99 @@ pub async fn queue(
     .await?;
     sqlx::query!("SELECT pg_notify($1, '')", CHANNEL).execute(&mut *conn).await?;
     Ok(ids.len())
+}
+
+/// Each row's push payload (`rows`' order), as its recipient's lock screen may show it; none when the thing it's about
+/// is gone (nothing is pushed).
+async fn payloads_of(
+    conn: &mut PgConnection,
+    rows: &[(Uuid, Uuid)],
+    draft: &Draft,
+    actor: Option<Uuid>,
+    hidden: &[Uuid],
+) -> Result<Option<Vec<serde_json::Value>>, sqlx::Error> {
+    let neutral_title = match crate::hidden::title(conn, draft, actor).await? {
+        crate::hidden::Said::Gone => return Ok(None),
+        crate::hidden::Said::Title(title) => Some(title),
+        crate::hidden::Said::Keep => None,
+    };
+    let icon = match actor {
+        Some(actor) => sqlx::query_scalar!("SELECT avatar_url FROM identity.users WHERE id = $1", actor)
+            .fetch_optional(&mut *conn)
+            .await?
+            .flatten(),
+        None => None,
+    };
+    let mut payloads = Vec::with_capacity(rows.len());
+    for (notification, recipient) in rows {
+        let hide = hidden.contains(recipient);
+        let body = if shows_request_title(draft.kind) {
+            request_title(draft, hide)
+        } else if crate::hidden::never_body(draft.kind) {
+            None
+        } else if hide {
+            hidden_body(draft)
+        } else {
+            draft.body.as_deref().map(first_chars)
+        };
+        let title = match &neutral_title {
+            Some(neutral) if hide || crate::hidden::always_quiet(draft.kind) => neutral.as_str(), // HR-8
+            _ => draft.title.as_str(),
+        };
+        payloads.push(json!({
+            "title": title,
+            "body": body,
+            "link": draft.link,
+            "tag": tag(draft.kind, &draft.data, *notification),
+            "icon": icon,
+            "renotify": renotify(draft.kind),
+            "type": draft.kind.name(),
+            "notificationId": notification,
+        }));
+    }
+    Ok(Some(payloads))
+}
+
+/// #1730: the pushes still waiting for these notices (said again in place: `(notification id, recipient)`) go with
+/// these words: the one alert isn't lost, and never says an old count. How many were changed.
+///
+/// # Errors
+/// A database error.
+pub async fn retitle_waiting(
+    conn: &mut PgConnection,
+    rows: &[(Uuid, Uuid)],
+    draft: &Draft,
+    actor: Option<Uuid>,
+) -> Result<u64, sqlx::Error> {
+    let ids: Vec<Uuid> = rows.iter().map(|(n, _)| *n).collect();
+    let waiting = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM notification.push_deliveries
+                         WHERE notification_id = ANY($1) AND sent_at IS NULL AND failed_at IS NULL) AS \"waiting!\"",
+        &ids
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if !waiting {
+        return Ok(0);
+    }
+    let recipients: Vec<Uuid> = rows.iter().map(|(_, r)| *r).collect();
+    let hidden: Vec<Uuid> = sqlx::query_scalar!(
+        "SELECT user_id FROM notification.settings WHERE user_id = ANY($1) AND NOT show_message_text",
+        &recipients
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let Some(payloads) = payloads_of(conn, rows, draft, actor, &hidden).await? else { return Ok(0) };
+    let done = sqlx::query!(
+        "UPDATE notification.push_deliveries d SET payload = u.payload
+         FROM UNNEST($1::uuid[], $2::jsonb[]) AS u(notification, payload)
+         WHERE d.notification_id = u.notification AND d.sent_at IS NULL AND d.failed_at IS NULL",
+        &ids,
+        &payloads
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected())
 }
 
 /// Why a test wasn't queued.
