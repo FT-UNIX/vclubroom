@@ -79,6 +79,8 @@ describe("NotificationBell", () => {
     const router = renderBell();
 
     fireEvent.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }, underLoad));
+    // NT-1 (#1070): the bell's body has two lines, not one cut line
+    expect((await screen.findByText("Bring a clock")).className).toContain("line-clamp-2");
     fireEvent.click(await screen.findByRole("menuitem", { name: /Friday blitz/ }));
 
     await waitFor(() => expect(router.location().pathname).toBe("/posts/p1"));

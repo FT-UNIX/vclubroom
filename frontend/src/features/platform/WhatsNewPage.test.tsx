@@ -57,6 +57,15 @@ describe("What's new (#1562, AN-6c)", () => {
     expect(await screen.findByRole("heading", { level: 3, name: "For admins" })).toBeTruthy();
   });
 
+  it("says what's loading while it loads, and its phone release picker is a 44 px target (KB-3)", async () => {
+    vi.mocked(api.GET).mockImplementation((() => new Promise(() => {})) as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/whats-new"><WhatsNewPage /></TestRouter></QueryClientProvider>);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Loading what's new…"), { timeout: 2000 });
+    cleanup();
+    renderPage(null);
+    expect((await screen.findByRole("combobox", { name: /Earlier releases/ })).className).toContain("min-h-11");
+  });
+
   it("lands on a release linked by its anchor, with focus on its header", async () => {
     renderPage(null, [], "/whats-new#v1-5-0");
     const header = await screen.findByRole("heading", { level: 2, name: /^1\.5\.0/ });
