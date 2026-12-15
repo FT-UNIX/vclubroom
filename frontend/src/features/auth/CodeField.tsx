@@ -50,7 +50,7 @@ export function CodeField({ id, label, recoveryLabel = "Recovery code", value, o
       {error && <p id={`${id}-error`} role="alert" className="text-sm font-medium text-destructive-ink">{error}</p>}
       <div className="flex flex-wrap justify-between gap-x-4 text-sm">
         {/* LT-3 (#1684): at large text the words wrap inside the card instead of running off it */}
-        <Button type="button" variant="link" className="h-auto min-h-11 max-w-full min-w-0 shrink justify-start px-0 text-left whitespace-normal" onClick={() => onRecovery(!recovery)}>
+        <Button type="button" variant="link" className="h-auto min-h-11 max-w-full min-w-0 shrink justify-start px-0 pointer-coarse:px-0 text-left whitespace-normal" onClick={() => onRecovery(!recovery)}>
           {recovery ? "Use a code from the app" : "Use a recovery code instead"}
         </Button>
         <Link to={lostTo} className="inline-flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:underline">

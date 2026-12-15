@@ -165,10 +165,10 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
     return (
       // LT-9 (PT-8b, #1722): at large text the title goes under the logo, whole, never clamped
       <header className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-1.5 max-lg:large-text:flex-wrap">
-        <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} shape="square" />
+        <span className="contents max-lg:large-text:hidden"><ClubAvatar name={club.name ?? ""} url={club.avatarUrl} shape="square" /></span>
         <div className="flex min-w-0 flex-1 items-baseline gap-3 max-lg:large-text:order-last max-lg:large-text:basis-full max-lg:large-text:flex-wrap">
           {/* CL-3: a long name gets two lines before it's cut (at large text, all of them) */}
-          <h1 data-club-title tabIndex={-1} className="line-clamp-2 text-lg leading-snug font-semibold break-words outline-hidden large-text:line-clamp-none">{club.name}</h1>
+          <h1 data-club-title tabIndex={-1} title={club.name} className="line-clamp-2 text-lg leading-snug font-semibold break-words outline-hidden max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{club.name}</h1>
           {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           <MemberLine club={club} />
         </div>

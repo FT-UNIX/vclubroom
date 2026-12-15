@@ -44,7 +44,7 @@ export function AdminSetupGate({ onDone, firstRun = false, soleAdmin = false }: 
               reset two-factor login.
             </p>
           )}
-          <Button variant="link" className="h-auto px-0 text-muted-foreground" onClick={signOut}>Log out</Button>
+          <Button variant="link" className="h-auto px-0 pointer-coarse:px-0 text-muted-foreground" onClick={signOut}>Log out</Button>
         </CardContent>
       </Card>
     </div>

@@ -105,7 +105,7 @@ export function Comments({ post, target, onTargetGone }: { post: Post; target?: 
                                 onSend={(body, clear) => send(body, comment.id, clear)} />
                   </div>
                 ) : (
-                  <Button variant="link" size="sm" className={cn(HIT_AREA_44, "h-auto px-0")} onClick={() => setReplyTo(comment.id ?? null)}
+                  <Button variant="link" size="sm" className={cn(HIT_AREA_44, "h-auto px-0 pointer-coarse:px-0")} onClick={() => setReplyTo(comment.id ?? null)}
                           // PT-6: after Cancel, focus goes back to the Reply that opened the box
                           ref={(button) => { if (button && refocus.current === comment.id) { refocus.current = null; button.focus(); } }}>Reply</Button>
                 ))}
@@ -173,8 +173,8 @@ function UserComment({ headId, comment, readOnly, onDeleteOwn }: { headId?: stri
             <div className="flex flex-wrap items-center gap-2">
               <Reactions target={{ kind: "comment", id: comment.id ?? "", postId }}
                          counts={comment.reactionCounts} mine={comment.myReactions} readOnly={readOnly} />
-              {comment.canEdit && <Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => setEditing(true)}>Edit</Button>}
-              {comment.canDelete && <Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => (comment.canEdit && onDeleteOwn ? onDeleteOwn() : setDeleting(true))}>{comment.canEdit ? "Delete" : "Remove…"}</Button>}
+              {comment.canEdit && <Button variant="link" size="sm" className="h-auto px-0 pointer-coarse:px-0 text-muted-foreground" onClick={() => setEditing(true)}>Edit</Button>}
+              {comment.canDelete && <Button variant="link" size="sm" className="h-auto px-0 pointer-coarse:px-0 text-muted-foreground" onClick={() => (comment.canEdit && onDeleteOwn ? onDeleteOwn() : setDeleting(true))}>{comment.canEdit ? "Delete" : "Remove…"}</Button>}
               {!comment.canEdit && comment.id && <ReportButton targetType="COMMENT" targetId={comment.id} />}
             </div>
           </>
