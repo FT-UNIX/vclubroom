@@ -141,6 +141,8 @@ class RoleIntegrationTests {
         String role = createRole(founder, "Helpers", "\"CONTENT_MODERATE\"");
         assign(founder, ada, role).andExpect(status().isOk());
         assign(founder, bob, role).andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThat(events.stream(pt.vclubroom.membership.events.MemberRolesChanged.class))
+            .allSatisfy(e -> org.assertj.core.api.Assertions.assertThat(e.gained()).containsExactly("Helpers"));   // LM-4
 
         send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/clubs/{id}/roles/{roleId}", clubId, role),
             founder, "{\"permissions\":[\"CONTENT_MODERATE\",\"EVENT_MANAGE\"]}").andExpect(status().isOk());
@@ -155,6 +157,17 @@ class RoleIntegrationTests {
             .containsExactlyInAnyOrder(ada, bob);
         org.assertj.core.api.Assertions.assertThat(told).allSatisfy(e ->
             org.assertj.core.api.Assertions.assertThat(e.roleIds()).doesNotContain(UUID.fromString(role)));
+        org.assertj.core.api.Assertions.assertThat(told).allSatisfy(e ->
+            org.assertj.core.api.Assertions.assertThat(e.lost()).containsExactly("Helpers"));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ada, false)))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                "$.items[?(@.type == 'CLUB_ROLES_CHANGED')].title", org.hamcrest.Matchers.hasItems(
+                    org.hamcrest.Matchers.startsWith("You now have the Helpers role in Chess "),
+                    org.hamcrest.Matchers.startsWith("You no longer have the Helpers role in Chess "))))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                "$.items[?(@.type == 'CLUB_ROLES_CHANGED')].body",
+                org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.allOf(org.hamcrest.Matchers.endsWith(" changed your roles."),
+                    org.hamcrest.Matchers.not(org.hamcrest.Matchers.startsWith("Someone")))))));   // #1070 (LM-4): the people rule
     }
 
     @Test
