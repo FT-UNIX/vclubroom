@@ -111,6 +111,17 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("keeps Log in focusable and says it's logging in while it works; a second press sends nothing (FR-1, #1702)", async () => {
+    renderLogin();
+    vi.mocked(api.POST).mockImplementation((() => new Promise(() => {})) as never);       // still logging in
+    submit("ana", "a-long-password");
+    const button = await screen.findByRole("button", { name: "Logging in…" });
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(button);
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
   it("validates the form before calling the API", async () => {
     renderLogin();
     fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));

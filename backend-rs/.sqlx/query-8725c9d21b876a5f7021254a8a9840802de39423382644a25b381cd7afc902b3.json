@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification.notifications SET body = $2 WHERE dedup_key = $1 AND body IS DISTINCT FROM $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8725c9d21b876a5f7021254a8a9840802de39423382644a25b381cd7afc902b3"
+}
