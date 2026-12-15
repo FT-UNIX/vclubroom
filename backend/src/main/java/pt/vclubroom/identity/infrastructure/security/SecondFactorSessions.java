@@ -111,6 +111,7 @@ public class SecondFactorSessions {
         session.setAttribute(AUTH_TIME, now);
         session.setAttribute(AMR, amr);
         session.setAttribute(SessionClockFilter.STARTED, now);
+        session.removeAttribute(SessionClockFilter.CLOCK_FROM);        // a new sign-in: one clock again (#618)
         session.setAttribute(SessionClockFilter.LAST_ACTIVE, now);
         String agent = request.getHeader("User-Agent");
         session.setAttribute(pt.vclubroom.identity.application.SessionRevocationService.USER_AGENT,
