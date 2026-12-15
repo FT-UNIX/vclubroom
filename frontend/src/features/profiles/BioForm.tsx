@@ -22,7 +22,7 @@ export function BioForm({ login }: { login: string }) {
   const tooLong = textLength(bio.trim()) > MAX;
   const [long, setLong] = useState(false);                 // PP-1: tried to save over the limit
   // #1704 (PT-31): if the server counts it over its limit anyway, the same line at the field, keeping the text
-  const failures = useFieldFailures({ words: { bio: { tooLong: overLimitError(textLength(bio.trim()), MAX) ?? `Use at most ${MAX} characters.` } }, ids: { bio: "bio" } });
+  const failures = useFieldFailures({ words: { bio: { tooLong: overLimitError(textLength(bio.trim()), MAX) ?? `Use ${MAX.toLocaleString("en")} characters or fewer.` } }, ids: { bio: "bio" } });
   const bioError = long && tooLong ? overLimitError(textLength(bio.trim()), MAX) : failures.errors.bio;
   // EF-1c (#1582): what's typed survives logging back in
   useUnsaved("bio", bio !== saved, { snapshot: () => bio, restore: (value) => setBio(String(value)) });

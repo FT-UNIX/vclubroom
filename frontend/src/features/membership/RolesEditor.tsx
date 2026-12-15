@@ -137,7 +137,7 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
   const [noName, setNoName] = useState(false);
   // #1674 (RG-1), #1704: a name the server refuses is said at the field, never "Someone changed this"
   const failures = useFieldFailures({
-    words: { name: { required: "Give the role a name.", tooLong: "Use at most 40 characters." } },
+    words: { name: { required: "Give the role a name.", tooLong: "Use 40 characters or fewer." } },
     codes: { ROLE_NAME_TAKEN: ["name", "There's already a role with this name."] },
     ids: { name: "role-name" },
   });

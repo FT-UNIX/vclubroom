@@ -46,10 +46,10 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   // #1704: what the server refuses is said under the composer, keeping the text and pictures
   const fieldId = useId();
   const failures = useFieldFailures({
-    words: { body: { required: "Write something or add a picture.", tooLong: `Use at most ${MAX_LENGTH} characters.` }, mediaIds: {}, topicId: {} },
+    words: { body: { required: "Write something or add a picture.", tooLong: `Use ${MAX_LENGTH.toLocaleString("en")} characters or fewer.` }, mediaIds: {}, topicId: {} },
     codes: {
       COMMUNITY_POST_EMPTY: ["body", "Write something or add a picture."],
-      COMMUNITY_POST_TOO_LONG: ["body", `Use at most ${MAX_LENGTH} characters.`],
+      COMMUNITY_POST_TOO_LONG: ["body", `Use ${MAX_LENGTH.toLocaleString("en")} characters or fewer.`],
       COMMUNITY_TOO_MANY_IMAGES: ["mediaIds", `A post can have up to ${MAX_IMAGES} pictures.`],
       COMMUNITY_TOPIC_INVALID: ["topicId", "Choose a topic."],
     },

@@ -50,10 +50,10 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const creator = !!meId && conversation.createdBy === meId;
   // #1704 (PT-31): a name or description the server finds too long is said at its field, keeping the text
   const failures = useFieldFailures({
-    words: { title: { tooLong: "Use at most 80 characters." }, description: { tooLong: "Use at most 200 characters." } },
+    words: { title: { tooLong: "Use 80 characters or fewer." }, description: { tooLong: "Use 200 characters or fewer." } },
     codes: {
-      CONVERSATION_TITLE_INVALID: ["title", "Use at most 80 characters."],
-      CONVERSATION_DESCRIPTION_INVALID: ["description", "Use at most 200 characters."],
+      CONVERSATION_TITLE_INVALID: ["title", "Use 80 characters or fewer."],
+      CONVERSATION_DESCRIPTION_INVALID: ["description", "Use 200 characters or fewer."],
     },
     ids: { title: "group-title", description: "group-description" },
   });

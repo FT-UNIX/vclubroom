@@ -148,7 +148,7 @@ export function CampusGroupsPage() {
         const [noName, setNoName] = useState(false);                     // #1702 (PT-30): said at the field
         // #1704, #1674 (RG-1): what the server refuses is said at its field, never "Someone changed this"
         const failures = useFieldFailures({
-          words: { name: { required: "Give the group a name.", tooLong: "Use at most 80 characters." }, description: { tooLong: "Use at most 500 characters." } },
+          words: { name: { required: "Give the group a name.", tooLong: "Use 80 characters or fewer." }, description: { tooLong: "Use 500 characters or fewer." } },
           codes: { GROUP_NAME_TAKEN: ["name", "There's already a group with this name."] },
           ids: { name: "campus-group-name", description: "campus-group-description" },
         });

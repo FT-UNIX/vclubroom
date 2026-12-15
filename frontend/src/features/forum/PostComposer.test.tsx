@@ -62,7 +62,7 @@ describe("PostComposer", () => {
     const box = screen.getByRole("textbox", { name: "Write a post" }) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: "A long post" } });
     fireEvent.click(postButton());
-    expect(await screen.findByText("Use at most 20,000 characters.")).toBeTruthy();
+    expect(await screen.findByText("Use 20,000 characters or fewer.")).toBeTruthy();
     expect(box.value).toBe("A long post");
     expect(box.getAttribute("aria-invalid")).toBe("true");
   });

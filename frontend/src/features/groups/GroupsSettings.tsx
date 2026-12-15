@@ -41,7 +41,7 @@ export function GroupsSettings() {
   const [deleting, setDeleting] = useState<ClubGroup | null>(null);
   // #1704, #1674 (RG-1): a name the server refuses is said at the field, never "Someone changed this"
   const failures = useFieldFailures({
-    words: { name: { required: "Give the group a name.", tooLong: "Use at most 80 characters." } },
+    words: { name: { required: "Give the group a name.", tooLong: "Use 80 characters or fewer." } },
     codes: { GROUP_NAME_TAKEN: ["name", "There's already a group with this name."] },
     ids: { name: "new-group-name" },
   });

@@ -293,7 +293,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
 
   // #1704: what the server refuses is said at its field
   const failures = useFieldFailures({
-    words: { name: { required: "Give the space a name.", tooLong: "Use at most 60 characters." }, description: { tooLong: "Use at most 500 characters." } },
+    words: { name: { required: "Give the space a name.", tooLong: "Use 60 characters or fewer." }, description: { tooLong: "Use 500 characters or fewer." } },
     ids: { name: "space-name", description: "space-description" },
   });
   const nameError = tried && !name.trim() ? "Give the space a name." : failures.errors.name;
@@ -352,7 +352,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
   const update = useUpdateChannel(clubId);
   const [name, setName] = useState(channel.name ?? "");
   const failures = useFieldFailures({                                // #1704
-    words: { name: { required: "Give the channel a name.", tooLong: "Use at most 60 characters." } },
+    words: { name: { required: "Give the channel a name.", tooLong: "Use 60 characters or fewer." } },
     ids: { name: "channel-name" },
   });
   return (

@@ -208,7 +208,7 @@ function UserComment({ headId, comment, readOnly, onDeleteOwn }: { headId?: stri
 
 /** #1704: a comment the server refused, in the box's words; undefined when it's not about the text. */
 function commentLine(error: unknown): string | undefined {
-  return fieldFailures(error, { body: { required: "Write a comment first.", tooLong: "Use at most 5,000 characters." } }).body;
+  return fieldFailures(error, { body: { required: "Write a comment first.", tooLong: "Use 5,000 characters or fewer." } }).body;
 }
 
 function CommentBox({ label, busy, autoFocus, initial = "", draft, submitLabel, onSend, onCancel, error, onEdited }: {

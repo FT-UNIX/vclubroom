@@ -44,10 +44,10 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
 
   // #1704: a link the server refuses is said at the open link's field (TO REVIEW: the words)
   const failures = useFieldFailures({
-    words: { label: { tooLong: "Use at most 30 characters." }, url: { invalid: "Use a web address, like github.com/you." } },
+    words: { label: { tooLong: "Use 30 characters or fewer." }, url: { invalid: "Use a web address, like github.com/you." } },
     codes: {
       PROFILE_LINK_INVALID: ["url", "Use a web address, like github.com/you."],
-      PROFILE_LINK_LABEL_TOO_LONG: ["label", "Use at most 30 characters."],
+      PROFILE_LINK_LABEL_TOO_LONG: ["label", "Use 30 characters or fewer."],
     },
     ids: { label: "profile-link-label", url: "profile-link-url" },
   });

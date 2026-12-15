@@ -24,7 +24,7 @@ export function PostComposer({ channelId }: { channelId: string }) {
   // #1704: what the server refuses (empty, too long) is said under the box, keeping the text
   const fieldId = useId();
   const failures = useFieldFailures({
-    words: { body: { required: "Write something or attach a file.", tooLong: "Use at most 20,000 characters." } },
+    words: { body: { required: "Write something or attach a file.", tooLong: "Use 20,000 characters or fewer." } },
     codes: { EMPTY_POST: ["body", "Write something or attach a file."] },
     ids: { body: fieldId },
   });

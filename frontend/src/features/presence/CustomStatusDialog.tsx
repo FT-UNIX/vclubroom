@@ -78,8 +78,8 @@ function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose:
   // the mode stays what it is (Invisible, Busy and its end); only the custom part changes
   // #1704 (PT-31): a status the server finds too long is said under the text, keeping it
   const failures = useFieldFailures({
-    words: { text: { tooLong: "Use at most 80 characters." } },
-    codes: { STATUS_TEXT_TOO_LONG: ["text", "Use at most 80 characters."] },
+    words: { text: { tooLong: "Use 80 characters or fewer." } },
+    codes: { STATUS_TEXT_TOO_LONG: ["text", "Use 80 characters or fewer."] },
     ids: { text: "status-text" },
   });
   const textError = empty ? "Write a status or pick an emoji." : failures.errors.text;

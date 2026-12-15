@@ -253,15 +253,15 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   // #1704: the server's field errors at their inputs, in these words (TO REVIEW where the issue gives none)
   const failures = useFieldFailures({
     words: {
-      username: { required: "Enter a Clubroom name.", tooLong: "Use at most 30 characters." },
-      displayName: { required: "Enter their name.", tooLong: "Use at most 100 characters." },
-      email: { invalid: "Enter an email address, like ana@example.com.", tooLong: "Use at most 320 characters." },
-      temporaryPassword: { tooLong: "Use at most 128 characters." },
-      expectedFortyTwoLogin: { tooLong: "Use at most 64 characters." },
+      username: { required: "Enter a Clubroom name.", tooLong: "Use 30 characters or fewer." },
+      displayName: { required: "Enter their name.", tooLong: "Use 100 characters or fewer." },
+      email: { invalid: "Enter an email address, like ana@example.com.", tooLong: "Use 320 characters or fewer." },
+      temporaryPassword: { tooLong: "Use 128 characters or fewer." },
+      expectedFortyTwoLogin: { tooLong: "Use 64 characters or fewer." },
     },
     codes: {
       INVALID_LOGIN: ["username", "Use 3 to 30 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit."],
-      LOGIN_TAKEN: ["username", "Someone already has this Clubroom name. Choose another."],
+      LOGIN_TAKEN: ["username", "That Clubroom name is taken."],
       INVALID_FORTY_TWO_LOGIN: ["expectedFortyTwoLogin", "Use their 42 login: lowercase letters, digits and dashes."],
       FORTY_TWO_LINKED_ELSEWHERE: ["expectedFortyTwoLogin", "Another account is already linked to this 42 login."],
       FORTY_TWO_ALREADY_EXPECTED: ["expectedFortyTwoLogin", "Another account is already prepared for this 42 login."],
