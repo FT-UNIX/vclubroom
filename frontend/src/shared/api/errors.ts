@@ -5,7 +5,7 @@ export interface ProblemDetail {
   detail?: string;
   instance?: string;
   code?: string;
-  errors?: { field: string; message: string }[];
+  errors?: { field: string; message: string; code?: string }[];
   /** What the server logged the failure under, when it says (FC2-2: "Error ID …"). */
   errorId?: string;
   /** A 429's Retry-After, in seconds (the client reads it from the header). */
