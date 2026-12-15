@@ -6,7 +6,7 @@ import { can, useMyMembership } from "@/features/membership";
 import { Button } from "@/shared/ui/button";
 import { type CalendarRange, useClubCalendar } from "./api";
 import { EventsCalendar } from "./EventsCalendar";
-import { LazyEventDialog } from "./LazyEventDialog";
+import { LazyEventDialog, preloadEventDialog, useEventDialogLoading } from "./LazyEventDialog";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
@@ -27,11 +27,12 @@ export function ClubEventsPage() {
   const slug = useOutletContext<{ slug?: string }>().slug;
   const deadlines = due.map((d) => ({ id: d.itemId ?? "", title: `${d.goalTitle}: ${d.itemTitle}`, date: d.dueOn ?? "", link: `/c/${slug}/goals/${d.goalId}` }));
 
+  const formLoading = useEventDialogLoading(open);                // LD-1 (PT-30)
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Events</h2>
-        {canSchedule && <Button onClick={() => setOpen(true)}><PlusIcon /> New event</Button>}
+        {canSchedule && <Button busy={formLoading} onPointerEnter={preloadEventDialog} onFocus={preloadEventDialog} onClick={() => setOpen(true)}><PlusIcon /> New event</Button>}
       </div>
       <EventsCalendar items={items} loading={calendar.isPending} failed={failedLoad(calendar, "the events", { compact: true })} showClub={false} onRangeChange={setRange} deadlines={deadlines} next={{ clubId: club.id ?? "" }} />
       <LazyEventDialog clubId={club.id ?? ""} open={open} onOpenChange={setOpen} />

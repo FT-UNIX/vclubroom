@@ -13,6 +13,11 @@ const STEP = 10;            // arrow keys, in frame pixels
  * Crop a new profile picture (E42-S01): a round mask shows what everyone will see; drag or use the arrow keys to move
  * it, the slider to zoom. Saves a 512×512 PNG. Drawing to a canvas keeps a GIF's first frame only, as intended.
  */
+/** For lazyDialog (#1556): the crop dialog while `open`, for the file just picked. */
+export function PictureCrop({ open, onClose, ...props }: { open: boolean; onClose: () => void; file: File | null; onSave: (picture: File) => void; saving: boolean }) {
+  return <PictureCropDialog {...props} file={open ? props.file : null} onCancel={onClose} />;
+}
+
 export function PictureCropDialog({ file, onCancel, onSave, saving }: {
   file: File | null;
   onCancel: () => void;
