@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO social.profile_looks (user_id, banner_media_id, accent, links, link_style)\n         VALUES ($1, $2, $3, $4::text::jsonb, coalesce($5, 'ICON_AND_LABEL'))\n         ON CONFLICT (user_id) DO UPDATE SET banner_media_id = excluded.banner_media_id, accent = excluded.accent,\n             links = excluded.links, link_style = coalesce($5, social.profile_looks.link_style)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5d420bf89c44cce89a3e0797293640f5e16274db25b49afb70d1a97fa1cf7bf5"
+}

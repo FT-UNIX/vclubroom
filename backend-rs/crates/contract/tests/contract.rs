@@ -35,6 +35,8 @@ mod oidc;
 mod ops;
 #[path = "scenarios/outbox.rs"]
 mod outbox;
+#[path = "scenarios/people.rs"]
+mod people;
 #[path = "scenarios/presence.rs"]
 mod presence;
 #[path = "scenarios/probes.rs"]
