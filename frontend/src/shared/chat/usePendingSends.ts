@@ -12,6 +12,8 @@ export type PendingSend<P> = {
   createdAt: string;
   /** Set when sending failed: the row says "Not sent", with Retry and Delete. */
   error?: string;
+  /** #1365 (WA-2): back from before a reload: it goes only when the person says so (Try again), never by itself. */
+  restored?: boolean;
 };
 
 /**
@@ -28,14 +30,15 @@ const sendOf = new Map<string, (payload: never, nonce: string) => Promise<unknow
  * moment; without it they'd hold the place's queue forever.
  */
 const senderOf = new Map<string, { current: (payload: never, nonce: string) => Promise<unknown> }>();
-/** #1365: places that keep their outbox across a reload, and what of each message they keep (never signed URLs). */
-const keepOf = new Map<string, (payload: never) => unknown>();
+/** #1365: how a place keeps its outbox across a reload: what of each message it stores, and what it can read back. */
+export type KeepOutbox<P> = { keep: (payload: P) => unknown; valid: (payload: unknown) => payload is P };
+const keepOf = new Map<string, KeepOutbox<never>>();
 
-/** #1365: where a place's unsent messages wait across a reload: this person's, this tab's (sessionStorage). */
-const storedAt = (place: string) => `outbox.${place}`;
+/** #1365: where a place's unsent messages wait across a reload: this person's, this tab's (sessionStorage). v1: the shape. */
+const storedAt = (place: string) => `outbox.v1.${place}`;
 
 function save(place: string) {
-  const keep = keepOf.get(place);
+  const keep = keepOf.get(place)?.keep;
   if (!keep) return;
   const list = outboxes.get(place) ?? NONE;
   writePerson("session", storedAt(place), list.length
@@ -55,8 +58,13 @@ function restore(place: string) {
   const stored = readPerson("session", storedAt(place));
   if (!stored) return;
   try {
-    const list = JSON.parse(stored) as PendingSend<unknown>[];
-    if (Array.isArray(list) && list.length) outboxes.set(place, list.map((p) => ({ nonce: p.nonce, createdAt: p.createdAt, payload: p.payload, error: "" })));
+    const parsed: unknown = JSON.parse(stored);
+    const valid = keepOf.get(place)?.valid;
+    // only what this version reads (code review): anything else would break the place on every visit
+    const list = (Array.isArray(parsed) ? parsed : []).filter((p): p is PendingSend<unknown> =>
+      !!p && typeof p.nonce === "string" && typeof p.createdAt === "string" && !!valid?.(p.payload));
+    if (list.length) outboxes.set(place, list.map((p) => ({ nonce: p.nonce, createdAt: p.createdAt, payload: p.payload, error: "", restored: true })));
+    else writePerson("session", storedAt(place), null);
   } catch { writePerson("session", storedAt(place), null); }
 }
 
@@ -131,9 +139,14 @@ function pump(place: string) {
   });
 }
 
-/** Retry all of a place's unsent messages, in their order. */
+/**
+ * Retry all of a place's unsent messages, in their order: those this page sent (PK-2, AO-4), not those back from before
+ * a reload, which go only on their own Try again (WA-2); and only with something to send them (code review).
+ */
 function retryAll(place: string) {
-  update(place, (list) => list.map((p) => (p.error === undefined ? p : { ...p, error: undefined })));
+  const sender = senderOf.has(place);
+  update(place, (list) => list.map((p) =>
+    p.error === undefined || p.restored || !(sendOf.has(p.nonce) || sender) ? p : { ...p, error: undefined }));
   pump(place);
 }
 
@@ -168,16 +181,17 @@ onPersonLeft(dropOutboxes);
 export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<unknown>, isKnown: (nonce: string) => boolean,
                                    /** The place's own key (a conversation, a channel); without one, the outbox lasts as long as the hook. */
                                    place?: string,
-                                   /** #1365: keep the outbox across a reload, this much of each message (a place's key is needed) */
-                                   keep?: (payload: P) => unknown) {
+                                   /** #1365: keep the outbox across a reload (a place's key is needed) */
+                                   keep?: KeepOutbox<P>) {
   const own = useId();
   const at = place ?? own;
   const latest = useRef(send);
   useEffect(() => { latest.current = send; });
   // #1365: a place that keeps its outbox gets back what was waiting before a reload, sent by the place's own send
-  if (place && keep) { if (!keepOf.has(place)) keepOf.set(place, keep as (payload: never) => unknown); restore(place); }
+  if (place && keep) { if (!keepOf.has(place)) keepOf.set(place, keep as unknown as KeepOutbox<never>); restore(place); }
   useEffect(() => {
     senderOf.set(at, latest as { current: (payload: never, nonce: string) => Promise<unknown> });
+    pump(at);                                                  // code review: a row left waiting for a sender goes now
     return () => { if (senderOf.get(at) === latest) senderOf.delete(at); };
   }, [at]);
   const pending = useSyncExternalStore(subscribe, () => outboxes.get(at) ?? NONE, () => NONE) as PendingSend<P>[];
@@ -193,7 +207,7 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
   function deliver(item: PendingSend<P>) {
     if (!sendOf.has(item.nonce)) sendOf.set(item.nonce, latest.current as (payload: never, nonce: string) => Promise<unknown>);
     update(at, (list) => list.some((p) => p.nonce === item.nonce)
-      ? list.map((p) => (p.nonce === item.nonce ? { ...item, error: undefined } : p))        // Retry: where it was
+      ? list.map((p) => (p.nonce === item.nonce ? { ...item, error: undefined, restored: undefined } : p))   // Retry: where it was
       : [...list, { ...item, error: undefined }]);
     pump(at);
   }

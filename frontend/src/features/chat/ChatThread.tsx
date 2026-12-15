@@ -55,6 +55,13 @@ export type Outgoing = { body: string; mediaIds: string[]; replyTo?: ThreadMessa
  * uploaded: their ids), and of a reply, which message it answers with its author and a short preview, never the whole
  * message or its files' signed links (code review of #434).
  */
+const KEEP_FOR_RELOAD = {
+  keep: keepForReload,
+  // only what this version reads (code review): a change to Outgoing never breaks a page on old storage
+  valid: (payload: unknown): payload is Outgoing => !!payload && typeof (payload as Outgoing).body === "string"
+    && Array.isArray((payload as Outgoing).mediaIds),
+};
+
 function keepForReload(item: Outgoing): Outgoing {
   const reply = item.replyTo;
   return {
@@ -183,7 +190,7 @@ export function ChatThread<M extends ThreadMessage>({
     sentHere.current.add(nonce);
     return writing!.send(item, nonce).catch((error: unknown) =>
       item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error));
-  }, (nonce) => known.has(nonce), resetKey, keepForReload);
+  }, (nonce) => known.has(nonce), resetKey, KEEP_FOR_RELOAD);
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
   const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
