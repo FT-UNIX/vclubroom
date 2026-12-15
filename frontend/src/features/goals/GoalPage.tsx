@@ -49,7 +49,7 @@ export function GoalPage() {
   const undo = useUndoable();
   const change = useChangeGoal(goalId);
   const remove = useDeleteGoal(goalId);
-  const tick = useTickWithUndo();
+  const tick = useTickWithUndo({ goal: goal?.title, club: club.name });
   const navigate = useNavigate();
   usePageTitle(gone ? "Goal isn't available" : goal?.title ?? "Goal");
 
@@ -148,6 +148,10 @@ export function GoalPage() {
           )}
         </div>
       </header>
+      {/* GM-1 (#1459): a shared goal I haven't joined says why its boxes don't tick (until U-129, v1.7.0) */}
+      {!goal.challenge && writable && !personal && !goal.joined && !goal.canManage && (
+        <p className="text-sm text-muted-foreground">Join this goal to tick items.</p>
+      )}
       {!goal.challenge && <ol aria-label="Items" className="divide-y rounded-xl border">
         {goal.items?.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">

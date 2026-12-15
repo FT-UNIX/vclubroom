@@ -38,13 +38,42 @@ afterEach(() => {
 
 describe("Club goals (E36-S01)", () => {
   it("lists goals with a text equivalent of the segmented bar", async () => {
-    vi.mocked(api.GET).mockResolvedValue({ data: [dune] } as never);
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/clubs/{clubId}/membership/me"
+      ? { member: true, owner: false, permissions: ["GOALS_MANAGE"] } : [dune] })) as never);   // GO-1: the club says who starts goals
     inClub("/c/chess/goals", "/c/:slug/goals", <ClubGoalsPage />);
     const list = await screen.findByRole("list", { name: "Goals" });
     expect(within(list).getByRole("link", { name: /Read Dune/ }).getAttribute("href")).toBe("/c/chess/goals/g1");
     expect(within(list).getByText("You: 1 of 3")).toBeTruthy();
     expect(within(list).getByText("4 joined")).toBeTruthy();
     expect(screen.getByRole("button", { name: "New goal" })).toBeTruthy();
+  });
+
+  it("offers New goal only to who may start one, with no goals yet too, and says what's next (GO-1, #1677)", async () => {
+    const as = (permissions: string[]) => vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/clubs/{clubId}/membership/me" ? { member: true, owner: false, permissions } : [] })) as never);
+    as([]);
+    inClub("/c/chess/goals", "/c/:slug/goals", <ClubGoalsPage />);
+    expect(await screen.findByText("When the club starts one, it shows here.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New goal" })).toBeNull();
+    cleanup();
+    as(["GOALS_MANAGE"]);
+    inClub("/c/chess/goals", "/c/:slug/goals", <ClubGoalsPage />);
+    expect(await screen.findByText("Set one the club can work on together.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New goal" })).toBeTruthy();
+  });
+
+  it("says why a shared goal I haven't joined won't tick (GM-1, #1459)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, progress: "SHARED", joined: false, canManage: false } } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    expect(await screen.findByText("Join this goal to tick items.")).toBeTruthy();
+  });
+
+  it("says an ended goal can't be ticked, by its name, and reads it again (GM-3, #1459)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: dune } as never);
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(422, { status: 422, code: "GOAL_ENDED" } as never));
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    fireEvent.click(await screen.findByRole("button", { name: 'Mark "Chapters 6-10" done' }));
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("Read Dune has ended, so it can't be ticked."));
   });
 
   it("says the goals couldn't load, with Try again, never the error's own text (RE-2, #1586)", async () => {
