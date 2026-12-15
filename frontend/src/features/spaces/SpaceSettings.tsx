@@ -219,6 +219,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   const [read, setRead] = useState<Rule>(space ? rule(space, "read") : { level: "CLUB_MEMBERS", groupIds: [] });
   const [write, setWrite] = useState<Rule>(space ? rule(space, "write") : { level: "CLUB_MEMBERS", groupIds: [] });
   const emptyGroups = [read, write].some((r) => r.level === "GROUPS" && !(r.groupIds ?? []).length);
+  const [tried, setTried] = useState(false);                         // #1702 (PT-30): what's missing, at its field
   const { data: me } = useMe();
   const { data: membership } = useMyMembership(clubId);
   const [lockingOut, setLockingOut] = useState(false);
@@ -239,6 +240,13 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   }
 
   async function onSaveAsked() {
+    if (save.isPending || checking) return;
+    if (!name.trim() || emptyGroups) {
+      setTried(true);
+      if (!name.trim()) document.getElementById("space-name")?.focus();
+      else document.querySelector<HTMLElement>('[data-rule] input, [data-rule] [role="combobox"], [data-rule] button')?.focus();
+      return;
+    }
     if (await locksMeOut()) setLockingOut(true);
     else onSave();
   }
@@ -292,16 +300,19 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="space-name">Name</FieldLabel>
-          <Input id="space-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Board room" />
+          <Input id="space-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Board room"
+                 aria-invalid={(tried && !name.trim()) || undefined} aria-describedby={tried && !name.trim() ? "space-name-error" : undefined} />
+          {tried && !name.trim() && <p id="space-name-error" className="text-xs font-medium text-destructive-ink">Give the space a name.</p>}
         </Field>
         <Field>
           <FieldLabel htmlFor="space-description">Description (optional)</FieldLabel>
           <Input id="space-description" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <AccessRuleEditor clubId={clubId} read={read} write={write} onChange={(r, w) => { setRead(r); setWrite(w); }} />
+        {tried && emptyGroups && <p role="alert" className="text-xs font-medium text-destructive-ink">Choose at least one group.</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!name.trim() || emptyGroups} busy={save.isPending || checking} onClick={() => void onSaveAsked()}>{space ? "Save" : "Create space"}</Button>
+          <Button busy={save.isPending || checking} onClick={() => void onSaveAsked()}>{space ? "Save" : "Create space"}</Button>
         </DialogFooter>
       </DialogContent>
       {lockingOut && (

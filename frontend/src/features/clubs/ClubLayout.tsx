@@ -164,11 +164,12 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
     // E58-S05 (design review): while a chat channel is open, a 64 px header instead of the banner, so the chat gets the
     // height; the banner, the big title and the tagline come back on the club's other tabs.
     return (
-      <header className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-1.5">
-        <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} shape="square" />
-        <div className="flex min-w-0 flex-1 items-baseline gap-3">
-          {/* CL-3: a long name gets two lines before it's cut */}
-          <h1 data-club-title tabIndex={-1} className="line-clamp-2 text-lg leading-snug font-semibold break-words outline-hidden">{club.name}</h1>
+      // LT-9 (PT-8b, #1722): at large text the title goes under the logo, whole, never clamped
+      <header className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-1.5 max-lg:large-text:flex-wrap">
+        <span className="contents max-lg:large-text:hidden"><ClubAvatar name={club.name ?? ""} url={club.avatarUrl} shape="square" /></span>
+        <div className="flex min-w-0 flex-1 items-baseline gap-3 max-lg:large-text:order-last max-lg:large-text:basis-full max-lg:large-text:flex-wrap">
+          {/* CL-3: a long name gets two lines before it's cut (at large text, all of them) */}
+          <h1 data-club-title tabIndex={-1} title={club.name} className="line-clamp-2 text-lg leading-snug font-semibold break-words outline-hidden max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{club.name}</h1>
           {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           <MemberLine club={club} />
         </div>
@@ -189,7 +190,8 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
         <div className="-mt-5 self-start rounded-[26%] bg-card p-1">
           <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" shape="square" />
         </div>
-        <div className="min-w-0 flex-1 space-y-1 pt-3">
+        {/* LT-9 (PT-8b): at large text the title takes the full width, under the logo */}
+        <div className="min-w-0 flex-1 space-y-1 pt-3 max-lg:large-text:basis-full">
           <div className="flex flex-wrap items-center gap-2">
             <h1 data-club-title tabIndex={-1} className="font-display text-[2.125rem] leading-none font-normal break-words outline-hidden sm:text-[2.75rem]">{club.name}</h1>
             {/* Members don't need to read "Active": only a club that isn't open says so. */}
