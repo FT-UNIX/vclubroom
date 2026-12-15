@@ -9,6 +9,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   CLUB_REVIVED: { label: "A club I was in is revived" },
   CLUB_RESTORED: { label: "A club I'm in opens again" },
   CLUB_ARCHIVED_CLOSED: { label: "My request or invitation closes because a club is archived" },
+  INVITE_LINK_TURNED_OFF: { label: "Clubroom turns off one of my club's invite links" },   // U-323 (#650): a leaked link
   CLUB_SETTINGS_CHANGED: { label: "Someone else changes the settings of a club I manage" },
   CLUB_CREATION_SUBMITTED: { label: "Someone asks for a new club", adminOnly: true },
   CLUB_REVIVAL_REQUESTED: { label: "Someone asks to revive a club", adminOnly: true },
@@ -37,7 +38,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   COMMUNITY_REPOST: { label: "Someone reposts my Community post" },
   COMMUNITY_RULES_UPDATED: { label: "The Community rules change" },
   PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
-  GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },
+  GOAL_DUE_SOON: { label: "Something in a goal I joined is due today" },
   GOAL_ENDED: { label: "A goal I joined ends" },                     // #1391 (GO-2): "Robot 30 ended. See how it went."
   GOAL_STARTED: { label: "A goal starts in one of my clubs" },
   SUPPORT_TICKET_RECEIVED: { label: "A request I sent is received" },
@@ -48,6 +49,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   TWO_FACTOR_LOCKOUTS: { label: "An account's two-factor codes keep failing", adminOnly: true },
   FORTY_TWO_APP_REJECTED: { label: "42 stops accepting Clubroom's app (Log in with 42 fails)", adminOnly: true },
   ADMIN_RIGHTS_CHANGED: { label: "An admin's rights change", adminOnly: true },        // #1251: told to the other admins
+  REPORT_WAITING: { label: "A report is still waiting after 2 hours", adminOnly: true },   // #598 F3b
   // #1149 (NT-6): every type has its own words, never its code
   CLUBROOM_NAME_ASSIGNED: { label: "I get a Clubroom name" },
   FT_LOGIN_HIDDEN_BY_ADMIN: { label: "An admin hides my 42 login" },
@@ -58,6 +60,8 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   SIGN_IN_PAUSED: { label: "Password logins to my account are paused after wrong tries" },
   PASSWORD_RESET_LINK: { label: "I ask to reset my password" },
   SIGN_IN_LINK: { label: "An admin sends me a login link" },
+  EMAIL_CONFIRMATION_LINK: { label: "I add or change my email address" },   // #1338 (AE-1)
+  EMAIL_ADDRESS_IN_USE: { label: "Someone tries to use my email address for another account" },   // #1338 (AE-2)
   ACCESS_RESTORED: { label: "I get back into my account" },
   ACCOUNT_MERGED: { label: "Two of my accounts become one" },
   ACCESS_REMOVED: { label: "My tokens and app access are removed after a password reset or a restore" },   // #1399

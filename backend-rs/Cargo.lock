@@ -15,11 +15,15 @@ dependencies = [
  "axum",
  "clubs",
  "domain",
+ "notify",
  "platform",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "time",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -1393,9 +1397,11 @@ dependencies = [
 name = "identity"
 version = "0.1.0"
 dependencies = [
+ "jiff 0.2.46",
  "platform",
  "serde",
  "sqlx",
+ "time",
  "tokio",
  "uuid",
 ]
@@ -2052,6 +2058,7 @@ dependencies = [
  "axum",
  "notify",
  "platform",
+ "redis",
  "serde",
  "serde_json",
  "sqlx",
@@ -2833,6 +2840,7 @@ dependencies = [
  "goals",
  "history",
  "http-body-util",
+ "identity",
  "media",
  "messages",
  "mimalloc",
@@ -2969,10 +2977,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
  "image",
  "jiff 0.2.46",
+ "media",
  "platform",
  "redis",
  "serde",

@@ -20,10 +20,13 @@ public final class AppLinks {
 
     public static String secondFactor() { return "/login/two-factor"; }
 
+    /** #1338 (AE-1): the page that confirms an email address. */
+    public static String confirmEmail(String token) { return "/confirm-email?token=" + token; }
     /** #1221: the page that asks "Log in as @rui?" before an admin's sign-in link is used. */
     public static String signInLink(String token) { return "/sign-in-link?token=" + token; }
 
     public static String resetPassword(String token) { return "/reset-password?token=" + token; }
+
 
     public static String oauthConsent() { return "/oauth/consent"; }
 

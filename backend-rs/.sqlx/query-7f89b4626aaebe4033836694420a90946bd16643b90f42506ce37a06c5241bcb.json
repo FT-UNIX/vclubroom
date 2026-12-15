@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT channel_id AS \"channel_id!\", count(*) AS \"items!\", count(DISTINCT author_id) AS \"people!\" FROM (\n                   SELECT p.channel_id, p.author_id FROM forum.posts p\n                   WHERE p.channel_id = ANY($1) AND p.created_at > $2 AND p.status = 'PUBLISHED'\n                   UNION ALL\n                   SELECT p.channel_id, c.author_id FROM forum.comments c JOIN forum.posts p ON p.id = c.post_id\n                   WHERE p.channel_id = ANY($1) AND c.created_at > $2 AND c.deleted_at IS NULL AND p.status = 'PUBLISHED'\n               ) activity GROUP BY channel_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "items!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "people!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "7f89b4626aaebe4033836694420a90946bd16643b90f42506ce37a06c5241bcb"
+}

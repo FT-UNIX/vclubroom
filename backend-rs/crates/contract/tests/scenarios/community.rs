@@ -81,6 +81,24 @@ fn people_post_reply_react_repost_and_pin_in_the_community() {
 
         rui.browser.delete(&format!("/api/community/posts/{id}")).await.problem(403, "COMMUNITY_NOT_YOURS");
         ana.browser.delete(&format!("/api/community/posts/{id}")).await.status(204);
+        if SETTINGS.mode == Mode::Java {
+            // The old Java takes the whole thread with its first post; CG-1 below is the Rust port's (#1096)
+            rui.browser.get(&format!("/api/community/posts/{id}")).await.status(404);
+            return;
+        }
+        // #1096 (CG-1, a deliberate difference from the old Java): a first post deleted while a reply lives keeps its
+        // thread, itself blank ("This post isn't available."), and takes no new replies
+        let kept = rui.browser.get(&format!("/api/community/posts/{id}")).await;
+        kept.status(200).matches_schema("/api/community/posts/{postId}");
+        assert_eq!((kept.body["post"]["deleted"].as_bool(), kept.body["post"]["body"].is_null()), (Some(true), true));
+        assert_eq!(kept.body["replies"][0]["id"], reply.body["id"]);
+        rui.browser
+            .post("/api/community/posts", json!({"replyTo": id, "body": "Still here?"}))
+            .await
+            .problem(409, "COMMUNITY_THREAD_CLOSED");
+        // with nothing left under it, it goes
+        let reply_id = reply.body["id"].as_str().unwrap().to_owned();
+        rui.browser.delete(&format!("/api/community/posts/{reply_id}")).await.status(204);
         rui.browser.get(&format!("/api/community/posts/{id}")).await.problem(404, "COMMUNITY_POST_NOT_FOUND");
     });
 }
@@ -122,8 +140,8 @@ fn moderators_remove_posts_which_keep_their_place_as_removed() {
 fn the_community_refuses_what_the_app_has_words_for() {
     run(async {
         let c = cast().await;
-        let ana = person("crfana").await; // a name of its own: the moderators' scenario has cmrana
-        let rui = person("crfrui").await;
+        let ana = person("cmwana").await;
+        let rui = person("cmwrui").await;
         let topics = ana.browser.get("/api/community/topics").await;
         let general = topics.body.as_array().into_iter().flatten().find(|t| t["slug"] == "general").expect("General");
         let general = general["id"].as_str().expect("an id").to_owned();

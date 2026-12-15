@@ -324,6 +324,15 @@ describe("JoinButton", () => {
     expect(screen.getByTestId("location").textContent).toBe("/c/chess-club");
     expect(api.POST).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Join club" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Join club" })));   // SG-5
+  });
+
+  it("Escape on the ask it opened by itself puts focus on Join, not the page (SG-5)", async () => {
+    backend(visitor);
+    renderButton(open, "/c/chess-club?intent=join");
+    fireEvent.keyDown(await screen.findByRole("dialog", {}, { timeout: 3000 }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Join club" })));
   });
 
   it("sends nothing to a club that approves from someone else's join link; its Request to join stays (#1565)", async () => {

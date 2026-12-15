@@ -1,4 +1,3 @@
-import { lazy } from "react";
 import { MyPresenceBadge, useMyPresence } from "@/features/presence";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { DeferredMenu } from "@/shared/ui/deferredMenu";
@@ -6,7 +5,6 @@ import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import type { Me } from "./useMe";
 
 const load = () => import("./UserMenuContent");
-const Menu = lazy(() => load().then((m) => ({ default: m.UserMenuContent })));
 
 /** The avatar's look, shared with the menu's own trigger (UserMenuContent.tsx). */
 export const ACCOUNT_TRIGGER_CLASS = `rounded-full outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring ${HIT_AREA_44}`;
@@ -27,7 +25,7 @@ export function UserMenu({ me }: { me: Me }) {
   return (
     <DeferredMenu
       load={load}
-      menu={<Menu me={me} defaultOpen />}
+      menu={(m) => <m.UserMenuContent me={me} defaultOpen />}
       trigger={(props) => (
         <button {...props} data-account-menu="" aria-label={`Account menu, ${presence.label}`} className={ACCOUNT_TRIGGER_CLASS}>
           <AccountAvatar me={me} />

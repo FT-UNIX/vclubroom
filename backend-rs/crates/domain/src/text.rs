@@ -15,9 +15,27 @@ pub fn java_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
+/// A forum excerpt (PT-12, #1246): the text up to 140 characters, else its first 139 and "…". Characters are code
+/// points, as Java's `offsetByCodePoints`: never half an emoji. `posts::excerpt` and the feed say the same.
+#[must_use]
+pub fn excerpt(text: &str) -> String {
+    if text.chars().count() <= 140 {
+        text.to_owned()
+    } else {
+        format!("{}…", text.chars().take(139).collect::<String>())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_excerpt_is_140_characters_with_one_ellipsis() {
+        assert_eq!(excerpt(&"a".repeat(140)), "a".repeat(140));
+        assert_eq!(excerpt(&"a".repeat(141)), format!("{}…", "a".repeat(139)));
+        assert_eq!(excerpt(&"🤖".repeat(141)), format!("{}…", "🤖".repeat(139)), "never half an emoji");
+    }
 
     #[test]
     fn strips_and_counts_as_java_does() {

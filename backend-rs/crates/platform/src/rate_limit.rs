@@ -201,6 +201,15 @@ impl RateLimiter {
     }
 }
 
+/// The requests refused in the last hour (the 60 minute counters, the current one included), for the admins' ops
+/// report (E20-S03): 0 when Redis doesn't answer, as Java's `refusedLastHour`.
+pub async fn refused_last_hour(redis: &mut ConnectionManager) -> i64 {
+    let minute = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() / 60);
+    let keys: Vec<String> = (0..60).map(|m| format!("ratelimit:refused:{}", minute.saturating_sub(m))).collect();
+    let counts: redis::RedisResult<Vec<Option<i64>>> = redis::cmd("MGET").arg(&keys).query_async(redis).await;
+    counts.map_or(0, |counts| counts.into_iter().flatten().sum())
+}
+
 /// For the health card only: Redis failing here must not turn the refusal into a pass.
 async fn count_refusal(redis: &mut ConnectionManager) {
     let minute = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() / 60);
