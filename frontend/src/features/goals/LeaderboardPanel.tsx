@@ -14,7 +14,7 @@ function Row({ entry, tied }: { entry: Entry; tied: boolean }) {
         {rank}{tied && <span className="sr-only"> (tied)</span>}
       </span>
       <span aria-hidden="true"><ClubAvatar name={entry.person?.displayName ?? entry.person?.login ?? ""} url={entry.person?.avatarUrl} size="sm" /></span>
-      <span className="min-w-0 flex-1 truncate">{entry.me ? "You" : entry.person?.displayName}</span>
+      <span className="min-w-0 flex-1 line-clamp-2 break-words">{entry.me ? "You" : entry.person?.displayName}</span>
       <StreakCount value={entry.currentStreak} />
       <span className="w-20 text-right text-xs text-muted-foreground tabular-nums">longest {entry.longestStreak ?? 0}</span>
     </li>
