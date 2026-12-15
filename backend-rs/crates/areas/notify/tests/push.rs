@@ -835,3 +835,26 @@ async fn a_grouped_notice_said_again_sounds_at_most_once_per_10_minutes() {
     let round = dispatch::handle(&pool, &said("New report in Chess Club", &next), later).await.unwrap();
     assert_eq!(round.device_pushes, 1, "a new round pushes at once");
 }
+
+/// #1743: a report nobody acted on for 2 hours pushes to the admins by default; Busy (quiet hours) still holds it back,
+/// keeping it in the bell.
+#[tokio::test]
+async fn a_waiting_report_pushes_to_admins_unless_they_are_busy() {
+    let Some(pool) = db().await else { return };
+    let (ana, rui) = (someone(&pool, "push-wait-ana").await, someone(&pool, "push-wait-rui").await);
+    let (phone, _) = device(&pool, ana, None).await;
+    let (laptop, _) = device(&pool, rui, None).await;
+    sqlx::query("INSERT INTO social.statuses (user_id, mode) VALUES ($1, 'BUSY')")
+        .bind(rui)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let key = format!("REPORT_WAITING:POST:{}:{}", Uuid::now_v7(), Uuid::now_v7());
+    let mut waiting = tell(Type::ReportWaiting, &key, &[ana, rui]);
+    waiting.draft.title = "A report in Chess Club is waiting".into();
+    waiting.draft.data = json!({});
+    let told = dispatch::handle(&pool, &waiting, NOW).await.unwrap();
+    assert_eq!((told.inserted, told.device_pushes), (2, 1), "both in the bell; only Ana's phone");
+    assert_eq!(queued(&pool, phone).await[0]["title"], "A report in Chess Club is waiting");
+    assert!(queued(&pool, laptop).await.is_empty(), "Busy holds it back");
+}
