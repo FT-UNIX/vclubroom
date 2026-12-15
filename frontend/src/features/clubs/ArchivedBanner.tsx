@@ -1,40 +1,32 @@
-import { ArchiveIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useMyMembership } from "@/features/membership";
 import { useNavigate } from "@/shared/navigation";
-import { formatDate, formatDayMonth } from "@/shared/lib/dates";
+import { formatDayMonth } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import type { Club } from "./api";
+import { ArchivedNotice } from "./ArchivedNotice";
 import { formatRestoreUntil, pastThirtyDays, restorableUntil, restoreRefusals, useRestoreOwnClub } from "./ownArchive";
 import { Link } from "@/shared/navigation";
 import { buttonVariants } from "@/shared/ui/button";
 import { isolate } from "@/shared/lib/bidi";
 import { RevivalDialog } from "./LazyRevivalDialog";
 
-/**
- * Above every page of an archived club (08-frontend §9.2): since when, why, what that means, and how to revive it.
- * CM2-11 (#1393): owners, within 30 days, get "You can restore it until Tue 12 Jan." and Restore instead of revival.
- */
+/** The archived banner whole: the notice, and how to restore or revive it (tests, and anywhere not lazy). */
 export function ArchivedBanner({ club }: { club: Club }) {
-  const archivedAt = club.eras?.at(-1)?.endedAt;
-  const reason = (club.archiveReason ?? club.reviewNote)?.trim().replace(/\.+$/, "");
+  return <ArchivedNotice club={club}><ArchivedActions club={club} /></ArchivedNotice>;
+}
+
+/**
+ * What goes inside the notice by who's looking, loaded on demand (P648-1). CM2-11 (#1393): owners, within 30 days, get
+ * "You can restore it until Tue 12 Jan." and Restore instead of revival. OA-2: within the 30 days owners restore it,
+ * and admins see until when; members, who get no date (restoreUntil is only for who may restore), are told the owners
+ * still can while restorable; revival comes after.
+ */
+export function ArchivedActions({ club }: { club: Club }) {
   const { data: membership } = useMyMembership(club.id ?? "");
-  const until = restorableUntil(club);
-  return (
-    <div role="status" className="flex gap-3 rounded-xl border bg-muted/50 p-4 text-sm">
-      <ArchiveIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <div className="space-y-1">
-        <p className="font-medium">This club is archived{archivedAt && ` since ${formatDate(archivedAt)}`}</p>
-        {reason && <p>{reason}.</p>}
-        <p className="text-muted-foreground">Everything stays readable, but nothing new can be posted, and nobody can join.</p>
-        {/* OA-2: within the 30 days owners restore it, and admins see until when; members, who get no date (restoreUntil
-            is only for who may restore), are told the owners still can while restorable; revival comes after */}
-        <OwnerArchiveState club={club} owner={!!membership?.owner} until={until} />
-      </div>
-    </div>
-  );
+  return <OwnerArchiveState club={club} owner={!!membership?.owner} until={restorableUntil(club)} />;
 }
 
 function RestoreOwnClub({ club, until }: { club: Club; until: string }) {

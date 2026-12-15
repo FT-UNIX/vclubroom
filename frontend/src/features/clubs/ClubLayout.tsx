@@ -17,10 +17,11 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type Club, useClub } from "./api";
 import { DeferredBoundary } from "@/shared/ui/deferredBoundary";
+import { ArchivedNotice } from "./ArchivedNotice";
 
-// #1393 (CM2-11): the archived banner carries the owners' Restore and its confirm; most clubs are active, so it loads
-// only for an archived one, off the club page's first load (the Next size budget)
-const ArchivedBanner = lazy(() => import("./ArchivedBanner").then((m) => ({ default: m.ArchivedBanner })));
+// #1393 (CM2-11): the owners' Restore and its confirm; most clubs are active, so they load only for an archived one,
+// off the club page's first load (the Next size budget), inside the notice drawn with the page (P648-1)
+const ArchivedActions = lazy(() => import("./ArchivedBanner").then((m) => ({ default: m.ArchivedActions })));
 import { visibleSettingsTabs } from "./settingsTabs";
 import { settingsTitle } from "./settingsTabs";
 import { NoChannels } from "./NoChannels";
@@ -110,8 +111,10 @@ export function ClubLayout() {
         <ClubHeader club={club} canManage={canManage} compact={chat} />
         {!open && <ReviewNotice club={club} />}
         {club.status === "ARCHIVED" && (
-          // a banner whose code doesn't load says so in a toast (DeferredBoundary) and the page stays
-          <DeferredBoundary fallback={null} onFailed={() => {}}><Suspense fallback={null}><ArchivedBanner club={club} /></Suspense></DeferredBoundary>
+          // the notice is there at once; its actions that don't load say so in a toast (DeferredBoundary), it stays
+          <ArchivedNotice club={club}>
+            <DeferredBoundary fallback={null} onFailed={() => {}}><Suspense fallback={null}><ArchivedActions club={club} /></Suspense></DeferredBoundary>
+          </ArchivedNotice>
         )}
         {open && (
           <nav aria-label="Club" className="-mx-4 overflow-x-auto border-b px-4 sm:mx-0 sm:px-0">

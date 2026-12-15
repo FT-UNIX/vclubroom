@@ -149,7 +149,7 @@ describe("club page", () => {
 
     expect(await screen.findByText("This club is archived since 19 Oct 2026")).toBeTruthy();
     expect(screen.getByText("Inactive for a year.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Ask to revive…" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ask to revive…" })).toBeTruthy();   // P648-1: loads into the notice
     expect(screen.getByText("Archived")).toBeTruthy();
     expect(await within(screen.getByRole("navigation", { name: "Club" })).findByRole("link", { name: "Goals" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Club settings" })).toBeNull();

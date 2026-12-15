@@ -6,6 +6,7 @@ import { ApiError } from "@/shared/api/errors";
 import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { ArchivedBanner } from "./ArchivedBanner";
+import { ArchivedNotice } from "./ArchivedNotice";
 import { ArchiveOwnClub } from "./ArchiveOwnClub";
 import { ownArchiveLines } from "./ownArchive";
 
@@ -77,6 +78,14 @@ describe("an owner archives the club (CM2-11, #1393)", () => {
 describe("owners restore within 30 days (CM2-11)", () => {
   const archived = { ...robot, status: "ARCHIVED", restoreUntil: "2099-01-12T12:00:00Z", archiveReason: "Taking a break" };
   const as = (owner: boolean) => vi.mocked(api.GET).mockResolvedValue({ data: { member: true, owner, roles: [], permissions: [] } } as never);
+
+  it("says it's archived without the on-demand part, so a failed load still says so (P648-1)", () => {
+    wrap(<ArchivedNotice club={archived} />);
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("This club is archived");
+    expect(status.textContent).toContain("Taking a break.");
+    expect(status.textContent).toContain("Everything stays readable, but nothing new can be posted, and nobody can join.");
+  });
 
   it("offers Restore to owners, with IL-3's toast", async () => {
     as(true);
