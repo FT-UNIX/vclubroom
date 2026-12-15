@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { ArrowLeftIcon, EllipsisIcon, SearchIcon, UsersIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
@@ -47,6 +48,7 @@ type Tab = keyof typeof TITLES;
 export function PeoplePage() {
   const { tab: param = "friends" } = useParams();
   const tab: Tab = param in TITLES ? (param as Tab) : "friends";
+  useClearPushTag(tab === "requests" ? "friend" : undefined, { prefix: true });   // PN-1, NM-7: "friend" and friend:{id}
   const { data: me } = useMe();
   const { data: stats } = useFollowStats(me?.id);
   const requests = useFriendRequests();
