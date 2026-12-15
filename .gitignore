@@ -36,3 +36,4 @@ web/test-results/
 web/tsconfig.tsbuildinfo
 # Written by `next dev` on every run (Next.js 16): its own agent notes, not ours (#828)
 web/AGENTS.md
+__pycache__/
