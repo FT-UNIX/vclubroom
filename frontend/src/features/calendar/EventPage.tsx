@@ -22,6 +22,7 @@ import { BackTo } from "@/shared/ui/BackLink";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { copyText } from "@/shared/lib/copyText";
 import { isolate } from "@/shared/lib/bidi";
+import { useClub } from "@/features/clubs";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
@@ -35,6 +36,7 @@ export function EventPage() {
   const { eventId = "" } = useParams();
   useClearPushTag(eventId ? `event:${eventId}` : undefined);   // PN-1: its pushes (reminders, changes) go
   const { data: event, error, isPending, fetchStatus, refetch, isRefetching } = useEvent(eventId);
+  const { data: club } = useClub(event?.clubSlug ?? "");                       // EV-1: archived closes answers
   const unavailable = error instanceof ApiError && (error.status === 403 || error.status === 404);
   usePageTitle(unavailable ? "Event isn't available" : event?.title);
   const [editing, setEditing] = useState(false);
@@ -100,7 +102,7 @@ export function EventPage() {
           </div>
         )}
       </dl>
-      <RsvpButtons event={event} />
+      <RsvpButtons event={event} archivedClub={club?.status === "ARCHIVED" ? club.name : undefined} />
       {event.description && <Markdown>{event.description}</Markdown>}
       <Attendees eventId={event.id ?? ""} />
       {/* EV-3 (#1197, ED-12): from 24 h before, the people running it are pointed to where those coming will read */}
