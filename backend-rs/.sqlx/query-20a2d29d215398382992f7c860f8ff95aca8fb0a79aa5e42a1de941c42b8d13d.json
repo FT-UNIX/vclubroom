@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE report.reports SET sent_to_admins_at = $2, sent_to_admins_by = $3 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "20a2d29d215398382992f7c860f8ff95aca8fb0a79aa5e42a1de941c42b8d13d"
+}

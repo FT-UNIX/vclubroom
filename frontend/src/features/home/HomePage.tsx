@@ -21,6 +21,7 @@ import { type MyClub, useMyClubs } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
 import { isolate } from "@/shared/lib/bidi";
+import { useNow } from "@/shared/lib/useNow";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -42,7 +43,7 @@ export function HomePage() {
   const { data: events, isPending: eventsPending, isError: eventsFailed, refetch: retryEvents } = useCampusCalendar("mine", {
     from: new Date(from - 6 * HOUR).toISOString(), to: new Date(from + 14 * DAY).toISOString(),
   });
-  const now = Date.now();
+  const now = useNow();                        // HO-1: a minute's tick, no refetch (the key is rounded to the hour)
   const scheduled = (events ?? []).filter((e) => e.status === "SCHEDULED" && e.start && e.end);
   const live = scheduled.filter((e) => Date.parse(e.start!) <= now && now < Date.parse(e.end!));
   const next = scheduled.filter((e) => Date.parse(e.start!) > now).slice(0, 3);
@@ -124,10 +125,19 @@ function MyClubs() {
           </div>
         </div>
       ) : (
-        <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
-          {waiting.map((club) => <WaitingTile key={club.id} name={club.name ?? "Club"} slug={club.slug ?? ""} avatarUrl={club.avatarUrl} />)}
-          {clubs?.map((club) => <ClubTile key={club.clubId} club={club} />)}
-        </ul>
+        <>
+          <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+            {waiting.map((club) => <WaitingTile key={club.id} name={club.name ?? "Club"} slug={club.slug ?? ""} avatarUrl={club.avatarUrl} />)}
+            {clubs?.map((club) => <ClubTile key={club.clubId} club={club} />)}
+          </ul>
+          {/* HO-4 (first-run.md): only archived clubs count as none for the first-run help, and say so */}
+          {!!clubs?.length && waiting.length === 0 && clubs.every((club) => club.status === "ARCHIVED") && (
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+              <p className="text-muted-foreground">All your clubs are archived. Find an active club, or ask to revive one of yours.</p>
+              <Link to="/clubs" className={buttonVariants({ variant: "outline", size: "sm" })}>Browse clubs</Link>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
@@ -158,7 +168,7 @@ function WaitingTile({ name, slug, avatarUrl }: { name: string; slug: string; av
   return (
     <li className="w-20 shrink-0">
       <Link to={`/c/${slug}`} className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
-            aria-label={`${name}, waiting for review`}>
+            aria-label={`${isolate(name)}, waiting for review`}>
         <span /* opacity-ok: a club picture, not text */ className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
         <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
         <span className="text-xs leading-3 text-muted-foreground">Waiting for review</span>

@@ -119,7 +119,7 @@ export function ProfilePage() {
           {/* Block is rare and destructive: it lives in the … menu, confirmed there, so the row fits one line on phones. */}
           {!isMe && person.id && (person.active || !isBlocked) && (
             <DropdownMenu>
-              <DropdownMenuTrigger aria-label={`More for ${name}`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+              <DropdownMenuTrigger aria-label={`More for ${isolate(name)}`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
                 <MoreHorizontalIcon aria-hidden="true" />
               </DropdownMenuTrigger>
               {/* Wide enough for "Block <name>" on one line, never wider than the screen; it opens toward the centre (S06 review) */}

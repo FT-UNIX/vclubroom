@@ -6,7 +6,7 @@ import { CommunityRoom } from "./LazyCommunityRoom";
 import { Link, useNavigate } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
@@ -106,8 +106,14 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
         <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 ? (
-        <EmptyState icon={UsersRoundIcon} title="No posts yet"
-                    description={following ? "Nobody you follow has posted here yet. Find people in the People view." : "Be the first: say hello to everyone."} />
+        // CS-1 (first-run.md)
+        following ? (
+          <EmptyState icon={UsersRoundIcon} title="Nobody you follow has posted yet."
+                      action={<Link to="/people/discover" className={buttonVariants({ variant: "outline" })}>Find people</Link>} />
+        ) : (
+          <EmptyState icon={UsersRoundIcon} title="No posts yet." description="Say hello to everyone."
+                      action={<Button variant="outline" onClick={() => document.querySelector<HTMLElement>('textarea[aria-label="Write a post"]')?.focus()}>Write a post</Button>} />
+        )
       ) : (
         <>
           <ul aria-label="Community posts" className="divide-y rounded-xl border">
