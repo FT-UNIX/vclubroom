@@ -138,6 +138,21 @@ pub async fn find_by_login(db: &mut sqlx::PgConnection, login: &str) -> Result<O
     Ok(summaries(&mut *db, &[id]).await?.remove(&id))
 }
 
+/// #1630 (PF-1, NX-3; Java's `ProfileAccess`): whether `person`'s profile, or a part of it fetched by their id, isn't
+/// `viewer`'s to see: missing, or merged into another account; both answer 404 `USER_NOT_FOUND` "This profile isn't
+/// available.". Not a block (U-152 A): across one, both still see the other's profile; the viewer no longer matters.
+///
+/// # Errors
+/// The database's.
+pub async fn profile_unavailable(db: impl PgExecutor<'_>, _viewer: Uuid, person: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT NOT EXISTS (SELECT 1 FROM identity.users WHERE id = $1 AND merged_into IS NULL) AS "unavailable!""#,
+        person
+    )
+    .fetch_one(db)
+    .await
+}
+
 /// Everyone across a block from `me`, either way: those I blocked and those who blocked me. Nothing about them shows.
 pub async fn blocked_either_way(db: impl PgExecutor<'_>, me: Uuid) -> Result<HashSet<Uuid>, sqlx::Error> {
     let rows = sqlx::query_scalar!(
@@ -236,5 +251,20 @@ mod tests {
         .unwrap();
         assert_eq!(blocked_either_way(&pool, ana).await.unwrap(), HashSet::from([rui, eva]));
         assert_eq!(blocked_either_way(&pool, rui).await.unwrap(), HashSet::from([ana]));
+
+        // #1630 (PF-1): a missing person and one merged into another account answer the same; ana blocked rui, and
+        // that hides neither profile (U-152 A)
+        assert!(!profile_unavailable(&pool, rui, ana).await.unwrap());
+        assert!(!profile_unavailable(&pool, ana, rui).await.unwrap());
+        assert!(profile_unavailable(&pool, rui, Uuid::now_v7()).await.unwrap());
+        let old = test_person(&pool, "old", None).await;
+        sqlx::query("UPDATE identity.users SET merged_into = $1 WHERE id = $2")
+            .bind(eva)
+            .bind(old)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(profile_unavailable(&pool, rui, old).await.unwrap());
+        assert!(!profile_unavailable(&pool, rui, eva).await.unwrap());
     }
 }

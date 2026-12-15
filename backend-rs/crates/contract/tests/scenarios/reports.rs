@@ -32,12 +32,14 @@ fn club_content_goes_to_its_moderators_who_decide_or_send_it_on() {
         post.status(201);
         let post = post.body["id"].as_str().expect("the post").to_owned();
 
-        // Java's checks, in Java's words and order
+        // Java's checks, in Java's words and order. Filing takes from a bucket of 5 a person (reports: burst 5), so
+        // the writer sends the first two refusals and the reporter stays under it.
         let file = |v| reporter.browser.post("/api/reports", v);
-        let long = file(json!({"targetType": "POST", "targetId": "x".repeat(41), "reason": "SPAM"})).await;
+        let by_writer = |v| writer.browser.post("/api/reports", v);
+        let long = by_writer(json!({"targetType": "POST", "targetId": "x".repeat(41), "reason": "SPAM"})).await;
         long.problem(400, "VALIDATION_FAILED");
         assert!(has_error(&long.body, "targetId", "size must be between 0 and 40"), "{}", long.body);
-        file(json!({"targetType": "PAGE", "targetId": post, "reason": "SPAM"}))
+        by_writer(json!({"targetType": "PAGE", "targetId": post, "reason": "SPAM"}))
             .await
             .problem(400, "REPORT_TARGET_INVALID");
         file(json!({"targetType": "POST", "targetId": post})).await.problem(400, "REPORT_REASON_INVALID");
