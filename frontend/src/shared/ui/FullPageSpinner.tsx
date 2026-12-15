@@ -50,3 +50,13 @@ export function FullPageSpinner({ onRetry }: { onRetry?: () => unknown } = {}) {
     </div>
   );
 }
+
+/** W-3 (PT-9): a loading state's slow line on its own, as a polite status, from 10 s (the Next app's loading pages). */
+export function SlowNotice({ onRetry = () => window.location.reload() }: { onRetry?: () => void }) {
+  const slow = useSlow();
+  return (
+    <div role="status" className="flex flex-col items-center gap-2 py-4 empty:hidden">
+      {slow && <SlowLine onRetry={onRetry} />}
+    </div>
+  );
+}
