@@ -39,7 +39,7 @@ describe("MediaPicker", () => {
     expect(screen.getByRole("progressbar", { name: "Uploading clip.mp4" }).getAttribute("aria-valuenow")).toBe("40");
 
     await act(async () => upload.done("m1"));
-    expect(screen.getByText("Uploaded")).toBeTruthy();
+    expect(screen.getByText(/· Uploaded$/)).toBeTruthy();
     expect(onChange).toHaveBeenLastCalledWith(["m1"], false);
   });
 
@@ -91,7 +91,7 @@ describe("MediaPicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again: clip.mp4" }));
     expect(uploadMedia).toHaveBeenCalledTimes(2);
     await act(async () => again.done("m2"));
-    expect(screen.getByText("Uploaded")).toBeTruthy();
+    expect(screen.getByText(/· Uploaded$/)).toBeTruthy();
   });
 
   it("cancels an upload when its file is removed, and says nothing about it (UP-2)", async () => {
@@ -111,5 +111,35 @@ describe("MediaPicker", () => {
     await waitFor(() => expect(upload.signal).toBeDefined());
     unmount();
     expect(upload.signal?.aborted).toBe(true);
+  });
+
+  it("cuts a long name in the middle, keeping its extension, with the size on its own line (PH-2)", async () => {
+    controllableUpload();
+    render(<MediaPicker purpose="POST_ATTACHMENT" onChange={() => {}} />);
+    choose(new File(["p"], "IMG_20261214_robotics_workshop_2041.jpg", { type: "image/jpeg" }));
+    const name = await screen.findByTitle("IMG_20261214_robotics_workshop_2041.jpg");
+    expect(name.querySelector(".truncate")?.textContent).toBe("IMG_20261214_robotics_workshop_");
+    expect(name.querySelector(".shrink-0")?.textContent).toBe("2041.jpg");                  // the end and extension stay
+    expect(name.querySelector(".sr-only")?.textContent).toBe("IMG_20261214_robotics_workshop_2041.jpg");
+    expect(document.querySelector("[data-file-size]")?.textContent).toBe("1 KB");                // never "0.00 MB"
+  });
+
+  it("says too many files are waiting under the row, with Remove and no Try again (MEDIA_TOO_MANY_PENDING)", async () => {
+    const upload = controllableUpload();
+    render(<MediaPicker purpose="POST_ATTACHMENT" onChange={() => {}} />);
+    choose(new File(["p"], "late.png", { type: "image/png" }));
+    act(() => upload.refuse(new ApiError(429, { status: 429, code: "MEDIA_TOO_MANY_PENDING" })));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent?.trim()).toBe("You have too many files waiting to be sent. Send or remove some first, or try again in an hour.");
+    expect(alert.className).toContain("col-span-full");
+    expect(screen.queryByRole("button", { name: /^Try again/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove late.png" })).toBeTruthy();
+  });
+
+  it("says how many files were left out over the limit (#963)", async () => {
+    vi.mocked(uploadMedia).mockImplementation(() => new Promise(() => {}));
+    render(<MediaPicker purpose="POST_ATTACHMENT" onChange={vi.fn()} max={2} />);
+    choose(...["a", "b", "c", "d"].map((n) => new File(["x"], `${n}.png`, { type: "image/png" })));
+    expect(await screen.findByText("You can add up to 2 files at a time. 2 were left out.")).toBeTruthy();
   });
 });

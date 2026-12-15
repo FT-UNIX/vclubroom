@@ -39,6 +39,17 @@ export function useAdminReports() {
 }
 
 /** Dismiss (nothing to do) or mark handled; the reporter is told it was handled, never how. */
+/** #1215 (MO-1): a club moderator hands a report to the platform admins; it stays in the club's queue. */
+export function useSendToAdmins() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (reportId: string) => {
+      await api.POST("/api/reports/{reportId}/send-to-admins", { params: { path: { reportId } } });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
 export function useDecideReport() {
   const queryClient = useQueryClient();
   return useMutation({

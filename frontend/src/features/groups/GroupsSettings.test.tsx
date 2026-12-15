@@ -14,10 +14,12 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 const board = { id: "g1", name: "Board", slug: "board", memberCount: 1, description: "Runs the club" };
 const ada = { id: "u1", login: "ada", displayName: "Ada Lopes" };
 
+let spaces: object[] = [];
 function backend(permissions: string[], groups: object[] = [board]) {
   vi.mocked(api.GET).mockImplementation(((path: string) => {
     if (path === "/api/clubs/{clubId}/membership/me") return Promise.resolve({ data: { member: true, permissions, roles: [] } });
     if (path === "/api/clubs/{clubId}/groups") return Promise.resolve({ data: groups });
+    if (path === "/api/clubs/{clubId}/spaces") return Promise.resolve({ data: spaces });
     if (path === "/api/clubs/{clubId}/groups/{groupId}/members") return Promise.resolve({ data: [{ user: ada }] });
     if (path === "/api/clubs/{clubId}/members") {                                       // the picker: owners included
       return Promise.resolve({ data: { items: [{ userId: "u9", login: "dan", displayName: "Dan Founder", owner: true }] } });
@@ -81,7 +83,8 @@ describe("GroupsSettings", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Delete…" }, { timeout: 3000 }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/Spaces open only to this group close for its members/)).toBeTruthy();
+    // CM2-4: it names what it closes; another group's or a shared space isn't one
+    expect(await within(dialog).findByText("No space is open only to this group, so nothing closes.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete group" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/groups/{groupId}",
       { params: { path: { clubId: "c1", groupId: "g1" } } }));
@@ -107,6 +110,21 @@ describe("GroupsSettings", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete group" }));
     expect(await within(dialog).findByText("Leads opens spaces you can't see, so only an owner or someone who can see every space it opens can change it.")).toBeTruthy();
+  });
+
+  it("names the spaces only this group opens when deleting it (CM2-4, #1079)", async () => {
+    spaces = [
+      { id: "s1", name: "Planning", readLevel: "GROUPS", readGroupIds: ["g1"] },
+      { id: "s2", name: "leads", readLevel: "GROUPS", readGroupIds: ["g1"] },
+      { id: "s3", name: "Shared", readLevel: "GROUPS", readGroupIds: ["g1", "g9"] },
+      { id: "s4", name: "Lobby", readLevel: "CLUB_MEMBERS", readGroupIds: [] },
+    ];
+    backend(["GROUP_MANAGE"]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete…" }, { timeout: 3000 }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Planning and leads will be readable only by owners and space managers.")).toBeTruthy();
+    spaces = [];
   });
 
   it("is for group managers only", async () => {

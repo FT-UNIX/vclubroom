@@ -199,6 +199,9 @@ class MemberListIntegrationTests {
                 .contains("You can't join or ask to join ").contains(" again unless the club lets you back.")
                 .doesNotContain("block").doesNotContain("Ada")
                 .endsWith("Think this was a mistake? Tell us in Help & feedback.")));
+        // #1070 (UXM-138): no link: the app opens the notice's own page, where a review is asked for
+        assertThat(jdbc.queryForObject("select link from notification.notifications where recipient_id = ? and type = 'CLUB_MEMBERSHIP_REMOVED'",
+            String.class, carol)).isNull();
 
         // Blocking someone who isn't a member works too; unblocking twice says so.
         UUID dan = person("Dan Outsider");
