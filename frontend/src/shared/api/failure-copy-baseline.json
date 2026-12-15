@@ -42,7 +42,7 @@
     "features/conversations/TypingSettingForm.tsx": 1,
     "features/developer/CreateTokenDialog.tsx": 1,
     "features/feed/ActivitySharingForm.tsx": 2,
-    "features/forum/PostActions.tsx": 1,
+    "features/forum/EditPostDialog.tsx": 1,
     "features/forum/PostComposer.tsx": 1,
     "features/friends/FollowButton.tsx": 1,
     "features/friends/FollowPrivacyForm.tsx": 1,
