@@ -40,6 +40,12 @@ describe("the Clubroom team's pin, for admins (#1669)", () => {
     expect(screen.queryByRole("button", { name: "More for Omar's post" })).toBeNull();
   });
 
+  it("isn't offered on a removed post, which can't be pinned", () => {
+    current(null);
+    wrap(<TeamPinMenu post={{ ...post, removal: { removedBy: null, removedAt: "2026-12-14T15:30:00Z", reason: "Spam", note: null, purged: false } } as CommunityPost} isPost />);
+    expect(screen.queryByRole("button", { name: "More for Omar's post" })).toBeNull();
+  });
+
   it("asks before replacing another pin, naming whose post stops being pinned, and Undo puts that one back", async () => {
     current({ postId: "p1", pinnedUntil: "2027-01-12T10:00:00Z", author: { displayName: "Ana Silva" }, excerpt: "Kit list for Saturday…" });
     vi.mocked(api.PUT).mockResolvedValue({ data: { postId: "p2", pinnedUntil: "2027-01-19T10:00:00Z",
