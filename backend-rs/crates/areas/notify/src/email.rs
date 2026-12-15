@@ -124,16 +124,13 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
     let support = due.kind.is_some_and(Type::support);
     let locked = due.kind.is_some_and(Type::locked);
     let mut text = String::new();
-    if support {
-        text.push_str("Clubroom Support\n================\n\n");
-    }
     if let Some(body) = due.body.as_deref().filter(|b| !b.trim().is_empty()) {
         text.push_str(body);
         text.push_str("\n\n");
     }
     // #1543: only a path of ours ("/…", never "//host…") is written after our address
     if let Some(link) = ours(due.link.as_ref()) {
-        text.push_str(if support { "Your request: " } else { "Open: " });
+        text.push_str(if support { "See the request: " } else { "Open: " }); // AO-6: a named link
         text.push_str(&links.public_url);
         text.push_str(link);
         text.push_str("\n\n");
@@ -165,17 +162,17 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
     }
     Email {
         to: to.to_owned(),
-        sender: if support { Sender::Support } else { Sender::Default },
+        // HR-8 (#598 F2, UXM-142, HS-4b): a request's email comes from Clubroom as every other
+        sender: Sender::Default,
         // #1142: a club removal's subject is its title without the full stop.
-        subject: format!(
-            "{} {}",
-            if support { "[Clubroom Support]" } else { "[Clubroom]" },
-            if due.kind == Some(Type::ClubMembershipRemoved) {
-                due.title.trim_end_matches('.')
-            } else {
-                due.title.as_str()
-            }
-        ),
+        subject: if support {
+            // AO-5: "[Clubroom] The team answered your request T-214", never "Clubroom" twice
+            format!("[Clubroom] {}", due.title.replacen("The Clubroom team ", "The team ", 1))
+        } else if due.kind == Some(Type::ClubMembershipRemoved) {
+            format!("[Clubroom] {}", due.title.trim_end_matches('.'))
+        } else {
+            format!("[Clubroom] {}", due.title)
+        },
         text,
         unsubscribe: (!locked).then(|| links.settings()),
     }
@@ -507,6 +504,29 @@ mod tests {
         }
     }
 
+    /// AO-5: a request's subject is "[Clubroom] " and its title, without "Clubroom" twice.
+    #[test]
+    fn request_subjects_say_clubroom_once() {
+        let links = Links { public_url: "https://club.example".into() };
+        for (kind, title, subject) in [
+            (Type::SupportTicketReceived, "We got your request T-214", "[Clubroom] We got your request T-214"),
+            (
+                Type::SupportTicketReplied,
+                "The Clubroom team answered your request T-214",
+                "[Clubroom] The team answered your request T-214",
+            ),
+            (
+                Type::SupportTicketUpdated,
+                "We need your answer on request T-214",
+                "[Clubroom] We need your answer on request T-214",
+            ),
+            (Type::SupportTicketClosed, "Request T-214 is closed", "[Clubroom] Request T-214 is closed"),
+        ] {
+            let email = compose(&Due { title: title.into(), ..due(kind, None, None) }, "a@x.org", &links);
+            assert_eq!((email.subject.as_str(), email.sender), (subject, Sender::Default));
+        }
+    }
+
     #[test]
     fn emails_read_as_java_s() {
         let links = Links::from_vars(|n| (n == "APP_PUBLIC_URL").then(|| "https://club.example/".to_owned()));
@@ -519,11 +539,11 @@ mod tests {
              https://club.example/settings/notifications\n"
         );
         let ticket = compose(&due(Type::SupportTicketReplied, None, Some("/support/1")), "a@x.org", &links);
-        assert_eq!(ticket.subject, "[Clubroom Support] Title");
-        assert_eq!(ticket.sender, Sender::Support);
+        assert_eq!(ticket.subject, "[Clubroom] Title");
+        assert_eq!(ticket.sender, Sender::Default);
         assert_eq!(
             ticket.text,
-            "Clubroom Support\n================\n\nYour request: https://club.example/support/1\n\n--\nReplies to this \
+            "See the request: https://club.example/support/1\n\n--\nReplies to this \
              email aren't read. Answer on the request page: https://club.example/support/1\nChoose which emails you \
              get: https://club.example/settings/notifications\n"
         );
@@ -533,7 +553,7 @@ mod tests {
         let unlinked = compose(&due(Type::SupportTicketReplied, None, None), "a@x.org", &links);
         assert_eq!(
             unlinked.text,
-            "Clubroom Support\n================\n\n--\nReplies to this email aren't read. To reach us, use Help & \
+            "--\nReplies to this email aren't read. To reach us, use Help & \
              feedback in Clubroom.\nChoose which emails you get: https://club.example/settings/notifications\n"
         );
     }

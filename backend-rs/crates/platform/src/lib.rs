@@ -1,9 +1,11 @@
 //! What every area of the Rust backend shares (ARCHITECTURE.md §2): settings, PostgreSQL, Redis, rate limits and the
 //! HTTP edge. Areas depend on it; it depends on no area.
 
+pub mod address;
 pub mod config;
 pub mod db;
 pub mod egress;
+pub mod forgejo;
 pub mod heartbeat;
 pub mod http;
 pub mod instant;

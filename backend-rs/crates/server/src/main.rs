@@ -74,6 +74,7 @@ async fn run(roles: Roles) -> Result<(), String> {
     let redis_config = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
     let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
     let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
+    support::configure(var); // #1546: the key "Can't log in" hashes addresses with
     // Pushes wait longer for Redis than a request's rate limit may.
     let realtime_redis = platform::kv::connect_lazy(&redis_config, Duration::from_secs(3))
         .map_err(|e| format!("bad Redis settings: {e}"))?;
@@ -145,7 +146,13 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
         tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
         tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
-        tracing::info!("worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders");
+        // #598 F2: the support sync, on the network the worker shares with the tracker only
+        let tracker = support::tracker::Tracker::from_vars(var)?;
+        let sync = support::sync::Sync::new(tracker, &platform::state::public_url(var));
+        tasks.spawn(support::sync::sync_periodically(pool.clone(), sync, stopped(stopping.clone())));
+        tracing::info!(
+            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the support sync"
+        );
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
     axum::serve(listener, router(state, &roles).into_make_service_with_connect_info::<std::net::SocketAddr>())

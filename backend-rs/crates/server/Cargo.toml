@@ -31,6 +31,7 @@ platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 social.workspace = true
+support.workspace = true
 sqlx.workspace = true
 time.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time"] }

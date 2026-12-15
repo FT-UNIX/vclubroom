@@ -1,0 +1,30 @@
+[package]
+name = "support"
+description = "Help & feedback requests: a person's tickets, \"Can't log in\", the sync with the tracker, and their notices"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true, features = ["json"] }
+domain = { workspace = true, features = ["serde"] }
+identity.workspace = true
+notify.workspace = true
+platform.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
+time.workspace = true
+tokio = { workspace = true, features = ["time", "rt"] }
+tracing.workspace = true
+uuid = { workspace = true, features = ["v7", "serde"] }
+
+[dev-dependencies]
+axum = { workspace = true, features = ["json", "tokio", "http1"] }
+platform = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net"] }
+
+[lints]
+workspace = true

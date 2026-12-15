@@ -293,7 +293,7 @@ async fn emails_are_sent_and_marked_one_by_one() {
     {
         let memory = memory.lock().unwrap();
         assert!(
-            memory.sent.iter().any(|e| e.subject == "[Clubroom Support] SupportTicketReceived"),
+            memory.sent.iter().any(|e| e.subject == "[Clubroom] SupportTicketReceived"), // HR-8 (#598 F2), AO-5
             "{:?}",
             memory.sent
         );
