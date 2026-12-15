@@ -41,3 +41,5 @@ mod presence;
 mod probes;
 #[path = "scenarios/realtime.rs"]
 mod realtime;
+#[path = "scenarios/sign_in.rs"]
+mod sign_in;

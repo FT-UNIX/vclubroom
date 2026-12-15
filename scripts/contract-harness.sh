@@ -6,6 +6,8 @@
 #   scripts/contract-harness.sh up            start the stack (images ${IMAGE_REPO}-{backend,backend-rs,proxy}:${APP_VERSION})
 #   scripts/contract-harness.sh run java      every API path to Java (BACKEND_RS_ROUTE_ALL_TO_JAVA=1), then the harness
 #   scripts/contract-harness.sh run routed    the real routing, then the harness
+#   scripts/contract-harness.sh run whoami    as routed, with the Rust sign-in check (BACKEND_RS_WHOAMI=rust, #597 C1)
+#   scripts/contract-harness.sh run login     as routed, with signing in itself on Rust too (rust-login, #597 C2)
 #   scripts/contract-harness.sh egress        only backend-rs-media (media and mail) gets out to the internet (E61-S07)
 #   scripts/contract-harness.sh down          stop it and delete its volumes
 #
@@ -93,9 +95,11 @@ harness_env() {
 run_harness() {
   local mode=$1 started=$SECONDS
   case $mode in
-    java) BACKEND_RS_ROUTE_ALL_TO_JAVA=1 compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
-    routed) BACKEND_RS_ROUTE_ALL_TO_JAVA='' compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
-    *) echo "run java | run routed" >&2; exit 2 ;;
+    java) BACKEND_RS_ROUTE_ALL_TO_JAVA=1 BACKEND_RS_WHOAMI='' compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
+    routed) BACKEND_RS_ROUTE_ALL_TO_JAVA='' BACKEND_RS_WHOAMI='' compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
+    whoami) BACKEND_RS_ROUTE_ALL_TO_JAVA='' BACKEND_RS_WHOAMI=rust compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
+    login) BACKEND_RS_ROUTE_ALL_TO_JAVA='' BACKEND_RS_WHOAMI=rust-login compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
+    *) echo "run java | run routed | run whoami | run login" >&2; exit 2 ;;
   esac
   export HARNESS_MODE=$mode
   harness_env

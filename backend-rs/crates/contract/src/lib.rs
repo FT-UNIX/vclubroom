@@ -383,7 +383,8 @@ pub async fn cast() -> &'static Cast {
     .await
 }
 
-const PASSWORD: &str = "harness-password-1";
+/// The password every harness person sets for themselves (`person`), for scenarios that ask for it again.
+pub const PASSWORD: &str = "harness-password-1";
 const TEMPORARY_PASSWORD: &str = "harness-temporary-1";
 
 /// A new person, created by the run's admin and signed in: for an area's scenarios that would otherwise spend the
