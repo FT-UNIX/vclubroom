@@ -1,13 +1,20 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
+import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { useLocation } from "@/shared/navigation";
 import { TestRouter } from "@/shared/navigation/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RequireAdmin } from "./RequireAdmin";
 import { RequireAuth } from "./RequireAuth";
 import type { Me } from "./useMe";
 
-afterEach(cleanup);
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 function LoginProbe() {
   const location = useLocation();
@@ -16,13 +23,18 @@ function LoginProbe() {
 
 /** Renders `element` at `path` with ["me"] already in the cache, so no request is made. */
 function renderAt(path: string, me: Me | null, element: React.ReactNode) {
-  const queryClient = new QueryClient();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(["me"], me);
   render(
     <QueryClientProvider client={queryClient}>
-      <TestRouter url={path} routes={{ "/login": <LoginProbe /> }}>{element}</TestRouter>
+      <TestRouter url={path} routes={{ "/login": <LoginProbe />, "/clubs/:slug/about": <AboutProbe /> }}>{element}</TestRouter>
     </QueryClientProvider>,
   );
+}
+
+function AboutProbe() {
+  const location = useLocation();
+  return <p>public page {location.pathname} {location.search}</p>;
 }
 
 const student: Me = { id: "u1", login: "jdoe", displayName: "John Doe", provider: "FORTY_TWO", admin: false };
@@ -36,6 +48,22 @@ describe("RequireAuth", () => {
   it("keeps the part after # too, so an email's /settings/developer#tokens lands on Tokens (LO-1)", () => {
     renderAt("/settings/developer#tokens", null, <RequireAuth>secret</RequireAuth>);
     expect(screen.getByText("login page ?returnTo=%2Fsettings%2Fdeveloper%23tokens")).toBeTruthy();
+  });
+
+  it("shows a member's club link opened logged out the club's public page in its place (UXW-68, #1541)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { slug: "robot-lab", name: "Robot Lab" } } as never);
+    renderAt("/c/robot-lab/events#e1", null, <RequireAuth>secret</RequireAuth>);
+    expect(await screen.findByText("public page /clubs/robot-lab/about ?returnTo=%2Fc%2Frobot-lab%2Fevents%23e1")).toBeTruthy();
+  });
+
+  it("sends it to Log in when the club has no public page, or the server doesn't answer (UXW-68)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(404, { status: 404 }));
+    renderAt("/c/hidden-club/events", null, <RequireAuth>secret</RequireAuth>);
+    expect(await screen.findByText("login page ?returnTo=%2Fc%2Fhidden-club%2Fevents")).toBeTruthy();
+    cleanup();
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(503, { status: 503 }));
+    renderAt("/c/robot-lab", null, <RequireAuth>secret</RequireAuth>);
+    expect(await screen.findByText("login page ?returnTo=%2Fc%2Frobot-lab")).toBeTruthy();   // an outage never reads as "no club"
   });
 
   it("shows an administrator without a second factor only its setup (E23-S03)", async () => {
