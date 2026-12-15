@@ -78,7 +78,7 @@ describe("CommunityRulesPage (E42-S10)", () => {
     fireEvent.change(screen.getByLabelText("Rules, in Markdown"), { target: { value: "Mine" } });
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Publish" }).at(-1)!);
-    expect((await screen.findByRole("alert")).textContent).toContain("Copy your text, then reload.");
+    expect((await screen.findByRole("alert")).textContent).toContain("Another admin updated the rules since you opened them. Copy your text, then reload.");
     expect((screen.getByLabelText("Rules, in Markdown") as HTMLTextAreaElement).value).toBe("Mine");
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
