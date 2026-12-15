@@ -405,8 +405,9 @@ export function usePeopleNames(ids: string[]) {
   return useQuery({
     queryKey: ["people-names", ...unique],
     queryFn: async () => {
+      // AL-2 (#1679): a person who's gone answers 404; the others still get their names ("Deleted account" for theirs)
       const people = await Promise.all(unique.map(async (id) =>
-        (await api.GET("/api/users/{userId}", { params: { path: { userId: id } } })).data));
+        (await api.GET("/api/users/{userId}", { params: { path: { userId: id } } }).catch(() => ({ data: undefined }))).data));
       return new Map(people.filter(Boolean).map((p) => [p!.id ?? "", p!.displayName ?? p!.login ?? ""]));
     },
     enabled: unique.length > 0,
