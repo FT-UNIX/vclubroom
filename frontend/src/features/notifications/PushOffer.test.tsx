@@ -11,6 +11,7 @@ vi.mock("./push", () => ({
   usePushState: () => ({ data: state.push }), useOnline: () => true, useTurnOnPush: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("./PushSettings", () => ({ InstallGuide: () => <p>Add Clubroom to your Home Screen</p>, BlockedHelp: () => null, sayOutcome: vi.fn() }));
+vi.mock("./QuietHours", () => ({ useQuietHoursOffer: () => vi.fn() }));
 
 const DAY = 86_400_000;
 const offer = () => render(

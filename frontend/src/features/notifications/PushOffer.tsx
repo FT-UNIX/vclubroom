@@ -6,6 +6,7 @@ import { toastError } from "@/shared/ui/toastError";
 import { BlockedHelp, InstallGuide, sayOutcome } from "./PushSettings";
 import { useOnline, usePushState, useTurnOnPush } from "./push";
 import { markShown, mayOffer, notNow, type OfferMoment } from "./pushOffers";
+import { useQuietHoursOffer } from "./QuietHours";
 import { useOnScreenKeyboard } from "@/shared/lib/useOnScreenKeyboard";
 
 export { mayOffer, noteFirstVisit, notNow, type OfferMoment } from "./pushOffers";
@@ -18,6 +19,7 @@ export { mayOffer, noteFirstVisit, notNow, type OfferMoment } from "./pushOffers
 export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; text: string; when?: boolean }) {
   const { data: me } = useMe();
   const { data: state } = usePushState();
+  const offerQuietHours = useQuietHoursOffer();
   const { state: presence } = useMyPresence();
   const online = useOnline();
   const turnOn = useTurnOnPush();
@@ -57,7 +59,7 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
     if (state === "install") { setGuide(true); setClosed(true); return; }     // iOS in the browser: the Home Screen first (PU-2)
     turnOn.mutate(undefined, {
       onSuccess: (outcome) => {
-        sayOutcome(outcome, () => setBlockedHelp(true));
+        sayOutcome(outcome, () => setBlockedHelp(true), offerQuietHours);
         if (outcome === "dismissed") later(); else { handBack(); setClosed(true); }
       },
       onError: (error) => toastError(error, "turn on push", { retry: on }),   // the card stays (F345-11)

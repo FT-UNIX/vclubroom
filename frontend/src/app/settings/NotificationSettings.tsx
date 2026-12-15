@@ -1,9 +1,12 @@
 import { useMe } from "@/features/auth";
-import { MessageTextSwitch, PreferencesForm, PushDevices, ThisDeviceCard } from "@/features/notifications";
+import { MessageTextSwitch, PreferencesForm, PushDevices, QuietHoursCard, ThisDeviceCard } from "@/features/notifications";
 import { BusyBanner } from "@/features/presence";
 import { PageHeader } from "@/shared/ui/PageHeader";
 
-/** Settings › Notifications (PU-4): this device's push on top, then the preferences, message text and devices. */
+/**
+ * Settings › Notifications (PU-4): this device's push on top, the devices that get push, quiet hours (QH-1: its own
+ * section above the groups, after the devices), then the preferences and message text.
+ */
 export function NotificationSettings() {
   const { data: me } = useMe();
   return (
@@ -12,9 +15,10 @@ export function NotificationSettings() {
       <BusyBanner admin={!!me?.admin} />
       <div className="space-y-6">
         <ThisDeviceCard />
+        <PushDevices />
+        <QuietHoursCard />
         <PreferencesForm />
         <MessageTextSwitch />
-        <PushDevices />
       </div>
     </>
   );
