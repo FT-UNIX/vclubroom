@@ -1,19 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
+import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { NewTicketPage } from "./NewTicketPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+let router: import("@/shared/navigation/testing").TestRouterHandle | undefined;
 function renderPage(url = "/support/new?from=%2Fc%2Fchess%3Ftab%3Devents") {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <TestRouter url={url} path="/support/new" routes={{ "/support/:number": <p>Ticket page</p> }}><NewTicketPage /></TestRouter>
+      <TestRouter url={url} path="/support/new" routes={{ "/support/:number": <p>Ticket page</p>, "/support": <p>Help hub</p> }}
+                  onReady={(handle) => { router = handle; }}><NewTicketPage /></TestRouter>
     </QueryClientProvider>,
   );
 }
@@ -140,5 +143,34 @@ describe("NewTicketPage", () => {
       type: "BUG", pageUrl: undefined, userAgent: navigator.userAgent,
       description: "I click it.\n\nTime: 2026-12-13T10:00:00.000Z\nError ID: 7f3a91",
     }) }));
+  });
+
+  it("keeps what's written on this device, and leaving asks Discard this request?, which drops it (RQ-4, #1464, HR-3)", async () => {
+    setSignedInAs("ana");
+    try {
+      renderPage("/support/new");
+      fill("Title", "Dark mode");
+      fill("Details", "A darker theme for the evening.");
+      cleanup();
+      renderPage("/support/new");                                         // back later: it's still there
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Dark mode"));
+      expect((screen.getByLabelText("Details") as HTMLTextAreaElement).value).toBe("A darker theme for the evening.");
+      cleanup();
+
+      renderPage("/support/new");                                         // one page, start to leave
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Dark mode"));
+      const page = router!;
+      await act(async () => { void page.navigate("/support"); });
+      expect(await screen.findByRole("heading", { name: "Discard this request?" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+      expect(await screen.findByText("Help hub")).toBeTruthy();
+      cleanup();
+      renderPage("/support/new");                                         // discarded: an empty form
+      await new Promise((done) => setTimeout(done, 20));
+      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+    } finally {
+      sessionStorage.clear();
+      setSignedInAs(undefined);
+    }
   });
 });

@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { PAGE_TITLES } from "@/shared/lib/pageTitles";
+import { useHydrated } from "@/shared/lib/useHydrated";
+import { readPerson, writePerson } from "@/shared/lib/personStorage";
 import { useLeaveConfirm } from "@/shared/ui/LeaveConfirm";
 import { useUnsaved } from "@/shared/lib/unsaved";
 import { Link, useNavigate, useSearchParams } from "@/shared/navigation";
@@ -67,6 +69,9 @@ function appPath(value: string | null): string | null {
 const FOLLOWS_KEPT = false;
 
 /** /support/new (E17-S02): what it's about, a title and the details; the page it came from, if wanted. */
+/** RQ-4 (#1464): the request being written, kept for this person on this device (personStorage). */
+const DRAFT = "draft.support-new";                        // kept on logging out, as chat drafts (U-142 A)
+
 export function NewTicketPage() {
   const [params] = useSearchParams();
   const from = appPath(params.get("from"));
@@ -84,12 +89,32 @@ export function NewTicketPage() {
   const [type, setType] = useState<TicketType | null>(initialType);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  // RQ-4 (#1464, HR-3): what's written is kept on this device, this person's, until it's sent, as chat drafts are; read
+  // once React has the page (the server can't), never written before it's read
+  const hydrated = useHydrated();
+  const [draftRead, setDraftRead] = useState(false);
+  useEffect(() => {
+    if (!hydrated || draftRead) return;
+    setDraftRead(true);
+    try {
+      const kept = JSON.parse(readPerson("session", DRAFT) ?? "null") as { type?: TicketType; title?: string; description?: string } | null;
+      if (!kept) return;
+      if (!initialType && kept.type) setType(kept.type);
+      setTitle((now) => now || kept.title || "");
+      setDescription((now) => now || kept.description || "");
+    } catch { /* an unreadable draft is none */ }
+  }, [hydrated, draftRead, initialType]);
+  const written = !!(title.trim() || description.trim());
+  useEffect(() => {
+    if (draftRead) writePerson("session", DRAFT, written ? JSON.stringify({ type, title, description }) : null);
+  }, [draftRead, written, type, title, description]);
   const [long, setLong] = useState(false);                 // FM-1: tried to send details over the limit
   const [tried, setTried] = useState(false);
   const [includePage, setIncludePage] = useState(true);
   // EF-1c (#1582): a help request being written survives logging back in
   // IV17-3 (#1385, PT-33): leaving with a request half written asks first
-  const leave = useLeaveConfirm(() => !!(title.trim() || description.trim()), "Your request won't be sent.");
+  const leave = useLeaveConfirm(() => !!(title.trim() || description.trim()), "Your request won't be sent.",
+    { title: "Discard this request?", leave: "Discard", onLeave: () => writePerson("session", DRAFT, null) });   // HR-3's words
   useUnsaved("new-request", !!(title.trim() || description.trim()), {
     snapshot: () => ({ title, description }),
     restore: (value) => { const kept = value as { title?: string; description?: string }; setTitle(kept.title ?? ""); setDescription(kept.description ?? ""); },   // rtl-ok: a type
@@ -120,7 +145,7 @@ export function NewTicketPage() {
       follows,
     }, {
       // HR-3: the request's page says it was sent, in a status line there, not a toast
-      onSuccess: (ticket) => { leave.allow(); void navigate(`/support/${ticket.number}?sent=1`); },
+      onSuccess: (ticket) => { leave.allow(); writePerson("session", DRAFT, null); void navigate(`/support/${ticket.number}?sent=1`); },
       onError: (error) => { if (!limitReached(error)) toastError(error, "send your request"); },   // the limit is said by the button (EF-7)
     });
   }

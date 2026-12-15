@@ -9,7 +9,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
  * is asked at the moment of leaving. A form that navigates once it has saved calls `allow()` first. One per page: the
  * router holds one at a time (a page of several forms asks hasUnsavedForm).
  */
-export function useLeaveConfirm(dirty: () => boolean, line: string) {
+export function useLeaveConfirm(dirty: () => boolean, line: string,
+                                /** A place's own words, where its spec has them (HR-3: "Discard this request?", Discard). */
+                                words: { title?: string; leave?: string; onLeave?: () => void } = {}) {
   const { pathname } = useLocation();
   const allowed = useRef(false);
   const blocker = useLeaveGuard((next) => !allowed.current && dirty() && (!next || next.pathname !== pathname));
@@ -20,12 +22,12 @@ export function useLeaveConfirm(dirty: () => boolean, line: string) {
       <Dialog open={blocker.blocked} onOpenChange={(open) => { if (!open) blocker.stay(); }}>
         <DialogContent showCloseButton={false} initialFocus={keep}>
           <DialogHeader>
-            <DialogTitle>Leave without saving?</DialogTitle>
+            <DialogTitle>{words.title ?? "Leave without saving?"}</DialogTitle>
             <DialogDescription>{line}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button ref={keep} variant="ghost" onClick={blocker.stay}>Keep editing</Button>
-            <Button variant="destructive" onClick={blocker.proceed}>Leave</Button>
+            <Button variant="destructive" onClick={() => { words.onLeave?.(); blocker.proceed(); }}>{words.leave ?? "Leave"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
