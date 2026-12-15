@@ -2,14 +2,17 @@ import { Link } from "@/shared/navigation";
 import { ChevronDownIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useMe } from "@/features/auth";
 import { fileProblem, IMAGE_ACCEPT, PICTURE_HINT, tooBig, uploadMedia, UploadTooLarge } from "@/features/media";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useChoosePicture, useDeleteUploadedPicture, useMyPicture, useUploadPicture } from "./api";
-import { PictureCropDialog } from "./PictureCropDialog";
+import { lazyDialog } from "@/shared/ui/lazyDialog";
+
+// The size budget (#1556): cropping a picked picture and deleting the upload load when they're first needed
+const Crop = lazyDialog(() => import("./PictureCropDialog").then((m) => m.PictureCrop));
+const Confirm = lazyDialog(() => import("@/shared/ui/ConfirmDialog").then((m) => m.ConfirmDialog));
 import { UNDO_MS } from "@/shared/ui/useUndoable";
 import { toastError } from "@/shared/ui/toastError";
 
@@ -111,8 +114,8 @@ export function ProfilePictureForm() {
                setProblem(wrong || null);
                setFile(wrong ? null : picked);
              }} />
-      <PictureCropDialog file={file} saving={uploading} onCancel={() => setFile(null)} onSave={(cropped) => void save(cropped)} />
-      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title="Delete your uploaded picture?"
+      <Crop.Dialog open={file !== null} file={file} saving={uploading} onClose={() => setFile(null)} onSave={(cropped) => void save(cropped)} />
+      <Confirm.Dialog open={deleting} onClose={() => setDeleting(false)} title="Delete your uploaded picture?"
                      description="It's removed for good. To use it again, upload it again."
                      confirmLabel="Delete picture" busyLabel="Deleting…" action="delete the picture"
                      onConfirm={() => deleteUpload.mutateAsync(undefined).then(() => { toast.success("Picture deleted."); })} />
