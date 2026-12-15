@@ -10,8 +10,8 @@ bad=0
 ident() { GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@invalid GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@invalid "$@"; }
 # A throwaway "main" (HEAD with the window: open, closed, or no file at all) and a head on it with one new migration;
 # prints both. The window is read from main, as check-migrations.sh reads it. No branch or work tree changes.
-commits() {   # <window: open|closed|none> <sql>
-    local window=$1 sql=$2 idx blob until base head
+commits() {   # <main's window: open|closed|none> <sql> [the head's own window: open|closed]
+    local window=$1 sql=$2 own=${3:-} idx blob until base head
     idx=$(mktemp)
     GIT_INDEX_FILE=$idx git read-tree HEAD
     if [ "$window" = none ]; then
@@ -23,6 +23,10 @@ commits() {   # <window: open|closed|none> <sql>
     base=$(ident git commit-tree "$(GIT_INDEX_FILE=$idx git write-tree)" -p HEAD -m base) || { rm -f "$idx"; return 1; }
     blob=$(printf '%b' "$sql" | git hash-object -w --stdin)
     GIT_INDEX_FILE=$idx git update-index --add --cacheinfo "100644,$blob,$dir/V209901010000__case.sql"
+    if [ -n "$own" ]; then
+        until=$(printf '%s\n' "$([ "$own" = open ] && echo open || echo 2000-01-01)" | git hash-object -w --stdin)
+        GIT_INDEX_FILE=$idx git update-index --add --cacheinfo "100644,$until,.github/java-rollback-until"
+    fi
     head=$(ident git commit-tree "$(GIT_INDEX_FILE=$idx git write-tree)" -p "$base" -m case) || { rm -f "$idx"; return 1; }
     rm -f "$idx"
     echo "$base $head"
@@ -53,5 +57,18 @@ case_ "a type marked not-a-contraction" 0 0 '-- not-a-contraction: same length, 
 case_ "a type with only java-rollback-safe" 1 1 '-- java-rollback-safe: says so\nALTER TABLE club.clubs ALTER COLUMN name TYPE varchar(80) COLLATE "C";\n'
 case_ "a type marked contract" 1 0 '-- contract: #1\nALTER TABLE club.clubs ALTER COLUMN name TYPE text;\n'
 case_ "a drop marked not-a-contraction" 1 1 '-- not-a-contraction: says so\nALTER TABLE club.clubs DROP COLUMN x;\n'
+# The stricter window wins: a branch can't reopen a closed window to slip a contraction in with it
+if pair=$(commits closed '-- contract: #1\nALTER TABLE club.clubs DROP COLUMN x;\n' open) && [ -n "$pair" ]; then
+    "$here/check-migrations.sh" ${pair% *} ${pair#* } > /dev/null 2>&1
+    got=$?
+    [ "$got" = 1 ] || { echo "FAIL: main closed, the branch reopens it with a contract step: exit $got, wanted 1"; bad=1; }
+else
+    echo "FAIL: main closed, the branch reopens it: the throwaway commits weren't made"; bad=1
+fi
+if pair=$(commits open 'ALTER TABLE club.clubs ADD COLUMN x text;\n' closed) && [ -n "$pair" ]; then
+    "$here/check-migrations.sh" ${pair% *} ${pair#* } > /dev/null 2>&1
+    got=$?
+    [ "$got" = 0 ] || { echo "FAIL: main open, the branch closes it, an addition: exit $got, wanted 0"; bad=1; }
+fi
 [ $bad = 0 ] && echo "check-migrations cases ok"
 exit $bad
