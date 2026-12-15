@@ -126,7 +126,7 @@ function Tile({ item, index, count, more, onOpen }: { item: MediaItem; index: nu
     <button type="button" onClick={onOpen} aria-label={more > 0 ? `Open picture ${index + 1} of ${count}, ${more} more` : label(item, index, count)} className={tileButton}>
       <Visual item={item} className="size-full object-cover" />
       {more > 0 && (
-        <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-[rgb(5_6_14/0.6)] text-[28px] font-bold text-white">+{more}</span>
+        <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-[rgb(5_6_14/0.6)] text-[1.75rem] font-bold text-white">+{more}</span>
       )}
     </button>
   );

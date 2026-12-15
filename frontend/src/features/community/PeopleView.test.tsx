@@ -41,6 +41,15 @@ describe("PeopleView (E32-S05)", () => {
     expect(within(active).getByRole("button", { name: "Follow Ana" })).toBeTruthy();
   });
 
+  it("says one letter isn't enough yet, and stops saying it at two (SE-2)", async () => {
+    renderView();
+    const field = screen.getByRole("textbox", { name: "Find people" });
+    fireEvent.change(field, { target: { value: "r" } });
+    expect(screen.getByText("Type at least 2 letters.")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "ru" } });
+    expect(screen.queryByText("Type at least 2 letters.")).toBeNull();
+  });
+
   it("finds people by name or login, without buttons for myself", async () => {
     renderView();
     fireEvent.change(screen.getByRole("textbox", { name: "Find people" }), { target: { value: "ru" } });

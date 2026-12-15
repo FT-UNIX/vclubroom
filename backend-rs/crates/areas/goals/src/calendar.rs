@@ -1,5 +1,5 @@
 //! Goals across time (Java's `GoalCalendar`, E36-S02): deadlines for the club and personal calendars, my Today strip,
-//! and the reminder the evening before an item is due (18:00 Lisbon), to joiners who haven't finished it.
+//! and the reminder on the morning an item is due (09:00 Lisbon, NT-T6), to joiners who haven't finished it.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -18,7 +18,8 @@ use crate::http::{Deadline, TodayEntry};
 /// How far ahead the Today strip looks for items.
 const TODAY_AHEAD: i64 = 14;
 /// When the reminder goes out, Lisbon time.
-const REMIND_AT_HOUR: i8 = 18;
+/// The design lead (NT-T6): the whole day to check in, clear of GO-4's 20:00 check-in reminder.
+const REMIND_AT_HOUR: i8 = 9;
 
 struct Row {
     goal_id: Uuid,
@@ -171,9 +172,10 @@ pub async fn today(conn: &mut PgConnection, me: Uuid, now: OffsetDateTime) -> Re
     Ok(entries)
 }
 
-/// The reminders for items due on `due` (a club day), in personal goals of active clubs, to the joiners still in
-/// the club who haven't finished them: one event per item. Notification's dedup key keeps it once per item and
-/// person, even when this runs twice (two workers, or Java's own job while both backends run). How many it raised.
+/// The reminders for items due on `due` (a club day: today, NT-T6), in personal goals of active clubs, to the joiners
+/// still in the club who haven't finished them: one event per item. Notification's dedup key keeps it once per item
+/// and person, even when this runs twice (two workers, or Java's own job while both backends run). How many it
+/// raised.
 pub async fn remind(pool: &PgPool, due: Date) -> Result<usize, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let items = sqlx::query!(
@@ -206,8 +208,9 @@ pub async fn remind(pool: &PgPool, due: Date) -> Result<usize, sqlx::Error> {
         // Told through notify (E61-S08): Java's listener only ever turned this into a notification.
         let draft = notify::Draft {
             kind: notify::Type::GoalDueSoon,
-            title: format!("{} is due tomorrow", item.title),
-            body: Some(format!("{}: a little tonight gets you there.", item.goal_title)),
+            // NT-1 (NT-T6): the goal and its club, sent on the day; stored words never say "tomorrow"
+            title: format!("{} in {}: check in today", item.goal_title, club.name),
+            body: Some(item.title.clone()),
             link: Some(format!("/c/{}/goals/{}", club.slug, item.goal_id)),
             data: serde_json::json!({ "goalId": item.goal_id, "itemId": item.id }),
             dedup_key: format!("GOAL_DUE_SOON:{}", item.id),
@@ -220,7 +223,7 @@ pub async fn remind(pool: &PgPool, due: Date) -> Result<usize, sqlx::Error> {
     Ok(raised)
 }
 
-/// The next 18:00 in Lisbon after `now`.
+/// The next 09:00 in Lisbon after `now`.
 ///
 /// # Panics
 /// Never: the time zone database is built in, and a test proves it has Lisbon.
@@ -229,17 +232,17 @@ pub fn next_reminder(now: OffsetDateTime) -> OffsetDateTime {
     let lisbon = jiff::tz::TimeZone::get("Europe/Lisbon").expect("the bundled time zone database has Lisbon");
     let Ok(at) = jiff::Timestamp::from_nanosecond(now.unix_timestamp_nanos()) else { return now + Duration::DAY };
     let today = at.to_zoned(lisbon.clone()).date();
-    let six_pm = |d: jiff::civil::Date| d.at(REMIND_AT_HOUR, 0, 0, 0).to_zoned(lisbon.clone()).map(|z| z.timestamp());
-    let next = match six_pm(today) {
+    let hour = |d: jiff::civil::Date| d.at(REMIND_AT_HOUR, 0, 0, 0).to_zoned(lisbon.clone()).map(|z| z.timestamp());
+    let next = match hour(today) {
         Ok(t) if t > at => Ok(t),
-        _ => today.tomorrow().and_then(six_pm),
+        _ => today.tomorrow().and_then(hour),
     };
     next.ok()
         .and_then(|t| OffsetDateTime::from_unix_timestamp_nanos(t.as_nanosecond()).ok())
         .unwrap_or(now + Duration::DAY)
 }
 
-/// The worker's job: at 18:00 Lisbon, the reminders for items due tomorrow (a club day). Until `stop`.
+/// The worker's job: at 09:00 Lisbon, the reminders for items due today (a club day; NT-T6). Until `stop`.
 pub async fn remind_periodically(pool: PgPool, stop: impl Future<Output = ()>) {
     tokio::pin!(stop);
     loop {
@@ -249,9 +252,9 @@ pub async fn remind_periodically(pool: PgPool, stop: impl Future<Output = ()>) {
             () = &mut stop => return,
             () = tokio::time::sleep(wait) => {}
         }
-        let due = days::club_day(OffsetDateTime::now_utc()) + Duration::days(1);
+        let due = days::club_day(OffsetDateTime::now_utc());
         match remind(&pool, due).await {
-            Ok(n) => tracing::info!(raised = n, %due, "goals: reminders for items due tomorrow"),
+            Ok(n) => tracing::info!(raised = n, %due, "goals: reminders for items due today"),
             Err(error) => tracing::error!(%error, "goals: the reminders failed"),
         }
     }
@@ -264,9 +267,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reminders_go_out_at_six_in_lisbon() {
-        assert_eq!(next_reminder(datetime!(2026-12-08 10:00 UTC)), datetime!(2026-12-08 18:00 UTC)); // winter: UTC
-        assert_eq!(next_reminder(datetime!(2026-12-08 18:00 UTC)), datetime!(2026-12-09 18:00 UTC));
-        assert_eq!(next_reminder(datetime!(2026-07-08 16:59 UTC)), datetime!(2026-07-08 17:00 UTC)); // summer: UTC+1
+    fn reminders_go_out_at_nine_in_lisbon() {
+        assert_eq!(next_reminder(datetime!(2026-12-08 06:00 UTC)), datetime!(2026-12-08 09:00 UTC)); // winter: UTC
+        assert_eq!(next_reminder(datetime!(2026-12-08 09:00 UTC)), datetime!(2026-12-09 09:00 UTC));
+        assert_eq!(next_reminder(datetime!(2026-07-08 07:59 UTC)), datetime!(2026-07-08 08:00 UTC)); // summer: UTC+1
     }
 }

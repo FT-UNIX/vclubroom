@@ -1,4 +1,5 @@
 import { InboxIcon, LockIcon } from "lucide-react";
+import { useJumpToParam } from "@/shared/lib/useJumpToParam";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDate, formatRelative } from "@/shared/lib/dates";
@@ -34,6 +35,8 @@ export function JoinRequestsPage() {
   // One mutation for the whole page: it stays mounted while the decided card disappears, so the toasts still run.
   const decide = useDecideJoinRequest(clubId);
   const undo = useUndoable();                                   // E57-S03: declining offers Undo
+  // MS-14 (#1070): a join request's notice opens here with that card in view and focused
+  useJumpToParam("request", requestRowId, !!requests);
 
   // EO-38, IV2-1: a failed load says so with Try again; never a spinner forever, never "No pending requests"
   const failed = failedLoad([membershipQuery, requestsQuery], "join requests");
@@ -70,7 +73,7 @@ export function JoinRequestsPage() {
         : (
           <ul className="space-y-3">
             {waiting.map((request) => (
-              <li key={request.id}>
+              <li key={request.id} id={requestRowId(request.id ?? "")}>
                 <RequestCard request={request} busy={decide.isPending} onDecide={(approve) => onDecide(request, approve)} />
               </li>
             ))}
@@ -108,3 +111,5 @@ function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: 
     </Card>
   );
 }
+
+const requestRowId = (id: string) => `request-${id}`;

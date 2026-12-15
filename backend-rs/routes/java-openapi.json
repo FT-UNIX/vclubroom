@@ -4573,6 +4573,9 @@
           "method" : {
             "type" : "string"
           },
+          "reason" : {
+            "type" : "string"
+          },
           "ticket" : {
             "type" : "string"
           }

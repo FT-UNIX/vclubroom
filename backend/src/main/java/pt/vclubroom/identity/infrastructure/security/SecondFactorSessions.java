@@ -68,9 +68,7 @@ public class SecondFactorSessions {
             return true;
         }
         save(full, request, response);
-        request.getSession().setAttribute(AUTH_TIME, clock.instant());
-        request.getSession().setAttribute(AMR, firstFactor(full));
-        SessionClockFilter.handOff(request.getSession());                    // #1610
+        signedIn(request, firstFactor(full));
         return false;
     }
 
@@ -100,9 +98,24 @@ public class SecondFactorSessions {
     public void complete(SecondFactorPending pending, HttpServletRequest request, HttpServletResponse response) {
         rotateSessionId.onAuthentication(pending.completed(), request, response);
         save(pending.completed(), request, response);
-        request.getSession().setAttribute(AUTH_TIME, clock.instant());
-        request.getSession().setAttribute(AMR, firstFactor(pending.completed()) + " otp");
-        SessionClockFilter.handOff(request.getSession());                    // #1610: the second factor is done
+        signedIn(request, firstFactor(pending.completed()) + " otp");
+    }
+
+    /**
+     * The sign-in's moment and how, and #1188's clocks starting again with it: a second sign-in on the same session
+     * never inherits the first one's start, last activity or device.
+     */
+    private void signedIn(HttpServletRequest request, String amr) {
+        java.time.Instant now = clock.instant();
+        jakarta.servlet.http.HttpSession session = request.getSession();
+        session.setAttribute(AUTH_TIME, now);
+        session.setAttribute(AMR, amr);
+        session.setAttribute(SessionClockFilter.STARTED, now);
+        session.setAttribute(SessionClockFilter.LAST_ACTIVE, now);
+        String agent = request.getHeader("User-Agent");
+        session.setAttribute(pt.vclubroom.identity.application.SessionRevocationService.USER_AGENT,
+            agent == null ? null : agent.substring(0, Math.min(agent.length(), 300)));
+        SessionClockFilter.handOff(session);                                   // #1610: Rust reads this session too
     }
 
     /** RFC 8176: "ext" for Login with 42 (another provider), "pwd" for a password. */

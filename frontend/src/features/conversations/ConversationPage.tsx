@@ -1,4 +1,5 @@
 import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -15,7 +16,7 @@ import { GroupPanel, LeaveGroupDialog } from "./GroupPanel";
 import { conversationName, othersIn } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { cn } from "@/shared/lib/utils";
-import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
+import { busyUntilText, CustomStatus, presenceLabel, usePresence } from "@/features/presence";
 import { ConversationAvatar } from "./ConversationAvatar";
 import type { Conversation } from "./api";
 import { Loading } from "@/shared/ui/Loading";
@@ -122,6 +123,7 @@ export function ConversationPage() {
     <PushOffer moment="messages" when={sentHere || firstNewId !== undefined}
                text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${firstName} replies?`} />
   );
+  const busyLine = !group && others[0]?.id ? <BusyLine personId={others[0].id} name={firstName} /> : null;
 
   return (
     // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
@@ -148,7 +150,7 @@ export function ConversationPage() {
                 } : { note: "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
                 typing={{ names: typing.names }}
                 // F345-12: only above a composer someone can write in (never blocked, archived or read-only)
-                aboveComposer={conversation.canWrite ? offer : undefined}
+                aboveComposer={conversation.canWrite ? <>{busyLine}{offer}</> : undefined}
                 // errors: the thread toasts them and keeps the edit open
                 edit={{ can: (m) => mine(m) && !!conversation.canWrite, save: (m, body) => change.mutateAsync({ messageId: m.id ?? 0, body }) }}
                 // errors: the thread toasts them
@@ -181,4 +183,20 @@ function PersonHeader({ person, conversation, meId, level }: { person?: NonNulla
   return person?.login
     ? <Link to={`/u/${person.login}`} className={cn(look, "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}>{body}</Link>
     : <div className={look}>{body}</div>;
+}
+
+/**
+ * FC-10 (#1190, U-177 A): in a 1:1 with someone Busy whose end I may see, the message arrives but their notifications
+ * wait. The server sends the end only to people allowed to see their status, never with Invisible or Show my status
+ * off, so without it there's no line.
+ */
+function BusyLine({ personId, name }: { personId: string; name: string }) {
+  const { data: presence } = usePresence([personId]);
+  const theirs = presence?.get(personId);
+  if (theirs?.state !== "BUSY" || !theirs.busyUntil || !name) return null;   // no end, or no name: no line
+  return (
+    <p className="px-1 pb-1 text-xs text-muted-foreground">
+      {isolate(name)} is Busy {busyUntilText(theirs)}. Your message arrives, but their notifications wait until then.
+    </p>
+  );
 }
