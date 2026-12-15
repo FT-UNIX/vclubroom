@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM social.friendships WHERE user_a = least($1::uuid, $2::uuid)\n                                                         AND user_b = greatest($1::uuid, $2::uuid)) AS \"friends!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "friends!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6cfb58fa6ae79a169cf366d2c691b50dd7592a124506208ee8d41b9d539caa09"
+}

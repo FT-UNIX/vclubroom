@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE social.friend_requests SET declined_at = coalesce(declined_at, $1) WHERE id = $2 AND recipient_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b8fd25196cf497ae4a8a006344f6b83a5a3c13b3c1d4473dae4e3dc87953577d"
+}

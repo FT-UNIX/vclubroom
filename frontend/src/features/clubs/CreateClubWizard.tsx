@@ -1,4 +1,5 @@
 import { CircleCheckIcon } from "lucide-react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Link } from "@/shared/navigation";
@@ -39,6 +40,11 @@ export function CreateClubWizard() {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState<Club | null>(null);
   const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onSubmit" });
+  // EF-1c (#1582): the club being described survives logging back in
+  useUnsaved("create-club", form.formState.isDirty && !submitted, {
+    snapshot: () => form.getValues(),
+    restore: (value) => form.reset(value as ClubFormValues, { keepDefaultValues: true }),
+  });
   const requestClub = useRequestClub();
   const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("APPROVAL");      // D-10: Ask to join unless chosen
   // OJ-1 (#1392): a step change moves focus to the new step's heading, so it's heard ("Step 2 of 4, Description and

@@ -26,6 +26,9 @@ pub struct AppState {
     /// The app's address, without a trailing slash (`APP_PUBLIC_URL`, as Java's `app.public-url`): for links made
     /// here, such as a calendar feed's.
     pub public_url: String,
+    /// Where the team opens the ticket tracker (`TICKETS_PUBLIC_URL`, as Java's `app.support.public-url`): the ops
+    /// report links there. Empty when not configured.
+    pub tickets_public_url: String,
 }
 
 /// `APP_PUBLIC_URL` without trailing slashes, or Java's default.
