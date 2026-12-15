@@ -38,7 +38,7 @@ uuid = { workspace = true, features = ["std", "v7", "serde"] }
 [features]
 # Test support for every crate's tests (platform::testing): fresh databases migrated by Flyway's SQL files. Never in
 # the binary.
-testing = []
+testing = ["tokio/rt"]   # a test's database is dropped from its own small runtime when the test's thread ends
 
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false }

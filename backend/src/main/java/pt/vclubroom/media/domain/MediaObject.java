@@ -104,16 +104,17 @@ public class MediaObject {
         this.status = MediaStatus.READY;
     }
 
-    /** BR-19. Re-attaching an already ATTACHED object for the same owner and purpose is a no-op (idempotent retries). */
+    /**
+     * BR-19: only a READY object, for its owner and purpose. #1512: never one already ATTACHED, so a file from a post a
+     * moderator removed can't come back on a new one without a new upload (edits never attach: they keep their own).
+     */
     public void attach(UUID requester, MediaPurpose requestedPurpose, Instant now) {
         boolean sameOwnerAndPurpose = ownerId.equals(requester) && purpose == requestedPurpose;
-        if (!sameOwnerAndPurpose || !(status == MediaStatus.READY || status == MediaStatus.ATTACHED)) {
+        if (!sameOwnerAndPurpose || status != MediaStatus.READY) {
             throw new BusinessRuleException("MEDIA_NOT_ATTACHABLE", "Media " + id + " cannot be attached here.");
         }
-        if (status == MediaStatus.READY) {
-            this.status = MediaStatus.ATTACHED;
-            this.attachedAt = now.truncatedTo(ChronoUnit.MICROS);
-        }
+        this.status = MediaStatus.ATTACHED;
+        this.attachedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
     public void markDeleted() {

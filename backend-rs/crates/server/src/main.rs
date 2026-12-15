@@ -49,9 +49,10 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
+        Some("strip-metadata") => strip_metadata(),
         Some(other) => {
             eprintln!(
-                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, or \
+                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, `strip-metadata`, or \
                  `admin leaked-invites [--revoke]`"
             );
             ExitCode::from(2)
@@ -89,6 +90,35 @@ fn leaked_invites(revoke: bool) -> ExitCode {
         }
         Err(error) => {
             eprintln!("stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// #1468's one-off, run by an admin in the media service after the deploy that brings it: pictures uploaded before
+/// lose their metadata, a batch at a time. Safe to run again, or after it stopped: it carries on where it was.
+fn strip_metadata() -> ExitCode {
+    let var = |k: &str| std::env::var(k).ok();
+    let work = async {
+        let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
+        let objects = platform::objects::ObjectStore::from_vars(var).map_err(|e| e.to_string())?;
+        let pool = platform::db::connect_lazy(&db);
+        media::uploads::strip_existing(&pool, &objects, 100).await.map_err(|e| format!("{e:?}"))
+    };
+    let result = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime.block_on(work),
+        Err(error) => Err(format!("couldn't start the runtime: {error}")),
+    };
+    match result {
+        Ok(done) => {
+            println!(
+                "pictures without their metadata now: {} rewritten, {} had none, {} skipped (gone, or not what their type says)",
+                done.cleaned, done.already_clean, done.skipped
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("stopped: {error} (run it again to carry on)");
             ExitCode::FAILURE
         }
     }
