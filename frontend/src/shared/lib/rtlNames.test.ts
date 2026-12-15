@@ -64,7 +64,7 @@ describe("names in sentences are isolated (PT-8)", () => {
             const at = match.index!;
             const before = line.slice(0, at), after = line.slice(at + match[0].length);
             if (/=\s*$/.test(before) || /`[^`]*$/.test(before)) continue;             // an attribute, or inside a template
-            const open = before.lastIndexOf(">");
+            const open = before.replace(/=>/g, "  ").lastIndexOf(">");                // an arrow's => isn't a tag's end
             if (open < 0 || before.lastIndexOf("<") > open) continue;                   // not in JSX text
             if (/^\s*\w+\s*[:,]/.test(match[1]!) || /[(]\s*$/.test(before)) continue;   // an object literal
             // the plain text right beside it, up to the next tag or expression on either side
