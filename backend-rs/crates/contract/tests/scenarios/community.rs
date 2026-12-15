@@ -122,8 +122,8 @@ fn moderators_remove_posts_which_keep_their_place_as_removed() {
 fn the_community_refuses_what_the_app_has_words_for() {
     run(async {
         let c = cast().await;
-        let ana = person("cmrana").await;
-        let rui = person("cmrrui").await;
+        let ana = person("crfana").await; // a name of its own: the moderators' scenario has cmrana
+        let rui = person("crfrui").await;
         let topics = ana.browser.get("/api/community/topics").await;
         let general = topics.body.as_array().into_iter().flatten().find(|t| t["slug"] == "general").expect("General");
         let general = general["id"].as_str().expect("an id").to_owned();
