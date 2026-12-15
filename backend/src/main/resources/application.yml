@@ -26,7 +26,7 @@ spring:
     # One schema per module (no cross-schema FKs). Flyway creates them only on an empty database;
     # db/migration/shared creates them too, so databases migrated before this list existed get them as well.
     create-schemas: true
-    schemas: identity,club,membership,groups,space,forum,media,chat,calendar,notification,discovery,history,support,report,social,conversation,community,audit,goals,emoji
+    schemas: identity,club,membership,groups,space,forum,media,chat,calendar,notification,discovery,history,support,report,social,conversation,community,audit,goals,emoji,ops
     default-schema: public   # flyway_schema_history and event_publication stay in public
 
   jpa:

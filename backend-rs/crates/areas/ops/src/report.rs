@@ -125,12 +125,12 @@ pub async fn report(pool: &PgPool, redis: &mut ConnectionManager, tracker_url: &
 }
 
 /// Java's unfinished event publications per listener and event type, oldest first, with Java's short names. Rust
-/// reads `public.event_publication` only for this (V202612172800); it goes with Java.
+/// counts them through the view `ops.java_publications` (V202612172800), which goes with Java.
 async fn publications(conn: &mut sqlx::PgConnection) -> Result<Vec<ListenerBacklog>, sqlx::Error> {
     Ok(sqlx::query!(
-        r#"SELECT listener_id, event_type, count(*) AS "pending!", min(publication_date) AS "oldest!"
-           FROM public.event_publication WHERE completion_date IS NULL
-           GROUP BY listener_id, event_type ORDER BY 4"#
+        r#"SELECT listener_id AS "listener_id!", event_type AS "event_type!", pending AS "pending!",
+                  oldest AS "oldest!"
+           FROM ops.java_publications ORDER BY oldest"#
     )
     .fetch_all(conn)
     .await?

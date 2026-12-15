@@ -85,13 +85,25 @@ async fn admins_see_stuck_listeners_both_outboxes_emails_and_the_tracker() {
     assert_eq!(json["fortyTwoApp"], serde_json::Value::Null, "Java writes the null");
 }
 
-/// V202612172800: the Rust backend's role reads Java's publications, and can't change them.
+/// V202612172800: the Rust backend's role counts Java's publications through `ops.java_publications` and reaches
+/// nothing in schema public: not the publications themselves, nor a table Flyway creates there later.
 #[tokio::test]
-async fn the_rust_role_reads_the_publications_only() {
+async fn the_rust_role_reads_the_publication_counts_only() {
     let Some(pool) = platform::testing::database().await else { return };
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SET LOCAL ROLE vclubroom_dml").execute(&mut *tx).await.unwrap();
-    sqlx::query("SELECT count(*) FROM public.event_publication").execute(&mut *tx).await.unwrap();
-    let write = sqlx::query("DELETE FROM public.event_publication").execute(&mut *tx).await;
-    assert!(write.is_err(), "read only");
+    exec(&pool, "CREATE TABLE public.created_later (id int)").await;
+    for (sql, refused) in [
+        ("SELECT count(*) FROM ops.java_publications", None),
+        ("INSERT INTO ops.java_publications VALUES ('l', 'e', 1, now())", Some("cannot insert into view")),
+        ("SELECT count(*) FROM public.event_publication", Some("permission denied for schema public")),
+        ("SELECT count(*) FROM public.created_later", Some("permission denied for schema public")),
+    ] {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SET LOCAL ROLE vclubroom_dml").execute(&mut *tx).await.unwrap();
+        let result = sqlx::query(sql).execute(&mut *tx).await;
+        match (refused, result) {
+            (None, result) => assert!(result.is_ok(), "{sql}: {result:?}"),
+            (Some(why), Err(e)) => assert!(e.to_string().contains(why), "{sql}: {e}"),
+            (Some(_), Ok(_)) => panic!("{sql}: allowed"),
+        }
+    }
 }
