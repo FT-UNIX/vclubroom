@@ -5,7 +5,7 @@ export interface ProblemDetail {
   detail?: string;
   instance?: string;
   code?: string;
-  errors?: { field: string; message: string }[];
+  errors?: { field: string; message: string; code?: string }[];
   /** What the server logged the failure under, when it says (FC2-2: "Error ID …"). */
   errorId?: string;
   /** A 429's Retry-After, in seconds (the client reads it from the header). */
@@ -88,7 +88,9 @@ const LIMITS: Record<string, (error: ApiError) => Pick<Failure, "text" | "link">
     link: { label: "Your requests", to: "/support" } }),
 };
 
-export const OFFLINE_TEXT = "You're offline. We'll try again when you're back.";
+// DL-2 (PT-9): an action that failed offline isn't replayed, so the person tries again; "We'll try again" belongs only
+// where a refetch really follows
+export const OFFLINE_TEXT = "You're offline. Try again when you're back.";
 
 /**
  * FC2-3: codes whose server text is written for people. A string replaces the server's text; null keeps it as written.

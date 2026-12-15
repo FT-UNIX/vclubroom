@@ -2,9 +2,11 @@
 //! HTTP edge. Areas depend on it; it depends on no area.
 
 pub mod activity;
+pub mod address;
 pub mod config;
 pub mod db;
 pub mod egress;
+pub mod forgejo;
 pub mod heartbeat;
 pub mod http;
 pub mod instant;

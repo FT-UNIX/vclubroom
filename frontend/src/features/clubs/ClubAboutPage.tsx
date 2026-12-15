@@ -36,7 +36,7 @@ export function ClubAboutPage() {
             {summary.owners.map((owner) => (
               <li key={owner.id} className="flex items-center gap-2 text-sm">
                 <ClubAvatar name={owner.displayName ?? owner.login ?? ""} url={owner.avatarUrl} size="sm" />
-                <PersonLink login={owner.login} name={owner.displayName} className="min-w-0 truncate font-semibold" />
+                <PersonLink login={owner.login} name={owner.displayName} className="min-w-0 line-clamp-2 break-words font-semibold" />
                 <span className="truncate text-muted-foreground">@{owner.login}</span>
               </li>
             ))}

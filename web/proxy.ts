@@ -1,9 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { refusedAdmin } from "./server/admin-check";
-import { clubExists, knownSlug, movedTo } from "./server/club-exists";
+import { clubExists, knownSlug, movedTo, publicClubAt } from "./server/club-exists";
 import { visitorHeaders } from "./server/visitor";
 import { headFirst } from "./server/head-first";
-import { isMemberPath, SESSION_COOKIE } from "./server/member-areas";
+import { hasSessionCookie, isMemberPath } from "./server/member-areas";
 
 /*
  * D1: a content security policy with a fresh nonce on every page. Next puts the nonce on its own inline scripts when
@@ -36,8 +36,21 @@ const MISSING_PATH = "/_missing";
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  const document = !request.headers.has("rsc") && !request.headers.has("next-router-prefetch");
   // Logged out on a page for members: the login page, with a real redirect status (release-1-5-gaps.md NX-3)
-  if (isMemberPath(pathname) && !request.cookies.has(SESSION_COOKIE)) {
+  if (isMemberPath(pathname) && !hasSessionCookie(request.cookies)) {
+    // UXW-68 (#1541): a club's page goes to its public page when it has one, which offers Log in back here (the
+    // browser keeps the #place across the redirect); a club with none, or no answer, gets Log in as before
+    const club = document ? clubAddress(pathname) : undefined;
+    const open = club ? await publicClubAt(club, visitorHeaders(request.headers)) : undefined;
+    if (open) {
+      const about = request.nextUrl.clone();
+      about.pathname = `/clubs/${encodeURIComponent(open)}/about`;
+      // an old address comes back under the club's address now, so the public page keeps only its own (P1541-3)
+      const back = pathname.replace(/^\/c\/[^/]+/, `/c/${encodeURIComponent(open)}`) + search;
+      about.search = `?returnTo=${encodeURIComponent(back)}`;
+      return NextResponse.redirect(about, 307);
+    }
     const login = request.nextUrl.clone();
     login.pathname = "/login";
     login.search = `?returnTo=${encodeURIComponent(pathname + search)}`;
@@ -51,7 +64,6 @@ export async function proxy(request: NextRequest) {
   // A page load (not the client router's own requests) of a club that isn't public: rewritten to an address no route
   // matches, which Next answers with app/not-found.tsx and a real 404; that page tells it was a club (PATH_HEADER)
   const club = CLUB_PROFILE.exec(pathname)?.[1];
-  const document = !request.headers.has("rsc") && !request.headers.has("next-router-prefetch");
   // A club's old address: a real 308 to the one it has now (#821), which the layout's redirect can't send once the
   // stream has started. The client router's own requests are left to ClubLayout, as before.
   const visitor = visitorHeaders(request.headers);                      // #1467: the visitor's limit, not the container's
@@ -72,6 +84,13 @@ export async function proxy(request: NextRequest) {
     : NextResponse.next({ request: { headers } });
   response.headers.set("content-security-policy", csp);
   return response;
+}
+
+/** The club address under /c/, decoded; undefined when it isn't one or is malformed. */
+function clubAddress(pathname: string): string | undefined {
+  const slug = CLUB_PAGES.exec(pathname)?.[1];
+  if (!slug) return undefined;
+  try { return decodeURIComponent(slug); } catch { return undefined; }
 }
 
 /**

@@ -1,5 +1,6 @@
-import { lazy, type ReactNode, startTransition, Suspense, useMemo, useState } from "react";
+import { lazy, type MouseEvent, type ReactNode, startTransition, Suspense, useMemo, useState } from "react";
 import { DeferredBoundary } from "./deferredBoundary";
+import { clearPress, isRefocusing, notePress } from "./lightTrigger";
 
 /**
  * A top-bar menu whose code loads on first use (E43-S03b, #718): the menus, their positioning and their items stay out
@@ -23,14 +24,15 @@ export function DeferredMenu<M>({ load, trigger, menu }: {
   // a fresh lazy per attempt: React.lazy keeps a rejection, so a reused one would fail every later click too
   const Menu = useMemo(() => {
     void attempt;
-    return lazy(() => load().then((module) => ({
+    return lazy(() => load().then((module) => (clearPress(), {
       default: function Loaded({ show }: { show: (module: M) => ReactNode }) { return show(module); },
     })));
   }, [load, attempt]);
-  const warm = () => void load().catch(() => { /* the click retries; a failed chunk is the boundary's */ });
+  const warm = () => isRefocusing() || void load().catch(() => { /* the click retries; a failed chunk is the boundary's */ });
   const props: TriggerProps = {
     type: "button", "aria-haspopup": "menu", "aria-expanded": false,
-    onPointerEnter: warm, onFocus: warm, onClick: () => startTransition(() => setUsed(true)),
+    onPointerEnter: warm, onFocus: warm,
+    onClick: (event) => { notePress(event.currentTarget); startTransition(() => setUsed(true)); },
   };
   const failed = () => { setUsed(false); setAttempt((n) => n + 1); };
   return (
@@ -42,5 +44,5 @@ export function DeferredMenu<M>({ load, trigger, menu }: {
 
 export type TriggerProps = {
   type: "button"; "aria-haspopup": "menu"; "aria-expanded": false;
-  onPointerEnter: () => void; onFocus: () => void; onClick?: () => void;
+  onPointerEnter: () => void; onFocus: () => void; onClick?: (event: MouseEvent<HTMLElement>) => void;
 };

@@ -1,0 +1,137 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, number, reporter_id, contact_email, type AS kind, title, description, page_url, user_agent,\n                  tracker_attempts\n           FROM support.tickets\n           WHERE tracker_issue IS NULL AND (tracker_next_attempt_at IS NULL OR tracker_next_attempt_at <= $1)\n           ORDER BY created_at\n           LIMIT $2\n           FOR UPDATE SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reporter_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "reporter_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "contact_email",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "contact_email"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "page_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "page_url"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "user_agent",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "user_agent"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "tracker_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "tracker_attempts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "da182d952026d94f8a1e9a1dd941f6876cfaf6b7073243fe659fac36c9d9226b"
+}

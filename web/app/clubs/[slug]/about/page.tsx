@@ -10,7 +10,7 @@ type Props = { params: Promise<{ slug: string }> };
 /** Search results and share previews: "Chess Club · Clubroom", the description's first 160 characters (NX-4). */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { club } = await clubProfile((await params).slug);
-  if (!club) return pageMetadata("Club isn't available", "There's no public club at this address.");
+  if (!club) return pageMetadata("Page isn't available", "There's no club at this address.");
   return pageMetadata(club.name ?? "Club", excerpt(club.description) || club.tagline || `${club.name} on Clubroom.`, { ownImage: true });
 }
 

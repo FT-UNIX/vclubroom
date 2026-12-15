@@ -125,4 +125,26 @@ class ModerationIntegrationTests {
         String reportId = JsonPath.<List<String>>read(queue, "$[?(@.targetId == '" + messageId + "')].id").getFirst();
         as(admin, true, post("/api/reports/{id}/handled", reportId), "").andExpect(status().is2xxSuccessful());
     }
+
+    /** #1531: removing a message its author deleted already removes and tells nothing; its open reports are decided. */
+    @Test
+    void removingWhatItsAuthorDeletedSaysSoAndClosesItsReports() throws Exception {
+        User ana = person("Ana Deleted");
+        User rui = person("Rui");
+        Number messageId = JsonPath.read(as(ana.id(), false, post("/api/community/topics/{slug}/messages", "help"),
+            "{\"body\":\"gone soon\"}").andReturn().getResponse().getContentAsString(), "$.id");
+        String report = as(rui.id(), false, post("/api/reports"),
+            "{\"targetType\":\"ROOM_MESSAGE\",\"targetId\":\"" + messageId + "\",\"reason\":\"SPAM\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        as(ana.id(), false, delete("/api/community/messages/{id}", messageId), "").andExpect(status().is2xxSuccessful());
+
+        as(admin, true, post("/api/community/messages/{id}/remove", messageId), "").andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("ALREADY_DELETED"))
+            .andExpect(jsonPath("$.detail").value("Ana Deleted already deleted this, so there's nothing to remove."));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+            mvc.perform(get("/api/community/reports").with(user(admin, true)))
+                .andExpect(jsonPath("$[*].targetId", not(hasItem(messageId.toString())))));
+        mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.items[*].type", not(hasItem("COMMUNITY_CONTENT_REMOVED"))));
+    }
 }

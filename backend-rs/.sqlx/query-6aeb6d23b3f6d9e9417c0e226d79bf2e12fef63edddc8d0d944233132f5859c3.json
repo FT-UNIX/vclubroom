@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO support.tickets (id, number, reporter_id, contact_email, cant_log_in_reason, type, title,\n                 description, status, tracker_attempts, created_at, updated_at)\n               VALUES ($1, nextval('support.ticket_number_seq'), NULL, $2, $3, 'CANT_LOG_IN', 'Can''t log in', $4,\n                 'RECEIVED', 0, $5, $5)\n               RETURNING number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "number"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6aeb6d23b3f6d9e9417c0e226d79bf2e12fef63edddc8d0d944233132f5859c3"
+}

@@ -14,7 +14,7 @@ import { useDiscardGuard } from "@/shared/ui/discardGuard";
 import { isolate } from "@/shared/lib/bidi";
 
 /**
- * "Request a revival" on an archived club (D-14): a motivation for the admins. If they approve, the club starts a
+ * "Ask to revive…" on an archived club (D-14): a motivation for the admins. If they approve, the club starts a
  * new era with you as its owner; its history stays as it is. Loaded on the first press (LazyRevivalDialog, #1556).
  */
 export function RevivalForm({ club, open, onClose }: { club: Club; open: boolean; onClose: () => void }) {

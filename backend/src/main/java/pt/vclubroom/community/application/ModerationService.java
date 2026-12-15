@@ -111,19 +111,28 @@ public class ModerationService implements CommunityContent {
             new MapSqlParameterSource("at", Timestamp.from(now)).addValue("by", actor.userId()).addValue("id", postId));
         events.publishEvent(new CommunityContentRemoved((UUID) row.get("author_id"), "POST", postId.toString(), (String) row.get("topic"),
             excerpt((String) row.get("body")), actor.userId(), now));
-        audit.record(actor.userId(), "COMMUNITY_POST_REMOVED", "COMMUNITY_POST", postId.toString(), excerpt((String) row.get("body")),
+        audit.record(actor.userId(), "COMMUNITY_POST_REMOVED", "COMMUNITY_POST", postId.toString(), (String) row.get("topic"),   // #1482: no removed text
             java.util.Map.of("authorId", row.get("author_id").toString()));                                       // E35
     }
 
+    /**
+     * Removes a room message. Answers the author's name when they had deleted it already (#1531): then nothing is
+     * removed or said, its open reports are decided, and the caller answers 409 ALREADY_DELETED once this commits.
+     */
     @Transactional
-    public void removeRoomMessage(Actor actor, long messageId) {
+    public Optional<String> removeRoomMessage(Actor actor, long messageId) {
         requireModerator(actor);
         var row = jdbc.queryForList("""
-                select m.author_id, m.body, m.topic_id, m.created_at, m.hidden_at, t.name as topic from community.room_messages m
+                select m.author_id, m.body, m.topic_id, m.created_at, m.hidden_at, m.deleted_at, t.name as topic from community.room_messages m
                 join community.topics t on t.id = m.topic_id where m.id = :id""", new MapSqlParameterSource("id", messageId))
             .stream().findFirst().orElseThrow(() -> new NotFoundException("ROOM_MESSAGE_NOT_FOUND", "Message not found"));
         if (row.get("hidden_at") != null) {
-            return;
+            return Optional.empty();
+        }
+        if (row.get("deleted_at") != null) {
+            events.publishEvent(new pt.vclubroom.community.api.ContentAlreadyDeleted("ROOM_MESSAGE", Long.toString(messageId),
+                actor.userId()));
+            return Optional.of(users.findById((UUID) row.get("author_id")).map(UserSummary::displayName).orElse("Its author"));
         }
         Instant now = clock.instant();
         UUID topicId = (UUID) row.get("topic_id");
@@ -134,8 +143,9 @@ public class ModerationService implements CommunityContent {
         realtime.toTopic(RoomService.topic(topicId), "message.deleted", rooms.broadcastView(messageId));
         events.publishEvent(new CommunityContentRemoved(authorId, "MESSAGE", Long.toString(messageId), (String) row.get("topic"),
             excerpt((String) row.get("body")), actor.userId(), now));
-        audit.record(actor.userId(), "ROOM_MESSAGE_REMOVED", "ROOM_MESSAGE", Long.toString(messageId), excerpt((String) row.get("body")),
+        audit.record(actor.userId(), "ROOM_MESSAGE_REMOVED", "ROOM_MESSAGE", Long.toString(messageId), (String) row.get("topic"),   // #1482
             java.util.Map.of("authorId", authorId.toString()));
+        return Optional.empty();
     }
 
     @Override

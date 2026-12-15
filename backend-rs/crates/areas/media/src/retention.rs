@@ -23,6 +23,9 @@ pub const KEEP_NOTIFICATIONS: time::Duration = time::Duration::days(90);
 pub const KEEP_CANT_LOG_IN: time::Duration = time::Duration::days(2);
 /// #1534 (owner): how long a decided report keeps the reported text and picture; the report row itself stays.
 pub const KEEP_REPORTED: time::Duration = time::Duration::days(90);
+/// #1531, #1080: what a moderator removed keeps its words and files this long after the removal, so it can be put back
+/// (#1572), unless a report about it is still open; then it goes as a deletion does.
+pub const KEEP_REMOVED: time::Duration = time::Duration::days(90);
 /// Rows per statement, so one run never holds many locks at once.
 const BATCH: i64 = 500;
 /// The first run after a start (deploys are more frequent than a day), then once a day.
@@ -69,8 +72,8 @@ pub async fn purge(pool: &PgPool, now: OffsetDateTime) -> Result<Purged, sqlx::E
         conversations: conversation_messages(pool, cutoff, &mut files).await?,
         forum_posts: forum_posts(pool, cutoff, &mut files).await?,
         forum_comments: forum_comments(pool, cutoff).await?,
-        community_posts: community_posts(pool, cutoff, &mut files).await?,
-        community_rooms: community_rooms(pool, cutoff, &mut files).await?,
+        community_posts: community_posts(pool, cutoff, now - KEEP_REMOVED, &mut files).await?,
+        community_rooms: community_rooms(pool, cutoff, now - KEEP_REMOVED, &mut files).await?,
         notifications: old_notifications(pool, now - KEEP_NOTIFICATIONS).await?,
         cant_log_in_requests: old_cant_log_in_requests(pool, now - KEEP_CANT_LOG_IN).await?,
         reports: decided_reports(pool, now - KEEP_REPORTED).await?,
@@ -196,13 +199,18 @@ async fn forum_comments(pool: &PgPool, cutoff: OffsetDateTime) -> Result<u64, sq
     Ok(count)
 }
 
-async fn community_posts(pool: &PgPool, cutoff: OffsetDateTime, files: &mut Vec<Uuid>) -> Result<u64, sqlx::Error> {
+async fn community_posts(
+    pool: &PgPool,
+    cutoff: OffsetDateTime,
+    removed_cutoff: OffsetDateTime,
+    files: &mut Vec<Uuid>,
+) -> Result<u64, sqlx::Error> {
     let mut count = 0;
     loop {
         let r = sqlx::query!(
             r#"WITH gone AS (
                    SELECT id, media_ids FROM community.posts
-                   WHERE deleted_at < $1 AND (body <> '' OR cardinality(media_ids) > 0)
+                   WHERE (deleted_at < $1 OR hidden_at < $3) AND (body <> '' OR cardinality(media_ids) > 0)
                      AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'COMMUNITY_POST' AND r.target_id = posts.id::text)
                    ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),
                blanked AS (
@@ -210,7 +218,8 @@ async fn community_posts(pool: &PgPool, cutoff: OffsetDateTime, files: &mut Vec<
                SELECT (SELECT count(*) FROM blanked) AS "rows!",
                       coalesce((SELECT array_agg(f) FROM gone, unnest(gone.media_ids) f), '{}') AS "files!: Vec<Uuid>""#,
             cutoff,
-            BATCH
+            BATCH,
+            removed_cutoff
         )
         .fetch_one(pool)
         .await?;
@@ -223,13 +232,18 @@ async fn community_posts(pool: &PgPool, cutoff: OffsetDateTime, files: &mut Vec<
     Ok(count)
 }
 
-async fn community_rooms(pool: &PgPool, cutoff: OffsetDateTime, files: &mut Vec<Uuid>) -> Result<u64, sqlx::Error> {
+async fn community_rooms(
+    pool: &PgPool,
+    cutoff: OffsetDateTime,
+    removed_cutoff: OffsetDateTime,
+    files: &mut Vec<Uuid>,
+) -> Result<u64, sqlx::Error> {
     let mut count = 0;
     loop {
         let r = sqlx::query!(
             r#"WITH gone AS (
                    SELECT id, media_ids FROM community.room_messages
-                   WHERE deleted_at < $1 AND (body <> '' OR cardinality(media_ids) > 0)
+                   WHERE (deleted_at < $1 OR hidden_at < $3) AND (body <> '' OR cardinality(media_ids) > 0)
                      AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'ROOM_MESSAGE' AND r.target_id = room_messages.id::text)
                    ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),
                blanked AS (
@@ -238,7 +252,8 @@ async fn community_rooms(pool: &PgPool, cutoff: OffsetDateTime, files: &mut Vec<
                SELECT (SELECT count(*) FROM blanked) AS "rows!",
                       coalesce((SELECT array_agg(f) FROM gone, unnest(gone.media_ids) f), '{}') AS "files!: Vec<Uuid>""#,
             cutoff,
-            BATCH
+            BATCH,
+            removed_cutoff
         )
         .fetch_one(pool)
         .await?;
@@ -317,8 +332,10 @@ async fn release(pool: &PgPool, files: &[Uuid]) -> Result<u64, sqlx::Error> {
          WHERE o.id = ANY($1) AND o.status = 'ATTACHED'
            AND NOT EXISTS (SELECT 1 FROM chat.messages m WHERE m.deleted_at IS NULL AND o.id = ANY(m.media_ids))
            AND NOT EXISTS (SELECT 1 FROM conversation.messages m WHERE m.deleted_at IS NULL AND o.id = ANY(m.media_ids))
-           AND NOT EXISTS (SELECT 1 FROM community.posts p WHERE p.deleted_at IS NULL AND o.id = ANY(p.media_ids))
-           AND NOT EXISTS (SELECT 1 FROM community.room_messages m WHERE m.deleted_at IS NULL AND o.id = ANY(m.media_ids))
+           AND NOT EXISTS (SELECT 1 FROM community.posts p
+                           WHERE p.deleted_at IS NULL AND p.hidden_at IS NULL AND o.id = ANY(p.media_ids))
+           AND NOT EXISTS (SELECT 1 FROM community.room_messages m
+                           WHERE m.deleted_at IS NULL AND m.hidden_at IS NULL AND o.id = ANY(m.media_ids))
            AND NOT EXISTS (SELECT 1 FROM forum.post_media pm WHERE pm.media_id = o.id)",
         files
     )

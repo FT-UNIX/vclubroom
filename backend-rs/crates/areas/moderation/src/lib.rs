@@ -4,6 +4,7 @@
 //! the same table who moderates.
 
 pub mod moderators;
+pub mod removals;
 pub mod rules;
 
 use axum::Json;
@@ -28,12 +29,19 @@ pub enum Refusal {
     RulesChanged,
     RulesUnchanged,
     UserNotFound,
+    NotAModerator,
+    PostNotFound,
+    /// Someone not an admin removing an admin's content: they report it instead (#1215, MO-9).
+    AdminsContent,
+    /// A removal's reason or note too long.
+    Why(notify::removal::TooLong),
 }
 
 impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         let (status, code, detail) = match self {
+            Self::Why(too_long) => return too_long.problem(), // its own codes and words (notify::removal)
             Self::RulesNotFound => (404, "RULES_NOT_FOUND", "There are no rules yet."),
             Self::VersionNotFound => (404, "RULES_VERSION_NOT_FOUND", "There's no such version."),
             Self::RulesEmpty => (400, "RULES_EMPTY", "The rules can't be empty."),
@@ -45,8 +53,21 @@ impl Refusal {
             Self::RulesChanged => (409, "RULES_CHANGED", "Someone updated the rules since you opened them."),
             Self::RulesUnchanged => (400, "RULES_UNCHANGED", "Nothing changed: edit the rules first."),
             Self::UserNotFound => (404, "USER_NOT_FOUND", "Nobody has that login."),
+            Self::NotAModerator => (403, "NOT_A_COMMUNITY_MODERATOR", "Only community moderators can remove this."),
+            Self::PostNotFound => (404, "COMMUNITY_POST_NOT_FOUND", "This post isn't available."),
+            Self::AdminsContent => (
+                403,
+                "CANNOT_REMOVE_ADMIN_CONTENT",
+                "Only admins can remove an admin's posts. Report it and an admin will look at it.",
+            ),
         };
         Problem::new(status, code, detail)
+    }
+}
+
+impl From<notify::removal::TooLong> for Error {
+    fn from(e: notify::removal::TooLong) -> Self {
+        Self::Refused(Refusal::Why(e))
     }
 }
 
@@ -90,6 +111,7 @@ pub fn routes() -> ApiRoutes<AppState> {
         .get("/api/admin/community-rules/versions", Access::Admin, rule_versions)
         .get("/api/admin/community-rules/versions/{version}", Access::Admin, rule_version)
         .get("/api/community/moderation", Access::SessionOnly, my_moderation)
+        .post("/api/community/posts/{postId}/remove", Access::SessionOnly, remove_post)
         .get("/api/admin/community/moderators", Access::Admin, list_moderators)
         .put("/api/admin/community/moderators/{login}", Access::Admin, appoint)
         // Java names this segment {userId} for DELETE; axum takes one name per segment.
@@ -159,4 +181,32 @@ async fn dismiss(
     moderators::dismiss(&mut tx, actor, user, OffsetDateTime::now_utc()).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Why, from an optional body: the app's Remove button sent none before #1185.
+fn why(body: &[u8]) -> Result<notify::removal::Why, ApiProblem> {
+    if body.iter().all(u8::is_ascii_whitespace) {
+        return Ok(notify::removal::Why::default());
+    }
+    let why: Option<notify::removal::Why> = serde_json::from_slice(body).map_err(|e| {
+        tracing::debug!(error = %e, "a removal body that doesn't parse");
+        ApiProblem::from(Problem::new(400, "MALFORMED_REQUEST", "The request body isn't what this takes."))
+    })?;
+    Ok(why.unwrap_or_default().checked().map_err(Error::from)?)
+}
+
+async fn remove_post(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+    body: axum::body::Bytes,
+) -> Result<StatusCode, ApiProblem> {
+    let why = why(&body)?;
+    let mut tx = state.pool.begin().await?;
+    let removal = removals::post(&mut tx, actor, id, &why, OffsetDateTime::now_utc()).await?;
+    tx.commit().await?;
+    match removal.problem() {
+        Some(problem) => Err(problem.into()),
+        None => Ok(StatusCode::NO_CONTENT),
+    }
 }

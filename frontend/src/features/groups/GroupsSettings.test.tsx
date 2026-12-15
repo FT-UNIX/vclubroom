@@ -61,7 +61,7 @@ describe("GroupsSettings", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Members" }));
     expect(await within(card).findByText("Ada Lopes")).toBeTruthy();
 
-    fireEvent.click(within(card).getByRole("button", { name: "Remove Ada Lopes from the group" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Remove from group: Ada Lopes" }));
     expect(within(card).queryByText("Ada Lopes")).toBeNull();                                  // gone at once, with Undo
     const shown = lastUndoToast(toast);
     expect(shown.message).toBe("Ada Lopes removed from Board.");

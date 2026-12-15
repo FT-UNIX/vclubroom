@@ -49,12 +49,17 @@ public enum NotificationType {
     DIRECT_MESSAGE_MENTION(true, false),        // E38-S03: someone mentioned you in a group conversation (mutable on its own)
     COMMUNITY_CONTENT_REMOVED(true, false),     // E32-S03: a moderator removed your community post or message
     COMMUNITY_RULES_UPDATED(true, false),       // E42-S10: an admin published new community rules and told everyone
+    COMMUNITY_REPLY(true, false),               // #1096 (CO-2): someone replied to or quoted your Community post (sent by Rust)
+    COMMUNITY_REPOST(false, false),             // #1096: someone reposted it (off until chosen; sent by Rust)
     GOAL_DUE_SOON(true, false),                 // E36-S02: an item of a goal you joined is due tomorrow
     EVENT_HOST_CHANGED(true, true),             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
     GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
     GROUP_REMOVED(true, false),                 // #1203: whoever started a group removed you (never says who)
     CLUB_MEMBERSHIP_REMOVED(true, true),                 // #1142, #1185: you were removed from a club (locked; bell and email, no push)
     FORTY_TWO_APP_REJECTED(true, true),         // #1363, admins: 42 refuses Clubroom's app (its secret); locked, never pushed
+    EMAIL_CONFIRMATION_LINK(false, true),       // #1338 (AE-1): the link to confirm an address, by email only
+    EMAIL_ADDRESS_IN_USE(false, true),          // #1338 (AE-2): someone tried to use your address, by email only
+    INVITE_LINK_TURNED_OFF(true, true),         // #1486 (PT-29): Clubroom turned a club's invite link off to be safe (sent by Rust)
     CLUB_ROLES_CHANGED(true, false),            // #1070 (LM-4): roles given or taken in a club; bell and push, not locked
     ACCOUNT_DISABLED(false, true);              // #1070 (LM-5): your account was disabled: by email only, they can't log in; locked
 
@@ -77,12 +82,13 @@ public enum NotificationType {
         return switch (this) {
             case NEW_POST, NEW_COMMENT, NEW_REPLY, JOIN_REQUEST_RECEIVED, JOIN_REQUEST_DECIDED, OWNERSHIP_INVITATION_RECEIVED,
                  OWNERSHIP_CHANGED, CLUB_APPROVED, CLUB_REJECTED, CLUB_ARCHIVED, CLUB_REVIVED, CLUB_MEMBERSHIP_REMOVED, CLUB_RESTORED,
-                 CLUB_ARCHIVED_CLOSED, CLUB_ROLES_CHANGED -> Group.CLUBS;
+                 CLUB_ARCHIVED_CLOSED, CLUB_ROLES_CHANGED, INVITE_LINK_TURNED_OFF -> Group.CLUBS;
             case EVENT_SCHEDULED, EVENT_UPDATED, EVENT_CANCELLED, EVENT_REMINDER, EVENT_HOST_CHANGED -> Group.EVENTS;
             case NEW_DIRECT_MESSAGE, DIRECT_MESSAGE_MENTION, GROUP_INVITED, GROUP_REMOVED -> Group.MESSAGES;
             case GOAL_DUE_SOON -> Group.GOALS;
-            case FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, COMMUNITY_CONTENT_REMOVED, COMMUNITY_RULES_UPDATED -> Group.PEOPLE;
-            case REPORT_RECEIVED, REPORT_HANDLED -> Group.MODERATION;
+            case FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, COMMUNITY_RULES_UPDATED, COMMUNITY_REPLY, COMMUNITY_REPOST ->
+                Group.PEOPLE;
+            case REPORT_RECEIVED, REPORT_HANDLED, COMMUNITY_CONTENT_REMOVED -> Group.MODERATION;   // NS-1
             case CLUB_CREATION_SUBMITTED, CLUB_REVIVAL_REQUESTED, TWO_FACTOR_LOCKOUTS,
                  FORTY_TWO_APP_REJECTED, ADMIN_RIGHTS_CHANGED -> Group.ADMIN;   // #1363: about Clubroom itself; R9A-10/11
             default -> Group.ACCOUNT;      // support, tokens, sign-in and profile notices
@@ -97,7 +103,8 @@ public enum NotificationType {
         || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCESS_REMOVED || this == ACCOUNT_MERGED || this == CLUB_MEMBERSHIP_REMOVED
         || this == ACCOUNT_DISABLED
         || this == OWNERSHIP_INVITATION_RECEIVED || this == PROFILE_PICTURE_REMOVED || this == FT_LOGIN_HIDDEN_BY_ADMIN
-        || this == FT_LOGIN_SHOWN_BY_ADMIN || this == CLUBROOM_NAME_ASSIGNED || admin(); }
+        || this == FT_LOGIN_SHOWN_BY_ADMIN || this == CLUBROOM_NAME_ASSIGNED
+        || this == EMAIL_CONFIRMATION_LINK || this == EMAIL_ADDRESS_IN_USE || admin(); }
 
     /** #1363: about Clubroom itself, for its admins (the FORTY_TWO_APP_ family, #1361's expiry notices too). */
     public boolean admin() { return name().startsWith("FORTY_TWO_APP_"); }

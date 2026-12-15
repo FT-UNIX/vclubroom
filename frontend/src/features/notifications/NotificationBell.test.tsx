@@ -86,4 +86,37 @@ describe("NotificationBell", () => {
     await waitFor(() => expect(router.location().pathname).toBe("/posts/p1"));
     expect(api.POST).toHaveBeenCalledWith("/api/notifications/{notificationId}/read", { params: { path: { notificationId: "n1" } } });
   }, testUnderLoad);
+
+  it("never says there's nothing while it loads or after a failure, and Try again asks again (NF-1, #1706)", async () => {
+    let list: () => Promise<unknown> = () => new Promise(() => {});                       // still loading
+    unreadCount = 4;
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/notifications/unread-count"
+      ? Promise.resolve({ data: { count: unreadCount } }) : list()) as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderBell(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications, 4 unread" }, underLoad));
+    await screen.findByRole("menuitem", { name: "See all" }, underLoad);
+    expect(screen.queryByText("No notifications yet.")).toBeNull();
+    cleanup();
+
+    list = () => Promise.reject(new Error("down"));
+    renderBell(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications, 4 unread" }, underLoad));
+    expect(await screen.findByText("Couldn't load notifications.", {}, underLoad)).toBeTruthy();
+    expect(screen.queryByText("No notifications yet.")).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "See all" })).toBeTruthy();
+    list = () => Promise.resolve({ data: { items, nextCursor: null } });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Try again" }));
+    expect(await screen.findByRole("menuitem", { name: /Friday blitz/ }, underLoad)).toBeTruthy();
+  }, testUnderLoad);
+
+  it("says there are none yet only when there are none (NF-2)", async () => {
+    unreadCount = 0;
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/notifications/unread-count" ? { count: 0 } : { items: [], nextCursor: null },
+    })) as never);
+    renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications" }, underLoad));
+    expect(await screen.findByText("No notifications yet.", {}, underLoad)).toBeTruthy();
+  }, testUnderLoad);
 });

@@ -11,6 +11,7 @@
 
 pub mod bridge;
 pub mod comments;
+pub mod community;
 pub mod cursor;
 pub mod http;
 pub mod posts;
@@ -225,6 +226,7 @@ pub fn routes() -> ApiRoutes<AppState> {
         .delete("/api/posts/{postId}/reactions/{code}", ForumWrite, unreact_to_post)
         .put("/api/comments/{commentId}/reactions/{code}", ForumWrite, react_to_comment)
         .delete("/api/comments/{commentId}/reactions/{code}", ForumWrite, unreact_to_comment)
+        .merge(community::routes())
         .merge(team_pin::routes())
 }
 
