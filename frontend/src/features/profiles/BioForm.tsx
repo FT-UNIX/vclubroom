@@ -26,6 +26,7 @@ export function BioForm({ login }: { login: string }) {
   return (
     <form className="max-w-lg space-y-3" onSubmit={(event) => {
       event.preventDefault();
+      if (change.isPending) return;                     // M-8: busy keeps focus, so Enter can still ask
       // PP-1 (PT-31, as FM-1): Save stays enabled; over the limit it says so at the field instead of sending
       if (tooLong) { setLong(true); document.getElementById("bio")?.focus(); return; }
       change.mutate(bio, { onSuccess: () => toast.success("Bio saved."), onError: (error) => toastError(error, "save your bio") });
@@ -40,7 +41,7 @@ export function BioForm({ login }: { login: string }) {
         {long && tooLong && <span id="bio-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(bio.trim()), MAX)}</span>}
       </Field>
       <div className="flex gap-2">
-        <Button type="submit" disabled={bio === saved || change.isPending}>Save</Button>
+        <Button type="submit" disabled={bio === saved} busy={change.isPending}>Save</Button>
         <Link to={`/u/${login}`} className="text-link self-center text-sm underline underline-offset-4">See my profile</Link>
       </div>
     </form>

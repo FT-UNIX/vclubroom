@@ -129,7 +129,7 @@ function LinkForm({ initial, saving, onSave, onCancel }: { initial?: Link; savin
              className="w-40" onChange={(e) => setLabel(e.target.value)} />
       <Input aria-label="Address" type="url" placeholder="github.com/you" value={url} className="min-w-48 flex-1"
              onChange={(e) => setUrl(e.target.value)} />
-      <Button type="submit" size="sm" disabled={!url.trim()} aria-disabled={saving || undefined}>Save</Button>
+      <Button type="submit" size="sm" disabled={!url.trim()} busy={saving}>Save</Button>
       <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
     </form>
   );
