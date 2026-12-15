@@ -69,7 +69,7 @@ describe("BusyBanner", () => {
   it("says what Busy does to email and turns it off, keeping the custom status", async () => {
     renderWith("BUSY");
     expect(await screen.findByText(/You're Busy until you turn it off\./)).toBeTruthy();
-    expect(screen.getByText(/Notifications aren't emailed or pushed\. A few things still come through: security alerts, changes and reminders for events you're going to, things waiting on your decision, and Help & feedback replies\./)).toBeTruthy();
+    expect(screen.getByText(/Notifications aren't emailed or pushed\. A few things still come through: security notices, changes and reminders for events you're going to, things waiting on your decision, and Help & feedback replies\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Turn off Busy" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: { mode: "AUTO", text: "Exams" } }));
   });

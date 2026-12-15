@@ -29,7 +29,7 @@ export function FriendButton({ userId, name, inList = false }: { userId: string;
   switch (data?.status) {
     case "NONE":
       return (
-        <Button variant={primary} size="sm" disabled={act.isPending} onClick={() => run({ kind: "send", userId }, `Friend request sent to ${name}.`)}>
+        <Button variant={primary} size="sm" disabled={act.isPending} onClick={() => run({ kind: "send", userId }, `Friend request sent to ${isolate(name)}.`)}>
           <UserPlusIcon aria-hidden="true" /> Add friend
         </Button>
       );
@@ -44,7 +44,7 @@ export function FriendButton({ userId, name, inList = false }: { userId: string;
       return (
         <span className="flex gap-2">
           <Button variant={primary} size="sm" disabled={act.isPending}
-                  onClick={() => run({ kind: "accept", requestId: data.requestId ?? "" }, `You and ${name} are friends.`)}>Accept</Button>
+                  onClick={() => run({ kind: "accept", requestId: data.requestId ?? "" }, `You and ${isolate(name)} are friends.`)}>Accept</Button>
           <Button variant="outline" size="sm" disabled={act.isPending}
                   onClick={() => run({ kind: "decline", requestId: data.requestId ?? "" }, "Friend request declined.")}>Decline</Button>
         </span>
@@ -58,7 +58,7 @@ export function FriendButton({ userId, name, inList = false }: { userId: string;
           <ConfirmDialog action="unfriend them" open={confirming} title={`Unfriend ${isolate(name)}?`}
                          description="You'll no longer be friends. They aren't told, and either of you can send a new request later."
                          confirmLabel="Unfriend" onClose={() => setConfirming(false)}
-                         onConfirm={() => act.mutateAsync({ kind: "unfriend", userId }).then(() => { toast.success(`You and ${name} are no longer friends.`); })} />
+                         onConfirm={() => act.mutateAsync({ kind: "unfriend", userId }).then(() => { toast.success(`You and ${isolate(name)} are no longer friends.`); })} />
         </>
       );
     default:

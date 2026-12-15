@@ -151,8 +151,8 @@ export function FollowList({ person, kind, isMine, me }: {
 
 function emptyText(kind: "followers" | "following", mine: boolean, name: string, searching: boolean): string {
   if (searching) return "Nobody matches that.";
-  if (kind === "followers") return mine ? "No followers yet." : `${name} has no followers yet.`;
-  return mine ? "You're not following anyone yet." : `${name} isn't following anyone yet.`;
+  if (kind === "followers") return mine ? "No followers yet." : `${isolate(name)} has no followers yet.`;
+  return mine ? "You're not following anyone yet." : `${isolate(name)} isn't following anyone yet.`;
 }
 
 function emptyHint(kind: "followers" | "following"): string {

@@ -57,7 +57,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   if (post.deleted) {
     return <li className="p-4 text-sm text-muted-foreground italic">{post.hidden ? "Removed by a moderator." : "This was deleted."}</li>;
   }
-  const name = post.author?.displayName ?? post.author?.login ?? "Someone";
+  const name = personName(post.author);
   return (
     <li className="space-y-2 p-4">
       {repostedBy && (
