@@ -4,7 +4,7 @@
 #   docker compose -f compose.yaml -f compose.prod.yaml --profile demo up -d --build     (local prod-like run with Mailpit)
 # The Rust backend (E61), next to Java on the same database while areas move over: nginx sends it only the paths
 # already ported (frontend/nginx/default.conf). Flyway, in the Java backend, keeps owning the schema; it only reads and
-# writes rows. One image in several processes, one service per role (backend-rs/ARCHITECTURE.md §15), each with its
+# writes rows (the schema itself: the migrate service below). One image in several processes, one service per role (backend-rs/ARCHITECTURE.md §15), each with its
 # own memory limit and restart; they talk only through PostgreSQL and Redis. Health: the binary's own check of
 # /health/ready (its Dockerfile), which every role answers. deploy/deploy.sh waits for and reports every backend-rs-*
 # service. The gateway role gets its service when it has work (E61-S10).
@@ -52,6 +52,7 @@ x-backend-rs: &backend-rs
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }   # #1604: the schema is the release's first
   restart: unless-stopped
   logging: *logging
 
@@ -89,6 +90,25 @@ services:
   postgres:
     logging: *logging
     networks: [default, internal]
+  # #1604 (Java-off step 1): the database migrations, run once before the backends start, outside Java: the Flyway
+  # CLI with Java's migration files and settings (deploy/migrate). deploy/deploy.sh runs it before the rollout (and
+  # stops the deploy if it fails); a plain `up` runs it first too, as the backends wait for it to finish. It exits when
+  # done: never a backend, never restarted. Java's own login, so the grants for the Rust role still follow.
+  migrate:
+    logging: *logging
+    image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-migrate:${APP_VERSION:-local}
+    build:
+      context: .
+      dockerfile: deploy/migrate/Dockerfile
+    command: ["migrate"]
+    networks: [internal]
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-vclubroom}
+      FLYWAY_USER: ${DB_USER:-vclubroom}
+      FLYWAY_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
   redis:
     logging: *logging
     networks: [default, internal]
@@ -112,6 +132,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       APP_VERSION: ${APP_VERSION:-local}       # its heartbeat says which release it runs (E61-S14)
+      APP_SCHEMA_MIGRATE: "false"              # #1604: the migrate service migrates; Java only validates the schema
       DB_HOST: postgres
       DB_NAME: ${DB_NAME:-vclubroom}
       DB_USER: ${DB_USER:-vclubroom}
@@ -166,6 +187,7 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       seaweedfs: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }   # #1604
     deploy:
       replicas: ${BACKEND_REPLICAS:-2}       # stateless: sessions in Redis, WS fan-out via Redis
       resources:

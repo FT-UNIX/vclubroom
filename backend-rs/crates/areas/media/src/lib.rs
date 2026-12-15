@@ -4,9 +4,11 @@
 //! attachments since E61-S09; the other private callers are still Java's).
 
 pub mod retention;
+pub mod scrub;
 pub mod uploads;
 
 pub mod dimensions;
+pub mod magic;
 pub mod sizes;
 
 use std::collections::HashMap;
@@ -109,8 +111,9 @@ fn storage(state: &AppState) -> Result<&platform::objects::ObjectStore, ApiProbl
     })
 }
 
-/// Attaches uploads, in the caller's transaction: each must be its owner's, made for this purpose, and uploaded
-/// (READY) or already attached. The rows are locked, as Java's `findAllForUpdate`; the version moves for Java's
+/// Attaches uploads, in the caller's transaction: each must be its owner's, made for this purpose, and uploaded and
+/// not attached yet (READY). #1512: never one already attached, so a file from a post a moderator removed can't come
+/// back on a new one without a new upload (edits never attach: they keep their own files). The rows are locked, as Java's `findAllForUpdate`; the version moves for Java's
 /// optimistic lock.
 ///
 /// # Errors
@@ -141,19 +144,17 @@ pub async fn attach(
     for id in ids {
         let file = &found[id];
         let ours = file.owner_id == owner && file.purpose == purpose.as_str();
-        if !ours || !(file.status == "READY" || file.status == "ATTACHED") {
+        if !ours || file.status != "READY" {
             return Err(Error::NotAttachable(format!("Media {id} cannot be attached here.")));
         }
-        if file.status == "READY" {
-            sqlx::query!(
-                "UPDATE media.media_objects SET status = 'ATTACHED', attached_at = $2, version = version + 1
-                 WHERE id = $1 AND status = 'READY'",
-                id,
-                now
-            )
-            .execute(&mut *conn)
-            .await?;
-        }
+        sqlx::query!(
+            "UPDATE media.media_objects SET status = 'ATTACHED', attached_at = $2, version = version + 1
+             WHERE id = $1 AND status = 'READY'",
+            id,
+            now
+        )
+        .execute(&mut *conn)
+        .await?;
     }
     Ok(())
 }

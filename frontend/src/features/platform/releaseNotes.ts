@@ -1,8 +1,8 @@
 /**
  * #1562 (AN-6, AN-6b, AN-6c): the people-written notes for each release, bundled with the app (there's no backend for
  * them). Text from release-notes-1-5.md, word for word. A line that's only true once something merges carries `needs`
- * (or `unless`, for the line that replaces it); SHIPPED decides. At the tag: update SHIPPED with what merged and set
- * LOGGED_OUT_ONCE_FROM to the session end (cut + 7 days, U-219 A).
+ * (or `unless`, for the line that replaces it); SHIPPED decides. At the tag: check SHIPPED against main
+ * (scripts/check-shipped.mjs --strict, #1659) and set LOGGED_OUT_ONCE_FROM to the session end (cut + 7 days, U-219 A).
  */
 export type Audience = "everyone" | "owners" | "admins";
 type Line = { md: string; needs?: readonly string[]; unless?: readonly string[] };
@@ -22,11 +22,17 @@ export type ReleaseNotesText = {
 export const GUARDS: readonly string[] = [
   "#375", "#1128", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1378", "#1393",
   "#1405", "#1468", "#1512", "#1519", "#1549", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628", "#1630",
-  "#1639", "U-242", "U-243",
+  "#1639", "#1405-server", "U-242", "U-243",
 ];
 
-/** Merged on main when this was written (2026-12-14); the release lead updates it at the tag. */
-export const SHIPPED: readonly string[] = ["#375", "#1142", "#1251", "#1468", "#1519", "#1565", "#1591", "#1593", "U-242", "U-243"];
+/**
+ * #1659: what has shipped, set from main by scripts/check-shipped.mjs (--write), never by hand. CI checks it on every
+ * push to main; the release lead runs it with --strict at the tag.
+ */
+export const SHIPPED: readonly string[] = [
+  "#375", "#1128", "#1190", "#1251", "#1405", "#1519", "#1549", "#1565", "#1591", "#1593", "#1614", "#1628",
+  "#1405-server", "U-242", "U-243",
+];
 
 /** JS-3: the session end (cut + 7 days); "Logged out once?" shows from then for 14 days. Set at the tag. */
 export const LOGGED_OUT_ONCE_FROM: string | null = null;
@@ -82,7 +88,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Uploads.** If you have a lot of files waiting to send, Clubroom asks you to send or remove some before adding more.", needs: ["#1512"] },
         { md: "**A privacy page.** /privacy says what Clubroom keeps, why, for how long, and how to ask for a copy or for deletion.", needs: ["#1593"] },
         { md: "**Archived and private places stay private.** Posts and unread counts from archived channels, and spaces you can't enter, no longer show." },
-        { md: "**Nothing from before you joined.** A reply to an older message in a group you just joined says \"Original message from before you joined\", without showing it.", needs: ["#1405"] },
+        { md: "**Nothing from before you joined.** A reply to an older message in a group you just joined says \"Original message from before you joined\", without showing it.", needs: ["#1405", "#1405-server"] },
         { md: "**Profiles that are gone say so plainly.** A profile that was deleted or merged reads 'This profile isn't available.', never 'User not found'.", needs: ["#1630"] },
         { md: "**One message bar at a time.** When you're offline and an update is waiting, you see the most important one first, and the next when it clears.", needs: ["#1628"] },
         { md: "**Typing survives a login ending.** If your login ends while you're writing an event or a help request, you log in again and what you typed is still there.", needs: ["#1582"] },
