@@ -122,6 +122,19 @@ describe("club page", () => {
     expect(screen.getByRole("link", { name: /^History/ }).getAttribute("href")).toBe("/c/chess-club/history");
   });
 
+  it("lets the founder edit a club waiting for approval: its profile only (OC-1, #1475)", async () => {
+    backend({ ...chess, status: "PENDING_APPROVAL", eras: [] }, owner);
+    renderClubPage();
+    const edit = await screen.findByRole("link", { name: "Edit your request" });
+    expect(edit.getAttribute("href")).toBe("/c/chess-club/settings/profile");
+    expect(screen.getByRole("link", { name: "Club settings" })).toBeTruthy();                 // the gear, for its founder
+    cleanup();
+    backend({ ...chess, status: "PENDING_APPROVAL", eras: [] }, visitor);
+    renderClubPage();
+    await screen.findByText("Waiting for approval");
+    expect(screen.queryByRole("link", { name: "Edit your request" })).toBeNull();
+  });
+
   it("tells the founder that a new club is waiting for approval", async () => {
     backend({ ...chess, status: "PENDING_APPROVAL", eras: [] });
     renderClubPage();

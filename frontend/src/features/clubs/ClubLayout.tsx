@@ -83,7 +83,8 @@ export function ClubLayout() {
 
   const open = club.status === "ACTIVE" || club.status === "ARCHIVED";
   const viewer = { membership, admin: !!me?.admin };
-  const canManage = club.status === "ACTIVE" && visibleSettingsTabs(membership).length > 0;
+  // OC-1 (#1475): the founder of a club waiting for approval edits its profile too
+  const canManage = (club.status === "ACTIVE" || club.status === "PENDING_APPROVAL") && visibleSettingsTabs(membership, club.status).length > 0;
   const showRail = open && (current !== "Channels" || inChannel);
   return (
     // E58-S05 (design review): in a chat channel the club's chrome tightens, so the thread gets the height
@@ -105,7 +106,7 @@ export function ClubLayout() {
       )}
       <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden", inChannel && !shortChat && "md:block")}>
         <ClubHeader club={club} canManage={canManage} compact={chat} />
-        {!open && <ReviewNotice club={club} />}
+        {!open && <ReviewNotice club={club} editable={club.status === "PENDING_APPROVAL" && !!membership?.owner} />}
         {club.status === "ARCHIVED" && (
           // the notice is there at once; its actions that don't load say so in a toast (DeferredBoundary), it stays
           <ArchivedNotice club={club}>
@@ -220,7 +221,7 @@ function MemberLine({ club }: { club: Club }) {
 }
 
 /** A club that is not open yet: only its founder and the admins can see this page. */
-function ReviewNotice({ club }: { club: Club }) {
+function ReviewNotice({ club, editable = false }: { club: Club; editable?: boolean }) {
   const rejected = club.status === "REJECTED";
   return (
     <div role="status" className={cn("rounded-xl border p-4 text-sm", rejected ? "border-destructive/40 bg-destructive/5" : "bg-muted/50")}>
@@ -230,6 +231,8 @@ function ReviewNotice({ club }: { club: Club }) {
           ? club.reviewNote ?? "No reason was given."
           : "An admin will review this request. Until then only you and the admins can see this page."}
       </p>
+      {/* OC-1 (#1475, MD-5): its picture and description can change while it waits */}
+      {editable && <Link to={`/c/${club.slug}/settings/profile`} className="mt-1 inline-flex min-h-11 items-center text-link underline underline-offset-4">Edit your request</Link>}
     </div>
   );
 }

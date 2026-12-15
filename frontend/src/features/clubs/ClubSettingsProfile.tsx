@@ -124,6 +124,8 @@ export function ClubSettingsProfile() {
         </Field>
       </FieldGroup>
 
+      {/* OC-1 (#1475): who can join is set once the club is approved (the server refuses it before) */}
+      {club.status !== "PENDING_APPROVAL" && (
       <section aria-labelledby="joining-heading" className="space-y-2">
         <h2 id="joining-heading" className="text-base font-semibold">Joining</h2>
         <label className="flex items-center gap-3 text-sm">
@@ -136,6 +138,7 @@ export function ClubSettingsProfile() {
             : "Students ask to join, and members with the right role approve them in Join requests."}
         </p>
       </section>
+      )}
 
       <FieldError errors={[errors.root]} />
       <Button type="submit" disabled={form.isSubmitting || !!uploading}>
