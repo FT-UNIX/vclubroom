@@ -129,6 +129,14 @@ impl Handlers {
                 }
                 handled
             }
+            // #1125: a notice said again under its key (report notices as reports add up). Never a secret.
+            notify::dispatch::REWRITE => {
+                let request: notify::Request = payload(&delivery)?;
+                notify::dispatch::handle_rewrite(&self.pool, &request, OffsetDateTime::now_utc())
+                    .await
+                    .map(|_| ())
+                    .map_err(retry)
+            }
             // Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes.
             notify::push::SIGNED_OUT => {
                 notify::push::signed_out(&self.pool, &payload(&delivery)?).await.map(|_| ()).map_err(retry)

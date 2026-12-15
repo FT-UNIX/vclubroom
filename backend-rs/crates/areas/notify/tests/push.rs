@@ -802,3 +802,36 @@ async fn a_reminder_for_an_event_no_longer_mine_is_dropped_at_send_time() {
     let outcomes = send_for(&pool, &sender, &[phone], NOW).await;
     assert_eq!(outcomes, [Outcome::Dropped], "she left: the event isn't hers to see any more");
 }
+
+/// NT-7 (#1125): a grouped report notice pushes when it's new; said again in place it sounds at most once per
+/// 10 minutes, with the newest words; a new round (a new key) pushes at once. Report pushes are on by default.
+#[tokio::test]
+async fn a_grouped_notice_said_again_sounds_at_most_once_per_10_minutes() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-group-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let key = format!("REPORT_RECEIVED:POST:{}:{}", Uuid::now_v7(), Uuid::now_v7());
+    let said = |title: &str, key: &str| {
+        let mut r = tell(Type::ReportReceived, key, &[ana]);
+        r.draft.title = title.into();
+        r.draft.data = json!({});
+        r
+    };
+    let first = dispatch::handle(&pool, &said("New report in Chess Club", &key), NOW).await.unwrap();
+    assert_eq!(first.device_pushes, 1, "on by default, and new");
+    let soon = NOW + time::Duration::minutes(5);
+    let quiet = dispatch::handle_rewrite(&pool, &said("2 new reports in Chess Club", &key), soon).await.unwrap();
+    assert_eq!((quiet.rewritten, quiet.device_pushes), (1, 0), "within 10 minutes: the bell only");
+    let later = NOW + time::Duration::minutes(11);
+    let rings = dispatch::handle_rewrite(&pool, &said("3 new reports in Chess Club", &key), later).await.unwrap();
+    assert_eq!((rings.rewritten, rings.device_pushes), (1, 1), "past 10 minutes: one sound");
+    let payloads = queued(&pool, phone).await;
+    assert_eq!(payloads.len(), 2);
+    assert_eq!(payloads[1]["title"], "3 new reports in Chess Club", "the newest words");
+    let again = dispatch::handle_rewrite(&pool, &said("4 new reports in Chess Club", &key), later).await.unwrap();
+    assert_eq!(again.device_pushes, 0, "and quiet again");
+
+    let next = format!("{key}-next-round");
+    let round = dispatch::handle(&pool, &said("New report in Chess Club", &next), later).await.unwrap();
+    assert_eq!(round.device_pushes, 1, "a new round pushes at once");
+}

@@ -72,6 +72,10 @@ types! {
     AdminRightsChanged = (true, true),
     ReportReceived = (true, false),
     ReportHandled = (true, false),
+    // #1330 (AC-9): a report you made was closed with no rule broken (REPORT_HANDLED: action was taken).
+    ReportDismissed = (true, false),
+    // #1125 (NT-6): admins: a club's or the Community's report nobody acted on for 2 hours (bell and email).
+    ReportWaiting = (true, true),
     FriendRequestReceived = (true, false),
     FriendRequestAccepted = (true, false),
     NewDirectMessage = (true, false),
@@ -176,7 +180,8 @@ impl Type {
             Self::ReportReceived
             | Self::ReportHandled
             | Self::CommunityContentRemoved
-            | Self::CommunityContentRestored => Group::Moderation,
+            | Self::CommunityContentRestored
+            | Self::ReportDismissed => Group::Moderation,
             Self::SupportTicketReceived
             | Self::SupportTicketReplied
             | Self::SupportTicketUpdated
@@ -204,7 +209,8 @@ impl Type {
             | Self::ClubRevivalRequested
             | Self::TwoFactorLockouts
             | Self::FortyTwoAppRejected
-            | Self::AdminRightsChanged => Group::Admin,
+            | Self::AdminRightsChanged
+            | Self::ReportWaiting => Group::Admin,
         }
     }
 
@@ -324,7 +330,9 @@ impl Type {
     pub const fn push_default(self) -> bool {
         matches!(
             self,
-            Self::NewDirectMessage
+            // NT-7 (#1125): reports are grouped per thing and round, so their push turns on with the grouping
+            Self::ReportReceived
+                | Self::NewDirectMessage
                 | Self::DirectMessageMention
                 | Self::GroupInvited
                 | Self::GroupRemoved
@@ -381,7 +389,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 62);
+        assert_eq!(Type::ALL.len(), 64);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -409,6 +417,10 @@ mod tests {
         assert_eq!(Type::CalendarLinkChanged.group(), Group::Account);
         assert_eq!(Type::CommunityContentRemoved.group(), Group::Moderation);
         assert!(Type::CommunityContentRemoved.shown_to(false, false), "everyone can have content removed");
+        assert_eq!(Type::ReportDismissed.group(), Group::Moderation);
+        assert_eq!(Type::ReportWaiting.group(), Group::Admin);
+        assert!(Type::ReportWaiting.shown_to(true, false) && !Type::ReportWaiting.shown_to(false, true));
+        assert!(!Type::ReportWaiting.locked() && !Type::ReportWaiting.push_default());
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
         assert_eq!(Type::AdminRightsChanged.name(), "ADMIN_RIGHTS_CHANGED");
         assert!(Type::AdminRightsChanged.shown_to(true, false) && !Type::AdminRightsChanged.shown_to(false, true));
@@ -448,7 +460,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (30, 9)); // #1096 replies, #1080 restores, #1165 sign-in paused, #1399 access
+        assert_eq!((on, never.len()), (31, 9)); // NT-7 grouped reports, #1096 replies, #1080 restores, #1165 sign-in paused, #1399 access
         // removed, R9A-10/11 admin changes and #1070 role changes push; #1142 club removal, #1363 42 app, #1070 a disabled
         // account, #1338 two address notices, #1486 an invite link turned off: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
