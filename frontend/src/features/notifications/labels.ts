@@ -36,7 +36,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
   COMMUNITY_RULES_UPDATED: { label: "The Community rules change" },
   PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
-  GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },
+  GOAL_DUE_SOON: { label: "Something in a goal I joined is due today" },
   GOAL_ENDED: { label: "A goal I joined ends" },                     // #1391 (GO-2): "Robot 30 ended. See how it went."
   GOAL_STARTED: { label: "A goal starts in one of my clubs" },
   SUPPORT_TICKET_RECEIVED: { label: "A request I sent is received" },
