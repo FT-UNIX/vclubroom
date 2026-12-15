@@ -681,3 +681,42 @@ async fn removing_a_picture_settles_its_notice_only_when_no_report_about_the_per
             .unwrap();
     assert!(!settled, "not settled");
 }
+
+/// #1755: a round is named by its oldest open report by filing time, not by id: a Java-era report (a random v4 id,
+/// here past every v7) keeps its round when a Rust report is filed after it, so what was said under it (Send to admins)
+/// is settled when the thing is decided.
+#[tokio::test]
+async fn a_java_era_report_keeps_its_round_when_a_rust_one_follows() {
+    let Some(w) = world("rv4").await else { return };
+    let post = post(&w, w.ana, "Old", "from java").await;
+    let id = post.to_string();
+    let filed = file(&w, member(w.bob), &new("POST", &id, "SPAM")).await.unwrap();
+    let java = Uuid::parse_str("ffffffff-ffff-4fff-bfff-ffffffffffff").unwrap();
+    sqlx::query("UPDATE report.reports SET id = $2, created_at = now() - interval '1 day' WHERE id = $1")
+        .bind(filed)
+        .bind(java)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let mut tx = w.pool.begin().await.unwrap();
+    reports::send_to_admins(&mut tx, member(w.owner), java, OffsetDateTime::now_utc()).await.unwrap();
+    tx.commit().await.unwrap();
+    let sent = format!("REPORT_SENT_TO_ADMINS:POST:{id}:{java}");
+    assert_eq!(notices(&w.pool, &sent).await.len(), 1);
+
+    let rust = file(&w, member(w.carl), &new("POST", &id, "HARASSMENT")).await.unwrap();
+    assert!(rust < java, "a v7 id sorts before this v4 one");
+    let same = notices(&w.pool, &format!("REPORT_RECEIVED:POST:{id}:{java}")).await;
+    let body = format!("2 reports · Spam (1), Harassment (1) · post by {}", name(&w.pool, w.ana).await);
+    assert_eq!(same.last().map(|n| n["draft"]["body"].clone()), Some(Value::String(body)), "said in the same round");
+    assert!(notices(&w.pool, &format!("REPORT_RECEIVED:POST:{id}:{rust}")).await.is_empty(), "no new round");
+
+    decide(&w, Actor { user: w.admin, admin: true }, rust, "DISMISSED").await.unwrap();
+    let settled: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM notification.settled_keys WHERE dedup_key = $1)")
+            .bind(&sent)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert!(settled, "deciding settles what was said under the Java report's round");
+}

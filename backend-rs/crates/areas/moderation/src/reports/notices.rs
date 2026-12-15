@@ -34,13 +34,16 @@ impl Item<'_> {
     }
 }
 
-/// The thing's round: its oldest open report (by id, as [`Summary::round`]); none when nothing is open.
+/// The thing's round: its oldest open report, by when it was filed (then id), as [`Summary::round`]; none when
+/// nothing is open. #1755: not by id alone, since a Java-era report's id (v4) is random, and a Rust one (v7) filed later
+/// could sort first and move the round.
 ///
 /// # Errors
 /// The database's.
 pub async fn round(conn: &mut PgConnection, item: Item<'_>) -> Result<Option<Uuid>, sqlx::Error> {
     sqlx::query_scalar!(
-        "SELECT id FROM report.reports WHERE target_type = $1 AND target_id = $2 AND status = 'OPEN' ORDER BY id LIMIT 1",
+        "SELECT id FROM report.reports WHERE target_type = $1 AND target_id = $2 AND status = 'OPEN'
+         ORDER BY created_at, id LIMIT 1",
         item.target_type,
         item.target_id
     )
@@ -133,7 +136,7 @@ pub(super) struct Summary {
     pub open: usize,
     /// The newest open report: the one the links open on.
     pub newest: Uuid,
-    /// The oldest open report, by id: the round its notices belong to.
+    /// The oldest open report, by when it was filed (then id): the round its notices belong to.
     pub round: Uuid,
 }
 
@@ -153,7 +156,7 @@ pub(super) async fn summarize(
     .fetch_all(&mut *conn)
     .await?;
     let Some(newest) = reports.last().map(|r| r.id) else { return Ok(None) };
-    let round = reports.iter().map(|r| r.id).min().unwrap_or(newest);
+    let round = reports.first().map_or(newest, |r| r.id); // the oldest: in filing order, as `round`
     let person = identity::summaries(&mut *conn, &[author]).await?.remove(&author);
     let kind = words::kind(item.target_type, &words::who(person.as_ref()), emoji);
     let reasons = words::tally(reports.iter().map(|r| r.reason.as_str()));
