@@ -640,20 +640,26 @@ struct Mate {
 /// #1333 (MOD-1): this report, and the open reports of the same thing (in the same club, or none), this one included.
 /// All of the thing's reports are locked in id order first, so two decisions on one thing wait for each other
 /// rather than deadlock.
-async fn lock_group(conn: &mut PgConnection, report: Uuid) -> Result<(Locked, Vec<Mate>), Error> {
+/// Locks a report's thing ([`lock_thing`]) before any report row, the one order every path takes: (type, id, club).
+async fn lock_thing_of(conn: &mut PgConnection, report: Uuid) -> Result<(String, String, Option<Uuid>), Error> {
     let target = sqlx::query!("SELECT target_type, target_id, club_id FROM report.reports WHERE id = $1", report)
         .fetch_optional(&mut *conn)
         .await?
         .ok_or(Refusal::ReportNotFound)?;
     lock_thing(conn, &target.target_type, &target.target_id).await?;
+    Ok((target.target_type, target.target_id, target.club_id))
+}
+
+async fn lock_group(conn: &mut PgConnection, report: Uuid) -> Result<(Locked, Vec<Mate>), Error> {
+    let (target_type, target_id, club_id) = lock_thing_of(conn, report).await?;
     let mates = sqlx::query_as!(
         Mate,
         r#"SELECT id, reporter_id, reason, status, sent_to_admins_at IS NOT NULL AS "sent!"
            FROM report.reports WHERE target_type = $1 AND target_id = $2 AND club_id IS NOT DISTINCT FROM $3
            ORDER BY id FOR UPDATE"#,
-        target.target_type,
-        target.target_id,
-        target.club_id
+        target_type,
+        target_id,
+        club_id
     )
     .fetch_all(&mut *conn)
     .await?;
@@ -875,6 +881,7 @@ pub async fn remove_picture(
         return Err(Refusal::OnlyAdminsRemovePictures.into());
     }
     let why = audit_reason(reason)?;
+    lock_thing_of(conn, report).await?; // a report filed meanwhile waits, then sees the removal
     let row = lock(conn, report).await?;
     if row.target_author_id == actor.user {
         return Err(Refusal::ReportAboutYou.into()); // #1215 (MO-9)
@@ -911,8 +918,11 @@ pub async fn remove_picture(
     for c in closed {
         notices::told(conn, c.id, c.reporter_id, "PROFILE_PICTURE", None, Done::Handled, None).await?; // it's gone
     }
-    let by = notices::decider(conn, actor.user, None).await?;
-    notices::settled(conn, row.item(), round, &words::done(by.as_deref(), Done::Removed), now).await?;
+    // only this picture's reports closed: the person's reports about an earlier picture keep the notice open
+    if notices::round(conn, row.item()).await?.is_none() {
+        let by = notices::decider(conn, actor.user, None).await?;
+        notices::settled(conn, row.item(), round, &words::done(by.as_deref(), Done::Removed), now).await?;
+    }
     let login = identity::summaries(&mut *conn, &[person]).await?.remove(&person).map(|u| u.login);
     let entry = admin::audit::Entry {
         actor: actor.user,

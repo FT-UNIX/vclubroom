@@ -634,3 +634,50 @@ async fn a_new_round_on_a_settled_thing_is_told_afresh_and_a_late_request_never_
     deliver(&w.pool, &again).await;
     assert_eq!(inbox(&w.pool, w.admin, &again).await.map(|n| n.0), Some(true), "the admins, unread, afresh");
 }
+
+/// Review (LOW 6 follow-up): removing a picture closes that picture's reports only. A report about the person's earlier
+/// picture stays open, and so does the admins' notice: it isn't settled while something is still waiting.
+#[tokio::test]
+async fn removing_a_picture_settles_its_notice_only_when_no_report_about_the_person_stays_open() {
+    let Some(w) = world("rpic2").await else { return };
+    let admin = Actor { user: w.admin, admin: true };
+    let ana = w.ana.to_string();
+    sqlx::query("UPDATE identity.users SET ft_avatar_url = 'https://42.invalid/b.jpg', avatar_url = 'https://42.invalid/b.jpg' WHERE id = $1")
+        .bind(w.ana)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let earlier = file(&w, member(w.carl), &new("PROFILE_PICTURE", &ana, "OTHER")).await.unwrap();
+    // it was about the picture before this one
+    sqlx::query(
+        "UPDATE report.reports SET picture_ref = 'earlier', picture_url = 'https://42.invalid/a.jpg' WHERE id = $1",
+    )
+    .bind(earlier)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    let current = file(&w, member(w.bob), &new("PROFILE_PICTURE", &ana, "INAPPROPRIATE")).await.unwrap();
+    let key = format!("REPORT_RECEIVED:PROFILE_PICTURE:{ana}:{earlier}");
+    deliver(&w.pool, &key).await;
+    assert_eq!(inbox(&w.pool, w.admin, &key).await.map(|n| n.0), Some(true));
+
+    let mut tx = w.pool.begin().await.unwrap();
+    reports::remove_picture(&mut tx, admin, current, Some("nudity"), "https://club.invalid", OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let statuses: Vec<String> = sqlx::query_scalar("SELECT status FROM report.reports WHERE id = ANY($1) ORDER BY id")
+        .bind([earlier, current])
+        .fetch_all(&w.pool)
+        .await
+        .unwrap();
+    assert_eq!(statuses, ["OPEN", "ACTIONED"], "only the removed picture's report");
+    assert_eq!(inbox(&w.pool, w.admin, &key).await.map(|n| n.0), Some(true), "still waiting: unread");
+    let settled: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM notification.settled_keys WHERE dedup_key = $1)")
+            .bind(&key)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert!(!settled, "not settled");
+}
