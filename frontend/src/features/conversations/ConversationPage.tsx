@@ -1,4 +1,5 @@
 import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { isolate } from "@/shared/lib/bidi";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
@@ -31,6 +32,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
  */
 export function ConversationPage() {
   const { id = "" } = useParams();
+  useClearPushTag(id ? `dm:${id}` : undefined);                // PN-1: the conversation's pushes go
   const conversationQuery = useConversation(id);
   const { data: conversation, error, isPending } = conversationQuery;
   const messages = useDirectMessages(id);
@@ -78,24 +80,28 @@ export function ConversationPage() {
   const group = conversation.kind === "GROUP";
   // one h1 per screen (design review): beside the list, "Messages" is the h1 and this an h2; on its own, this is the h1
   const level = besideList ? 2 : 1;
+  const Heading = level === 1 ? "h1" : "h2";
   const header = (
     <header className="flex min-h-11 items-center gap-2">
       {back}
       {group ? (
         <GroupPanel conversation={conversation} meId={me?.id} trigger={(open) => (
-          // E58-S06: the stacked avatars and the name open the group panel
-          <button type="button" onClick={open} aria-haspopup="dialog"
+          // E58-S06: the stacked avatars and the name open the group panel. A2-38: the heading holds the button, never
+          // the other way round; the button is named by the group's name, and the people line describes it
+          <Heading className="flex min-w-0 flex-1">
+          <button type="button" onClick={open} aria-haspopup="dialog" aria-label={name} aria-describedby="group-head-people group-head-hint"
                   className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
             <ConversationAvatar conversation={conversation} meId={me?.id} size={36} stack={28} ring="ring-card group-hover/head:ring-muted" />
             <span className="min-w-0 flex-1">
-              <span role="heading" aria-level={level} className="block truncate text-base leading-tight font-semibold">{name}</span>
-              <span className="block truncate text-xs text-muted-foreground" title={conversation.description}>
+              <span className="block truncate text-base leading-tight font-semibold">{name}</span>
+              <span id="group-head-people" className="block truncate text-xs font-normal text-muted-foreground" title={conversation.description}>
                 {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${conversationName({ ...conversation, title: undefined }, me?.id)}` : ""}
                 {conversation.description ? ` · ${conversation.description}` : ""}
               </span>
             </span>
-            <span className="sr-only">, open the group's people</span>
+            <span id="group-head-hint" className="sr-only">Opens the group's people.</span>
           </button>
+          </Heading>
         )} />
       ) : (
         // E58-S06: a 1:1 shows only the other person, with their presence and status; the block opens their profile

@@ -67,7 +67,7 @@ export function HomePage() {
                   <span aria-hidden="true" className="size-2 bg-live motion-safe:animate-pulse" />
                   happening now · {event.clubName}
                 </p>
-                <h2 className="mt-1 text-[17px] font-bold">{event.title}</h2>
+                <h2 className="mt-1 text-[1.0625rem] font-bold">{event.title}</h2>
                 <p className="font-mono text-xs text-muted-foreground">
                   {/* ED-3: where to go, first */}
                   {placeOf(event) ? `${placeOf(event)} · ` : ""}{event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
@@ -84,7 +84,7 @@ export function HomePage() {
         <NextUp events={next} pending={eventsPending} failed={eventsFailed && !events} onRetry={retryEvents} />
       </aside>
       <section id="for-you" aria-labelledby="for-you-title" className="min-w-0 scroll-mt-20 lg:col-start-1 lg:row-start-2">
-        <h2 id="for-you-title" className="mb-3 font-display text-[28px] leading-none font-normal">For you</h2>
+        <h2 id="for-you-title" className="mb-3 font-display text-[1.75rem] leading-none font-normal">For you</h2>
         <ForYou />
       </section>
     </div>
@@ -94,7 +94,7 @@ export function HomePage() {
 function SectionHead({ title, more }: { title: string; more?: { to: string; label: string } }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-3">
-      <h2 className="font-display text-[28px] leading-none font-normal">{title}</h2>
+      <h2 className="font-display text-[1.75rem] leading-none font-normal">{title}</h2>
       {more && <Link to={more.to} className="text-sm font-semibold text-link hover:underline">{more.label}</Link>}
     </div>
   );
@@ -145,8 +145,8 @@ function ClubTile({ club }: { club: MyClub }) {
       <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name}>
         <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
-        <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
-        {archived && <span aria-hidden="true" className="font-mono text-[10px] leading-3 text-muted-foreground lowercase">Archived</span>}
+        <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
+        {archived && <span aria-hidden="true" className="font-mono text-xs leading-3 text-muted-foreground lowercase">Archived</span>}
         <CountBadge count={unread} className="absolute top-0 right-1" />
       </Link>
     </li>
@@ -159,9 +159,9 @@ function WaitingTile({ name, slug, avatarUrl }: { name: string; slug: string; av
     <li className="w-20 shrink-0">
       <Link to={`/c/${slug}`} className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={`${name}, waiting for review`}>
-        <span className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
-        <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
-        <span className="text-[11px] leading-3 text-muted-foreground">Waiting for review</span>
+        <span /* opacity-ok: a club picture, not text */ className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
+        <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
+        <span className="text-xs leading-3 text-muted-foreground">Waiting for review</span>
       </Link>
     </li>
   );

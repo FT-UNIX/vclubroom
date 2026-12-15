@@ -2,7 +2,17 @@
 //! them, read-only over Java's `club`, `membership`, `space` and `groups` tables: Java keeps every write until this area
 //! moves (its catalog, `ClubAuthorization`, `SpaceAccessPolicy`).
 
+pub mod groups;
+pub mod http;
+pub mod manage;
+pub mod roles;
 pub mod spaces;
+pub mod spaces_http;
+
+/// The clubs area's routes: spaces and channels (#596 slice A), roles and groups (slice C).
+pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
+    spaces_http::routes().merge(http::routes())
+}
 
 use std::collections::{HashMap, HashSet};
 
@@ -146,6 +156,7 @@ pub enum Permission {
     EmojiManage,
     ContentModerate,
     EventManage,
+    SpaceManage,
 }
 
 impl Permission {
@@ -156,6 +167,7 @@ impl Permission {
             Self::EmojiManage => "EMOJI_MANAGE",
             Self::ContentModerate => "CONTENT_MODERATE",
             Self::EventManage => "EVENT_MANAGE",
+            Self::SpaceManage => "SPACE_MANAGE",
         }
     }
 }
@@ -223,6 +235,17 @@ pub mod testing {
         .execute(pool)
         .await
         .expect("the owner role");
+        // Java's provisioning: every membership holds the Member role too (the owner's as well)
+        let member_role = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO membership.club_roles (id, club_id, name, color, system_role, permissions, position, created_at)
+             VALUES ($1, $2, 'Member', '#64748b', 'MEMBER', '{}', 1000, now())",
+        )
+        .bind(member_role)
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("the member role");
         for (user, role) in std::iter::once((owner, Some(owner_role))).chain(members.iter().map(|m| (*m, None))) {
             let membership = Uuid::now_v7();
             sqlx::query(
@@ -235,13 +258,13 @@ pub mod testing {
             .execute(pool)
             .await
             .expect("a membership");
-            if let Some(role) = role {
+            for role in role.into_iter().chain([member_role]) {
                 sqlx::query("INSERT INTO membership.membership_roles (membership_id, role_id) VALUES ($1, $2)")
                     .bind(membership)
                     .bind(role)
                     .execute(pool)
                     .await
-                    .expect("the owner's role");
+                    .expect("the membership's roles");
             }
         }
         id

@@ -5,9 +5,9 @@ import type { Presence } from "./api";
 type State = NonNullable<Presence["state"]> | "INVISIBLE";
 
 const LOOK: Record<State, { label: string; colour: string }> = {
-  ONLINE: { label: "Online", colour: "fill-emerald-500" },
-  AWAY: { label: "Away", colour: "fill-amber-400" },
-  BUSY: { label: "Busy", colour: "fill-rose-500" },
+  ONLINE: { label: "Online", colour: "fill-live" },            // IV19-1: tokens, 3:1 or more in both themes
+  AWAY: { label: "Away", colour: "fill-warning" },
+  BUSY: { label: "Busy", colour: "fill-destructive" },
   OFFLINE: { label: "Offline", colour: "fill-muted-foreground/60" },
   INVISIBLE: { label: "Invisible", colour: "fill-muted-foreground/60" },
 };

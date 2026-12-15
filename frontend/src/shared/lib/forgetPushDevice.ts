@@ -29,6 +29,34 @@ export async function forgetPushDevice(): Promise<void> {
   await Promise.race([work, new Promise((resolve) => setTimeout(resolve, 2000))]);
 }
 
+/** Who had push on this browser when their session ended (#1436): their next login here turns it back on. */
+export const PUSH_PAUSED = "clubroom:push-paused";
+/** Whose this browser's subscription is (#1436 review): a live one isn't handed to the next person who logs in. */
+export const PUSH_OWNER = "clubroom:push-owner";
+
+/**
+ * #1436 (code review, LOW): a session the server ends keeps getting pushes on this browser until the device ages out
+ * (#1423), so on a shared computer the next person would see them. When the session ends this does the browser's half
+ * of forgetPushDevice, with no API call (there's no session to make one): the notifications on screen and the badge
+ * go, and the subscription is dropped. Whose it was is remembered, so their next login here turns push on again
+ * without asking (resendPushDevice); someone else's login doesn't.
+ */
+export async function pausePushHere(person: string | null | undefined): Promise<void> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration("/");
+    registration?.active?.postMessage({ type: "clubroom:clear-all" });
+    await navigator.clearAppBadge?.().catch(() => undefined);
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (!subscription) return;
+    if (person) localStorage.setItem(PUSH_PAUSED, person);
+    // if this fails, the owner mark stays and the next person's load drops the subscription (resendPushDevice)
+    if (await subscription.unsubscribe()) localStorage.removeItem(PUSH_OWNER);
+  } catch {
+    // no worker or no storage: nothing more to do
+  }
+}
+
 /** LC-3 (#1188): whether this browser has a push subscription now (false when it can't tell within 1 s). */
 export async function hasPushHere(): Promise<boolean> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;

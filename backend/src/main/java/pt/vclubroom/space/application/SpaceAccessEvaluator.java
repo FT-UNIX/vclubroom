@@ -55,7 +55,11 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
             .orElseThrow(() -> new NotFoundException("CHANNEL_NOT_FOUND", "Channel not found"));
         Space space = spaces.findById(channel.spaceId())
             .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
-        SpaceAccess s = evaluate(space, actor, clubs.require(space.clubId()));
+        ClubSnapshot club = clubs.require(space.clubId());
+        if (!shown(actor, club)) {                       // #1119: a hidden club's channel reads as a missing one
+            throw new NotFoundException("CHANNEL_NOT_FOUND", "Channel not found");
+        }
+        SpaceAccess s = evaluate(space, actor, club);
         boolean writable = !channel.isArchived();
         boolean canRead = s.canRead() && (!channel.isArchived() || seesArchived(space.clubId(), actor));     // E47-S03
         return new ChannelAccess(channel.id(), channel.type(), space.id(), space.clubId(), s.currentEra(),
@@ -66,7 +70,11 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     public SpaceAccess forSpace(UUID spaceId, Actor actor) {
         Space space = spaces.findById(spaceId)
             .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
-        return evaluate(space, actor, clubs.require(space.clubId()));
+        ClubSnapshot club = clubs.require(space.clubId());
+        if (!shown(actor, club)) {                       // #1119: a hidden club's space reads as a missing one
+            throw new NotFoundException("SPACE_NOT_FOUND", "Space not found");
+        }
+        return evaluate(space, actor, club);
     }
 
     @Override
@@ -113,6 +121,12 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     @Transactional(readOnly = true)
     public boolean channelExists(UUID channelId) {
         return channels.existsById(channelId);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.Optional<String> channelName(UUID channelId) {
+        return channels.findById(channelId).map(pt.vclubroom.space.domain.Channel::name);
     }
 
     @Override
@@ -199,13 +213,24 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     SpaceAccess evaluate(Space space, Actor actor, ClubSnapshot club, boolean blocked) {
         Set<ClubPermission> permissions = clubAuthorization.permissionsOf(club.id(), actor);
         boolean bypass = permissions.contains(ClubPermission.SPACE_ACCESS_ALL);    // D-29; admins hold every permission
-        boolean canRead = (bypass || passes(space.readRule(), actor, club))
+        // #1119's rule for every space (the code review's 1.5.0 Must): a club that isn't public (waiting, rejected,
+        // hidden) is known only to its members and admins; to anyone else its spaces can't be read, PUBLIC or not
+        boolean canRead = shown(actor, club) && (bypass || passes(space.readRule(), actor, club))
             && (!space.isArchived() || seesArchived(club.id(), actor));          // E47-S03
         boolean writable = club.isActive() && !space.isArchived();                // BR-02
         boolean canWrite = writable && !blocked                                   // #1142: not even in a PUBLIC space
             && (bypass || (canRead && passes(space.writeRule(), actor, club)));   // BR-11
         boolean canModerate = writable && canRead && permissions.contains(ClubPermission.CONTENT_MODERATE);
         return new SpaceAccess(space.id(), club.id(), club.currentEra(), canRead, canWrite, canModerate);
+    }
+
+    /**
+     * #1119: a club that isn't public (waiting, rejected, hidden) is known only to its members and admins. To anyone
+     * else its spaces and channels don't exist: forSpace and forChannel answer as for a missing one.
+     */
+    private boolean shown(Actor actor, ClubSnapshot club) {
+        return actor.admin() || club.status() == pt.vclubroom.club.api.ClubStatus.ACTIVE
+            || club.status() == pt.vclubroom.club.api.ClubStatus.ARCHIVED || clubAuthorization.isActiveMember(club.id(), actor.userId());
     }
 
     private boolean passes(AccessRule rule, Actor actor, ClubSnapshot club) {

@@ -4,7 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
-import { writeDraft } from "@/shared/chat/placeDrafts";
+import { writeDraft, writeReply } from "@/shared/chat/placeDrafts";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { ChatThread, type ThreadMessage } from "./ChatThread";
 
@@ -133,6 +133,24 @@ describe("one chat thread (E58-S05)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel reply" }));
     expect(screen.queryByText(/Replying to/)).toBeNull();
     expect(document.activeElement).toBe(box());
+  });
+
+  it("finds a kept reply again by its id once the messages are in, and keeps one to an earlier message by its id (#1436, F483-1)", () => {
+    const send = vi.fn(() => new Promise(() => {}));
+    writeReply("c", 1);                                                    // kept across the login, as an id only
+    const { rerender } = render(<Thread messages={[]} loading write={{ send, replies: true }} />);
+    expect(screen.queryByText(/Replying to/)).toBeNull();                  // nothing to show while they load
+    rerender(<Thread messages={[{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }]} write={{ send, replies: true }} />);
+    expect(screen.getByText(/Replying to/).textContent).toContain("Carol Silva: who's in tonight?");
+    cleanup();
+
+    writeReply("c", 99);                                                   // an earlier message: not loaded after the reload
+    render(<Thread messages={[{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }]} write={{ send, replies: true }} />);
+    expect(screen.getByText("Replying to an earlier message")).toBeTruthy();   // never dropped
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "yes!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ body: "yes!", replyTo: { id: 99 } }), expect.anything());
+    writeReply("c", null);
   });
 
   it("offers reactions only where the place has them, and a paperclip only where it takes files", () => {

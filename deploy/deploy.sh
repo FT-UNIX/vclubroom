@@ -27,6 +27,8 @@
 # scripts/scale-demo.sh and by-hand compose commands use it too), HEALTH_TIMEOUT seconds (420: all the health waits
 # of one switch together, so a deploy and its auto-rollback stay well inside a caller's 30-minute limit),
 # SERVICE_TIMEOUT seconds (120: one Rust role or the Next.js app), JAVA_TIMEOUT seconds (240: the Java replicas),
+# MIGRATE_TIMEOUT seconds (300, at most 600: the database migrations, #1604; with a failed rollout's health waits and
+# the revert's, more could pass Halite Deploy's 30 minutes, which would then show a timeout instead of exit 1 or 4),
 # DEPLOY_MIN_FREE_GB (5: free space Docker needs for the pull), SKIP_BACKUP=1 to skip the backup.
 # Option B (dedicated connector): COMPOSE_PROFILES=tunnel in .env.
 set -euo pipefail
@@ -277,8 +279,9 @@ rollout() {
   DEADLINE=$((SECONDS + HEALTH_TIMEOUT))
   # The data services, recreated only when their config changed, as `up -d` always did.
   for service in postgres redis seaweedfs; do recreate "$service" "$SERVICE_TIMEOUT" || return 1; done
-  # Java first: its Flyway migrates the schema and grants the Rust backend its rights as it starts, so its new
-  # replicas being healthy means the schema is the new release's before any Rust role that reads it starts.
+  # Java first. The schema is already the new release's (migrate_database, #1604); a release from before that has Java's
+  # Flyway migrate it and grant the Rust backend its rights as it starts, so its new replicas being healthy means the
+  # schema is the release's before any Rust role that reads it starts.
   roll backend "$JAVA_TIMEOUT" || return 1
   # Then the Rust roles: the background ones, then public (api is nginx's backup for its routes meanwhile), api last
   # and rolled, then the Next.js app, which calls the API. A release from before the roles has one backend-rs.
@@ -344,6 +347,87 @@ prepare_database() {
   [ -x scripts/backend-rs-db-role.sh ] || return 0
   step up -d --no-build --wait postgres || return 1
   BACKUP_PROJECT=$PROJECT scripts/backend-rs-db-role.sh 2>&1 || return 1
+}
+
+# Whether the checked-out release has the migrate image (#1604): one from before runs its migrations in Java.
+has_migrate() { compose config --services 2>/dev/null | grep -qx migrate; }
+
+# The database migrations (#1604, Java-off step 1): the release's migrate image (deploy/migrate: Flyway with Java's
+# migration files and settings) brings the schema to the release's before any of its backends starts, which then only
+# check it. A release without that image (one from before, or a rollback to one) has Java migrate as it starts: nothing
+# to do here. Flyway's lines are progress (stdout); when it fails, its error is the reason, which the final stderr line
+# carries. PostgreSQL runs each migration in a transaction, so a failed one leaves the schema as it was, and the deploy
+# puts the previous version back as for any failure; that version runs on the newer schema because migrations only add
+# (expand, then contract: the `-- contract:` marker, CONTRIBUTING). MIGRATE_TIMEOUT bounds it, so a deploy and its
+# rollback stay inside a caller's 30 minutes.
+migrate_database() {
+  has_migrate || return 0
+  local limit out started cmd status=0 version
+  limit=$(migrate_limit "${MIGRATE_TIMEOUT:-}")
+  say "Migrating the database…"
+  out=$(mktemp); started=$SECONDS
+  for cmd in info migrate; do
+    migrate_step "$cmd" "$((limit - (SECONDS - started)))" "$out" || { status=$?; break; }
+  done
+  if [ "$status" = 0 ]; then
+    version=$(sed -n 's/.*now at version v\{0,1\}\([^ ]*\) .*/\1/p' "$out" | tail -1)
+    [ -n "$version" ] || version=$(sed -n 's/^Schema version: //p' "$out" | tail -1)
+    rm -f "$out"
+    say "The database is at version ${version:-unknown}."
+    return 0
+  fi
+  REASON=$(migration_failure "$out" "$status" "$limit")
+  rm -f "$out"
+  say "$REASON"
+  return 1
+}
+
+# MIGRATE_TIMEOUT as seconds: 300 when unset or not a positive number, at most 600.
+migrate_limit() {
+  local limit=${1:-300}
+  [[ $limit =~ ^[1-9][0-9]*$ ]] || limit=300
+  [ "$limit" -le 600 ] || limit=600
+  printf '%s' "$limit"
+}
+
+# The reason a migration failed, from Flyway's output (FILE) and exit STATUS (124: it ran past LIMIT seconds): which
+# migration and what PostgreSQL said, "V202612180900 (club tags): column "x" does not exist". PostgreSQL's words are
+# cut to 300 characters, so the final line still ends with "vY is live again." within what a caller shows (Halite
+# Deploy: 4096 bytes). Without a UTF-8 locale (LANG unset under an agent or cron) bash cuts bytes, so iconv then
+# drops a character cut in half: the line stays valid UTF-8 for a caller's JSON.
+migration_failure() {
+  local file=$1 status=$2 limit=$3 at error
+  if [ "$status" = 124 ]; then
+    error="it took more than $limit s"
+  else
+    at=$(sed -n 's/^ERROR: Migration of schema .* to version "\([^"]*\)" failed.*/\1/p' "$file" | head -1)
+    error=$(sed -n 's/^Message *: ERROR: //p' "$file" | head -1)
+    [ -n "$error" ] || error=$(sed -n 's/^ERROR: //p' "$file" | head -1)
+    error=${error%.}
+    [ "${#error}" -le 300 ] || error="$(printf '%s' "${error:0:299}" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null || true)…"
+    [ -z "$at" ] || error="V${at%% - *} (${at#* - }): $error"
+  fi
+  printf 'The database migration failed: %s.' "${error:-Flyway stopped (exit $status)}"
+}
+
+# One Flyway command in a container of its own, within SECONDS, its output kept in FILE. `migrate` streams its lines
+# (one per migration); `info` shows only the schema's version and what's pending, not every migration ever applied.
+# Timed out (124), the container is removed: stopping the client alone would leave it running.
+migrate_step() {
+  local cmd=$1 seconds=$2 file=$3 name="$PROJECT-migrate-$1" status
+  [ "$seconds" -gt 0 ] || return 124
+  if [ "$cmd" = info ]; then
+    timeout "$seconds" docker compose "${COMPOSE_OUTPUT[@]}" -p "$PROJECT" -f compose.yaml -f compose.prod.yaml \
+      run --rm --no-deps -T --name "$name" migrate "$cmd" >> "$file" 2>&1
+    status=$?
+    grep -E '^(Schema version:|ERROR:)|\| Pending' "$file" || true
+  else
+    timeout "$seconds" docker compose "${COMPOSE_OUTPUT[@]}" -p "$PROJECT" -f compose.yaml -f compose.prod.yaml \
+      run --rm --no-deps -T --name "$name" migrate "$cmd" 2>&1 | tee -a "$file"
+    status=${PIPESTATUS[0]}
+  fi
+  [ "$status" != 124 ] || docker rm -f "$name" >/dev/null 2>&1 || true
+  return "$status"
 }
 
 # The changelog page's data (E19-S03): the releases up to the checked-out version, and what's unreleased, computed
@@ -425,12 +509,14 @@ switch_to() {
     export APP_VERSION=$target
     say "Pulling the $target images…"
     local -a services; read -ra services <<< "$(backends)"
+    ! has_migrate || services+=(migrate)        # #1604: pulled with the rest, though never listed as a backend
     step pull -q "${services[@]}" proxy || { say "Couldn't pull the $target images: did the release workflow finish? (If the packages are private: docker login ghcr.io)"; return 1; }
   else
     unset APP_VERSION                          # → the :local tag, built from this checkout
     step build || return 1
   fi
   prepare_database || return 1
+  migrate_database || return 1
   rollout
 }
 

@@ -58,7 +58,7 @@ class CalendarBridgeIntegrationTests {
             List<String> titles = jdbc.queryForList(
                 "select title from notification.notifications where recipient_id = :p and dedup_key = :key",
                 new MapSqlParameterSource("p", person).addValue("key", "EVENT_CANCELLED:" + event), String.class);
-            assertThat(titles).containsExactly("Board games is cancelled");
+            assertThat(titles).singleElement().asString().startsWith("Cancelled: Board games (");   // NT-T5
         });
     }
 
