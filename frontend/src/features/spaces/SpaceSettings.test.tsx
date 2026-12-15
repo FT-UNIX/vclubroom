@@ -134,12 +134,13 @@ describe("narrowing who can read a space (#1146, R3B-26)", () => {
     renderPage();
     fireEvent.click(within(await card("General")).getByRole("button", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(within(dialog).getByRole("group", { name: "Who can read" })).getByRole("radio", { name: "Club members" }));
+    fireEvent.click(within(within(dialog).getByRole("radiogroup", { name: "Who can read" })).getByRole("radio", { name: "Club members" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("heading", { name: "Change who can read General?" })).toBeTruthy();
     expect(screen.getByText("12 members will lose access to General. They won't see its channels any more. You can open it to them again later.")).toBeTruthy();
     expect(api.PATCH).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Save" }));
+    const confirm = screen.getByRole("heading", { name: "Change who can read General?" }).closest<HTMLElement>("[role=dialog], [role=alertdialog]")!;
+    fireEvent.click(within(confirm).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalled());
   });
 });
