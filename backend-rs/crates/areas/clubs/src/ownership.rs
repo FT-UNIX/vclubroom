@@ -342,7 +342,8 @@ async fn owner_added(
                 names.push(name_of(conn, *owner).await?.unwrap_or_else(|| "Someone".to_owned()));
             }
             let title = format!("You handed {} over", club.name);
-            tell_at(conn, "OWNERSHIP_CHANGED", title, Some(&own_it_now(&names)), club, &ownership, key.clone(), &[*by]).await?;
+            tell_at(conn, "OWNERSHIP_CHANGED", title, Some(&own_it_now(&names)), club, &ownership, key.clone(), &[*by])
+                .await?;
         }
         Cause::Admin { reason, .. } => {
             let title = format!("You're now an owner of {}", club.name);
