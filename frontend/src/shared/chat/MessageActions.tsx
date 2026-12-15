@@ -7,7 +7,8 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/shared/ui/dia
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
-import { QUICK_REACTIONS, ReactionPicker } from "@/shared/ui/ReactionBar";
+import { QUICK_REACTIONS } from "@/shared/ui/ReactionBar";
+import { ReactionPicker } from "@/shared/ui/ReactionPicker";
 import { announce, reactionLine } from "@/shared/lib/announce";
 import { copyText } from "@/shared/lib/copyText";
 
