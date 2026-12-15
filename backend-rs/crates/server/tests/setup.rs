@@ -31,6 +31,13 @@ async fn the_break_glass_turns_two_factor_off_audits_and_emails() {
     .unwrap();
     assert_eq!(asked["draft"]["type"], "TWO_FACTOR_RESET");
     assert_eq!(asked["draft"]["link"], "/settings/security");
+    // the design lead's words, one builder with an admin's reset (identity::two_factor_off pins them)
+    assert_eq!(asked["draft"]["title"], "Two-factor login was turned off on your account");
+    let body = asked["draft"]["body"].as_str().expect("a body");
+    assert!(
+        body.starts_with("It was turned off from the server on ") && body.contains(" (Lisbon time), after a request"),
+        "{body}"
+    );
     let ended: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM outbox.messages WHERE target = 'java' AND kind = 'identity.sessions_end' AND payload->>'userId' = $1
            AND (payload->>'before')::timestamptz IS NOT NULL",

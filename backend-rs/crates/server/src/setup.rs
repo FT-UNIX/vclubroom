@@ -24,19 +24,11 @@ impl Outcome {
     }
 }
 
-/// The `TWO_FACTOR_RESET` email's day, as Java writes it ("13 Dec 2026", Lisbon).
-fn day(at: OffsetDateTime) -> String {
-    jiff::Timestamp::from_second(at.unix_timestamp())
-        .ok()
-        .and_then(|t| jiff::tz::TimeZone::get("Europe/Lisbon").ok().map(|z| t.to_zoned(z)))
-        .map_or_else(String::new, |z| z.strftime("%-d %b %Y").to_string())
-}
-
 /// The outbox kind that asks Java to end a person's sessions started before a moment (`identity.sessions_end`,
 /// `{userId, before}`): a sign-in after the reset survives a late delivery.
 pub const SESSIONS_END: &str = "identity.sessions_end";
 
-/// Turns `login`'s two-factor login off, audited as "Clubroom setup", and emails them (Java's `TWO_FACTOR_RESET` words).
+/// Turns `login`'s two-factor login off, audited as "Clubroom setup", and emails them (`identity::two_factor_off`'s words).
 ///
 /// # Errors
 /// The database's.
@@ -77,13 +69,10 @@ pub async fn reset_two_factor(
     .await?;
     let draft = notify::Draft {
         kind: notify::Type::TwoFactorReset,
-        title: "Two-factor sign-in was turned off on your account".to_owned(),
-        body: Some(format!(
-            "An administrator reset it on {}, after a request about a lost phone. If this wasn't you, change your \
-             password and tell us. Turn it on again in Settings › Two-factor sign-in.",
-            day(now)
-        )),
-        link: Some("/settings/security".to_owned()),
+        // the design lead's words, shared with an admin's reset (#597 B1a)
+        title: identity::two_factor_off::TITLE.to_owned(),
+        body: Some(identity::two_factor_off::body(identity::two_factor_off::By::Server, now)),
+        link: Some(identity::two_factor_off::LINK.to_owned()),
         data: serde_json::json!({}),
         dedup_key: format!(
             "TWO_FACTOR_RESET:{}:{}",
@@ -139,6 +128,5 @@ mod tests {
             "Two-factor login is off for @ana. They've been emailed. They set it up again at their next login."
         );
         assert_eq!(Outcome::NoAccount("bo".into()).line(), "No account @bo.");
-        assert_eq!(day(time::macros::datetime!(2026-12-13 23:30 UTC)), "13 Dec 2026");
     }
 }

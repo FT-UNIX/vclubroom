@@ -221,7 +221,7 @@ class IdentityNotificationListener {
      */
     @EventListener
     void on(pt.vclubroom.identity.events.EmailConfirmationRequested e) {
-        dispatcher.dispatch(new NotificationDraft(NotificationType.EMAIL_CONFIRMATION_LINK, "Confirm your Clubroom email",
+        dispatcher.dispatch(new NotificationDraft(NotificationType.EMAIL_CONFIRMATION_LINK, "Confirm your email",
             "Open this link to confirm " + e.email() + " for your Clubroom account. It works once, for 24 hours. "
                 + "If you didn't ask for this, ignore this email: nothing changes.",
             AppLinks.confirmEmail(e.token()), Map.of(), "EMAIL_CONFIRMATION_LINK:" + e.userId() + ":" + e.expiresAt().toEpochMilli()),

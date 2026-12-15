@@ -108,6 +108,9 @@ class AdminSetupIntegrationTests {
         assertThat(passwordEncoder.matches("a long new password", users.findById(admin.id()).orElseThrow().passwordHash())).isTrue();
         saveAccount(admin.id(), "{\"displayName\":\"x\",\"email\":\"" + address + "\",\"newPassword\":\"a long new password\"}")
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETUP_DONE"));
+        // account-emails.md: the email's subject is "[Clubroom] " and this title
+        assertThat(jdbc.queryForList("select title from notification.notifications where recipient_id = ? and type = 'EMAIL_CONFIRMATION_LINK'",
+            String.class, admin.id())).containsOnly("Confirm your email");
         assertThat(jdbc.queryForObject("select count(*) from audit.entries where action = 'ADMIN_SETUP_ACCOUNT' and actor_id = ?",
             Integer.class, admin.id())).isOne();
 

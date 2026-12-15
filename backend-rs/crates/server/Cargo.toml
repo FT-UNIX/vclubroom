@@ -14,10 +14,8 @@ path = "src/main.rs"
 [dependencies]
 admin.workspace = true
 identity.workspace = true
-jiff.workspace = true
 axum = { workspace = true, features = ["json", "tokio", "http1"] }
 calendar.workspace = true
-admin.workspace = true
 clubs.workspace = true
 posts.workspace = true
 messages.workspace = true
