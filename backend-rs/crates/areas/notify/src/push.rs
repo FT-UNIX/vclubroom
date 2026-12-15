@@ -471,7 +471,8 @@ pub async fn retitle_waiting(
     )
     .fetch_one(&mut *conn)
     .await?;
-    if !waiting {
+    // a thing deleted since sends none (as `queue`); the sender drops what waits for it
+    if !waiting || crate::hidden::gone(conn, draft.kind, &draft.data, &draft.dedup_key).await? {
         return Ok(0);
     }
     let recipients: Vec<Uuid> = rows.iter().map(|(_, r)| *r).collect();
