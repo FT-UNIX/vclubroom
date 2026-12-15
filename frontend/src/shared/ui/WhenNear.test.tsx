@@ -22,6 +22,17 @@ describe("WhenNear (#1691)", () => {
     expect(screen.getByText("Links")).toBeTruthy();
   });
 
+  it("comes once the page is idle too, for someone who neither scrolls nor presses a key (P1691-1)", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    render(<WhenNear placeholder={<p>placeholder</p>} idleAfter={2000}><p>Links</p></WhenNear>);
+    act(() => { vi.advanceTimersByTime(1999); });
+    expect(screen.queryByText("Links")).toBeNull();
+    act(() => { vi.advanceTimersByTime(2100); });
+    expect(screen.getByText("Links")).toBeTruthy();
+    vi.useRealTimers();
+  });
+
   it("comes at the first key, so Tab can reach it", () => {
     vi.stubGlobal("IntersectionObserver", FakeObserver);
     render(<WhenNear placeholder={<p>placeholder</p>}><p>Links</p></WhenNear>);
