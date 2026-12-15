@@ -152,6 +152,32 @@ class SwitchDayIntegrationTests {
         jdbc.update("delete from identity.release_starts where release = '1.5'");
     }
 
+    /**
+     * #618 code review: a 1.4.3 login never wrote vclubroom.started; its first 1.5 request takes the session's creation
+     * as its start, never "now", so a request after the cut-over can't lift it out of the 7 days.
+     */
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aLoginFromBeforeTheUpdateKeepsItsStartAndStillEnds() throws Exception {
+        Cookie cookie = signIn();
+        Session session = sessions.findById(id(cookie));                     // as 1.4.3 left it: no start of its own
+        session.removeAttribute("vclubroom.started");
+        ((SessionRepository) sessions).save(session);
+        Instant created = Instant.now().minus(Duration.ofDays(9)).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        try (var connection = redis.getConnection()) {
+            connection.hashCommands().hSet(("vclubroom:session:sessions:" + id(cookie)).getBytes(StandardCharsets.UTF_8),
+                "creationTime".getBytes(StandardCharsets.UTF_8),
+                new org.springframework.data.redis.serializer.JdkSerializationRedisSerializer().serialize(created.toEpochMilli()));
+        }
+        Instant at = Instant.now().minus(Duration.ofHours(1)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        cut(at);
+        me(cookie).andExpect(status().isOk()).andExpect(jsonPath("$.sessionEndsAt").value(at.plus(Duration.ofDays(7)).toString()));
+        assertThat(sessions.findById(id(cookie)).<Instant>getAttribute("vclubroom.started")).isEqualTo(created);
+        me(cookie).andExpect(jsonPath("$.sessionEndsAt").value(at.plus(Duration.ofDays(7)).toString()));   // still carried over
+        cut(Instant.now().minus(Duration.ofDays(8)));                         // and once its 7 days are over, it ends
+        me(cookie).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("SESSION_ENDED_BY_UPDATE"));
+    }
+
     @Test
     void aCarriedOverLoginPastItsEndIsToldWhyForFourteenDays() throws Exception {
         Instant now = Instant.now();
