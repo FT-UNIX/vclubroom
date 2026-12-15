@@ -162,6 +162,22 @@ pub struct PostView {
     pub quote_of: Option<Box<PostView>>,
     pub repost_count: i64,
     pub reposted_by_me: bool,
+    /// #1080 (MO-14): to moderators only, a removed post shows with what it said and this banner; never to anyone else.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removal: Option<RemovalView>,
+}
+
+/// #1080 (MO-14): "Removed by Marta Costa on Mon 14 Dec at 15:30." / "Reason: …" / "Note: …", for moderators. `purged`:
+/// its words went after 90 days (`body` null, no pictures), so it can't be restored.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovalView {
+    pub removed_by: Option<identity::UserSummary>,
+    #[serde(with = "platform::instant")]
+    pub removed_at: OffsetDateTime,
+    pub reason: Option<String>,
+    pub note: Option<String>,
+    pub purged: bool,
 }
 
 /// A page of posts, newest first; `nextBefore`: ask with `before=` it for the next (none: no more).
@@ -188,6 +204,15 @@ pub struct NewPost {
     pub media_ids: Vec<Uuid>,
     pub reply_to: Option<Uuid>,
     pub quote_of: Option<Uuid>,
+}
+
+/// Who removed a post, when and why (#1080).
+struct Removal {
+    id: Uuid,
+    hidden_by: Option<Uuid>,
+    hidden_at: OffsetDateTime,
+    hidden_reason: Option<String>,
+    hidden_note: Option<String>,
 }
 
 /// A stored post.
@@ -288,13 +313,30 @@ pub async fn page(
 /// # Errors
 /// [`Refusal::NotFound`] for a deleted or removed post, or one across a block; the database's.
 pub async fn thread(files: Files<'_>, conn: &mut PgConnection, me: Uuid, id: Uuid) -> Result<Thread, Error> {
+    thread_as(files, conn, me, false, id).await
+}
+
+/// As [`thread`], for a moderator when `moderator`: a removed post shows with what it said and its [`RemovalView`], and
+/// a removed first post keeps its thread even with no replies left (MO-14, #1080).
+///
+/// # Errors
+/// As [`thread`].
+pub async fn thread_as(
+    files: Files<'_>,
+    conn: &mut PgConnection,
+    me: Uuid,
+    moderator: bool,
+    id: Uuid,
+) -> Result<Thread, Error> {
     let mut root = find(conn, id).await?;
     if let Some(parent) = root.root_id {
         root = find(conn, parent).await?;
     } else if let (Some(original), false) = (root.repost_of, root.deleted) {
         root = find(conn, original).await?;
     }
-    let blocked = identity::blocked_either_way(&mut *conn, me).await?;
+    // R9C-1: moderators and admins open a thread across a block, so blocking one doesn't hide posts from moderation
+    let blocked: Vec<Uuid> =
+        if moderator { Vec::new() } else { identity::blocked_either_way(&mut *conn, me).await?.into_iter().collect() };
     // #1096 (CO-3, PT-20, CG-1): a first post deleted by its author or removed by a moderator keeps its thread, "This
     // post isn't available." in its place with the replies below (MO-14's moderator view of a removed one: #1080);
     // across a block, the thread goes
@@ -307,16 +349,17 @@ pub async fn thread(files: Files<'_>, conn: &mut PgConnection, me: Uuid, id: Uui
                   deleted_at IS NOT NULL AS "deleted!", hidden_at IS NOT NULL AS "hidden!", repost_of, quote_of
            FROM community.posts WHERE root_id = $1 AND NOT (author_id = ANY($2)) ORDER BY created_at, id"#,
         root.id,
-        &blocked.into_iter().collect::<Vec<_>>()
+        &blocked
     )
     .fetch_all(&mut *conn)
     .await?;
-    if root.gone() && replies.iter().all(Row::gone) {
+    let kept_for_moderators = moderator && root.hidden && !root.deleted;
+    if root.gone() && replies.iter().all(Row::gone) && !kept_for_moderators {
         return Err(Refusal::NotFound.into()); // with nothing left under it, a deleted post just goes
     }
     let mut all = vec![root];
     all.extend(replies);
-    let mut views = views(files, conn, me, all).await?.into_iter();
+    let mut views = views_as(files, conn, me, moderator, all).await?.into_iter();
     let post = views.next().ok_or(Error::Refused(Refusal::NotFound))?;
     Ok(Thread { post, replies: views.collect() })
 }
@@ -742,6 +785,16 @@ async fn one(files: Files<'_>, conn: &mut PgConnection, me: Uuid, id: Uuid) -> R
 /// The posts as I see them, in their order, with the posts their reposts and quotes point at (one level: those don't
 /// embed again; one across a block shows as removed).
 async fn views(files: Files<'_>, conn: &mut PgConnection, me: Uuid, rows: Vec<Row>) -> Result<Vec<PostView>, Error> {
+    views_as(files, conn, me, false, rows).await
+}
+
+async fn views_as(
+    files: Files<'_>,
+    conn: &mut PgConnection,
+    me: Uuid,
+    moderator: bool,
+    rows: Vec<Row>,
+) -> Result<Vec<PostView>, Error> {
     let pointed: Vec<Uuid> = rows.iter().flat_map(|r| [r.repost_of, r.quote_of]).flatten().collect();
     let mut embedded: HashMap<Uuid, PostView> = HashMap::new();
     if !pointed.is_empty() {
@@ -760,11 +813,11 @@ async fn views(files: Files<'_>, conn: &mut PgConnection, me: Uuid, rows: Vec<Ro
         .map(|o| if blocked.contains(&o.author_id) { Row { deleted: true, hidden: false, ..o } } else { o })
         .map(|o| Row { repost_of: None, quote_of: None, ..o })
         .collect();
-        for view in build(files, conn, me, originals, &HashMap::new()).await? {
+        for view in build(files, conn, me, originals, &HashMap::new(), false).await? {
             embedded.insert(view.id, view);
         }
     }
-    build(files, conn, me, rows, &embedded).await
+    build(files, conn, me, rows, &embedded, moderator).await
 }
 
 /// One query per kind of thing shown, then the views.
@@ -775,6 +828,7 @@ async fn build(
     me: Uuid,
     rows: Vec<Row>,
     embedded: &HashMap<Uuid, PostView>,
+    moderator: bool,
 ) -> Result<Vec<PostView>, Error> {
     if rows.is_empty() {
         return Ok(Vec::new());
@@ -793,8 +847,26 @@ async fn build(
     .into_iter()
     .map(|t| (t.id, t))
     .collect();
-    let shown: Vec<&Row> = rows.iter().filter(|r| !r.gone()).collect();
+    let removed: Vec<Uuid> =
+        if moderator { rows.iter().filter(|r| r.hidden && !r.deleted).map(|r| r.id).collect() } else { Vec::new() };
+    let mut removals: HashMap<Uuid, Removal> = if removed.is_empty() {
+        HashMap::new()
+    } else {
+        sqlx::query_as!(
+            Removal,
+            r#"SELECT id, hidden_by, hidden_at AS "hidden_at!", hidden_reason, hidden_note FROM community.posts
+               WHERE id = ANY($1) AND hidden_at IS NOT NULL"#,
+            &removed
+        )
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .map(|r| (r.id, r))
+        .collect()
+    };
+    let shown: Vec<&Row> = rows.iter().filter(|r| !r.gone() || removals.contains_key(&r.id)).collect();
     let mut authors: Vec<Uuid> = shown.iter().map(|r| r.author_id).collect();
+    authors.extend(removals.values().filter_map(|r| r.hidden_by));
     authors.sort_unstable();
     authors.dedup();
     let people = identity::summaries(&mut *conn, &authors).await?;
@@ -831,6 +903,36 @@ async fn build(
         .into_iter()
         .map(|r| {
             let topic = topics.get(&r.topic_id).cloned();
+            if let Some(removal) = removals.remove(&r.id) {
+                let purged = r.body.is_empty() && r.media_ids.is_empty();
+                return PostView {
+                    id: r.id,
+                    topic,
+                    author: people.get(&r.author_id).cloned(),
+                    media: r.media_ids.iter().filter_map(|m| files.get(m).cloned()).collect(),
+                    body: (!purged).then_some(r.body),
+                    root_id: r.root_id,
+                    reply_to_id: r.reply_to_id,
+                    reply_count: r.reply_count,
+                    created_at: r.created_at,
+                    deleted: false,
+                    mine: r.author_id == me,
+                    hidden: true,
+                    reaction_counts: counts.remove(&r.id).unwrap_or_default(),
+                    my_reactions: Vec::new(),
+                    repost_of: None,
+                    quote_of: None,
+                    repost_count: 0,
+                    reposted_by_me: false,
+                    removal: Some(RemovalView {
+                        removed_by: removal.hidden_by.and_then(|by| people.get(&by).cloned()),
+                        removed_at: removal.hidden_at,
+                        reason: removal.hidden_reason,
+                        note: removal.hidden_note,
+                        purged,
+                    }),
+                };
+            }
             if r.gone() {
                 return PostView {
                     id: r.id,
@@ -851,6 +953,7 @@ async fn build(
                     quote_of: None,
                     repost_count: 0,
                     reposted_by_me: false,
+                    removal: None,
                 };
             }
             let (repost_count, reposted_by_me) = reposts.get(&r.id).copied().unwrap_or((0, false));
@@ -873,6 +976,7 @@ async fn build(
                 quote_of: r.quote_of.and_then(|o| embedded.get(&o).cloned()).map(Box::new),
                 repost_count,
                 reposted_by_me,
+                removal: None,
             }
         })
         .collect())
@@ -941,7 +1045,15 @@ async fn http_page(State(state): State<AppState>, actor: Actor, Params(p): Param
 
 async fn http_thread(State(state): State<AppState>, actor: Actor, PathParam(id): PathParam<Uuid>) -> Answer<Thread> {
     let mut conn = state.pool.acquire().await?;
-    Ok(Json(thread(Files::of(&state), &mut conn, actor.user, id).await?))
+    // #1080 (MO-14): moderators see a removed post with its banner, so they can decide on it
+    let moderator = actor.admin
+        || sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM community.moderators WHERE user_id = $1) AS "exists!""#,
+            actor.user
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(Json(thread_as(Files::of(&state), &mut conn, actor.user, moderator, id).await?))
 }
 
 async fn http_publish(

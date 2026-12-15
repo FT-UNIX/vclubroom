@@ -1,4 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon, LockIcon, PlusIcon } from "lucide-react";
+import { announce } from "@/shared/lib/announce";
 import { useEffect, useState } from "react";
 import { useOutletContext, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -68,7 +69,14 @@ export function SpaceSettings() {
   const active = spaces.filter((s) => !s.archived);
 
   function move(space: Space, by: number) {
-    save.mutate({ spaceId: space.id, position: (space.position ?? 0) + by }, { onError: (error) => toastError(error, "move the space") });
+    const from = active.findIndex((s) => s.id === space.id);
+    const to = from + by;
+    if (save.isPending || from < 0 || to < 0 || to >= active.length) return;            // CS-4: the ends do nothing
+    save.mutate({ spaceId: space.id, position: (space.position ?? 0) + by }, {
+      // CS-4 (#1702): said politely, as the arrows keep focus where it was
+      onSuccess: () => announce(`${isolate(space.name ?? "")} moved to position ${to + 1} of ${active.length}.`),
+      onError: (error) => toastError(error, "move the space"),
+    });
   }
 
   return (
@@ -119,8 +127,9 @@ function SpaceCard({ clubId, space, sentence, first, last, onMove, onEdit, onCon
         </div>
         {!archived && (
           <div className="flex flex-wrap gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUpIcon /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} down`} disabled={last} onClick={() => onMove(1)}><ArrowDownIcon /></Button>
+            {/* CS-4 (#1702, PT-30): at the ends the arrows stay focusable (aria-disabled), so a space moved to the top keeps focus */}
+            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} up`} aria-disabled={first || undefined} onClick={() => { if (!first) onMove(-1); }}><ArrowUpIcon /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} down`} aria-disabled={last || undefined} onClick={() => { if (!last) onMove(1); }}><ArrowDownIcon /></Button>
             <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
             <Button variant="outline" size="sm" onClick={() => onConfirm({
               title: `Archive ${isolate(space.name)}?`,
@@ -219,6 +228,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   const [read, setRead] = useState<Rule>(space ? rule(space, "read") : { level: "CLUB_MEMBERS", groupIds: [] });
   const [write, setWrite] = useState<Rule>(space ? rule(space, "write") : { level: "CLUB_MEMBERS", groupIds: [] });
   const emptyGroups = [read, write].some((r) => r.level === "GROUPS" && !(r.groupIds ?? []).length);
+  const [tried, setTried] = useState(false);                         // #1702 (PT-30): what's missing, at its field
   const { data: me } = useMe();
   const { data: membership } = useMyMembership(clubId);
   const [lockingOut, setLockingOut] = useState(false);
@@ -239,6 +249,13 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   }
 
   async function onSaveAsked() {
+    if (save.isPending || checking) return;
+    if (!name.trim() || emptyGroups) {
+      setTried(true);
+      if (!name.trim()) document.getElementById("space-name")?.focus();
+      else document.querySelector<HTMLElement>('[data-rule] input, [data-rule] [role="combobox"], [data-rule] button')?.focus();
+      return;
+    }
     if (await locksMeOut()) setLockingOut(true);
     else onSave();
   }
@@ -276,7 +293,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   function commit() {
     save.mutate({ spaceId: space?.id, name: name.trim(), description: description.trim(), readRule: read, writeRule: write }, {
       onSuccess: () => {
-        toast.success(space ? `${name.trim()} saved.` : `${name.trim()} created.`);
+        toast.success(space ? `${isolate(name.trim())} saved.` : `${isolate(name.trim())} created.`);
         onClose();
       },
       onError: (error) => toastError(error, "save the space"),
@@ -287,21 +304,24 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{space ? `Edit ${space.name}` : "New space"}</DialogTitle>
+          <DialogTitle>{space ? `Edit ${isolate(space.name)}` : "New space"}</DialogTitle>
           <DialogDescription>{space ? "Its address stays the same." : "Add channels to it once it is created."}</DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="space-name">Name</FieldLabel>
-          <Input id="space-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Board room" />
+          <Input id="space-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Board room"
+                 aria-invalid={(tried && !name.trim()) || undefined} aria-describedby={tried && !name.trim() ? "space-name-error" : undefined} />
+          {tried && !name.trim() && <p id="space-name-error" className="text-xs font-medium text-destructive-ink">Give the space a name.</p>}
         </Field>
         <Field>
           <FieldLabel htmlFor="space-description">Description (optional)</FieldLabel>
           <Input id="space-description" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <AccessRuleEditor clubId={clubId} read={read} write={write} onChange={(r, w) => { setRead(r); setWrite(w); }} />
+        {tried && emptyGroups && <p role="alert" className="text-xs font-medium text-destructive-ink">Choose at least one group.</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!name.trim() || emptyGroups} busy={save.isPending || checking} onClick={() => void onSaveAsked()}>{space ? "Save" : "Create space"}</Button>
+          <Button busy={save.isPending || checking} onClick={() => void onSaveAsked()}>{space ? "Save" : "Create space"}</Button>
         </DialogFooter>
       </DialogContent>
       {lockingOut && (
@@ -326,7 +346,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Rename #{channel.name}</DialogTitle>
+          <DialogTitle>Rename #{isolate(channel.name)}</DialogTitle>
           <DialogDescription>Its address stays the same.</DialogDescription>
         </DialogHeader>
         <Field>

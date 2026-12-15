@@ -8,6 +8,7 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { type ChatLayoutOptions, useChatLayout, useInChatLayout } from "./chatLayout";
 import type { PlacedMessage } from "./grouping";
 import { type MessageActionSpec, useMessageActions } from "./MessageActions";
+import { plainPersonName } from "@/shared/lib/bidi";
 
 /**
  * E58-S01 (AUDIT P-3): the one chat frame for DMs, club chat and Community rooms. A fixed header, the messages in their
@@ -154,7 +155,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
   children: ReactNode;
   className?: string;
 }) {
-  const name = author?.displayName ?? author?.login ?? "Someone";
+  const name = plainPersonName(author);                          // CH-1 (PD-1): never the word Someone
   const shown = mine ? "You" : name;
   const full = createdAt ? formatDateTime(createdAt) : undefined;
   const sending = !!status && "sending" in status;
@@ -174,7 +175,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
         <>
           <span className="row-span-2 pt-0.5"><ClubAvatar name={name} url={author?.avatarUrl} /></span>
           <p className="flex min-w-0 items-baseline gap-2 text-sm">
-            <PersonLink login={author?.login} name={name} className="line-clamp-2 break-words font-semibold">{shown}</PersonLink>
+            <PersonLink login={author?.login} name={name} className="line-clamp-2 break-words font-semibold large-text:line-clamp-3">{shown}</PersonLink>
             {time}
           </p>
         </>

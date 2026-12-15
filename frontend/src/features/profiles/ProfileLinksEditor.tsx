@@ -1,4 +1,5 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useInstantSave } from "@/shared/ui/instantSave";
@@ -51,7 +52,8 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
     const before = links;
     const label = links[i]?.label || hostOf(links[i]?.url);
     store(links.filter((_, j) => j !== i), style, () =>
-      toast(`Removed ${label}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => store(before) } }));
+      toast(`${isolate(label)} removed.`,   // TO-5 (#1586)
+            { duration: UNDO_MS, action: { label: "Undo", onClick: () => store(before) } }));
   }
 
   return (

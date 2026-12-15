@@ -75,7 +75,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
         {club.createdAt && <p className="text-xs text-muted-foreground">Requested <span suppressHydrationWarning>{formatRelative(club.createdAt)}</span></p>}
         {club.description && (showDescription
           ? <Markdown>{club.description}</Markdown>
-          : <Button variant="link" className="h-auto px-0" onClick={() => setShowDescription(true)}>Show description</Button>)}
+          : <Button variant="link" className="h-auto px-0 pointer-coarse:px-0" onClick={() => setShowDescription(true)}>Show description</Button>)}
       </CardContent>
     </Card>
   );
@@ -92,7 +92,7 @@ function RejectDialog({ club, onClose }: { club: AdminClub | null; onClose: () =
                    onConfirm={(reason) => {
                      const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
                      return reject.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                       .then(() => { toast.success(`${name} was turned down.`); });
+                       .then(() => { toast.success(`${isolate(name)} was turned down.`); });
                    }} />
   );
 }

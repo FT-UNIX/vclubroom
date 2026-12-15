@@ -131,7 +131,7 @@ export function SecondFactorPage() {
             </Button>
           </form>
           <div className="mt-2 text-sm">
-            <Button variant="link" className="h-auto min-h-11 px-0 text-muted-foreground" onClick={signOut}>Log out</Button>
+            <Button variant="link" className="h-auto min-h-11 px-0 pointer-coarse:px-0 text-muted-foreground" onClick={signOut}>Log out</Button>
           </div>
         </CardContent>
       </Card>

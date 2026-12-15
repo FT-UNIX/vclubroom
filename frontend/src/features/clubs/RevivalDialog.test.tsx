@@ -20,7 +20,8 @@ async function ask(motivation: string) {
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText(/starts era 2 with you as its owner/)).toBeTruthy();
   const send = within(dialog).getByRole("button", { name: "Send request" });
-  expect((send as HTMLButtonElement).disabled).toBe(true);                      // a motivation is required
+  fireEvent.click(send);                                                        // #1702: a motivation is required, said at the field
+  expect(within(dialog).getByText("Tell the admins why you want to revive it.")).toBeTruthy();
   fireEvent.change(within(dialog).getByLabelText("Why bring it back?"), { target: { value: motivation } });
   fireEvent.click(send);
 }
@@ -36,7 +37,7 @@ describe("RevivalDialog", () => {
     renderDialog();
     await ask("  A new promo wants it back  ");
 
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Request sent. You will be notified when an admin decides."));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Request sent. You'll get a notice when an admin decides."));
     expect(api.POST).toHaveBeenCalledWith("/api/clubs/{clubId}/revival-requests",
       { params: { path: { clubId: "c1" } }, body: { motivation: "A new promo wants it back" } });
     expect(screen.queryByRole("dialog")).toBeNull();

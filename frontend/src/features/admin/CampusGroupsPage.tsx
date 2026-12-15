@@ -103,14 +103,14 @@ export function CampusGroupsPage() {
 
         function add(userId: string, name?: string) {
           membership.mutate({ userId, member: true }, {
-            onSuccess: () => toast.success(`${name ?? "They"} joined ${isolate(group.name)}.`),
+            onSuccess: () => toast.success(`${isolate(name ?? "They")} joined ${isolate(group.name)}.`),
             onError: (error) => toastError(error, "add them to the group"),
           });
         }
 
         function remove(userId: string, name?: string) {
           undo.run(userId, { action: "remove them from the group",
-            message: `${name ?? "They"} removed from ${isolate(group.name)}.`,
+            message: `${isolate(name ?? "They")} removed from ${isolate(group.name)}.`,
             commit: () => membership.mutateAsync({ userId, member: false }),
           });
         }
@@ -144,8 +144,11 @@ export function CampusGroupsPage() {
         const save = useSaveCampusGroup();
         const [name, setName] = useState(group?.name ?? "");
         const [description, setDescription] = useState(group?.description ?? "");
+        const [noName, setNoName] = useState(false);                     // #1702 (PT-30): said at the field
 
         function onSave() {
+          if (save.isPending) return;
+          if (!name.trim()) { setNoName(true); document.getElementById("campus-group-name")?.focus(); return; }
           save.mutate({ groupId: group?.id, name: name.trim(), description: description.trim() }, {
             onSuccess: () => onClose(),
             onError: (error) => toastError(error, "save the group"),
@@ -156,12 +159,14 @@ export function CampusGroupsPage() {
           <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{group ? `Rename ${group.name}` : "New campus group"}</DialogTitle>
+            <DialogTitle>{group ? `Rename ${isolate(group.name)}` : "New campus group"}</DialogTitle>
         <DialogDescription>Clubs can open their spaces to it in Settings › Spaces.</DialogDescription>
         </DialogHeader>
         <Field>
         <FieldLabel htmlFor="campus-group-name">Name</FieldLabel>
-          <Input id="campus-group-name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="Tutors" />
+          <Input id="campus-group-name" maxLength={80} value={name} onChange={(e) => { setName(e.target.value); setNoName(false); }} placeholder="Tutors"
+                 aria-invalid={noName || undefined} aria-describedby={noName ? "campus-group-name-error" : undefined} />
+          {noName && <p id="campus-group-name-error" className="text-xs font-medium text-destructive-ink">Give the group a name.</p>}
         </Field>
         <Field>
         <FieldLabel htmlFor="campus-group-description">Description (optional)</FieldLabel>
@@ -169,7 +174,7 @@ export function CampusGroupsPage() {
         </Field>
         <DialogFooter>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!name.trim() || save.isPending} onClick={onSave}>{group ? "Save" : "Create group"}</Button>
+          <Button busy={save.isPending} onClick={onSave}>{group ? "Save" : "Create group"}</Button>
           </DialogFooter>
           </DialogContent>
           </Dialog>

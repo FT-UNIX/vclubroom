@@ -94,6 +94,11 @@ const BIDI = [...RAW_ERROR, {
         message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
       },
 {
+        // #1719 (E1233-1): a bare name too, as in title={`Block ${name}?`}, which the rtlNames test leaves to this rule
+        selector: "JSXAttribute:not([name.name=/^(to|key|id|href|src|className|htmlFor|aria-labelledby|aria-describedby|aria-controls|data-.+)$/]) > JSXExpressionContainer > TemplateLiteral > Identifier[name=/^(name|displayName|clubName|channelName|spaceName|requesterName|ownerName|firstName)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
         selector: "JSXAttribute:not([name.name=/^(to|key|id|href|src|className|htmlFor|aria-labelledby|aria-describedby|aria-controls|data-.+)$/]) > JSXExpressionContainer > TemplateLiteral > LogicalExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
         message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
       },

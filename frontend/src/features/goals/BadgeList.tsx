@@ -1,4 +1,5 @@
 import { Link } from "@/shared/navigation";
+import { isolate } from "@/shared/lib/bidi";
 import { SettingSwitch } from "@/shared/ui/instantSave";
 import type { components } from "@/shared/api/schema";
 import earlyBird from "./badges/badge-early-bird.svg";
@@ -26,10 +27,10 @@ export function describeBadge(b: Badge): { name: string; says: string } {
   const tier = b.kind?.startsWith("STREAK_") ? Number(b.kind.slice(7)) : 0;
   const unit = b.cadence === "WEEKLY" ? "week" : "day";
   switch (b.kind) {
-    case "FIRST_FINISH": return { name: "First finish", says: `Finished a first goal in ${club}` };
-    case "FINISHER": return { name: "Finisher", says: `Finished 5 goals in ${club}` };
-    case "EARLY_BIRD": return { name: "Early bird", says: b.goalTitle ? `Finished ${b.goalTitle} 3 days early` : "Finished 3 days early" };
-    default: return { name: `${tier}-${unit} streak`, says: `${tier} ${unit}s in a row${b.clubName ? `: ${b.goalTitle ? `${b.goalTitle}, ` : ""}${b.clubName}` : ""}` };
+    case "FIRST_FINISH": return { name: "First finish", says: `Finished a first goal in ${isolate(club)}` };
+    case "FINISHER": return { name: "Finisher", says: `Finished 5 goals in ${isolate(club)}` };
+    case "EARLY_BIRD": return { name: "Early bird", says: b.goalTitle ? `Finished ${isolate(b.goalTitle)} 3 days early` : "Finished 3 days early" };
+    default: return { name: `${tier}-${unit} streak`, says: `${tier} ${unit}s in a row${b.clubName ? `: ${b.goalTitle ? `${isolate(b.goalTitle)}, ` : ""}${isolate(b.clubName)}` : ""}` };
   }
 }
 

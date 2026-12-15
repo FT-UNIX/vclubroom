@@ -119,7 +119,7 @@ export function FollowList({ person, kind, isMine, me }: {
   }
 
   if (hidden) {
-    return <EmptyState icon={LockIcon} title={`${name} keeps this list private.`}
+    return <EmptyState icon={LockIcon} title={`${isolate(name)} keeps this list private.`}
                        description={<Link to={`/u/${person.login}`} className="text-link underline underline-offset-4">Back to profile</Link>} />;
   }
   if (list.isPending) return <Skeleton className="h-40" />;
@@ -151,8 +151,8 @@ export function FollowList({ person, kind, isMine, me }: {
 
 function emptyText(kind: "followers" | "following", mine: boolean, name: string, searching: boolean): string {
   if (searching) return "Nobody matches that.";
-  if (kind === "followers") return mine ? "No followers yet." : `${name} has no followers yet.`;
-  return mine ? "You're not following anyone yet." : `${name} isn't following anyone yet.`;
+  if (kind === "followers") return mine ? "No followers yet." : `${isolate(name)} has no followers yet.`;
+  return mine ? "You're not following anyone yet." : `${isolate(name)} isn't following anyone yet.`;
 }
 
 function emptyHint(kind: "followers" | "following"): string {
@@ -172,7 +172,7 @@ function Row({ entry, me, presence, onRemove }: { entry: FollowEntry; me?: strin
                    : p.id && <FollowButton userId={p.id} name={name} following={!!entry.followedByMe} />}
                  {onRemove && (
                    <DropdownMenu>
-                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${name}`} className="size-9 pointer-coarse:size-11" />}>
+                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${isolate(name)}`} className="size-9 pointer-coarse:size-11" />}>
                        <MoreHorizontalIcon aria-hidden="true" />
                      </DropdownMenuTrigger>
                      <DropdownMenuContent align="end">
