@@ -172,7 +172,7 @@ class CalendarFeedIntegrationTests {
             values (?, ?, 'Robot Planner', ?, 'abcd', 'events:read events:write', now(), now())""",
             UUID.randomUUID(), member.id(), "hash-" + UUID.randomUUID());
         String migration = new String(getClass().getResourceAsStream(
-            "/db/migration/calendar/V202612173170__calendar_rotate_app_made_feeds.sql").readAllBytes(),
+            "/db/migration/calendar/V202612173220__calendar_rotate_app_made_feeds.sql").readAllBytes(),
             java.nio.charset.StandardCharsets.UTF_8);
         // Whole scopes only: someone whose token says "events:writes" keeps their feed
         User other = users.save(User.createLocal("other-" + UUID.randomUUID().toString().substring(0, 8), "Olga", null,
