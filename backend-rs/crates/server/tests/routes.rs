@@ -43,6 +43,7 @@ fn state(pool: platform::db::PgPool) -> AppState {
                 .unwrap(),
         ),
         public_url: "https://club.invalid".into(),
+        tickets_public_url: String::new(),
     }
 }
 
@@ -367,6 +368,11 @@ async fn every_api_route_declares_its_access() {
             ("PUT", "/api/admin/community/moderators/{login}", Access::Admin),
             ("DELETE", "/api/admin/community/moderators/{login}", Access::Admin), // Java's {userId}
             ("GET", "/api/admin/platform/health", Access::Admin),                 // ops (E61-S14)
+            ("GET", "/api/admin/ops", Access::Admin),                             // #598 F1: ops, audit, Needs you
+            ("GET", "/api/admin/audit", Access::Admin),
+            ("GET", "/api/admin/audit/actors", Access::Admin),
+            ("GET", "/api/admin/audit/actions", Access::Admin),
+            ("GET", "/api/admin/needs-you", Access::Admin),
             // calendar (E61-S07): the events area for tokens
             ("GET", "/api/calendar", events_read),
             ("GET", "/api/clubs/{clubId}/events", events_read),

@@ -36,6 +36,9 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(emoji::routes())
         .merge(moderation::routes())
         .merge(ops::routes())
+        .merge(ops::report::routes()) // #598 F1: the operators' report
+        .merge(admin::audit_log::routes()) // #598 F1: the audit log
+        .merge(admin::needs_you::routes()) // #598 F1: Needs you
         .merge(calendar::routes())
         .merge(history::routes())
         .merge(media::routes())
