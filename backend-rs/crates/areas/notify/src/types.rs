@@ -87,6 +87,8 @@ types! {
     GroupRemoved = (true, false),
     ClubMembershipRemoved = (true, true),
     FortyTwoAppRejected = (true, true),
+    ClubRolesChanged = (true, false), // #1070 (LM-4): roles given or taken in a club; bell and push, not locked
+    AccountDisabled = (false, true), // #1070 (LM-5): by email only, they can't log in; locked
 }
 
 /// The areas of the preferences form (E34-S05), each switched on or off at once.
@@ -146,7 +148,8 @@ impl Type {
             | Self::ClubRevived
             | Self::ClubMembershipRemoved
             | Self::ClubRestored
-            | Self::ClubArchivedClosed => Group::Clubs,
+            | Self::ClubArchivedClosed
+            | Self::ClubRolesChanged => Group::Clubs,
             Self::EventScheduled
             | Self::EventUpdated
             | Self::EventCancelled
@@ -180,7 +183,8 @@ impl Type {
             | Self::FtLoginShownAgain
             | Self::FtLoginHiddenByAdmin
             | Self::FtLoginShownByAdmin
-            | Self::ProfilePictureRemoved => Group::Account,
+            | Self::ProfilePictureRemoved
+            | Self::AccountDisabled => Group::Account,
             // #1363: the 42 app notice is about Clubroom itself, for its admins (and locked, so never in the form).
             Self::ClubCreationSubmitted
             | Self::ClubRevivalRequested
@@ -221,6 +225,7 @@ impl Type {
                 | Self::FtLoginShownByAdmin
                 | Self::ClubroomNameAssigned
                 | Self::ClubMembershipRemoved
+                | Self::AccountDisabled
         ) || self.admin()
     }
 
@@ -270,6 +275,7 @@ impl Type {
                 | Self::SupportTicketReceived
                 | Self::ClubMembershipRemoved
                 | Self::FortyTwoAppRejected
+                | Self::AccountDisabled // #1070: by email only
         )
     }
 
@@ -327,6 +333,7 @@ impl Type {
                 | Self::AccountMerged
                 | Self::TwoFactorLockouts
                 | Self::AdminRightsChanged
+                | Self::ClubRolesChanged // #1070 (notifications-cold.md:128): push, in Clubs
         )
     }
 
@@ -354,7 +361,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 55);
+        assert_eq!(Type::ALL.len(), 57);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -399,8 +406,8 @@ mod tests {
         assert_eq!(Type::SupportTicketReceived.defaults(), (false, true));
     }
 
-    /// SM-6 (#1328): admin actions on your account and an ownership offer always reach you. `ACCOUNT_DISABLED`,
-    /// `CLUB_MEMBERSHIP_REMOVED` and `CLUB_ROLES_CHANGED` join this list (and `locked()`) in the PRs that add them.
+    /// SM-6 (#1328): admin actions on your account and an ownership offer always reach you, and so does a disabled
+    /// account's notice (#1070, LM-5). A role change isn't locked (notifications-cold.md:128).
     #[test]
     fn what_must_reach_you_is_locked() {
         for name in [
@@ -409,17 +416,19 @@ mod tests {
             "FT_LOGIN_HIDDEN_BY_ADMIN",
             "FT_LOGIN_SHOWN_BY_ADMIN",
             "CLUBROOM_NAME_ASSIGNED",
+            "ACCOUNT_DISABLED",
         ] {
             assert!(Type::parse(name).is_some_and(Type::locked), "{name} must be locked");
         }
+        assert!(!Type::ClubRolesChanged.locked() && Type::ClubRolesChanged.defaults() == (true, false));
     }
 
     #[test]
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (28, 5)); // #1096 replies, #1165 sign-in paused, #1399 access removed and R9A-10/11
-        // admin changes push; #1142 club removal, #1363 42 app: never pushed
+        assert_eq!((on, never.len()), (29, 6)); // #1096 replies, #1165 sign-in paused, #1399 access removed, R9A-10/11
+        // admin changes and #1070 role changes push; #1142 club removal, #1363 42 app, #1070 a disabled account: never
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

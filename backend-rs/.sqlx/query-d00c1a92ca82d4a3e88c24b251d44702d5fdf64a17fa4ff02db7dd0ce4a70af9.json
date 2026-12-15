@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT read_level, read_group_ids, write_level, write_group_ids FROM space.spaces\n         WHERE club_id = $1 AND ($2 = ANY(read_group_ids) OR $2 = ANY(write_group_ids))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "read_level",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "space.spaces",
+            "name": "read_level"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "read_group_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "space.spaces",
+            "name": "read_group_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "write_level",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "space.spaces",
+            "name": "write_level"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "write_group_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "space.spaces",
+            "name": "write_group_ids"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d00c1a92ca82d4a3e88c24b251d44702d5fdf64a17fa4ff02db7dd0ce4a70af9"
+}

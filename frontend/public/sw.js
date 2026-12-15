@@ -33,7 +33,8 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const { link, notificationId } = event.notification.data || {};
-  const url = new URL(link || "/", self.location.origin);
+  // MS-14 (#1070): a notice with no link opens the Notifications page at it, never the home page
+  const url = new URL(link || (notificationId ? `/notifications?notice=${encodeURIComponent(notificationId)}` : "/notifications"), self.location.origin);
   if (url.origin !== self.location.origin) return;           // only ever our own pages
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -57,6 +58,11 @@ self.addEventListener("message", (event) => {
       self.registration.getNotifications().then((shown) => shown.forEach((notification) => notification.close())),
       "clearAppBadge" in self.navigator ? self.navigator.clearAppBadge().catch(() => undefined) : Promise.resolve(),
     ]));
+  }
+  if (message.type === "clubroom:clear" && message.tag && message.prefix) {      // NM-7: friend:{userId}, all at once
+    event.waitUntil(self.registration.getNotifications()
+      .then((shown) => shown.filter((n) => (n.tag || "").startsWith(message.tag)).forEach((n) => n.close())));
+    return;
   }
   if (message.type === "clubroom:clear" && message.tag) {
     event.waitUntil(self.registration.getNotifications({ tag: message.tag })

@@ -17,6 +17,7 @@ import { type ClubEvent, useEditEvent, useScheduleEvent } from "./api";
 import { emptyEventForm, eventFormSchema, eventToForm, toEditRequest, toEventRequest, type EventFormValues } from "./eventForm";
 import { showServerErrors } from "@/shared/api/formErrors";
 import { ApiError } from "@/shared/api/errors";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 
 /** R-06: an event is seen by whoever can read its space. The hint says who that is before publishing. */
 const AUDIENCE: Record<string, string> = {
@@ -39,16 +40,25 @@ export function EventDialog({ clubId, event, open, onOpenChange }: {
   onOpenChange: (open: boolean) => void;
 }) {
   // Mounted only while open, so each opening starts from fresh values.
+  // PT-33 (#1638): what was typed isn't dropped without asking; the form says whether anything changed
+  const [changed, setChanged] = useState(false);
+  const close = () => { setChanged(false); onOpenChange(false); };
+  const guard = useDiscardGuard({ changed, line: "What you typed for this event will be lost.", close });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        {open && <EventForm clubId={clubId} event={event} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={open} onOpenChange={guard.onOpenChange}>
+        <DialogContent className="sm:max-w-lg">
+          {open && <EventForm clubId={clubId} event={event} onDone={close} onCancel={guard.requestClose} onChanged={setChanged} />}
+        </DialogContent>
+      </Dialog>
+      {guard.confirm}
+    </>
   );
 }
 
-function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEvent; onDone: () => void }) {
+function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
+  clubId: string; event?: ClubEvent; onDone: () => void; onCancel: () => void; onChanged: (changed: boolean) => void;
+}) {
   const navigate = useNavigate();
   // load-state: picker options in a form
   const spacesQuery = useClubSpaces(clubId);
@@ -63,6 +73,11 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
     mode: "onSubmit",
   });
   const { errors } = form.formState;
+  // the space is filled in once the spaces load: only the person's own pick of it counts as a change
+  const withoutSpace = (values: object | undefined) => ({ ...values, spaceId: undefined });
+  const changed = differs(withoutSpace(form.watch()), withoutSpace(form.formState.defaultValues))
+    || !!form.formState.dirtyFields.spaceId || cover.ids.length > 0;
+  useEffect(() => onChanged(changed), [changed, onChanged]);
   const spaceId = form.watch("spaceId");
   const readLevel = spaces.find((space) => space.id === spaceId)?.readLevel;
   const firstSpaceId = openSpaces[0]?.id;
@@ -179,7 +194,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
       </FieldGroup>
       {/* PH-3 (#1585): the failure sits in the sticky footer, above the buttons, so it shows with the keyboard up */}
       <DialogFooter className="sm:flex-wrap">
-        <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
         <Button type="submit" disabled={form.formState.isSubmitting || cover.uploading}>
           {cover.uploading ? "Uploading…" : event ? "Save changes" : "Schedule event"}
         </Button>
