@@ -280,12 +280,15 @@ async fn emails_are_sent_and_marked_one_by_one() {
         .await
         .unwrap();
     let told = email_requested(&pool, merged, Type::AccountMerged, "E4").await;
+    // #1070 (LM-5): the disabled person is told that, by email, though they can't log in
+    dispatch::handle(&pool, &tell(Type::AccountDisabled, "E6", &[closed]), NOW).await.unwrap();
+    assert!(row(&pool, closed, "E6").await.is_some(), "disabled: still told it was");
     // #1178 (R4D-16): a disabled account collects nothing new, but its merge is still told (above)
     dispatch::handle(&pool, &tell(Type::ClubApproved, "E5", &[closed]), NOW).await.unwrap();
     assert!(row(&pool, closed, "E5").await.is_none(), "disabled: nothing collected");
     let (mailer, memory) = Mailer::memory();
     let marks = email::send_due(&pool, &mailer, &links(), NOW).await.unwrap();
-    assert_eq!(marks.iter().filter(|m| **m == Mark::Sent).count(), 3);
+    assert_eq!(marks.iter().filter(|m| **m == Mark::Sent).count(), 4, "{marks:?}"); // #1070: the disabled notice too
     assert!(state(&pool, sent).await.sent && !state(&pool, sent).await.claimed);
     assert!(state(&pool, told).await.sent, "a merged account is still told");
     assert!(!state(&pool, nobody).await.email_requested, "a closed account: stop asking");

@@ -11,10 +11,11 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { useUndoable } from "@/shared/ui/useUndoable";
-import { type ClubGroup, useClubGroups, useDeleteGroup, useGroupMembers, useGroupMembership, useSaveGroup } from "./api";
+import { type ClubGroup, useSpacesOnlyFor, useClubGroups, useDeleteGroup, useGroupMembers, useGroupMembership, useSaveGroup } from "./api";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { isolate } from "@/shared/lib/bidi";
+import { focusAfterRowRemoval } from "@/shared/lib/focusAfterRowRemoval";
 
 /** #1519: a group that opens spaces I can't see is someone else's to change (GROUP_GIVES_MORE_THAN_YOU_HAVE). */
 const beyondMe = (group?: ClubGroup | null) =>
@@ -78,13 +79,15 @@ export function GroupsSettings() {
       {groups.length === 0
         ? <EmptyState icon={UsersIcon} title="No groups yet" description="Create one, then add members to it." />
         : (
-          <ul aria-label="Groups" className="space-y-3">
+          <ul id="groups-list" aria-label="Groups" className="space-y-3">
             {groups.map((group) => (
-              <li key={group.id}><GroupCard clubId={clubId} group={group} onDelete={() => setDeleting(group)} /></li>
+              <li key={group.id} data-row-key={group.id}><GroupCard clubId={clubId} group={group} onDelete={() => setDeleting(group)} /></li>
             ))}
           </ul>
         )}
-      <DeleteGroupDialog clubId={clubId} group={deleting} onClose={() => setDeleting(null)} />
+      <DeleteGroupDialog clubId={clubId} group={deleting} onClose={() => setDeleting(null)}
+                         // PT-2: the next group's first action, else the new group's name
+                         onDeleted={(id) => focusAfterRowRemoval(document.getElementById("groups-list"), id, () => document.querySelector<HTMLElement>('input[aria-label="New group name"]'))} />
     </div>
   );
 }
@@ -155,13 +158,18 @@ function GroupMembers({ clubId, group, readOnly }: { clubId: string; group: Club
   );
 }
 
-function DeleteGroupDialog({ clubId, group, onClose }: { clubId: string; group: ClubGroup | null; onClose: () => void }) {
+function DeleteGroupDialog({ clubId, group, onClose, onDeleted }: { clubId: string; group: ClubGroup | null; onClose: () => void; onDeleted?: (id: string) => void }) {
   const remove = useDeleteGroup(clubId);
   const shown = useLastNonNull(group);                         // keeps its name while the dialog fades out
+  // CM2-4 (#1079): it names what it closes, or says nothing does
+  const { data: closes } = useSpacesOnlyFor(clubId, group?.id);
+  const named = (closes ?? []).map((name) => isolate(name));
+  const what = named.length <= 1 ? named.join("") : `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`;
   return (
     <ConfirmDialog action="delete the group" open={group !== null} onClose={onClose} title={`Delete ${isolate(shown?.name)}?`}
-                   description="Spaces open only to this group close for its members, until you choose another audience in Settings › Spaces."
+                   description={!closes ? "Checking which spaces it opens…" : named.length
+                     ? `${what} will be readable only by owners and space managers.` : "No space is open only to this group, so nothing closes."}
                    confirmLabel="Delete group" busyLabel="Deleting…" known={refusals(shown)}
-                   onConfirm={() => remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); })} />
+                   onConfirm={() => remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); onDeleted?.(group?.id ?? ""); })} />
   );
 }

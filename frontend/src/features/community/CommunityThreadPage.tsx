@@ -1,4 +1,5 @@
 import { ArrowLeftIcon } from "lucide-react";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { BackLink } from "@/shared/ui/BackLink";
 import { Link, useParams } from "@/shared/navigation";
 import { CustomEmojiProvider } from "@/features/emoji";
@@ -14,6 +15,7 @@ import { ApiError } from "@/shared/api/errors";
 /** /community/posts/:postId (E32-S01): a post, its replies oldest first, and a reply box. */
 export function CommunityThreadPage() {
   const { postId = "" } = useParams();
+  useClearPushTag(postId ? `post:${postId}` : undefined);      // PE-3: the post's own page clears its pushes too
   const thread = useCommunityThread(postId);
   const { data, isPending, error } = thread;
   // R3A-1 (S-3, PT-20): missing, deleted or not mine to see all read "isn't available", never "not found" and never
