@@ -37,7 +37,8 @@ async fn publish(pool: &PgPool, public: &PublicFiles, me: Uuid, new: NewPost) ->
 
 async fn mine(pool: &PgPool, public: &PublicFiles, me: Uuid, topic: Option<&str>, following: bool) -> Vec<c::PostView> {
     let mut conn = pool.acquire().await.unwrap();
-    let page = c::page(files(public), &mut conn, me, topic, OffsetDateTime::now_utc(), following).await.unwrap();
+    // a page before now, not the first: the team's pin, when another test file left one, doesn't go first
+    let page = c::page(files(public), &mut conn, me, topic, Some(OffsetDateTime::now_utc()), following).await.unwrap();
     page.items
 }
 

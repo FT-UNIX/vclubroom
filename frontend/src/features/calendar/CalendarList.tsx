@@ -42,7 +42,8 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
       )}
       {shown.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">
-          {hiddenCount > 0 ? "No more events this month." : "No events in this period."}
+          {/* EV-3 (#1432): the month by name */}
+          {hiddenCount > 0 ? "No more events this month." : `No events in ${monthName(month)}.`}
         </p>
       ) : shown.map(([day, rows]) => (
         <section key={day} aria-labelledby={`day-${day}`}>
@@ -140,4 +141,13 @@ const dayFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "
 /** "Thu 12 Dec". */
 function dayLabel(day: string): string {
   return dayFormat.format(new Date(`${day}T12:00:00Z`)).replace(",", "");
+}
+
+const MONTH = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" });
+const MONTH_YEAR = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
+
+/** "2026-12" as "December", with its year when it isn't this year's ("January 2027"). */
+function monthName(month: string, now = new Date()): string {
+  const day = new Date(`${month}-15T12:00:00Z`);
+  return (String(now.getUTCFullYear()) === month.slice(0, 4) ? MONTH : MONTH_YEAR).format(day);
 }

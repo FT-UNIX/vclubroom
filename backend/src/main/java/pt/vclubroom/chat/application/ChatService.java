@@ -211,7 +211,7 @@ public class ChatService {
 
     private ChatMessage load(long messageId) {
         return messages.findById(messageId)
-            .orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "Message not found"));
+            .orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "This message isn't available."));
     }
 
     private static void requireCurrentEra(ChannelAccess access, ChatMessage message) {

@@ -70,10 +70,10 @@ impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         let (status, code, detail) = match self {
-            Self::PostNotFound => (404, "POST_NOT_FOUND", "Post not found"),
-            Self::CommentNotFound => (404, "COMMENT_NOT_FOUND", "Comment not found"),
-            Self::ChannelNotFound => (404, "CHANNEL_NOT_FOUND", "Channel not found"),
-            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found"),
+            Self::PostNotFound => (404, "POST_NOT_FOUND", "This post isn't available."),
+            Self::CommentNotFound => (404, "COMMENT_NOT_FOUND", "This comment isn't available."),
+            Self::ChannelNotFound => (404, "CHANNEL_NOT_FOUND", "This channel isn't available."),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available."),
             Self::NotAForum => (422, "WRONG_CHANNEL_TYPE", "This channel is a CHAT channel."),
             Self::ChannelReadDenied => (403, "CHANNEL_READ_DENIED", "You cannot read this channel."),
             Self::ChannelWriteDenied => (403, "CHANNEL_WRITE_DENIED", "You cannot write in this channel."),

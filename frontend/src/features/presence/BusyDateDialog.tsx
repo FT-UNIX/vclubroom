@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { focusFirstInvalid } from "@/shared/lib/focusFirstInvalid";
 import { Button } from "@/shared/ui/button";
 import { toastError } from "@/shared/ui/toastError";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -44,7 +45,7 @@ export function BusyDateDialog({ open, onClose, now = new Date() }: { open: bool
   function submit(event: React.FormEvent) {
     event.preventDefault();
     setTried(true);
-    if (!valid) return;
+    if (!valid) { focusFirstInvalid(event.currentTarget); return; }   // IV6-3 (#1384)
     save.mutate({ mode: "BUSY", text: status?.text, emoji: status?.emoji, expiresAt: status?.expiresAt, busyUntil: endOfBusyDay(day) }, {
       onSuccess: onClose,
       onError: (e) => toastError(e, "turn on Busy"),             // MG-1: in our words, never the server's

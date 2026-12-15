@@ -51,6 +51,7 @@ export function RolesEditor() {
   const catalogue = catalogueQuery.data ?? [];
   const [editing, setEditing] = useState<ClubRole | "new" | null>(null);
   const [deleting, setDeleting] = useState<ClubRole | null>(null);
+  const [viewing, setViewing] = useState<ClubRole | null>(null);   // RC-1
 
   // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
   const failed = failedLoad([membershipQuery, rolesQuery, catalogueQuery], "roles");
@@ -84,7 +85,8 @@ export function RolesEditor() {
                   </span>
                 </CardTitle>
                 {atMyLevel(role) ? (
-                  <p className="text-sm text-muted-foreground"><bdi>{role.name}</bdi> has every power you have, so only an owner can change it.</p>
+                  // RC-1 (#1519, UXW-65): what it may do is still mine to read: View, read-only, with the line under it
+                  <Button variant="outline" size="sm" onClick={() => setViewing(role)}>View</Button>
                 ) : !role.owner && (
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setEditing(role)}>
@@ -92,6 +94,9 @@ export function RolesEditor() {
                     </Button>
                     {!role.system && <Button variant="outline" size="sm" onClick={() => setDeleting(role)}>Delete…</Button>}
                   </div>
+                )}
+                {atMyLevel(role) && (
+                  <p className="basis-full text-sm text-muted-foreground"><bdi>{role.name}</bdi> has every power you have, so only an owner can change it.</p>
                 )}
               </CardHeader>
               <CardContent className="flex flex-wrap gap-1">
@@ -113,6 +118,7 @@ export function RolesEditor() {
                     mine={!membership.owner && editing !== "new" && (membership.roles ?? []).some((mine) => mine.id === editing.id)}
                     onClose={() => setEditing(null)} />
       )}
+      {viewing && <RoleDialog clubId={clubId} role={viewing} catalogue={catalogue} held={held} viewOnly onClose={() => setViewing(null)} />}
       <DeleteRoleDialog clubId={clubId} role={deleting} onClose={() => setDeleting(null)}
                         // PT-2: the next role's first action, else New role
                         onDeleted={(id) => focusAfterRowRemoval(document.getElementById("roles-list"), id, () => document.querySelector<HTMLElement>("[data-new-role]"))} />
@@ -120,8 +126,10 @@ export function RolesEditor() {
   );
 }
 
-function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere = null, onClose }: {
+function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere = null, viewOnly = false, onClose }: {
   clubId: string;
+  /** RC-1 (#1519): a role at my level: what it may do, read-only, with Close only. */
+  viewOnly?: boolean;
   role: ClubRole | null;
   catalogue: PermissionInfo[];
   held: Set<ClubPermission>;
@@ -208,12 +216,13 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{role ? `Edit ${isolate(role.name)}` : "New role"}</DialogTitle>
+          <DialogTitle>{viewOnly ? isolate(role?.name) : role ? `Edit ${isolate(role.name)}` : "New role"}</DialogTitle>
           <DialogDescription>
-            {system ? "Every member holds this role: what you allow here, every member may do." : "Give it a name, a colour and what it may do."}
+            {viewOnly ? `${isolate(role?.name)} has every power you have, so only an owner can change it.`
+              : system ? "Every member holds this role: what you allow here, every member may do." : "Give it a name, a colour and what it may do."}
           </DialogDescription>
         </DialogHeader>
-        {!system && (
+        {!system && !viewOnly && (
           <>
             <Field>
               <FieldLabel htmlFor="role-name">Name</FieldLabel>
@@ -236,11 +245,11 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
             const mine = held.has(p.code!);
             return (
               <label key={p.code} className={`flex items-start gap-3 rounded-lg border p-2 text-sm ${mine ? "" : "text-muted-foreground"}`}>
-                <Checkbox className="mt-1" checked={permissions.has(p.code!)} disabled={!mine}
+                <Checkbox className="mt-1" checked={permissions.has(p.code!)} disabled={!mine || viewOnly}
  onCheckedChange={(checked) => toggle(p.code!, checked)} />
                 <span>
                   <span className="block font-medium">{p.label}</span>
-                  <span className="block text-muted-foreground">{p.description}{!mine && " You don't have this permission yourself."}</span>
+                  <span className="block text-muted-foreground">{p.description}{!mine && !viewOnly && " You don't have this permission yourself."}</span>
                 </span>
               </label>
             );
@@ -248,8 +257,10 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
         </fieldset>
         {failed && <p id={failedId} tabIndex={-1} role="alert" className="text-sm text-destructive-ink">{failed}</p>}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button busy={save.isPending} onClick={() => onSave()}>{role ? "Save" : "Create role"}</Button>
+          {viewOnly ? <Button onClick={onClose}>Close</Button> : <>
+            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button busy={save.isPending} onClick={() => onSave()}>{role ? "Save" : "Create role"}</Button>
+          </>}
         </DialogFooter>
       </DialogContent>
       {asking && (

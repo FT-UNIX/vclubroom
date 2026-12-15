@@ -187,7 +187,7 @@ impl NewReply {
 
 /// 404 `TICKET_NOT_FOUND`: not yours, or no such ticket.
 fn not_found() -> ApiProblem {
-    Problem::new(404, "TICKET_NOT_FOUND", "No such ticket.").into()
+    Problem::new(404, "TICKET_NOT_FOUND", "This request isn't available.").into()
 }
 
 /// Java's `trim`: stripped, at most `max` UTF-16 units (never splitting a character), None when blank.

@@ -231,7 +231,7 @@ public class GoalService {
     @Transactional
     public GoalView tick(Actor actor, UUID itemId, boolean done) {
         Item item = jdbc.query("select * from goals.items where id = :id", new MapSqlParameterSource("id", itemId), (rs, n) -> item(rs))
-            .stream().findFirst().orElseThrow(() -> new NotFoundException("GOAL_ITEM_NOT_FOUND", "Item not found"));
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("GOAL_ITEM_NOT_FOUND", "This goal item isn't available."));
         Goal goal = find(item.goalId());
         requireMember(actor, goal.clubId());
         requireWritable(goal);
@@ -395,7 +395,7 @@ public class GoalService {
 
     private Goal find(UUID id) {
         return jdbc.query("select * from goals.goals where id = :id", new MapSqlParameterSource("id", id), (rs, n) -> goal(rs))
-            .stream().findFirst().orElseThrow(() -> new NotFoundException("GOAL_NOT_FOUND", "Goal not found"));
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("GOAL_NOT_FOUND", "This goal isn't available."));
     }
 
     private void requireMember(Actor actor, UUID clubId) {
@@ -406,7 +406,7 @@ public class GoalService {
 
     private void requireManager(Actor actor, UUID clubId) {
         if (!members.hasPermission(clubId, actor, ClubPermission.GOALS_MANAGE)) {
-            throw new ForbiddenException("PERMISSION_DENIED", "You need the Manage goals permission.");
+            throw new ForbiddenException("PERMISSION_DENIED", "You need the club's Manage goals permission (GOALS_MANAGE).");
         }
         if (!clubs.require(clubId).isActive()) {
             throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is archived: its goals can't change.");

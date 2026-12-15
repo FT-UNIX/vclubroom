@@ -77,7 +77,7 @@ fn refused(status: u16, code: &str, detail: &str) -> Error {
 }
 
 fn gone() -> Error {
-    refused(404, "FRIEND_REQUEST_NOT_FOUND", "This friend request doesn't exist anymore.")
+    refused(404, "FRIEND_REQUEST_NOT_FOUND", "This friend request doesn't exist any more.")
 }
 
 /// As Java stores an instant: whole microseconds.
@@ -178,7 +178,7 @@ pub async fn send(conn: &mut PgConnection, me: Uuid, them: Uuid, now: OffsetDate
         return Err(refused(400, "CANNOT_FRIEND_YOURSELF", "You can't send a friend request to yourself."));
     }
     if !exists(conn, them).await? {
-        return Err(refused(404, "USER_NOT_FOUND", "User not found"));
+        return Err(refused(404, "USER_NOT_FOUND", "We couldn't find that person."));
     }
     lock_pair(conn, me, them).await?;
     if has_blocked(conn, me, them).await? {

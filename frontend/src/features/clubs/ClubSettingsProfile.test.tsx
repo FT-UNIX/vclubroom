@@ -37,7 +37,7 @@ function renderProfile() {
 describe("ClubSettingsProfile", () => {
   it("sends only what changed, and opening the club says what it means", async () => {
     renderProfile();
-    const tagline = await screen.findByLabelText("Tagline");
+    const tagline = await screen.findByLabelText("Tagline (optional)");
     expect((tagline as HTMLInputElement).value).toBe("Golden hour");
 
     fireEvent.change(tagline, { target: { value: "Every season" } });
@@ -52,7 +52,7 @@ describe("ClubSettingsProfile", () => {
 
   it("saves once when Save is pressed twice while the club rules still load", async () => {
     renderProfile();
-    fireEvent.change(await screen.findByLabelText("Tagline"), { target: { value: "Every season" } });
+    fireEvent.change(await screen.findByLabelText("Tagline (optional)"), { target: { value: "Every season" } });
     const save = screen.getByRole("button", { name: "Save changes" });
     fireEvent.click(save);
     fireEvent.click(save);                                       // the first Save still waits for zod

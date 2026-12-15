@@ -79,9 +79,11 @@ Rules for the graph:
   `notify`, `realtime`, `history` and `discovery`'s club cards are fed **through the outbox (§8), not through crate
   edges**: an area writes a typed outbox row, and the consumer crate reads it. Nothing depends on `realtime`, and an
   area depends on `notify` only for its request type and `notify::request`, which writes the `notify.requested` row
-  (S08). The outbox payload types live in `platform::outbox`. `social` can't depend on `notify` (which reads its
-  statuses for Busy), so it writes its friend notices' `notify.requested` rows itself, and a test in `notify` reads
-  them back as its `Request` (#1320).
+  (S08), or `notify::request_rewrite` (`notify.rewrite`: a notice said again under its key, #1125). One exception:
+  `notify::settle::settle` marks notices whose matter is settled read and says so, in the caller's transaction (#1125;
+  its live news still goes through the outbox). The outbox payload types live in `platform::outbox`. `social` can't
+  depend on `notify` (which reads its statuses for Busy), so it writes its friend notices' `notify.requested` rows
+  itself, and a test in `notify` reads them back as its `Request` (#1320).
 - No area crate depends on `server`. Area crates compile in parallel.
 - Inside a crate, modules are cut by concept (`invites.rs`, `roles.rs`), not by layer. There is no
   `controller/`, `service/`, `repository/` or `dto/` tree and no `application/domain/infrastructure` packages. A small area

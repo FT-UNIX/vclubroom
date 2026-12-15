@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useHydrated } from "@/shared/lib/useHydrated";
 import { Link } from "@/shared/navigation";
 import { usePublicClub } from "@/features/discovery";
 import { preloadEventDialog } from "@/features/calendar";
@@ -42,7 +43,11 @@ export function QuietClubNudge({ clubId, slug, name, writeTo, onPlan, planBusy =
   now?: number;
 }) {
   const { data: profile } = usePublicClub(slug);
-  const [hidden, setHidden] = useState(() => snoozed(clubId, now));
+  // HY-1 (#1380): the snooze is in this browser's storage, which the server can't read: hidden until React has the page,
+  // then read, so the server's HTML and the first render agree
+  const hydrated = useHydrated();
+  const [dismissed, setDismissed] = useState(false);
+  const hidden = dismissed || !hydrated || snoozed(clubId, now);
   const last = profile?.lastActivityAt ? Date.parse(profile.lastActivityAt) : NaN;
   const days = Math.floor((now - last) / DAY);
   const founded = profile?.foundedAt ? Date.parse(profile.foundedAt) : NaN;
@@ -51,7 +56,7 @@ export function QuietClubNudge({ clubId, slug, name, writeTo, onPlan, planBusy =
 
   function notNow() {
     writePerson("local", key(clubId), String(now + QUIET_DAYS * DAY));   // private mode: hidden for this visit
-    setHidden(true);
+    setDismissed(true);
   }
 
   return (

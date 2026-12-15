@@ -98,14 +98,14 @@ mod tests {
 
     #[test]
     fn serializes_like_spring_problem_detail() {
-        let p = Problem::new(404, "NOT_FOUND", "No such club.").with_instance("/api/clubs/7");
+        let p = Problem::new(404, "NOT_FOUND", "This club isn't available.").with_instance("/api/clubs/7");
         assert_eq!(
             serde_json::to_value(&p).unwrap(),
             serde_json::json!({
                 "type": "about:blank",
                 "title": "Not Found",
                 "status": 404,
-                "detail": "No such club.",
+                "detail": "This club isn't available.",
                 "instance": "/api/clubs/7",
                 "code": "NOT_FOUND"
             })

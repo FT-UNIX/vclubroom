@@ -246,7 +246,7 @@ public class MemberQueryService {
     /** A club's join requests in a status (the queue: PENDING), oldest first, with who sent them. MEMBER_APPROVE only. */
     public List<JoinRequestView> joinRequests(UUID clubId, JoinRequestStatus status, Actor actor) {
         if (!authorization.hasPermission(clubId, actor, ClubPermission.MEMBER_APPROVE)) {
-            throw new ForbiddenException("PERMISSION_DENIED", "Missing club permission MEMBER_APPROVE.");
+            throw new ForbiddenException("PERMISSION_DENIED", PermissionCatalog.denied(ClubPermission.MEMBER_APPROVE));
         }
         List<JoinRequest> requests = joinRequests.findByClubIdAndStatusOrderByCreatedAtAsc(clubId, status);
         Map<UUID, UserSummary> requesters = users.findByIds(requests.stream().map(JoinRequest::userId).toList());
