@@ -50,6 +50,11 @@ export function GroupPanel({ conversation, meId, trigger }: {
     act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toastError(e, "change the group") });
   // PF-1/PF-2 (#1203): someone who left is invited, not added. F357-5: a refusal by its code (failure-copy.md), never
   // the reason; F357-6: an invitation reads as a first one ("invited back" waits for the server to say it's a rejoin)
+  // GC-2 (#1702, PT-30): only the action that runs is busy; the other buttons wait (aria-disabled), keeping focus
+  const running = (kind: string, userId?: string) => {
+    const v = act.variables as { kind?: string; userId?: string } | undefined;
+    return act.isPending && v?.kind === kind && (userId === undefined || v.userId === userId);
+  };
   const add = (userId: string, name: string) => act.mutate({ kind: "add", userId }, {
     onSuccess: (group) => toast.success(group?.invited?.some((p) => p.id === userId) ? `${name} was invited.` : `${name} joined.`),
     onError: (e) => toastError(e, `add ${name}`, { known: {
@@ -69,14 +74,15 @@ export function GroupPanel({ conversation, meId, trigger }: {
             <DialogTitle>About this group</DialogTitle>
             <DialogDescription>Everyone in it sees changes here. New people see the conversation from when they're added.</DialogDescription>
           </DialogHeader>
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run({ kind: "rename", title }, "Group renamed."); }}>
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!act.isPending) run({ kind: "rename", title }, "Group renamed."); }}>
             <Input aria-label="Group name" placeholder="Group name" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
-            <Button type="submit" variant="outline" disabled={act.isPending || title === (conversation.title ?? "")}>Rename</Button>
+            <Button type="submit" variant="outline" disabled={title === (conversation.title ?? "")} busy={running("rename")}
+                    aria-disabled={(act.isPending && !running("rename")) || undefined}>Rename</Button>
           </form>
           <form className="space-y-2" onSubmit={(e) => {
             e.preventDefault();
             if (textLength(description) > 200) { setLong(true); document.getElementById("group-description")?.focus(); return; }   // FM-1
-            run({ kind: "describe", description }, description.trim() ? "Description saved." : "Description removed.");
+            if (!act.isPending) run({ kind: "describe", description }, description.trim() ? "Description saved." : "Description removed.");
           }}>
             {/* FM-1 (#1355): no maxLength, so a pasted description isn't cut; the shared counter replaces the old n/200 */}
             <Textarea id="group-description" aria-label="Description" placeholder="What's this group for?" rows={2} className="resize-none"
@@ -86,7 +92,8 @@ export function GroupPanel({ conversation, meId, trigger }: {
             {long && textLength(description) > 200 && <span id="group-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 200)}</span>}
             <div className="flex items-center justify-between gap-2">
               <CharacterCount id="group-description-count" length={textLength(description)} limit={200} />
-              <Button type="submit" variant="outline" size="sm" className="ml-auto" disabled={act.isPending || description === (conversation.description ?? "")}>Save description</Button>
+              <Button type="submit" variant="outline" size="sm" className="ml-auto" disabled={description === (conversation.description ?? "")}
+                      busy={running("describe")} aria-disabled={(act.isPending && !running("describe")) || undefined}>Save description</Button>
             </div>
           </form>
           <fieldset className="space-y-2">
@@ -94,8 +101,8 @@ export function GroupPanel({ conversation, meId, trigger }: {
             {conversation.picture?.url && !undo.isHidden("picture") && (
               <div className="flex items-center gap-3">
                 <img src={conversation.picture.url} alt="The group's current picture" className="size-12 rounded-lg object-cover" />
-                <Button type="button" variant="outline" size="sm" disabled={act.isPending}
-                        onClick={() => undo.run("picture", { message: "Picture removed.", action: "remove the picture",
+                <Button type="button" variant="outline" size="sm" busy={running("picture")} aria-disabled={(act.isPending && !running("picture")) || undefined}
+                        onClick={() => !act.isPending && undo.run("picture", { message: "Picture removed.", action: "remove the picture",
                           commit: () => act.mutateAsync({ kind: "picture", mediaId: null }) })}>Remove</Button>
               </div>
             )}
@@ -117,8 +124,10 @@ export function GroupPanel({ conversation, meId, trigger }: {
                   {p.id === conversation.createdBy && <span className="text-muted-foreground"> · started it</span>}
                 </span>
                 {creator && (
-                  <Button variant="ghost" size="sm" disabled={act.isPending}
-                          onClick={() => undo.run(`person:${p.id}`, { message: `${isolate(p.displayName ?? p.login)} was removed.`, action: `remove ${isolate(p.displayName ?? p.login)}`,
+                  // GC-1 (as LN-1): the name starts with what the button shows, so voice control matches it
+                  <Button variant="ghost" size="sm" aria-label={`Remove from group: ${isolate(p.displayName ?? p.login)}`}
+                          busy={running("remove", p.id)} aria-disabled={(act.isPending && !running("remove", p.id)) || undefined}
+                          onClick={() => !act.isPending && undo.run(`person:${p.id}`, { message: `${isolate(p.displayName ?? p.login)} was removed.`, action: `remove ${isolate(p.displayName ?? p.login)}`,
                             commit: () => act.mutateAsync({ kind: "remove", userId: p.id ?? "" }) })}>Remove</Button>
                 )}
               </li>
@@ -136,8 +145,8 @@ export function GroupPanel({ conversation, meId, trigger }: {
                 {addable.map((f) => (
                   <li key={f.person?.id} className="flex items-center justify-between gap-3 p-2 pl-3 text-sm">
                     <span>{f.person?.displayName ?? f.person?.login}<AccountLabel label={f.person?.label} /></span>
-                    <Button variant="ghost" size="sm" disabled={act.isPending}
-                            onClick={() => add(f.person?.id ?? "", f.person?.displayName ?? "They")}>Add</Button>
+                    <Button variant="ghost" size="sm" busy={running("add", f.person?.id)} aria-disabled={(act.isPending && !running("add", f.person?.id)) || undefined}
+                            onClick={() => { if (!act.isPending) add(f.person?.id ?? "", f.person?.displayName ?? "They"); }}>Add</Button>
                   </li>
                 ))}
               </ul>
