@@ -70,8 +70,8 @@ describe("presence shapes (E44-S01, ST-2)", () => {
   });
 
   it("shows me Offline while this device is offline, whatever I chose (LT-6, PR-1)", () => {
-    expect(myState({ mode: "BUSY" } as never, false, false)).toEqual({ state: "OFFLINE", label: "Offline" });
-    expect(myState(undefined, false, false)).toEqual({ state: "OFFLINE", label: "Offline" });
+    expect(myState({ mode: "BUSY" } as never, false, false)).toEqual({ state: "OFFLINE", label: "Offline: no connection", name: "Offline" });
+    expect(myState(undefined, false, false)).toEqual({ state: "OFFLINE", label: "Offline: no connection", name: "Offline" });
     expect(myState(undefined, false, true).state).toBe("ONLINE");
   });
 });

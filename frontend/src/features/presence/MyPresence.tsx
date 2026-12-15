@@ -8,7 +8,8 @@ import { PresenceDot } from "./PresenceDot";
  * idle. LT-6 / PR-1 (#1684, #1705): this device offline is Offline first, never a green dot nobody else sees.
  */
 export function myState(status: MyStatus | undefined, idle: boolean, online = true) {
-  if (!online) return { state: "OFFLINE" as const, label: "Offline" };
+  // P1684-1: the status line says why; the account button's name says the state ("Account menu, Offline")
+  if (!online) return { state: "OFFLINE" as const, label: "Offline: no connection", name: "Offline" };
   if (status?.mode === "BUSY") return { state: "BUSY" as const, label: `Busy ${busyUntilText(status)}` };
   if (status?.mode === "INVISIBLE") return { state: "INVISIBLE" as const, label: "Invisible: you appear offline" };
   return idle ? { state: "AWAY" as const, label: "Away" } : { state: "ONLINE" as const, label: "Online" };
