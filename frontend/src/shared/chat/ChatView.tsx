@@ -174,7 +174,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
         <>
           <span className="row-span-2 pt-0.5"><ClubAvatar name={name} url={author?.avatarUrl} /></span>
           <p className="flex min-w-0 items-baseline gap-2 text-sm">
-            <PersonLink login={author?.login} name={name} className="line-clamp-2 break-words font-semibold">{shown}</PersonLink>
+            <PersonLink login={author?.login} name={name} className="line-clamp-2 break-words font-semibold large-text:line-clamp-3">{shown}</PersonLink>
             {time}
           </p>
         </>

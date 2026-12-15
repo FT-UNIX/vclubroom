@@ -145,7 +145,7 @@ export function MembersPage() {
             <li key={member.userId} data-row-key={member.userId} className="flex flex-wrap items-center gap-3 p-3">
               <ClubAvatar name={member.displayName ?? ""} url={member.avatarUrl} size="sm" />
               {/* LT-8 (PT-8b, #1722): at large text the name takes the row's width; role menu and actions go under it */}
-              <div className="min-w-0 flex-1 max-lg:large-text:basis-[calc(100%-4rem)]">
+              <div className="min-w-0 flex-1 max-lg:large-text:basis-[calc(100%-40px-0.75rem)]">
                 {/* LY-9 (#1684): the whole line wraps, name and login, never cut */}
                 <p className="text-sm break-words">
                   <PersonLink login={member.login} name={member.displayName} className="font-medium" /><AccountLabel label={member.label} /> <span className="text-muted-foreground">@{member.login}</span>

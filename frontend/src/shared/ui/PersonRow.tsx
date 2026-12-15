@@ -25,7 +25,7 @@ export function PersonRow({ avatar, name, login, tags, hint, line, wrapLine = fa
     // LT-8 (PT-8b, #1722): at large text the row stacks: the name takes the width beside the avatar, the actions go under it
     <li className={cn("flex items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-4 max-lg:large-text:flex-wrap", actionsBelow && "max-sm:flex-wrap", className)}>
       {avatar}
-      <span className="min-w-0 flex-1 max-lg:large-text:basis-[calc(100%-4rem)]">
+      <span className="min-w-0 flex-1 max-lg:large-text:basis-[calc(100%-40px-0.75rem)]">
         <span className="flex min-w-0 items-baseline gap-1.5 max-lg:large-text:flex-wrap">
           {login ? <Link to={`/u/${login}`} className="line-clamp-2 break-words font-semibold hover:underline large-text:line-clamp-3">{name}</Link> : <span className="line-clamp-2 break-words font-semibold large-text:line-clamp-3">{name}</span>}
           {login && <span className="hidden shrink-0 truncate font-mono text-xs text-muted-foreground sm:inline">@{login}</span>}

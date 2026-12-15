@@ -162,7 +162,7 @@ function PersonAvatar({ person, presence, size = 40, withLine = false }: { perso
 function Who({ person, line, wrap = false }: { person?: Person; line: ReactNode; wrap?: boolean }) {
   const name = person?.displayName ?? person?.login ?? "Someone";
   return (
-    <span className="min-w-0 flex-1 max-lg:large-text:basis-[calc(100%-4rem)]">
+    <span className="min-w-0 flex-1 max-lg:large-text:basis-[calc(100%-40px-0.75rem)]">
       <span className="flex min-w-0 items-baseline gap-1.5 max-lg:large-text:flex-wrap">
         <Link to={`/u/${person?.login}`} className="line-clamp-2 break-words font-semibold hover:underline large-text:line-clamp-3">{name}</Link>
         <AccountLabel label={person?.label} />
