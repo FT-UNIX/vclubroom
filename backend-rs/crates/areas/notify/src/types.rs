@@ -84,7 +84,7 @@ types! {
     GroupRemoved = (true, false),
     ClubMembershipRemoved = (true, true),
     FortyTwoAppRejected = (true, true),
-    CalendarLinkChanged = (true, false), // R9V-6 (#1246): a calendar link an app might have made was replaced
+    CalendarLinkChanged = (true, true), // R9V-6 (#1246): a calendar link an app might have made was replaced; emailed too
     // #1338 (AE-1, AE-2): an address's confirmation link, and someone trying to use your address: by email only
     EmailConfirmationLink = (false, true),
     EmailAddressInUse = (false, true),

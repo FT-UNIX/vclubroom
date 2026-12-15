@@ -23,6 +23,6 @@ insert into notification.notifications (id, recipient_id, type, title, body, lin
                                         created_at)
 select gen_random_uuid(), user_id, 'CALENDAR_LINK_CHANGED', 'Your calendar link changed',
        'Calendars using the old link stopped updating. Subscribe again from Settings › Calendar.', '/settings/calendar',
-       'CALENDAR_LINK_CHANGED:R9V-6', true, false, now()
+       'CALENDAR_LINK_CHANGED:R9V-6', true, true, now()   -- emailed too: they subscribe again with the new link
 from dropped
 on conflict do nothing;
