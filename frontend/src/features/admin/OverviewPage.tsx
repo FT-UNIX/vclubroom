@@ -123,7 +123,7 @@ function YourAccountSetup() {
           <p role={failed ? "alert" : undefined} className={cn("text-sm", failed && "text-destructive-ink")}>
             {failed ? notSentLine(true) : `Check ${me?.email}. We sent a link to confirm it.`}
           </p>
-          <Button variant="outline" size="sm" className="max-[480px]:w-full" aria-disabled={resend.isPending || undefined}
+          <Button variant="outline" size="sm" className="max-[480px]:w-full" busy={resend.isPending}
                   onClick={() => { if (!resend.isPending) resend.mutate(); }}>
             {resend.isPending ? "Sending…" : "Send again"}
           </Button>

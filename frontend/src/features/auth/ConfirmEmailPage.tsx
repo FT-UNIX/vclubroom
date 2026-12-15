@@ -40,7 +40,7 @@ export function ConfirmEmailPage() {
     : me.emailConfirmed ? onward
     : resend.isSuccess ? <p role="status" className="text-sm">Check {me.email}. We sent a new link.</p> : (
       <div className="space-y-2">
-        <Button aria-disabled={resend.isPending || undefined} onClick={() => { if (!resend.isPending) resend.mutate(); }}>
+        <Button busy={resend.isPending} onClick={() => { if (!resend.isPending) resend.mutate(); }}>
           {resend.isPending ? "Sending…" : "Send a new link"}
         </Button>
         {resend.isError && <p role="alert" className="text-sm text-destructive-ink">{notSentLine(!!me.adminSetup)}</p>}

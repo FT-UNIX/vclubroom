@@ -99,7 +99,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup, passwor
           <PasswordLine id="two-factor-password-error" empty={empty} error={start.error} />
         </Field>
       )}
-      <Button type="submit" aria-disabled={start.isPending || undefined}>Turn on two-factor login</Button>
+      <Button type="submit" busy={start.isPending}>Turn on two-factor login</Button>
     </form>
   );
 }

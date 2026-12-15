@@ -123,7 +123,7 @@ export function AdminAccountSetup({ me }: { me: Me }) {
             {field("again", "New password again", { type: "password", autoComplete: "new-password" })}
             {errors.form && <p role="alert" className="text-sm text-destructive-ink">{errors.form}</p>}
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" className="max-[480px]:w-full" aria-disabled={save.isPending || undefined}>
+              <Button type="submit" className="max-[480px]:w-full" busy={save.isPending}>
                 {save.isPending ? "Saving…" : "Save and continue"}
               </Button>
               <Button type="button" variant="link" className="h-auto px-0 text-muted-foreground" onClick={logOut}>Log out</Button>
