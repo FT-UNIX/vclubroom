@@ -294,6 +294,8 @@ services:
       dockerfile: web/Dockerfile
     profiles: ["next"]
     networks: [internal]                     # only the proxy talks to it, and it only talks to the proxy
+    # Keep together (#1453): never publish a port here. The app takes X-Forwarded-For as the visitor's address
+    # (web/server/visitor.ts), which only nginx sets, to $remote_addr (frontend/nginx/snippets/proxy-headers.conf).
     environment:
       API_ORIGIN: http://proxy               # D2: server-side API calls go through nginx, which picks Java or Rust per path
       APP_PUBLIC_URL: ${APP_PUBLIC_URL}      # E43-S04: absolute addresses in share previews (og:image, og:url)

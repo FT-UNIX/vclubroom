@@ -98,14 +98,31 @@ const PICTURE_MAX = 2_000_000;
  * A club's picture as a data URL, or null for the duck: only this site's own media (a path, through the proxy), PNG or
  * JPEG, under 2 MB, within 3 s. Anything else (another host, WebP, an error) gets the duck rather than failing.
  */
+/** A response's body, or null once it passes `max` bytes (the rest isn't read). */
+async function readAtMost(response: Response, max: number): Promise<Buffer | null> {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks);
+    size += value.byteLength;
+    if (size > max) { void reader.cancel(); return null; }
+    chunks.push(value);
+  }
+}
+
 export async function pictureData(url: string | null | undefined): Promise<string | null> {
   if (!url || !url.startsWith("/") || url.startsWith("//")) return null;
   try {
     const response = await fetch((process.env.API_ORIGIN ?? "http://localhost:8080") + url, { signal: AbortSignal.timeout(3000) });
     const type = response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
     if (!response.ok || !PICTURE_TYPES.has(type)) return null;
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > PICTURE_MAX) return null;
+    // #1453 (nit): a picture that says it's too big isn't read at all, and one that doesn't say stops at the limit
+    if (Number(response.headers.get("content-length") ?? 0) > PICTURE_MAX) { void response.body?.cancel(); return null; }
+    const bytes = await readAtMost(response, PICTURE_MAX);
+    if (!bytes) return null;
     return `data:${type};base64,${bytes.toString("base64")}`;
   } catch {
     return null;
