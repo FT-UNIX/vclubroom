@@ -100,15 +100,16 @@ describe("queryClient", () => {
     render(
       <QueryClientProvider client={client}>
         <TestRouter url="/clubs/new">
-          <main><RequireAuth><input aria-label="Club name" /></RequireAuth></main>
+          <main><SessionEndedBanner /><RequireAuth><input aria-label="Club name" /></RequireAuth></main>
         </TestRouter>
       </QueryClientProvider>,
     );
     screen.getByLabelText("Club name").focus();
     act(() => markSessionEnded());
-    const line = (await screen.findAllByText("Your session ended. Log in again to carry on.")).find((p) => p.tabIndex === -1)!;
-    await waitFor(() => expect(document.activeElement).toBe(line));
-    expect(line.getAttribute("tabindex")).toBe("-1");
+    // LT-4 (#1684): the banner's Log in, said once; focus goes there, not back to the top
+    const logIn = within(await screen.findByRole("alert")).getByRole("button", { name: "Log in" });
+    await waitFor(() => expect(document.activeElement).toBe(logIn));
+    expect(screen.getAllByText("Your session ended. Log in again to carry on.")).toHaveLength(1);
   });
 
   it("keeps public parts rendering, asked again as anyone (U-293 A)", async () => {
@@ -133,16 +134,6 @@ describe("queryClient", () => {
     renderPage(401, "SESSION_ENDED_BY_UPDATE");
     fireEvent.click((await screen.findAllByRole("button", { name: "Log in" }))[0]!);              // the banner's
     expect(assign).toHaveBeenCalledWith("/login?ended=update&returnTo=%2Fclubs%2Fnew%3Fdraft%3D1");
-  });
-
-  it("logs in again from the page's own line the same way", async () => {
-    const assign = vi.fn();
-    vi.stubGlobal("location", { ...window.location, assign });
-    renderPage(401);
-    const line = (await screen.findAllByText("Your session ended. Log in again to carry on.")).find((p) => p.tabIndex === -1)!.parentElement!;
-    fireEvent.click(within(line).getByRole("button", { name: "Log in" }));
-    expect(assign).toHaveBeenCalledWith("/login?ended=1&returnTo=%2Fclubs%2Fnew%3Fdraft%3D1");
-    vi.unstubAllGlobals();
   });
 
   it("doesn't take a missing second factor for an ended session", async () => {

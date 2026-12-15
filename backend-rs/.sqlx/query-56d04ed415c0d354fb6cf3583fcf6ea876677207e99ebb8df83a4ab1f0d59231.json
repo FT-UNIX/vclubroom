@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO support.ticket_messages (id, ticket_id, author, body, tracker_attempts, created_at)\n             VALUES ($1, $2, 'REPORTER', $3, 0, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "56d04ed415c0d354fb6cf3583fcf6ea876677207e99ebb8df83a4ab1f0d59231"
+}

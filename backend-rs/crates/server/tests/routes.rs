@@ -506,6 +506,12 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/campus-groups/{groupId}/members", Access::Admin),
             ("PUT", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
             ("DELETE", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
+            // support (#598 F2): Java's /api/support/** scopes, and "Can't log in" with no session
+            ("POST", "/api/support/tickets", Access::Scope(Scope::SupportWrite)),
+            ("GET", "/api/support/tickets", Access::Scope(Scope::SupportRead)),
+            ("GET", "/api/support/tickets/{number}", Access::Scope(Scope::SupportRead)),
+            ("POST", "/api/support/tickets/{number}/messages", Access::Scope(Scope::SupportWrite)),
+            ("POST", "/api/public/support/cant-log-in", Access::Public),
         ]
     );
 }
