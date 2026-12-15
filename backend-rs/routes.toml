@@ -386,4 +386,7 @@ rust_only = [
   { method = "GET", path = "/api/calendar/next", served = "rust", crate = "calendar", role = "api", note = "quiet clubs (#1180): Home's Next up, however far ahead" },
   { method = "GET", path = "/api/clubs/{clubId}/events/next", served = "rust", crate = "calendar", role = "api", note = "quiet clubs (#1180): a club's next events, however far ahead" },
   { method = "GET", path = "/api/clubs/{clubId}/my-goal-progress", served = "rust", crate = "goals", role = "api", note = "leaving a club (E81-S15): the goals I have something in" },
+  { method = "GET", path = "/api/admin/community/team-pin", served = "rust", crate = "posts", role = "api", note = "the Clubroom team's pin (#1669): which post, until when, its author and excerpt (null: none)" },
+  { method = "PUT", path = "/api/admin/community/posts/{postId}/team-pin", served = "rust", crate = "posts", role = "api", note = "the Clubroom team's pin (#1669, U-197 A): one Community post first in Everything for 7 days" },
+  { method = "DELETE", path = "/api/admin/community/posts/{postId}/team-pin", served = "rust", crate = "posts", role = "api", note = "the Clubroom team's pin (#1669): unpin" },
 ]
