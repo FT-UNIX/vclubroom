@@ -11,6 +11,7 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { useFeed, type FeedItem } from "./api";
+import { personName } from "@/shared/lib/bidi";
 import { ErrorState } from "@/shared/ui/ErrorState";
 
 const ICONS = {
@@ -32,7 +33,7 @@ function verb(item: FeedItem) {
 
 function FeedCard({ item }: { item: FeedItem }) {
   const Icon = ICONS[item.kind ?? "POSTED"];
-  const name = item.actor?.displayName ?? item.actor?.login ?? "Someone";
+  const name = personName(item.actor);
   const hasTitle = (item.kind === "POSTED" || item.kind === "SCHEDULED_EVENT") && item.title;
   return (
     <li className="flex gap-3 p-4">

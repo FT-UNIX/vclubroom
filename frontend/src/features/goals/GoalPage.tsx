@@ -27,7 +27,7 @@ import { goalKeys } from "./keys";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { ApiError } from "@/shared/api/errors";
 import { toastError } from "@/shared/ui/toastError";
-import { isolate } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
@@ -162,7 +162,7 @@ export function GoalPage() {
               <p className={cn("font-medium", item.doneByMe && view === "mine" && "line-through decoration-2 text-muted-foreground")}>{item.title}</p>
               <p className="text-xs text-muted-foreground">
                 {item.dueOn ? `Due ${formatDate(item.dueOn)}` : "No due date"}
-                {!personal && item.tickedBy && ` · ticked by ${item.tickedBy.displayName ?? item.tickedBy.login}${item.tickedAt ? `, ${formatDateTime(item.tickedAt)}` : ""}`}
+                {!personal && item.tickedBy && ` · ticked by ${personName(item.tickedBy)}${item.tickedAt ? `, ${formatDateTime(item.tickedAt)}` : ""}`}
               </p>
             </div>
             {personal && view === "everyone" && (
