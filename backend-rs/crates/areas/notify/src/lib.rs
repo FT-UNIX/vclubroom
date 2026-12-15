@@ -36,7 +36,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub use dispatch::{Draft, Request, request, request_rewrite};
+pub use dispatch::{Draft, Request, request, request_after, request_rewrite};
 pub use types::{Group, Type};
 
 /// This area's routes for the `api` role: the notifications area for tokens (Java's `ApiScopes`).

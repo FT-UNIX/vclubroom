@@ -385,10 +385,12 @@ pub async fn item_link(
     Ok(if super::targets::can_read(conn, reader, target).await? { target.link.clone() } else { None })
 }
 
-/// The reporter hears what came of theirs (AC-9): action taken, or no rule broken; `link` from [`item_link`].
+/// The reporter hears what came of theirs (AC-9): action taken, or no rule broken; `link` from [`item_link`]. With
+/// `due` (#1772), not before then: a removal's Undo window, so an Undo never has a sent notice to take back.
 ///
 /// # Errors
 /// The database's.
+#[allow(clippy::too_many_arguments)]
 pub async fn told(
     conn: &mut PgConnection,
     report: Uuid,
@@ -397,6 +399,7 @@ pub async fn told(
     place: Option<&str>,
     what: Done,
     link: Option<String>,
+    due: Option<OffsetDateTime>,
 ) -> Result<(), sqlx::Error> {
     let (title, body) = words::told(target_type, place, what);
     let (kind, key) = match what {
@@ -404,7 +407,18 @@ pub async fn told(
         _ => (Type::ReportHandled, format!("REPORT_HANDLED:{report}")),
     };
     let draft = Draft { kind, title: title.to_owned(), body: Some(body), link, data: json!({}), dedup_key: key };
-    tell(conn, draft, vec![reporter]).await
+    let Some(due) = due else { return tell(conn, draft, vec![reporter]).await };
+    let request = Request { draft, recipients: vec![reporter], actor_id: None, through_busy: false };
+    notify::request_after(conn, &request, due).await
+}
+
+/// #1772: the round's staff notices speak again, its reports open again (an Undo): requests under their keys are said,
+/// as before they settled.
+///
+/// # Errors
+/// The database's.
+pub async fn unsettled(conn: &mut PgConnection, item: Item<'_>, round: Uuid) -> Result<(), sqlx::Error> {
+    notify::settle::unsettle(conn, &item.staff_keys(round)).await.map(drop)
 }
 
 /// E42-S02: the person hears what happened and what they can do, never the admin's reason. `public_url` without a

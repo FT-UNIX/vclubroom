@@ -551,3 +551,120 @@ async fn the_remover_undoes_and_admins_restore_with_a_reason() {
         .unwrap();
     assert_eq!(refused(restore(&pool, boss, reply, Some("x"), after).await), Refusal::NotRemoved);
 }
+
+/// #1772 (notifications-cold.md): a removal closes the post's reports, but its reporters hear of it only after the Undo
+/// window; the remover's Undo reopens exactly those reports as they were, sends them nothing, and says the moderators'
+/// notice again; an admin's later restore keeps them decided.
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one story in order: remove, Undo, remove again, an admin's restore
+async fn an_undo_reopens_the_reports_a_removal_closed_and_nobody_was_told() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let ana = identity::test_person(&pool, "unana", None).await;
+    let mia = Actor { user: identity::test_person(&pool, "unmia", None).await, admin: false };
+    let rui = identity::test_person(&pool, "unrui", None).await;
+    let eva = identity::test_person(&pool, "uneva", None).await;
+    let boss = Actor { user: identity::test_person(&pool, "unboss", None).await, admin: true };
+    sqlx::query("INSERT INTO community.moderators (user_id, appointed_by, appointed_at) VALUES ($1, $1, now())")
+        .bind(mia.user)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO community.posts (id, topic_id, author_id, body, created_at)
+         SELECT $1, id, $2, 'buy now', now() FROM community.topics WHERE slug = 'general'",
+    )
+    .bind(id)
+    .bind(ana)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut reports = Vec::new();
+    for (reporter, hours) in [(rui, 3), (eva, 1)] {
+        let report: Uuid = sqlx::query_scalar(
+            "INSERT INTO report.reports (id, reporter_id, target_type, target_id, target_author_id, reason, created_at)
+             VALUES (gen_random_uuid(), $1, 'COMMUNITY_POST', $2, $3, 'SPAM', now() - make_interval(hours => $4))
+             RETURNING id",
+        )
+        .bind(reporter)
+        .bind(id.to_string())
+        .bind(ana)
+        .bind(hours)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        reports.push(report);
+    }
+    let state = || {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_as::<_, (String, Option<Uuid>, OffsetDateTime)>(
+                "SELECT status, decided_by, created_at FROM report.reports
+                 WHERE target_type = 'COMMUNITY_POST' AND target_id = $1 ORDER BY created_at",
+            )
+            .bind(id.to_string())
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let before = state().await;
+    let keys: Vec<String> = reports.iter().map(|r| format!("REPORT_HANDLED:{r}")).collect();
+    let handled = |pool: PgPool, keys: Vec<String>| async move {
+        sqlx::query_as::<_, (String, OffsetDateTime)>(
+            "SELECT payload->'draft'->>'dedupKey', available_at FROM outbox.messages
+             WHERE kind = 'notify.requested' AND payload->'draft'->>'type' = 'REPORT_HANDLED'
+               AND payload->'draft'->>'dedupKey' = ANY($1) ORDER BY 1",
+        )
+        .bind(keys)
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let received = format!("REPORT_RECEIVED:COMMUNITY_POST:{id}:{}", reports[0]);
+    let settled = |pool: PgPool, key: String| async move {
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM notification.settled_keys WHERE dedup_key = $1)")
+            .bind(key)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let rewrites = |pool: PgPool, key: String| async move {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM outbox.messages WHERE kind = 'notify.rewrite' AND payload->'draft'->>'dedupKey' = $1",
+        )
+        .bind(key)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let why = notify::removal::Why::default();
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap(); // as stored
+
+    // removed: decided at once, the reporters' notices wait for the Undo window (10 s) and 2 s more
+    let mut tx = pool.begin().await.unwrap();
+    removals::post(&mut tx, mia, id, &why, now).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(state().await.iter().all(|(s, by, _)| s == "ACTIONED" && *by == Some(mia.user)));
+    let waiting = handled(pool.clone(), keys.clone()).await;
+    assert_eq!(waiting.len(), 2, "one per reporter");
+    assert!(waiting.iter().all(|(_, due)| *due == now + time::Duration::seconds(12)), "{waiting:?}");
+    assert!(settled(pool.clone(), received.clone()).await, "the moderators' notice reads it's dealt with");
+    let said = rewrites(pool.clone(), received.clone()).await;
+
+    // the remover's Undo within the window: the reports are as they were, and nobody hears a thing
+    restore(&pool, mia, id, None, now + time::Duration::seconds(5)).await.unwrap();
+    assert_eq!(state().await, before, "open again, the same times");
+    assert!(handled(pool.clone(), keys.clone()).await.is_empty(), "the waiting notices never go");
+    assert!(!settled(pool.clone(), received.clone()).await, "the round speaks again");
+    assert_eq!(rewrites(pool.clone(), received.clone()).await, said + 1, "its count is said again, in the same round");
+
+    // removed again, then an admin's restore with a reason after the window: the reports stay decided
+    let later = now + time::Duration::seconds(30);
+    let mut tx = pool.begin().await.unwrap();
+    removals::post(&mut tx, mia, id, &why, later).await.unwrap();
+    tx.commit().await.unwrap();
+    restore(&pool, boss, id, Some("a mistake"), later + time::Duration::minutes(1)).await.unwrap();
+    assert!(state().await.iter().all(|(s, _, _)| s == "ACTIONED"), "an admin's restore keeps them decided");
+    assert_eq!(handled(pool.clone(), keys).await.len(), 2, "this time they're told, once the window is over");
+}

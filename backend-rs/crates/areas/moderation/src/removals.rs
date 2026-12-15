@@ -44,7 +44,8 @@ pub async fn post(
     }
     if post.deleted {
         // #1531: its author deleted it already: nothing to remove, nobody to tell; its open reports are decided
-        crate::reports::close_for_removal(conn, actor, "COMMUNITY_POST", &id.to_string(), Done::Handled, now).await?;
+        crate::reports::close_for_removal(conn, actor, "COMMUNITY_POST", &id.to_string(), Done::Handled, None, now)
+            .await?;
         let name = identity::summaries(&mut *conn, &[post.author_id])
             .await?
             .remove(&post.author_id)
@@ -67,7 +68,10 @@ pub async fn post(
     .await?;
     // #1762: its open reports are decided with it (ACTIONED, its reporters told, the moderators' notice settled), so
     // nothing waits in a queue on a post that's gone, and nothing escalates
-    crate::reports::close_for_removal(conn, actor, "COMMUNITY_POST", &id.to_string(), Done::Removed, now).await?;
+    // #1772: the reporters hear of it once its Undo window is over
+    let undo_until = Some(now + UNDO);
+    crate::reports::close_for_removal(conn, actor, "COMMUNITY_POST", &id.to_string(), Done::Removed, undo_until, now)
+        .await?;
     // the code review on S09c: notices about it stop quoting it (as posts' community::unsay)
     for kind in ["REPLY", "QUOTE"] {
         notify::withdrawn::neutral(&mut *conn, &format!("COMMUNITY_{kind}:{id}"), "This reply isn't available.")
@@ -118,8 +122,8 @@ pub const AUDIT_REASON: usize = 500;
 
 /// #1080 (MO-14): puts a removed post back, with its replies and reactions (which never went). The moderator who removed
 /// it may take it back within [`UNDO`] (no reason; the removal notice is taken back while unread); after that only
-/// admins restore, saying why, within [`RESTORABLE`]. The author is told it's back, never by whom; its reports stay
-/// decided. In the caller's transaction.
+/// admins restore, saying why, within [`RESTORABLE`]. The author is told it's back, never by whom. An Undo reopens
+/// the reports the removal closed (#1772); an admin's restore keeps them decided. In the caller's transaction.
 ///
 /// # Errors
 /// [`Refusal::NotAModerator`], [`Refusal::PostNotFound`], [`Refusal::NotRemoved`], [`Refusal::NotAnAdmin`],
@@ -176,6 +180,10 @@ pub async fn restore_post(
         sqlx::query!("UPDATE community.posts SET reply_count = reply_count + 1 WHERE id = $1", root)
             .execute(&mut *conn)
             .await?;
+    }
+    if undo {
+        // #1772: "I clicked by mistake": the reports it closed are open again, as they were (an admin's restore keeps them)
+        crate::reports::reopen_after_undo(conn, actor.user, "COMMUNITY_POST", &id.to_string(), hidden_at, now).await?;
     }
     let removed_notice = removed_key(Kind::Post, &id.to_string(), hidden_at);
     let taken_back = undo && notify::withdrawn::unsaid(&mut *conn, &removed_notice).await? > 0;

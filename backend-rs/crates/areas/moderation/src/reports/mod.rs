@@ -226,7 +226,7 @@ pub async fn file(conn: &mut PgConnection, actor: Actor, new: &New, now: OffsetD
         .await?;
         let place = notices::place(conn, kind, target.club).await?;
         let link = notices::item_link(conn, Some(&target), actor.user).await?;
-        notices::told(conn, id, actor.user, kind, place.as_deref(), Done::of(&d.status), link).await?;
+        notices::told(conn, id, actor.user, kind, place.as_deref(), Done::of(&d.status), link, None).await?;
         return Ok(id);
     }
     let emoji = if kind == "EMOJI" { target.excerpt.as_deref() } else { None };
@@ -768,7 +768,7 @@ pub async fn decide(
     let now_there = targets::resolve(conn, &row.target_type, &row.target_id).await?; // after the decision
     for m in &open {
         let link = notices::item_link(conn, now_there.as_ref(), m.reporter_id).await?;
-        notices::told(conn, m.id, m.reporter_id, &row.target_type, place.as_deref(), what, link).await?;
+        notices::told(conn, m.id, m.reporter_id, &row.target_type, place.as_deref(), what, link, None).await?;
         if row.club_id.is_none() {
             // E35: platform-level reports (people, community)
             let entry = admin::audit::Entry {
@@ -790,7 +790,8 @@ pub async fn decide(
 /// #1531, #1762: a thing removed by a moderator (or deleted by its author first) decides its open reports ACTIONED as a
 /// decision does: each reporter hears "We took action on your report", and the staff notices of the round are settled
 /// ("… already removed this."). Under the thing's lock, so a report filed meanwhile waits and sees it gone. No link: the
-/// thing isn't there to open. Nothing open: nothing to do.
+/// thing isn't there to open. Nothing open: nothing to do. `undo_until`: the removal can be undone till then
+/// ([`reopen_after_undo`]), so the reporters hear of it only after (#1772).
 ///
 /// # Errors
 /// The database's.
@@ -800,6 +801,7 @@ pub(crate) async fn close_for_removal(
     target_type: &str,
     target_id: &str,
     what: Done,
+    undo_until: Option<OffsetDateTime>,
     now: OffsetDateTime,
 ) -> Result<(), sqlx::Error> {
     lock_thing(conn, target_type, target_id).await?;
@@ -820,11 +822,53 @@ pub(crate) async fn close_for_removal(
         return Ok(());
     }
     let place = notices::place(conn, target_type, None).await?;
+    // #1772: past the Undo window (and a little more, so a notice can't go while an Undo inside it commits)
+    let due = undo_until.map(|until| until + AFTER_UNDO);
     for c in closed {
-        notices::told(conn, c.id, c.reporter_id, target_type, place.as_deref(), what, None).await?;
+        notices::told(conn, c.id, c.reporter_id, target_type, place.as_deref(), what, None, due).await?;
     }
     let by = notices::decider(conn, actor.user, None).await?;
     notices::settled(conn, item, round, &words::done(by.as_deref(), what), now).await
+}
+
+/// #1772: how long past a removal's Undo window its reporters' "We took action" waits.
+const AFTER_UNDO: time::Duration = time::Duration::seconds(2);
+
+/// #1772 (notifications-cold.md): the remover's Undo, within its window, reopens exactly the reports the removal
+/// closed, as they were: the same round and times, so the 2 h escalation still counts from the first report. Their
+/// reporters' notices, still waiting (see [`close_for_removal`]), never go; the round's staff notices speak again and
+/// say its count. An admin's later restore keeps them decided.
+///
+/// # Errors
+/// The database's.
+pub(crate) async fn reopen_after_undo(
+    conn: &mut PgConnection,
+    remover: Uuid,
+    target_type: &str,
+    target_id: &str,
+    removed_at: OffsetDateTime,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    lock_thing(conn, target_type, target_id).await?;
+    let reopened = sqlx::query!(
+        "UPDATE report.reports SET status = 'OPEN', decided_by = NULL, decided_at = NULL
+         WHERE target_type = $1 AND target_id = $2 AND status = 'ACTIONED' AND decided_by = $3 AND decided_at = $4
+         RETURNING id, target_author_id",
+        target_type,
+        target_id,
+        remover,
+        removed_at
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let Some(author) = reopened.first().map(|r| r.target_author_id) else { return Ok(()) };
+    for r in &reopened {
+        notify::withdrawn::unsaid(&mut *conn, &format!("REPORT_HANDLED:{}", r.id)).await?;
+    }
+    let item = Item { target_type, target_id };
+    let Some(round) = notices::round(conn, item).await? else { return Ok(()) };
+    notices::unsettled(conn, item, round).await?;
+    notices::filed(conn, &notices::Filed { item, club: None, channel: None, author, emoji: None }, now).await
 }
 
 /// #1215 (MO-1): a club moderator who can't or won't decide a report sends it to the platform admins. It stays in the
@@ -956,7 +1000,7 @@ pub async fn remove_picture(
     .fetch_all(&mut *conn)
     .await?;
     for c in closed {
-        notices::told(conn, c.id, c.reporter_id, "PROFILE_PICTURE", None, Done::Handled, None).await?; // it's gone
+        notices::told(conn, c.id, c.reporter_id, "PROFILE_PICTURE", None, Done::Handled, None, None).await?; // it's gone
     }
     // only this picture's reports closed: the person's reports about an earlier picture keep the notice open
     if notices::round(conn, row.item()).await?.is_none() {

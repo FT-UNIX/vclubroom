@@ -75,6 +75,21 @@ pub async fn request(conn: &mut PgConnection, request: &Request) -> Result<(), s
     Ok(())
 }
 
+/// #1772: like [`request`], but nothing is said before `due` (the outbox holds the row till then), so a step taken
+/// back before it never has a notice to take back: [`crate::withdrawn::unsaid`] drops the row while it waits.
+///
+/// # Errors
+/// The outbox insert failed.
+pub async fn request_after(conn: &mut PgConnection, request: &Request, due: OffsetDateTime) -> Result<(), sqlx::Error> {
+    for recipients in request.recipients.chunks(CHUNK) {
+        let chunk = Request { recipients: recipients.to_vec(), ..request.clone() };
+        let payload = serde_json::to_value(&chunk).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        let id = outbox::append(conn, Target::Rust, REQUESTED, &payload).await?;
+        sqlx::query!("UPDATE outbox.messages SET available_at = $2 WHERE id = $1", id, due).execute(&mut *conn).await?;
+    }
+    Ok(())
+}
+
 /// #1125: like [`request`], but a recipient who already has a notice under the draft's key (of the same type) gets it
 /// said again: its title, body, link and data replaced, and unread again. No new email or device push for them; an
 /// email still waiting goes out with the new words. Whoever has none gets it as new.
