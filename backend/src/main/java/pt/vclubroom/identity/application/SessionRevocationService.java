@@ -28,6 +28,8 @@ public class SessionRevocationService {
     public static final String SIGNED_OUT = "identity.signed_out";
     /** #1188: the session attributes the session clock keeps (identity's SessionClockFilter). */
     public static final String LAST_ACTIVE = "vclubroom.lastActive";
+    /** When the session's sign-in completed (SecondFactorSessions.AUTH_TIME's key): an id rotation keeps creation time. */
+    public static final String AUTH_TIME = "vclubroom.authTime";
     public static final String USER_AGENT = "vclubroom.userAgent";
 
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
@@ -42,6 +44,25 @@ public class SessionRevocationService {
     @Transactional
     public void revokeAll(UUID userId) {
         revokeAllExcept(userId, null);
+    }
+
+    /**
+     * #1338: the server's break-glass reset ends the sessions signed in before it, never one signed in after (a late
+     * delivery mustn't sign out the fresh sign-in). It goes by the sign-in's own moment, AUTH_TIME, not the session's
+     * creation: signing in rotates the id but keeps the creation time, so a tab that was stuck on the code step and
+     * signs in again after the reset is the same session. No AUTH_TIME: a sign-in still in progress from before, which
+     * ends. Rust is told per browser, so the new browser's pushes stay. How many went.
+     */
+    @Transactional
+    public int revokeSignedInBefore(UUID userId, Instant before) {
+        List<String> ended = sessions.findByPrincipalName(userId.toString()).entrySet().stream()
+            .filter(e -> !(e.getValue().getAttribute(AUTH_TIME) instanceof Instant at) || at.isBefore(before))
+            .map(Map.Entry::getKey).toList();
+        for (String id : ended) {
+            sessions.deleteById(id);
+            outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, Map.of("userId", userId, "sessionHash", hash(id)));
+        }
+        return ended.size();
     }
 
     /** After changing your own password: every other browser is logged out, this one stays. How many went. */

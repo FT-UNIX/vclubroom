@@ -187,7 +187,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
                     <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold group-hover:underline">{event.title}</span>
+                    <span className="line-clamp-2 break-words font-semibold group-hover:underline">{event.title}</span>
                     <span className="block truncate font-mono text-xs text-muted-foreground">
                       {event.clubName} · {timeOf(event.start!)}{placeOf(event) ? ` · ${placeOf(event)}` : ""}{event.going ? ` · ${event.going} going` : ""}
                     </span>
@@ -209,7 +209,7 @@ export function nextUpLabel(event: { start?: string; title?: string; clubName?: 
   const start = event.start!;
   const day = formatDayLabel(start, now) === "Today" ? "Today"
     : formatDayLabel(start, new Date(now.getTime() + 86_400_000)) === "Today" ? "Tomorrow" : formatDayLabel(start, now);
-  return `${day}, ${timeOf(start)}, ${event.title}${event.clubName ? `, ${event.clubName}` : ""}${event.going ? `, ${event.going} going` : ""}`;
+  return `${day}, ${timeOf(start)}, ${event.title}${event.clubName ? `, ${event.clubName}` : ""}${event.going ? `, ${event.going} going` : ""}`;   // rtl-ok: nextUpLabel, an accessible name
 }
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short" });
 const dayOfMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", day: "numeric" });

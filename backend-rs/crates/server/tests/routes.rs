@@ -43,6 +43,7 @@ fn state(pool: platform::db::PgPool) -> AppState {
                 .unwrap(),
         ),
         public_url: "https://club.invalid".into(),
+        tickets_public_url: String::new(),
     }
 }
 
@@ -363,10 +364,16 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/community-rules/versions", Access::Admin),
             ("GET", "/api/admin/community-rules/versions/{version}", Access::Admin),
             ("GET", "/api/community/moderation", session),
+            ("POST", "/api/community/posts/{postId}/remove", session), // E61-S09c, #1185
             ("GET", "/api/admin/community/moderators", Access::Admin),
             ("PUT", "/api/admin/community/moderators/{login}", Access::Admin),
             ("DELETE", "/api/admin/community/moderators/{login}", Access::Admin), // Java's {userId}
             ("GET", "/api/admin/platform/health", Access::Admin),                 // ops (E61-S14)
+            ("GET", "/api/admin/ops", Access::Admin),                             // #598 F1: ops, audit, Needs you
+            ("GET", "/api/admin/audit", Access::Admin),
+            ("GET", "/api/admin/audit/actors", Access::Admin),
+            ("GET", "/api/admin/audit/actions", Access::Admin),
+            ("GET", "/api/admin/needs-you", Access::Admin),
             // calendar (E61-S07): the events area for tokens
             ("GET", "/api/calendar", events_read),
             ("GET", "/api/clubs/{clubId}/events", events_read),
@@ -422,6 +429,18 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/posts/{postId}/reactions/{code}", forum_write),
             ("PUT", "/api/comments/{commentId}/reactions/{code}", forum_write),
             ("DELETE", "/api/comments/{commentId}/reactions/{code}", forum_write),
+            // the Community (E61-S09c): the app's sessions only
+            ("GET", "/api/community/topics", session),
+            ("GET", "/api/community/posts", session),
+            ("POST", "/api/community/posts", session),
+            ("GET", "/api/community/posts/{postId}", session),
+            ("DELETE", "/api/community/posts/{postId}", session),
+            ("PUT", "/api/community/posts/{postId}/reactions/{emoji}", session),
+            ("DELETE", "/api/community/posts/{postId}/reactions/{emoji}", session),
+            ("PUT", "/api/community/posts/{postId}/repost", session),
+            ("DELETE", "/api/community/posts/{postId}/repost", session),
+            ("PUT", "/api/me/pinned-community-post", session),
+            ("GET", "/api/users/{userId}/pinned-community-post", session),
             ("GET", "/api/conversations", session), // messages (E61-S09a): session only, as Java
             ("POST", "/api/conversations", session),
             ("GET", "/api/conversations/invites", session),
@@ -487,6 +506,12 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/campus-groups/{groupId}/members", Access::Admin),
             ("PUT", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
             ("DELETE", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
+            // support (#598 F2): Java's /api/support/** scopes, and "Can't log in" with no session
+            ("POST", "/api/support/tickets", Access::Scope(Scope::SupportWrite)),
+            ("GET", "/api/support/tickets", Access::Scope(Scope::SupportRead)),
+            ("GET", "/api/support/tickets/{number}", Access::Scope(Scope::SupportRead)),
+            ("POST", "/api/support/tickets/{number}/messages", Access::Scope(Scope::SupportWrite)),
+            ("POST", "/api/public/support/cant-log-in", Access::Public),
         ]
     );
 }

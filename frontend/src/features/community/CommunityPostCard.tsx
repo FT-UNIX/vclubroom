@@ -8,13 +8,14 @@ import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
-import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPost, useRemovePost, usePinToProfile, useRepost } from "./api";
+import { type CommunityPost, useCommunityModeration, useDeletePost, useMyPinnedPostId, useReactToPost, useRemovePost, usePinToProfile, useRepost } from "./api";
 import { CommunityComposer, communityDraft } from "./CommunityComposer";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { toastError } from "@/shared/ui/toastError";
 import { discardDraft } from "@/shared/chat/discardDraft";
-import { personName } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
+import { useMe } from "@/features/auth";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
 function QuotedPost({ post }: { post: CommunityPost }) {
@@ -43,6 +44,8 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   const post = item.repostOf && !item.deleted ? item.repostOf : item;
   const repost = useRepost();
   const pin = usePinToProfile();
+  const { data: me } = useMe();
+  const pinned = useMyPinnedPostId(post.mine ? me?.id : undefined) === post.id;
   const [quoting, setQuoting] = useState(false);
   const quoteButton = useRef<HTMLButtonElement>(null);                // PT-6: Cancel gives focus back to Quote
   const remove = useDeletePost();
@@ -54,7 +57,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   if (post.deleted) {
     return <li className="p-4 text-sm text-muted-foreground italic">{post.hidden ? "Removed by a moderator." : "This was deleted."}</li>;
   }
-  const name = post.author?.displayName ?? post.author?.login ?? "Someone";
+  const name = personName(post.author);
   return (
     <li className="space-y-2 p-4">
       {repostedBy && (
@@ -100,8 +103,14 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           </>
         )}
         {post.mine && !post.rootId && (
-          <Button variant="ghost" size="sm" aria-label="Pin to my profile" disabled={pin.isPending}
-                  onClick={() => pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile."), onError: (e) => toastError(e, "pin the post") })}>
+          // #1146 (R3B-18): a toggle that shows its state, so a pinned post can be unpinned here too
+          <Button variant="ghost" size="sm" aria-label={pinned ? "Unpin" : "Pin"} aria-pressed={pinned} aria-disabled={pin.isPending || undefined}
+                  title={pinned ? "Unpin from my profile" : "Pin to my profile"} className={pinned ? "text-primary" : undefined}
+                  onClick={() => {
+                    if (pin.isPending) return;
+                    if (pinned) pin.mutate(null, { onSuccess: () => toast.success("Post unpinned."), onError: (e) => toastError(e, "unpin the post") });
+                    else pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile."), onError: (e) => toastError(e, "pin the post") });
+                  }}>
             <PinIcon aria-hidden="true" className="size-3.5" />
           </Button>
         )}
@@ -126,7 +135,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         )}
       </div>
       {quoting && (
-        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${name}'s post…`} onDone={() => setQuoting(false)}
+        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${isolate(name)}'s post…`} onDone={() => setQuoting(false)}
                            onCancel={(text) => discardDraft(communityDraft({ quoteOf: post.id }), text, "Quote discarded.",
                              { close: () => { setQuoting(false); quoteButton.current?.focus(); }, reopen: () => setQuoting(true) })} />
       )}

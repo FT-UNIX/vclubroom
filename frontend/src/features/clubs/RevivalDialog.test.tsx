@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
-import { RevivalDialog } from "./RevivalDialog";
+import { RevivalDialog } from "./LazyRevivalDialog";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -16,7 +16,7 @@ function renderDialog() {
 }
 
 async function ask(motivation: string) {
-  fireEvent.click(screen.getByRole("button", { name: "Request a revival" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask to revive…" }));
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText(/starts era 2 with you as its owner/)).toBeTruthy();
   const send = within(dialog).getByRole("button", { name: "Send request" });

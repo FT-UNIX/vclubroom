@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useNavigate } from "@/shared/navigation";
@@ -78,6 +79,7 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
   const changed = differs(withoutSpace(form.watch()), withoutSpace(form.formState.defaultValues))
     || !!form.formState.dirtyFields.spaceId || cover.ids.length > 0;
   useEffect(() => onChanged(changed), [changed, onChanged]);
+  useUnsaved("event", changed);           // EF-1c (#1582): Log in opens in a new tab while it's filled in
   const spaceId = form.watch("spaceId");
   const readLevel = spaces.find((space) => space.id === spaceId)?.readLevel;
   const firstSpaceId = openSpaces[0]?.id;
@@ -110,14 +112,17 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
       // EV-4 (#1585), #1609: the space no longer lets them (SPACE_READ_DENIED) or the club took EVENT_MANAGE away
       // (PERMISSION_DENIED); other 403s (an expired XSRF cookie, a held-back admin) say their own thing
       const refused = error instanceof ApiError && error.status === 403 && (error.code === "SPACE_READ_DENIED" || error.code === "PERMISSION_DENIED");
-      const root = refused ? "You can't schedule events in this space any more." : undefined;
+      // EV-b (#1711): editing says change, creating says schedule
+      const root = !refused ? undefined
+        : event ? "You can't change events in this space any more." : "You can't schedule events in this space any more.";
       if (refused) void spacesQuery.refetch();             // P1585-2: the picker shows where they still can, without closing
       showServerErrors(form, error, action, { root });     // #1146 (FC2-4): on the fields where they belong, else at the form
     }
   });
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4">
+    <form noValidate className="space-y-4"
+          onSubmit={(event) => { if (form.formState.isSubmitting || cover.uploading) { event.preventDefault(); return; } void submit(event); }}>
       <DialogHeader>
         <DialogTitle>{event ? "Edit event" : "New event"}</DialogTitle>
         <DialogDescription>Times are in Lisbon time.</DialogDescription>
@@ -195,7 +200,8 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
       {/* PH-3 (#1585): the failure sits in the sticky footer, above the buttons, so it shows with the keyboard up */}
       <DialogFooter className="sm:flex-wrap">
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" disabled={form.formState.isSubmitting || cover.uploading}>
+        {/* EV-a (#1702, PT-30): busy while it saves or the cover uploads, never disabled */}
+        <Button type="submit" busy={form.formState.isSubmitting || cover.uploading}>
           {cover.uploading ? "Uploading…" : event ? "Save changes" : "Schedule event"}
         </Button>
         <FieldError errors={[errors.root]} className="order-last w-full sm:order-first sm:basis-full" />

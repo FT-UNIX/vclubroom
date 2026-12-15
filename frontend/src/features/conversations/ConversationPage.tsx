@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
 import { useClearPushTag } from "@/shared/lib/useClearPushTag";
-import { isolate } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -93,9 +93,9 @@ export function ConversationPage() {
                   className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
             <ConversationAvatar conversation={conversation} meId={me?.id} size={36} stack={28} ring="ring-card group-hover/head:ring-muted" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-base leading-tight font-semibold">{name}</span>
+              <span className="line-clamp-2 break-words text-base leading-tight font-semibold">{name}</span>
               <span id="group-head-people" className="block truncate text-xs font-normal text-muted-foreground" title={conversation.description}>
-                {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${conversationName({ ...conversation, title: undefined }, me?.id)}` : ""}
+                {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${isolate(conversationName({ ...conversation, title: undefined }, me?.id))}` : ""}
                 {conversation.description ? ` · ${conversation.description}` : ""}
               </span>
             </span>
@@ -127,7 +127,7 @@ export function ConversationPage() {
   const firstName = (others[0]?.displayName || others[0]?.login || "").split(/\s+/)[0];
   const offer = (
     <PushOffer moment="messages" when={sentHere || firstNewId !== undefined}
-               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${firstName} replies?`} />
+               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${isolate(firstName)} replies?`} />
   );
   const busyLine = !group && others[0]?.id ? <BusyLine personId={others[0].id} name={firstName} /> : null;
 
@@ -135,7 +135,7 @@ export function ConversationPage() {
     // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
     <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={withBanner}
                 // #1223: DMs and groups were silent for screen readers
-                announceWhere={group ? `in ${name}` : `from ${name}`}
+                announceWhere={group ? `in ${name}` : `from ${name}`}   // rtl-ok: announceWhere, a live region
                 // #1084 (LU-9): read only once seen, at the bottom of a visible tab; never behind the pill
                 onSeen={markRead}
                 me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}
@@ -165,7 +165,7 @@ export function ConversationPage() {
                 remove={{ can: mine, run: (m) => change.mutateAsync({ messageId: m.id ?? 0 }) }}
                 report="DIRECT_MESSAGE"
                 focusComposer={list.length === 0 && !!conversation.canWrite}
-                empty="No messages yet. Say hello." />
+                empty="No messages yet. Say hi." />
   );
 }
 
@@ -173,12 +173,12 @@ export function ConversationPage() {
 function PersonHeader({ person, conversation, meId, level }: { person?: NonNullable<Conversation["people"]>[number]; conversation: Conversation; meId?: string; level: number }) {
   const { data: presence } = usePresence([person?.id]);
   const theirs = person?.id ? presence?.get(person.id) : undefined;
-  const name = person?.displayName ?? person?.login ?? "Someone";
+  const name = personName(person);
   const body = (
     <>
       <ConversationAvatar conversation={conversation} meId={meId} presence={presence} size={36} />
       <span className="min-w-0 flex-1">
-        <span role="heading" aria-level={level} className="flex items-baseline gap-1 truncate text-base leading-tight font-semibold">{name}<AccountLabel label={person?.label} /></span>
+        <span role="heading" aria-level={level} className="line-clamp-2 break-words text-base leading-tight font-semibold">{name}<AccountLabel label={person?.label} /></span>
         <span className="block truncate text-xs text-muted-foreground">
           {theirs?.text || theirs?.emoji ? <CustomStatus presence={theirs} className="text-xs" /> : presenceLabel(theirs)}
         </span>

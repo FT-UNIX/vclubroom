@@ -111,6 +111,17 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("keeps Log in focusable and says it's logging in while it works; a second press sends nothing (FR-1, #1702)", async () => {
+    renderLogin();
+    vi.mocked(api.POST).mockImplementation((() => new Promise(() => {})) as never);       // still logging in
+    submit("ana", "a-long-password");
+    const button = await screen.findByRole("button", { name: "Logging in…" });
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(button);
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
   it("validates the form before calling the API", async () => {
     renderLogin();
     fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
@@ -133,6 +144,15 @@ describe("LoginPage", () => {
     expect(await screen.findByText("Too many tries. Wait a minute and try again.")).toBeTruthy();
     submit("admin", "wrong");
     expect(await screen.findByText("Something went wrong on our side. Try again.")).toBeTruthy();
+  });
+
+  it("in the tab an ended page opened, closes itself or says to go back (EF-1c, #1582)", async () => {
+    const close = vi.fn();
+    vi.stubGlobal("close", close);
+    renderLogin("/login?ended=1&popup=1", { id: "u1", login: "admin", provider: "LOCAL" });
+    expect(await screen.findByText("You're logged in. Go back to your other tab.")).toBeTruthy();
+    expect(close).toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it("goes back with the address's #part, which the redirect left on Log in's own address (PW-2, #1613)", async () => {

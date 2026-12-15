@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { toast } from "sonner";
@@ -29,13 +30,15 @@ import { copyText } from "@/shared/lib/copyText";
  * codes are shown once, right after.
  */
 export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } = {}) {
-  const { data: status, isPending } = useTwoFactorStatus();
+  const { data: status, isPending, isError, refetch, isRefetching } = useTwoFactorStatus();
   const queryClient = useQueryClient();
   // #1188: the start step's password goes along with the new authenticator's first code
   const [setup, setSetup] = useState<{ setup: TwoFactorSetup; password?: string } | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
 
   if (isPending) return <Skeleton className="h-24" />;
+  // FR-E1, AS-1 (#1708): never "isn't available" when the check itself failed: the shared compact error
+  if (isError && !status) return <ErrorState compact what="your two-factor login" onRetry={refetch} retrying={isRefetching} />;
   if (codes) {
     // Only now: an administrator's setup screen (AdminSetupGate) goes away when "me" says it's done.
     return <RecoveryCodes codes={codes} onDone={() => { setCodes(null); void queryClient.invalidateQueries({ queryKey: ["me"] }); onCodesSaved?.(); }} />;
@@ -89,7 +92,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup, passwor
           <PasswordLine id="two-factor-password-error" empty={empty} error={start.error} />
         </Field>
       )}
-      <Button type="submit" aria-disabled={start.isPending || undefined}>Turn on two-factor login</Button>
+      <Button type="submit" busy={start.isPending}>Turn on two-factor login</Button>
     </form>
   );
 }
@@ -102,6 +105,7 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
 }) {
   const confirm = useConfirmTwoFactor();
   const [code, setCode] = useState("");
+  const [short, setShort] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -115,6 +119,9 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
   return (
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
+      if (confirm.isPending) return;
+      // P1708-1 (#1146's rule): a short code sends focus to the field that needs it, not the button
+      if (code.replace(/\s/g, "").length !== 6) { setShort(true); document.getElementById("two-factor-code")?.focus(); return; }
       confirm.mutate({ code, password }, { onSuccess: onDone, onError: (error) => toastError(error, "check the code") });
     }}>
       <ol className="list-decimal space-y-4 pl-5 text-sm">
@@ -131,12 +138,15 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
             <FieldLabel htmlFor="two-factor-code">Enter the 6-digit code it shows</FieldLabel>
             {/* FM-5 (#1355): no maxLength, so a pasted " 123 456 " isn't cut before its spaces go */}
             <Input id="two-factor-code" inputMode="numeric" autoComplete="one-time-code" value={code}
-                   onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))} />
+                   aria-invalid={short || undefined} aria-describedby={short ? "two-factor-code-short" : undefined}
+                   onChange={(event) => { setCode(event.target.value.replace(/\s/g, "")); setShort(false); }} />
+            {short && <p id="two-factor-code-short" role="alert" className="text-sm text-destructive-ink">Enter the 6-digit code from your app.</p>}
           </Field>
         </li>
       </ol>
       <div className="flex gap-2">
-        <Button type="submit" disabled={code.replace(/\s/g, "").length !== 6 || confirm.isPending}>Turn on</Button>
+        {/* AS-3 (PT-30): Turn on stays pressable; a short code is said at the field, and busy keeps focus */}
+        <Button type="submit" busy={confirm.isPending}>Turn on</Button>
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </form>

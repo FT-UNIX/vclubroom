@@ -30,10 +30,10 @@ function backend() {
   }) as never);
 }
 
-function renderPage(url = "/c/chess/history") {
+function renderPage(url = "/c/chess/history", context: object = club) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <TestRouter url={url} path="/c/:slug/history" outletContext={club} onReady={(handle) => { router = handle; }}><ClubHistoryPage /></TestRouter>
+      <TestRouter url={url} path="/c/:slug/history" outletContext={context} onReady={(handle) => { router = handle; }}><ClubHistoryPage /></TestRouter>
     </QueryClientProvider>,
   );
   return router;
@@ -66,5 +66,12 @@ describe("ClubHistoryPage", () => {
     expect(await screen.findByText("A post of era 1")).toBeTruthy();
     expect(router.location().search).toBe("?era=1");
     expect(screen.getByRole("heading", { name: "Posts of era 1" })).toBeTruthy();
+  });
+
+  it("says no era with only one, as almost every club has (HI-1)", async () => {
+    backend();
+    renderPage("/c/chess/history", { ...club, currentEra: 1, eras: [{ number: 1, startedAt: "2025-10-01T10:00:00Z" }] });
+    expect(await screen.findByRole("heading", { name: "Posts" })).toBeTruthy();
+    expect(screen.queryByText(/era 1/i, { selector: "h3" })).toBeNull();
   });
 });

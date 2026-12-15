@@ -302,6 +302,36 @@ async fn support_pushes_say_their_own_words_whatever_the_switch() {
     assert_eq!(titles, [json!("The Clubroom team answered your request T-7")]);
 }
 
+/// HR-8 (#598 F2): an answer's and a question's push body is the request's title, never their words (#1148), and
+/// nothing with "Show message text in push" off.
+#[tokio::test]
+async fn support_push_bodies_are_the_request_title() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-f2-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let mut c = pool.acquire().await.unwrap();
+    let on = |kind| Choice { kind, in_app: true, email: false, push: Some(true) };
+    preferences::save(&mut c, ana, &[on(Type::SupportTicketReplied), on(Type::SupportTicketUpdated)]).await.unwrap();
+    let key = format!("push-f2-{}", Uuid::now_v7());
+    let send = |kind, n: usize| {
+        let mut request = tell(kind, &format!("{key}-{n}"), &[ana]);
+        request.draft.body = Some("The team's own words".to_owned());
+        request.draft.data = json!({"ticket": "T-8", "requestTitle": "The map is blank"});
+        request
+    };
+    for (n, kind) in [Type::SupportTicketReplied, Type::SupportTicketUpdated].into_iter().enumerate() {
+        dispatch::handle(&pool, &send(kind, n), NOW).await.unwrap();
+    }
+    let bodies: Vec<Value> = queued(&pool, phone).await.iter().map(|p| p["body"].clone()).collect();
+    assert_eq!(bodies, [json!("The map is blank"), json!("The map is blank")]);
+    push::save_settings(&mut c, ana, push::Settings { show_message_text: false }).await.unwrap();
+    for (n, kind) in [Type::SupportTicketReplied, Type::SupportTicketUpdated].into_iter().enumerate() {
+        dispatch::handle(&pool, &send(kind, n + 2), NOW).await.unwrap();
+    }
+    let bodies: Vec<Value> = queued(&pool, phone).await.iter().skip(2).map(|p| p["body"].clone()).collect();
+    assert_eq!(bodies, [Value::Null, Value::Null]);
+}
+
 #[tokio::test]
 async fn message_text_can_stay_off_the_lock_screen() {
     let Some(pool) = db().await else { return };

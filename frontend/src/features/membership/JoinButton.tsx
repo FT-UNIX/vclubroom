@@ -11,8 +11,11 @@ import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { toastError } from "@/shared/ui/toastError";
 import { ApiError, failureLine } from "@/shared/api/errors";
 import { rememberJoinIntent, takeJoinIntent } from "@/shared/lib/joinIntent";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { isolate } from "@/shared/lib/bidi";
+import { lazyDialog } from "@/shared/ui/lazyDialog";
+
+// The size budget (#1556): the ask before joining loads when it's first needed, not on every club page
+const Confirm = lazyDialog(() => import("@/shared/ui/ConfirmDialog").then((m) => m.ConfirmDialog));
 
 export interface JoinableClub {
   id: string;
@@ -61,6 +64,23 @@ export function JoinButton({ club }: { club: JoinableClub }) {
 
   // #1565: a join link that didn't come from our own button asks first ("Join Robot Lab?")
   const [asking, setAsking] = useState(false);
+  const askLoading = Confirm.useLoading(asking);
+  // SG-5: the ask opened by itself (?intent=join), so closing it (Escape, Cancel) has no opener to go back to: Join
+  const joinButton = useRef<HTMLButtonElement>(null);
+  const [refocus, setRefocus] = useState(false);
+  const closeAsk = () => { setAsking(false); setRefocus(true); };
+  useEffect(() => {
+    if (!refocus) return;
+    // once the dialog has gone (its own close hands focus back to where it was opened from: nowhere here)
+    let tries = 0;
+    const id = setInterval(() => {
+      if (document.querySelector("[role=dialog], [role=alertdialog]") && ++tries < 40) return;
+      clearInterval(id);
+      joinButton.current?.focus();
+      setRefocus(false);
+    }, 50);
+    return () => clearInterval(id);
+  }, [refocus]);                 // HR-2 (PT-30): Join shows busy while the ask loads
 
   useEffect(() => {
     if (!wantsToJoin || !membership || intentHandled.current) return;
@@ -73,6 +93,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     if (ours) {
       join.mutate(undefined, joinFeedback(club.name, setTooSoon, (cancel) => { arrival.current = cancel; }));   // errors: joinFeedback has onError
     } else if (club.joinPolicy === "OPEN" && !membership.mustAsk) {
+      void Confirm.preload().catch(() => undefined);           // HR-2: on its way while the page settles
       setAsking(true);                                       // a club that approves: its Request to join is right there
     }
   }, [wantsToJoin, membership, params, setParams, joinable, join, club.name, club.joinPolicy, location.pathname]);
@@ -118,7 +139,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       </DropdownMenuContent>
     </DropdownMenu>
   ) : (
-    <Button disabled={join.isPending} onClick={() => join.mutate(undefined, joinFeedback(club.name, setTooSoon)) /* errors: joinFeedback has onError */}>
+    <Button ref={joinButton} disabled={join.isPending} busy={askLoading} onClick={() => join.mutate(undefined, joinFeedback(club.name, setTooSoon)) /* errors: joinFeedback has onError */}>
       {/* #1519 (CM2-10): someone removed for moderation asks, even where anyone can join (mustAsk) */}
       {club.joinPolicy === "OPEN" && !membership.mustAsk ? "Join club" : "Request to join"}
     </Button>
@@ -130,7 +151,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       {/* Outside the member branch: leaving switches the button to "Join club", and the dialog must stay mounted
           until the leave request has finished, or its success callback (toast, close) would never run. */}
       <LeaveDialog club={club} owner={!!membership.owner} roles={membership.roles} open={leaving} onClose={closeLeave} />
-      <ConfirmDialog open={asking} onClose={() => setAsking(false)} tone="default" action={`join ${isolate(club.name)}`}
+      <Confirm.Dialog open={asking} onClose={closeAsk} tone="default" action={`join ${isolate(club.name)}`}
                      title={`Join ${isolate(club.name)}?`} description="You'll see its chat, posts and events, and its members will see you."
                      confirmLabel="Join" cancelLabel="Not now" busyLabel="Joining…"
                      onConfirm={() => join.mutateAsync().then((outcome) => joinFeedback(club.name, setTooSoon).onSuccess(outcome))} />
@@ -146,19 +167,19 @@ export function JoinButton({ club }: { club: JoinableClub }) {
 function joinFeedback(clubName: string, tooSoon: (line: string) => void, arrived?: (cancel: () => void) => void) {
   return {
     onSuccess: (outcome: { status?: string }) => {
-      const line = outcome.status === "JOINED" ? joinedLine(clubName) : `Request sent. You'll be told when ${clubName} answers.`;
+      const line = outcome.status === "JOINED" ? joinedLine(clubName) : `Request sent. You'll be told when ${isolate(clubName)} answers.`;
       if (arrived) arrived(arriveThenSay(() => toast.success(line)));   // F388-3: waits for the club's name, then speaks
       else toast.success(line);
     },
     onError: (error: Error) => {
       // JOIN_REQUEST_TOO_SOON: "Robot Lab didn't accept your last request. You can ask again on 21 Dec." (the server's words)
-      if (error instanceof ApiError && error.code === "JOIN_REQUEST_TOO_SOON") tooSoon(failureLine(error, `join ${clubName}`));
+      if (error instanceof ApiError && error.code === "JOIN_REQUEST_TOO_SOON") tooSoon(failureLine(error, `join ${isolate(clubName)}`));
       // AM-8 (#1142): blocked from this club, in the decided words
-      else toastError(error, `join ${clubName}`, { known: { CLUB_BLOCKED: `You can't join ${isolate(clubName)}.` } });
+      else toastError(error, `join ${isolate(clubName)}`, { known: { CLUB_BLOCKED: `You can't join ${isolate(clubName)}.` } });
     },
   };
 }
 
 /** AX-8's confirmation of a join. */
-export const joinedLine = (clubName: string) => `Joined ${clubName}.`;
+export const joinedLine = (clubName: string) => `Joined ${isolate(clubName)}.`;
 

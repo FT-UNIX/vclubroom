@@ -309,6 +309,17 @@ fn first_chars(text: &str) -> String {
     out
 }
 
+/// HR-8 (#598 F2): an answer's or a question's push shows the request's title, never their words (#1148).
+const fn shows_request_title(kind: Type) -> bool {
+    matches!(kind, Type::SupportTicketReplied | Type::SupportTicketUpdated)
+}
+
+/// The request's title (the notice's `requestTitle`), and nothing with "Show message text in push" off.
+fn request_title(draft: &Draft, hide: bool) -> Option<String> {
+    let title = draft.data.get("requestTitle").and_then(serde_json::Value::as_str)?;
+    (!hide).then(|| first_chars(title))
+}
+
 /// #541: the push body with "Show message text in push" off: Clubroom's own words stay, an event's and a help
 /// reply's go (the title says enough), any other says to open Clubroom.
 fn hidden_body(draft: &Draft) -> Option<String> {
@@ -378,7 +389,9 @@ pub async fn queue(
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (notification, recipient) in rows {
         let hide = hidden.contains(recipient);
-        let body = if crate::hidden::never_body(draft.kind) {
+        let body = if shows_request_title(draft.kind) {
+            request_title(draft, hide)
+        } else if crate::hidden::never_body(draft.kind) {
             None
         } else if hide {
             hidden_body(draft)

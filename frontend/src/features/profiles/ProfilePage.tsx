@@ -75,12 +75,17 @@ export function ProfilePage() {
   const isMe = !!me?.id && me.id === person.id;
   const isBlocked = !!person.id && blocked.has(person.id);
   const presence = presenceMap?.get(person.id ?? "");
+  // PR-a (PS-B, #1713): someone I blocked shows name, picture and @login, then "You blocked …" with Unblock; nothing else
+  const shown = person.active && !isBlocked;
+  const unblock = () => { if (!block.isPending) block.mutate({ userId: person.id ?? "", block: false }, {
+    onSuccess: () => toast.success(`${isolate(name)} can reach you again.`), onError: (e) => toastError(e, "unblock them"),
+  }); };
 
   return (
     <div className="max-w-2xl space-y-8">
       <ProfileTitle name={person.displayName} login={person.login ?? login} />
       <BackTo to="/people" label="People" className="-mb-6" />
-      {person.active && (
+      {shown && (
         <div aria-hidden="true" className={cn("h-28 overflow-hidden rounded-xl sm:h-36", !look?.accent && !look?.bannerUrl && "border bg-card")}
              style={look?.accent ? { backgroundColor: accentOf(look.accent).fill } : undefined}>
           {/* No banner: a quiet pixel dither, never a flat block. Without a chosen accent it's the club banners' (the
@@ -92,17 +97,18 @@ export function ProfilePage() {
         </div>
       )}
       <header className="flex flex-wrap items-center gap-4">
-        <div className={cn(person.active && "-mt-14 w-full")}><span className="relative inline-block rounded-full bg-background p-1">
+        <div className={cn(shown && "-mt-14 w-full")}><span className="relative inline-block rounded-full bg-background p-1">
           <ClubAvatar name={name} url={person.avatarUrl} size="lg" />
-          {person.active && <PresenceDot presence={presence} className="absolute right-0 bottom-0 size-3.5" />}
+          {shown && <PresenceDot presence={presence} className="absolute right-0 bottom-0 size-3.5" />}
         </span></div>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-extrabold break-words">{name}<AccountLabel label={person.label} className="ml-2" /></h1>
-          {person.active && <CustomStatus presence={presence} className="block" />}
+          {shown && <CustomStatus presence={presence} className="block" />}
           <p className="text-sm text-muted-foreground">
-            <span className="font-mono text-xs">@{person.login}</span>{person.fortyTwoLogin ? ` · 42: ${person.fortyTwoLogin}` : ""}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
+            <span className="font-mono text-xs">@{person.login}</span>
+            {!isBlocked && <>{person.fortyTwoLogin ? ` · 42: ${person.fortyTwoLogin}` : ""}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}</>}
           </p>
-          {person.active && person.id && person.login && <FollowCounts userId={person.id} login={person.login} />}
+          {shown && person.id && person.login && <FollowCounts userId={person.id} login={person.login} />}
         </div>
         {/* Actions get their own line on phones, so the name keeps its width. */}
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -110,11 +116,6 @@ export function ProfilePage() {
           {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
           {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
           {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} name={name} explain />}
-          {!isMe && person.id && (isBlocked
-            ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
-                onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toastError(e, "unblock them"),
-              })}>Unblock</Button>
-            : null)}
           {/* Block is rare and destructive: it lives in the … menu, confirmed there, so the row fits one line on phones. */}
           {!isMe && person.id && (person.active || !isBlocked) && (
             <DropdownMenu>
@@ -123,9 +124,9 @@ export function ProfilePage() {
               </DropdownMenuTrigger>
               {/* Wide enough for "Block <name>" on one line, never wider than the screen; it opens toward the centre (S06 review) */}
               <DropdownMenuContent align="end" className="w-auto min-w-[220px] max-w-[calc(100vw-32px)]">
-                {person.active && <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> <span className="truncate">Report {name}</span></DropdownMenuItem>}
+                {person.active && <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> <span className="line-clamp-2 break-words">Report {isolate(name)}</span></DropdownMenuItem>}
                 {person.active && person.avatarUrl && <DropdownMenuItem onClick={() => setReporting("PROFILE_PICTURE")}><ImageIcon /> <span className="truncate">Report picture</span></DropdownMenuItem>}
-                {!isBlocked && <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}><BanIcon /> <span className="truncate">Block {name}</span></DropdownMenuItem>}
+                {!isBlocked && <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}><BanIcon /> <span className="truncate">Block {isolate(name)}</span></DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -137,8 +138,13 @@ export function ProfilePage() {
       <ConfirmDialog action="block them" open={confirming} title={`Block ${isolate(name)}?`} tone="danger"
                      description={BLOCK_CONSEQUENCE}
                      confirmLabel="Block" onClose={() => setConfirming(false)}
-                     onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${name} is blocked.`); })} />
-      {!person.active ? (
+                     onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${isolate(name)} is blocked.`); })} />
+      {!isMe && isBlocked ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/40 p-4 text-sm">
+          <p className="flex-1">You blocked {isolate(name)}.</p>
+          <Button variant="outline" size="sm" busy={block.isPending} onClick={unblock}>Unblock</Button>
+        </div>
+      ) : !person.active ? (
         <p className="text-sm text-muted-foreground">This account isn't active.</p>
       ) : (
         <>
@@ -148,8 +154,13 @@ export function ProfilePage() {
             <section aria-labelledby="profile-pinned" className="space-y-2">
               <h2 id="profile-pinned" className="text-lg font-bold">Pinned</h2>
               <Link to={`/community/posts/${pinned.id}`} className="block rounded-xl border bg-card p-4 text-sm hover:bg-muted/50">
-                <span className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
-                <span className="mt-2 block text-xs text-muted-foreground">{pinned.topic?.name} · {pinned.replyCount ?? 0} replies</span>
+                {pinned.body?.trim()
+                  ? <span className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
+                  // PR-c: a pictures-only post shows its first picture, or says what it is, never an empty card
+                  : pinned.media?.find((m) => m.kind === "IMAGE" && m.url)
+                    ? <img src={pinned.media.find((m) => m.kind === "IMAGE" && m.url)!.url} alt="A post with pictures" className="max-h-40 rounded-lg object-cover" />
+                    : <span className="text-muted-foreground">A post with pictures</span>}
+                <span className="mt-2 block text-xs text-muted-foreground">{pinned.topic?.name} · {replies(pinned.replyCount ?? 0)}</span>
               </Link>
             </section>
           )}
@@ -163,7 +174,7 @@ export function ProfilePage() {
                     <Link to={club.shared ? `/c/${club.slug}` : `/clubs/${club.slug}/about`}
                           className="flex min-h-11 items-center gap-3 rounded-xl border bg-card p-3 hover:bg-muted/50">
                       <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="sm" shape="square" />
-                      <span className="min-w-0 flex-1 truncate font-medium">{club.name}</span>
+                      <span className="min-w-0 flex-1 line-clamp-2 break-words font-medium">{club.name}</span>
                       {club.owner && <Badge variant="secondary"><CrownIcon aria-hidden="true" /> Owner</Badge>}
                       {club.archived && <Badge variant="outline">Archived</Badge>}
                     </Link>
@@ -178,4 +189,9 @@ export function ProfilePage() {
       )}
     </div>
   );
+}
+
+/** PR-b: "No replies", "1 reply", "3 replies". */
+function replies(count: number): string {
+  return count === 0 ? "No replies" : count === 1 ? "1 reply" : `${count} replies`;
 }
