@@ -6,11 +6,14 @@ import { watchRootFontSize } from "./rootFontSize";
  * root size; the text-size setting does. Re-read on resize and, M-7 (#1726), whenever the root font size changes (the
  * setting can change while the page is open, with no resize).
  */
+/** From this root font size (150% of 16 px), the text is large (web/public/theme-init.js sets it before the first paint). */
+export const LARGE_TEXT_PX = 24;
+
 export function trackTextSize(): () => void {
   if (typeof window === "undefined") return () => {};
   const update = () => {
     const size = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    document.documentElement.toggleAttribute("data-large-text", size >= 24);
+    document.documentElement.toggleAttribute("data-large-text", size >= LARGE_TEXT_PX);
   };
   update();
   window.addEventListener("resize", update);
