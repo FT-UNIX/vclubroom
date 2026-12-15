@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { useRealtimeConnection } from "./RealtimeProvider";
 import { BANNER_RANK, useTopBanner } from "@/shared/ui/AppBanner";
 
-/** PD-1: how long a dropped live connection waits before it's said, and how long "Back." stays. */
+/** PD-1: how long a dropped live connection waits before it's said, and how long "Back online." stays. */
 export const RECONNECTING_AFTER_MS = 10_000;
 export const BACK_FOR_MS = 3_000;
 
 /**
  * PD-1 (#1358, design lead's partly-down pass): live updates down for 10 s while the browser is online read
- * "Reconnecting…" in a polite strip under the top bar; once back, "Back." for 3 s. Offline is the offline banner's
+ * "Reconnecting…" in a polite strip under the top bar; once back, "Back online." for 3 s. Offline is the offline banner's
  * (v1.6.0), so nothing shows then. F1358-1: the 10 s also count from the first attempt, so a gateway that's down when
  * the page opens is said too.
  */
@@ -33,7 +33,7 @@ export function ReconnectingStrip() {
   const top = useTopBanner(BANNER_RANK.reconnecting, shown !== null);
   return (
     <p role="status" className={top ? "border-b bg-muted px-4 py-1 text-center text-sm text-muted-foreground" : "sr-only"}>
-      {!top ? "" : shown === "reconnecting" ? "Reconnecting…" : "Back."}
+      {!top ? "" : shown === "reconnecting" ? "Reconnecting…" : "Back online."}
     </p>
   );
 }

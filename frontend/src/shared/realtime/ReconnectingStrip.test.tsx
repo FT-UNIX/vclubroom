@@ -8,7 +8,7 @@ vi.mock("./RealtimeProvider", () => ({ useRealtimeConnection: () => state.value 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("the reconnecting strip (PD-1, #1358)", () => {
-  it("says Reconnecting… after 10 s down while online, then Back. for 3 s", () => {
+  it("says Reconnecting… after 10 s down while online, then Back online. for 3 s", () => {
     vi.useFakeTimers();
     state.value = { client: {}, connected: true };
     const { rerender } = render(<ReconnectingStrip />);
@@ -20,7 +20,7 @@ describe("the reconnecting strip (PD-1, #1358)", () => {
     expect(screen.getByRole("status").textContent).toBe("Reconnecting…");
     state.value = { client: state.value.client, connected: true };
     rerender(<ReconnectingStrip />);
-    expect(screen.getByRole("status").textContent).toBe("Back.");
+    expect(screen.getByRole("status").textContent).toBe("Back online.");
     act(() => { vi.advanceTimersByTime(3_000); });
     expect(screen.getByRole("status").textContent).toBe("");
   });
@@ -35,7 +35,7 @@ describe("the reconnecting strip (PD-1, #1358)", () => {
     expect(screen.getByRole("status").textContent).toBe("Reconnecting…");
     state.value = { client: state.value.client, connected: true };
     rerender(<ReconnectingStrip />);
-    expect(screen.getByRole("status").textContent).toBe("Back.");
+    expect(screen.getByRole("status").textContent).toBe("Back online.");
   });
 
   it("says nothing while live updates are off", () => {
