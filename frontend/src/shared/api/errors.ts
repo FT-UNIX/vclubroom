@@ -102,6 +102,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   CANNOT_EDIT: "You can't edit this message any more.",
   CANNOT_EDIT_SYSTEM: "Clubroom wrote this one, so it can't be changed.",
   CLUB_NOT_ACTIVE: null,
+  CLUB_NOT_PENDING: "Another admin already decided on this club.",              // AF-1 (#1736)
   CLUB_NOT_ARCHIVED: null,
   CLUB_NOT_EDITABLE: "This club can't be edited now.",
   COMMENT_DELETED: null,
@@ -129,7 +130,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   INVITE_LINK_REVOKED: null,
   INVITE_LINK_USED_UP: null,
   INVITE_LIMIT_REACHED: "This club has 20 working links. Turn one off to make another.",
-  JOIN_REQUEST_NOT_PENDING: "Someone already answered this request.",
+  JOIN_REQUEST_NOT_PENDING: "Another approver already answered this request.",   // AF-2 (#1736)
   LAST_OWNER: "A club always has an owner. Invite a co-owner in Settings › Ownership first.",
   LAST_SIGN_IN_METHOD: null,
   LOGIN_RATE_LIMITED: "Too many tries. Wait a minute and try again.",       // DZ-6 (#1136): nginx's login limit, Retry-After 60
@@ -153,6 +154,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   ACCOUNT_IS_ADMIN: null,
   CONFIRMATION_MISMATCH: null,
   REASON_REQUIRED: "Add a reason. It goes in the audit log.",
+  REVIVAL_NOT_PENDING: "Another admin already decided on this request.",       // AF-1 (#1736)
   REASON_TOO_LONG: "Use 500 characters or fewer for the reason.",
   // #1519, U-299 A: the server's words name the role or person and match failure-copy.md's rows word for word
   ROLE_NOT_BELOW_YOU: null,
