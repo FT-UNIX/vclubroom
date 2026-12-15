@@ -70,5 +70,19 @@ describe("RevivalQueuePage", () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { items: [], page: 0, size: 100, totalElements: 0 } } as never);
     await vi.waitFor(() => expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("Another admin already decided on this request."));
     await vi.waitFor(() => expect(screen.queryByRole("link", { name: "Film Society" })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Revival requests" }));   // P1736-1: the last one
+  });
+
+  it("turning down one another admin decided closes the confirm, says so, and goes to the heading (P1736-1)", async () => {
+    renderQueue();
+    fireEvent.click(within(await card()).getByRole("button", { name: "Turn down" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Not now" } });
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(422, { status: 422, code: "REVIVAL_NOT_PENDING", detail: "Already decided." } as never));
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [], page: 0, size: 100, totalElements: 0 } } as never);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turn down" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("Another admin already decided on this request.");
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Revival requests" })));
   });
 });

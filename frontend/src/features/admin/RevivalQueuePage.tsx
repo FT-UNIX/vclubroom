@@ -1,7 +1,7 @@
 import { HistoryIcon } from "lucide-react";
 import { toastError } from "@/shared/ui/toastError";
 import { useJumpToHash } from "@/shared/lib/useJumpToHash";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
@@ -11,7 +11,7 @@ import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { type RevivalRequest, useApproveRevival, useRejectRevival, useRevivalRequests } from "./api";
+import { decidedElsewhere, nextInQueue, type RevivalRequest, useApproveRevival, useRejectRevival, useRevivalRequests } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
 import { clubName, isolate, personName } from "@/shared/lib/bidi";
@@ -28,7 +28,7 @@ export function RevivalQueuePage() {
   const gone = useJumpToHash(!!data, "request-", (data?.items ?? []).map((request) => `request-${request.id}`));
   return (
     <>
-      <PageHeader title="Revival requests" description="Requests are listed oldest first." />
+      <PageHeader title="Revival requests" description="Requests are listed oldest first." headingId={HEADING} />
       {gone && <p role="status" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm">This request isn't waiting any more.</p>}{/* P1649-1 */}
       {isPending && <Loading label="Loading revival requests…"><Skeleton className="h-32" /></Loading>}
       {isError && <ErrorState what="the requests" onRetry={refetch} retrying={isRefetching} />}
@@ -54,7 +54,10 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
     approve.mutate(request.id!, {
       onSuccess: (club) => toast.success(`${isolate(club.name)} is back.`
         + (others === 0 ? "" : others === 1 ? " The other request for it is turned down." : ` The other ${others} requests for it are turned down.`)),
-      onError: (error) => toastError(error, "approve the revival"),       // AF-1: says when another admin decided first
+      onError: (error) => {                                              // AF-1: says when another admin decided first
+        if (decidedElsewhere(error)) nextInQueue(`request-${request.id}`, HEADING)?.focus();   // P1736-1: its card goes
+        toastError(error, "approve the revival");
+      },
     });
   }
 
@@ -82,15 +85,26 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
   );
 }
 
+const HEADING = "revival-requests";
+
 function RejectRevivalDialog({ request, onClose }: { request: RevivalRequest | null; onClose: () => void }) {
   const reject = useRejectRevival();
   const shown = useLastNonNull(request);                       // keeps the name while the dialog fades out
+  const focusAfter = useRef<HTMLElement | null>(null);
   return (
-    <ConfirmDialog action="turn down the revival" open={request !== null} onClose={onClose} title={`Turn down the revival of ${clubName({ name: shown?.clubName })}?`}
+    <ConfirmDialog action="turn down the revival" open={request !== null} onClose={onClose} finalFocus={() => focusAfter.current} title={`Turn down the revival of ${clubName({ name: shown?.clubName })}?`}
                    description={`${personName({ displayName: shown?.requesterName })} may ask again later.`}
                    reason={{ label: "Reason", hint: "It stays with the request.", required: true }}
                    confirmLabel="Turn down" busyLabel="Turning down…"
-                   onConfirm={(reason) => reject.mutateAsync({ requestId: request?.id ?? "", reason: reason ?? "" })
-                     .then(() => { toast.success("The request was turned down."); })} />
+                   onConfirm={(reason) => {
+                     focusAfter.current = null;
+                     return reject.mutateAsync({ requestId: request?.id ?? "", reason: reason ?? "" })
+                       .then(() => { toast.success("The request was turned down."); }, (error: unknown) => {
+                         // P1736-1: another admin decided first: the confirm closes, the line is a toast, the card goes
+                         if (!decidedElsewhere(error)) throw error;
+                         toastError(error, "turn down the revival");
+                         focusAfter.current = nextInQueue(`request-${request?.id}`, HEADING);
+                       });
+                   }} />
   );
 }

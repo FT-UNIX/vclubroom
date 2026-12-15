@@ -14,10 +14,21 @@ export type ClubStatusFilter = "PENDING_APPROVAL" | "ACTIVE" | "REJECTED" | "ARC
  * AF-1 (#1736, WA-5): another admin decided first: the error says so, and the queue refreshes so the card goes.
  */
 const DECIDED_ELSEWHERE = new Set(["CLUB_NOT_PENDING", "REVIVAL_NOT_PENDING"]);
+export const decidedElsewhere = (error: unknown) => error instanceof ApiError && DECIDED_ELSEWHERE.has(error.code ?? "");
 function refreshIfDecided(queryClient: ReturnType<typeof useQueryClient>) {
   return (error: unknown) => {
-    if (error instanceof ApiError && DECIDED_ELSEWHERE.has(error.code ?? "")) void queryClient.invalidateQueries({ queryKey: adminKeys.all() });
+    if (decidedElsewhere(error)) void queryClient.invalidateQueries({ queryKey: adminKeys.all() });
   };
+}
+
+/**
+ * P1736-1: where focus goes once a card another admin decided leaves: the next card's first action, or the queue's
+ * heading when it was the last.
+ */
+export function nextInQueue(cardId: string, headingId: string): HTMLElement | null {
+  let next = document.getElementById(cardId)?.nextElementSibling;
+  while (next && !next.querySelector("button")) next = next.nextElementSibling;
+  return next?.querySelector<HTMLElement>("button") ?? document.getElementById(headingId);
 }
 
 /** Query keys of the admin console (everything under ["admin"] is refreshed after an admin action). */
