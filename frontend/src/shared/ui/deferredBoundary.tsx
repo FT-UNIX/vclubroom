@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { toast } from "sonner";
-import { isStaleCodeError, noteStaleCode } from "@/shared/lib/appUpdate";
+import { isStaleCodeError, noteStaleCode, whyLoadFailed } from "@/shared/lib/appUpdate";
 
 /** A file that didn't load: stale after a deploy, or the network (offline, a dropped connection). */
 export function isLoadFailure(error: unknown): boolean {
@@ -14,9 +14,11 @@ export function isLoadFailure(error: unknown): boolean {
  * was: the error never reaches the route's error page.
  */
 export function sayLoadFailed(error: unknown) {
-  if (isStaleCodeError(error)) { noteStaleCode(); return; }
-  toast.error(typeof navigator !== "undefined" && navigator.onLine === false
-    ? "You're offline. Try again when you're back." : "Couldn't open this. Try again.");
+  // #1699: offline first, and stale only when the server's version really changed (whyLoadFailed)
+  void whyLoadFailed(error).then((why) => {
+    if (why === "stale") { noteStaleCode(); return; }
+    toast.error(why === "offline" ? "You're offline. Try again when you're back." : "Couldn't open this. Try again.");
+  });
 }
 
 /**

@@ -113,6 +113,41 @@ export function isStaleCodeError(error: unknown): boolean {
     || /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading (CSS )?chunk [\w-]+ failed|Unable to preload CSS/i.test(String(error));
 }
 
+/** Why an on-demand file didn't load (#1699): offline, a deploy replaced it (stale), or anything else. */
+export type LoadFailureKind = "offline" | "stale" | "other";
+
+let versionCheck = {
+  build: BUILD_VERSION,
+  // any API answer carries X-Clubroom-Version, a 401 too; /api/me is the lightest every tab already makes
+  ask: () => fetch("/api/me", { credentials: "same-origin", cache: "no-store" }),
+};
+
+/** For tests: this build's version and how the server's is asked for. */
+export function setVersionCheckForTests(next: Partial<typeof versionCheck>) {
+  versionCheck = { ...versionCheck, ...next };
+}
+
+const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+
+/**
+ * #1699 (SG-1, the design helper's Slow 3G pass): a failed load's words alone don't tell a deploy from the network.
+ * Chrome says the same offline and on a slow failure. So offline comes first; a load that looks stale is stale only
+ * when the server's version differs from this build's. A same version is an ordinary failure (Try again), and so is
+ * a check that can't be made. Development and test builds have no version to compare: the words decide there.
+ */
+export async function whyLoadFailed(error: unknown): Promise<LoadFailureKind> {
+  if (offline()) return "offline";
+  if (!isStaleCodeError(error)) return "other";
+  const mine = parse(versionCheck.build);
+  if (!mine) return "stale";
+  try {
+    const server = parse((await versionCheck.ask()).headers.get("X-Clubroom-Version"));
+    return server && server.join(".") !== mine.join(".") ? "stale" : "other";
+  } catch {
+    return offline() ? "offline" : "other";
+  }
+}
+
 /** Reload is for this release: remembered, so older cached code after it doesn't bring the bar straight back. */
 export function rememberReloadFor() {
   try { if (latest) sessionStorage.setItem(RELOADED_FOR, JSON.stringify({ version: latest.join("."), at: Date.now() })); } catch { /* no storage: it may show again */ }
