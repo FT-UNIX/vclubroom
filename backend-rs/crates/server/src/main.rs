@@ -39,12 +39,58 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+        // #1486: `admin leaked-invites [--revoke]`, beside #1338's `admin reset-two-factor <login>` (one shape for
+        // deploy/clubroom)
+        Some("admin") => match args.collect::<Vec<_>>().as_slice() {
+            [command] if command == "leaked-invites" => leaked_invites(false),
+            [command, flag] if command == "leaked-invites" && flag == "--revoke" => leaked_invites(true),
+            _ => {
+                eprintln!("usage: `admin leaked-invites [--revoke]`");
+                ExitCode::from(2)
+            }
+        },
         Some("strip-metadata") => strip_metadata(),
         Some(other) => {
             eprintln!(
-                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, or `strip-metadata`"
+                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, `strip-metadata`, or \
+                 `admin leaked-invites [--revoke]`"
             );
             ExitCode::from(2)
+        }
+    }
+}
+
+/// #1486's one-off (SI-3), run by an admin: reports the invite links whose tokens help requests stored in their page
+/// address, and with `--revoke` turns the live ones off. Reporting changes nothing; revoking needs the owner's word.
+fn leaked_invites(revoke: bool) -> ExitCode {
+    let var = |k: &str| std::env::var(k).ok();
+    let work = async {
+        let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
+        let pool = platform::db::connect_lazy(&db);
+        admin::leaked_invites::run(&pool, revoke, time::OffsetDateTime::now_utc()).await.map_err(|e| e.to_string())
+    };
+    let result = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime.block_on(work),
+        Err(error) => Err(format!("couldn't start the runtime: {error}")),
+    };
+    match result {
+        Ok(found) => {
+            println!(
+                "help requests with an invite token in their page: {}; links still working: {}; turned off now: {}; \
+                 with another token= (sign-in or reset codes, short-lived): {}",
+                found.tickets_with_invites, found.live_links, found.revoked, found.tickets_with_other_tokens
+            );
+            if !revoke && found.live_links > 0 {
+                println!(
+                    "nothing changed: run `admin leaked-invites --revoke` to turn off the {} working links",
+                    found.live_links
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("stopped: {error}");
+            ExitCode::FAILURE
         }
     }
 }

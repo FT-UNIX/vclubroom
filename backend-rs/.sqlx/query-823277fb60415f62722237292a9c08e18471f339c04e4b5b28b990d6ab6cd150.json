@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE membership.invite_links SET revoked_at = $2, revoked_by_clubroom = true WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "823277fb60415f62722237292a9c08e18471f339c04e4b5b28b990d6ab6cd150"
+}
