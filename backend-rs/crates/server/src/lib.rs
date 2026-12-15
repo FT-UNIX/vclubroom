@@ -3,6 +3,7 @@
 
 pub mod events;
 pub mod healthcheck;
+pub mod live;
 pub mod roles;
 mod routes;
 

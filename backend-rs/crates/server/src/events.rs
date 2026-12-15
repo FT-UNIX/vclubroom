@@ -36,6 +36,13 @@ fn payload<T: DeserializeOwned>(delivery: &Delivery) -> Result<T, Failure> {
     serde_json::from_value(delivery.payload.clone()).map_err(|e| Failure::Dead(format!("not a {}: {e}", delivery.kind)))
 }
 
+/// Who an `identity.signed_out` is about (the rest is the push service's).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SignedOut {
+    user_id: uuid::Uuid,
+}
+
 /// A database error: the row is tried again later.
 #[allow(clippy::needless_pass_by_value)] // for map_err
 fn retry(e: sqlx::Error) -> Failure {
@@ -128,8 +135,15 @@ impl Handlers {
                 handled
             }
             // Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes.
+            // ... and their sockets close (#598 F5): each gateway asks that person's sessions at once. A lost notice
+            // only waits for the gateways' 10 s sweep.
             notify::push::SIGNED_OUT => {
-                notify::push::signed_out(&self.pool, &payload(&delivery)?).await.map(|_| ()).map_err(retry)
+                notify::push::signed_out(&self.pool, &payload(&delivery)?).await.map_err(retry)?;
+                let SignedOut { user_id } = payload(&delivery)?;
+                if let Err(e) = gateway::server::tell_signed_out(&mut redis, user_id).await {
+                    tracing::warn!(error = %e, "couldn't tell the gateways who signed out; their sweep will find it");
+                }
+                Ok(())
             }
             // #597 C1: a login Rust turned over keeps its pushes, under the Rust session's name
             notify::push::SESSION_CONVERTED => {

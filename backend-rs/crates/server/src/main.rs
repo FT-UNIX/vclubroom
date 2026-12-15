@@ -119,6 +119,7 @@ async fn run(roles: Roles) -> Result<(), String> {
         .map_err(|e| format!("bad Redis settings: {e}"))?;
     let me = platform::heartbeat::Me::from_vars(var, roles.names());
     let signals = me.signals.clone();
+    let gateway_signals = signals.clone();
     tasks.spawn(platform::heartbeat::beat_periodically(heartbeat_redis, me, stopped(stopping.clone())));
     if roles.has(Role::Media) {
         let objects = state.objects.clone().ok_or("the media role has no object store")?;
@@ -151,18 +152,62 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
         tracing::info!("worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders");
     }
+    // The gateway role (#598 F5): /ws, the realtime channel's pushes and the sweep of the sockets' sessions.
+    let live = if roles.has(Role::Gateway) {
+        Some(spawn_gateway(&mut tasks, &pool, &redis_config, &state.public_url, var, gateway_signals, &stopping)?)
+    } else {
+        None
+    };
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
-    axum::serve(listener, router(state, &roles).into_make_service_with_connect_info::<std::net::SocketAddr>())
-        .with_graceful_shutdown(async move {
-            shutdown().await;
-            let _ = stop.send(true);
-        })
-        .await
-        .map_err(|e| format!("server error: {e}"))?;
+    axum::serve(
+        listener,
+        router(state, &roles, live.as_ref()).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        shutdown().await;
+        let _ = stop.send(true);
+    })
+    .await
+    .map_err(|e| format!("server error: {e}"))?;
     let _ = tokio::time::timeout(Duration::from_secs(10), tasks.join_all()).await;
     pool.close().await;
     tracing::info!("stopped");
     Ok(())
+}
+
+/// The gateway role's tasks (#598 F5): the realtime channel's pushes to sockets and the sweep of their sessions. The
+/// gateway it gives back serves `/ws`.
+fn spawn_gateway(
+    tasks: &mut tokio::task::JoinSet<()>,
+    pool: &platform::db::PgPool,
+    redis_config: &platform::kv::RedisConfig,
+    public_url: &str,
+    var: impl Fn(&str) -> Option<String>,
+    signals: platform::heartbeat::Signals,
+    stopping: &tokio::sync::watch::Receiver<bool>,
+) -> Result<gateway::server::Gateway, String> {
+    let stopped = || {
+        let mut rx = stopping.clone();
+        async move {
+            let _ = rx.wait_for(|s| *s).await;
+        }
+    };
+    let config = gateway::server::Config {
+        public_url: public_url.to_owned(),
+        recheck: Duration::from_secs(10), // Java's app.realtime.access-recheck-interval (PT10S; no deployment sets it)
+        instance: var("HOSTNAME").unwrap_or_default(),
+        session_check: gateway::server::SESSION_CHECK,
+    };
+    let redis = platform::kv::connect_lazy(redis_config, Duration::from_secs(2))
+        .map_err(|e| format!("bad Redis settings: {e}"))?;
+    let sessions = server::live::IdentitySessions { redis };
+    let live = gateway::server::Gateway::new(pool.clone(), config, std::sync::Arc::new(sessions));
+    let channel = platform::realtime::channel_from_vars(&var);
+    let listening = live.clone().listen(&redis_config.url(), channel, stopped());
+    tasks.spawn(listening.map_err(|e| format!("bad Redis settings: {e}"))?);
+    tasks.spawn(live.clone().sweep_periodically(signals, stopped()));
+    tracing::info!("gateway: /ws, the realtime channel's pushes and the sockets' session sweep");
+    Ok(live)
 }
 
 /// The media role's tasks: the only backend-rs role with a way out to the internet (ARCHITECTURE.md §15).
