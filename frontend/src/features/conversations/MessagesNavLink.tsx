@@ -1,7 +1,7 @@
 import { NavLink } from "@/shared/navigation";
 import { unreadConversations } from "@/shared/lib/countNames";
 import { cn } from "@/shared/lib/utils";
-import { CountBadge } from "@/shared/ui/CountBadge";
+import { BadgeSlot, CountBadge } from "@/shared/ui/CountBadge";
 import { useConversationsLive, useUnreadConversations } from "./api";
 
 /**
@@ -19,7 +19,7 @@ export function MessagesNavLink({ className, live = true }: {
     <NavLink to="/messages" className={(state) => cn(className(state), "inline-flex items-center gap-1")}
              aria-label={unread > 0 ? `Messages, ${unreadConversations(unread)}` : undefined}>
       Messages
-      <CountBadge count={unread} />{/* E58-S06: the shared badge, as in the list */}
+      <BadgeSlot><CountBadge count={unread} /></BadgeSlot>{/* E58-S06: the shared badge, as in the list */}
     </NavLink>
   );
 }

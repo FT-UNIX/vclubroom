@@ -47,7 +47,7 @@ export function PictureCropDialog({ file, onCancel, onSave, saving }: {
   const scale = Math.max(frame / w, frame / h) * crop.zoom;
 
   function save() {
-    if (!image) return;
+    if (!image || saving) return;
     const canvas = document.createElement("canvas");
     canvas.width = OUTPUT;
     canvas.height = OUTPUT;
@@ -95,7 +95,7 @@ export function PictureCropDialog({ file, onCancel, onSave, saving }: {
         )}
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>Cancel</Button>
-          <Button type="button" onClick={save} disabled={!image || saving}>{saving ? "Saving…" : "Save"}</Button>
+          <Button type="button" onClick={save} disabled={!image} busy={saving}>{saving ? "Saving…" : "Save"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

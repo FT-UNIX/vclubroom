@@ -1,4 +1,5 @@
 import { PlusIcon, RefreshCwIcon, UsersIcon, XIcon } from "lucide-react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { toastError } from "@/shared/ui/toastError";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,7 +14,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { Field, FieldLabel } from "@/shared/ui/field";
+import { Field, FieldError, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -145,13 +146,20 @@ export function CampusGroupsPage() {
         const [name, setName] = useState(group?.name ?? "");
         const [description, setDescription] = useState(group?.description ?? "");
         const [noName, setNoName] = useState(false);                     // #1702 (PT-30): said at the field
+        // #1704, #1674 (RG-1): what the server refuses is said at its field, never "Someone changed this"
+        const failures = useFieldFailures({
+          words: { name: { required: "Give the group a name.", tooLong: "Use 80 characters or fewer." }, description: { tooLong: "Use 500 characters or fewer." } },
+          codes: { GROUP_NAME_TAKEN: ["name", "There's already a group with this name."] },
+          ids: { name: "campus-group-name", description: "campus-group-description" },
+        });
+        const nameError = noName ? "Give the group a name." : failures.errors.name;
 
         function onSave() {
           if (save.isPending) return;
           if (!name.trim()) { setNoName(true); document.getElementById("campus-group-name")?.focus(); return; }
           save.mutate({ groupId: group?.id, name: name.trim(), description: description.trim() }, {
             onSuccess: () => onClose(),
-            onError: (error) => toastError(error, "save the group"),
+            onError: (error) => { if (!failures.show(error)) toastError(error, "save the group"); },
           });
         }
 
@@ -164,13 +172,14 @@ export function CampusGroupsPage() {
         </DialogHeader>
         <Field>
         <FieldLabel htmlFor="campus-group-name">Name</FieldLabel>
-          <Input id="campus-group-name" maxLength={80} value={name} onChange={(e) => { setName(e.target.value); setNoName(false); }} placeholder="Tutors"
-                 aria-invalid={noName || undefined} aria-describedby={noName ? "campus-group-name-error" : undefined} />
-          {noName && <p id="campus-group-name-error" className="text-xs font-medium text-destructive-ink">Give the group a name.</p>}
+          <Input id="campus-group-name" maxLength={80} value={name} onChange={(e) => { setName(e.target.value); setNoName(false); failures.clear("name"); }} placeholder="Tutors"
+                 aria-invalid={!!nameError || undefined} aria-describedby={nameError ? "campus-group-name-error" : undefined} />
+          {nameError && <p id="campus-group-name-error" className="text-xs font-medium text-destructive-ink">{nameError}</p>}
         </Field>
         <Field>
         <FieldLabel htmlFor="campus-group-description">Description (optional)</FieldLabel>
-          <Input id="campus-group-description" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <Input id="campus-group-description" maxLength={500} value={description} onChange={(e) => { setDescription(e.target.value); failures.clear("description"); }} />
+          {failures.errors.description && <FieldError>{failures.errors.description}</FieldError>}
         </Field>
         <DialogFooter>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>

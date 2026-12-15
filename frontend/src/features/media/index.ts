@@ -3,5 +3,6 @@ export { MediaPicker } from "./MediaPickerOnDemand";   // #1692: the real one lo
 export { useChatAttachments } from "./ChatAttachments";
 export { type MediaItem, MediaView } from "./MediaView";
 export { MediaGallery, usePostViewer } from "./MediaGallery";
+export { MediaGallery as LazyMediaGallery } from "./LazyMediaGallery";   // Community's post card: on demand
 export { isAborted, type MediaPurpose, uploadMedia, UploadTooLarge } from "./uploadMedia";
 export { fileProblem, IMAGE_ACCEPT, PICTURE_HINT, tooBig } from "./limits";

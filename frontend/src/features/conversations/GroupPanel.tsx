@@ -1,4 +1,5 @@
 import { UsersIcon } from "lucide-react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { type ReactNode, useState } from "react";
 import { useNavigate } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -36,6 +37,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const [title, setTitle] = useState(conversation.title ?? "");
   const [description, setDescription] = useState(conversation.description ?? "");
   const [long, setLong] = useState(false);                 // FM-1: tried to save a description over the limit
+  const descriptionLong = long && textLength(description) > 200;
   const [pickerKey, setPickerKey] = useState(0);
   const act = useGroupAction(id);
   const undo = useUndoable();                        // DC-1: removing a person or the picture goes at once, with Undo
@@ -46,8 +48,18 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const inIt = new Set([...(conversation.people ?? []), ...invited].map((p) => p.id));
   const addable = (Array.isArray(friends) ? friends : []).filter((f) => f.person?.id && !inIt.has(f.person.id));
   const creator = !!meId && conversation.createdBy === meId;
+  // #1704 (PT-31): a name or description the server finds too long is said at its field, keeping the text
+  const failures = useFieldFailures({
+    words: { title: { tooLong: "Use 80 characters or fewer." }, description: { tooLong: "Use 200 characters or fewer." } },
+    codes: {
+      CONVERSATION_TITLE_INVALID: ["title", "Use 80 characters or fewer."],
+      CONVERSATION_DESCRIPTION_INVALID: ["description", "Use 200 characters or fewer."],
+    },
+    ids: { title: "group-title", description: "group-description" },
+  });
+  const descriptionError = descriptionLong ? overLimitError(textLength(description), 200) : failures.errors.description;
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
-    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toastError(e, "change the group") });
+    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => { if (!failures.show(e)) toastError(e, "change the group"); } });
   // PF-1/PF-2 (#1203): someone who left is invited, not added. F357-5: a refusal by its code (failure-copy.md), never
   // the reason; F357-6: an invitation reads as a first one ("invited back" waits for the server to say it's a rejoin)
   // GC-2 (#1702, PT-30): only the action that runs is busy; the other buttons wait (aria-disabled), keeping focus
@@ -75,10 +87,13 @@ export function GroupPanel({ conversation, meId, trigger }: {
             <DialogDescription>Everyone in it sees changes here. New people see the conversation from when they're added.</DialogDescription>
           </DialogHeader>
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!act.isPending) run({ kind: "rename", title }, "Group renamed."); }}>
-            <Input aria-label="Group name" placeholder="Group name" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
+            <Input id="group-title" aria-label="Group name" placeholder="Group name" maxLength={80} value={title}
+                   onChange={(e) => { setTitle(e.target.value); failures.clear("title"); }}
+                   aria-invalid={!!failures.errors.title || undefined} aria-describedby={failures.errors.title ? "group-title-error" : undefined} />
             <Button type="submit" variant="outline" disabled={title === (conversation.title ?? "")} busy={running("rename")}
                     aria-disabled={(act.isPending && !running("rename")) || undefined}>Rename</Button>
           </form>
+          {failures.errors.title && <p id="group-title-error" className="-mt-2 text-xs font-medium text-destructive-ink">{failures.errors.title}</p>}
           <form className="space-y-2" onSubmit={(e) => {
             e.preventDefault();
             if (textLength(description) > 200) { setLong(true); document.getElementById("group-description")?.focus(); return; }   // FM-1
@@ -86,10 +101,10 @@ export function GroupPanel({ conversation, meId, trigger }: {
           }}>
             {/* FM-1 (#1355): no maxLength, so a pasted description isn't cut; the shared counter replaces the old n/200 */}
             <Textarea id="group-description" aria-label="Description" placeholder="What's this group for?" rows={2} className="resize-none"
-                      value={description} onChange={(e) => setDescription(e.target.value)}
-                      aria-invalid={(long && textLength(description) > 200) || undefined}
-                      aria-describedby={[counterShown(textLength(description), 200) && "group-description-count", long && textLength(description) > 200 && "group-description-error"].filter(Boolean).join(" ") || undefined} />
-            {long && textLength(description) > 200 && <span id="group-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 200)}</span>}
+                      value={description} onChange={(e) => { setDescription(e.target.value); failures.clear("description"); }}
+                      aria-invalid={!!descriptionError || undefined}
+                      aria-describedby={[counterShown(textLength(description), 200) && "group-description-count", descriptionError && "group-description-error"].filter(Boolean).join(" ") || undefined} />
+            {descriptionError && <span id="group-description-error" className="text-xs font-medium text-destructive-ink">{descriptionError}</span>}
             <div className="flex items-center justify-between gap-2">
               <CharacterCount id="group-description-count" length={textLength(description)} limit={200} />
               <Button type="submit" variant="outline" size="sm" className="ml-auto" disabled={description === (conversation.description ?? "")}

@@ -73,7 +73,9 @@ export async function proxy(request: NextRequest) {
     to.pathname = moved;
     return NextResponse.redirect(to, 308);
   }
-  const missing = club !== undefined && document && !(await clubExists(decodeURIComponent(club), visitor));
+  // #717: a malformed escape (/clubs/%E0%A4%A/about) is no club: a 404, never a URIError's 500
+  const clubName = club === undefined ? undefined : decoded(club);
+  const missing = club !== undefined && document && (clubName === undefined || !(await clubExists(clubName, visitor)));
   // A member on an admin page: the layout's forbidden() answers 403 only if the head waits for it (E43-S07, #715)
   const refused = !missing && document && ADMIN_PATH.test(pathname) && (await refusedAdmin(request.headers.get("cookie") ?? "", visitor));
   // A club id not known yet: the layout finds its address and redirects, with a 308 if the head waits for it
@@ -89,8 +91,12 @@ export async function proxy(request: NextRequest) {
 /** The club address under /c/, decoded; undefined when it isn't one or is malformed. */
 function clubAddress(pathname: string): string | undefined {
   const slug = CLUB_PAGES.exec(pathname)?.[1];
-  if (!slug) return undefined;
-  try { return decodeURIComponent(slug); } catch { return undefined; }
+  return slug ? decoded(slug) : undefined;
+}
+
+/** A path segment decoded; undefined when its escapes are malformed. */
+function decoded(segment: string): string | undefined {
+  try { return decodeURIComponent(segment); } catch { return undefined; }
 }
 
 /**
