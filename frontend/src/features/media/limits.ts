@@ -45,3 +45,6 @@ export function problemWith(file: File, picturesOnly: boolean): string | null {
  * that mocks the feature with this module's exports gets it too.
  */
 export const fileProblem = problemWith;
+
+/** Purposes that take pictures only, whatever else uploads allow (a club's avatar, an event's cover, …). */
+export const IMAGE_ONLY = ["CLUB_AVATAR", "CLUB_BANNER", "EVENT_COVER", "PROFILE_BANNER", "GROUP_PICTURE", "EMOJI"] as string[];
