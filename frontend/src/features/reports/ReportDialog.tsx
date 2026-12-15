@@ -1,4 +1,5 @@
 import { ExternalLinkIcon } from "lucide-react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
@@ -29,6 +30,7 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
   const [noReason, setNoReason] = useState(false);
   const reasons = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);                 // FM-1: tried to send a text over the limit
+  useUnsaved("report", !!(reason || details.trim()));     // EF-1c (#1582): Log in opens in a new tab while it's filled in
   const file = useFileReport();
   const what = WHAT[targetType];
   // PT-33 (#1638): a reason picked or details typed aren't lost without asking

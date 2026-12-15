@@ -11,7 +11,7 @@ import { formatDateTime, formatRelative, formatTime } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
-import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPost, useRemovePost, useRestorePost, usePinToProfile, useRepost } from "./api";
+import { type CommunityPost, useCommunityModeration, useDeletePost, useMyPinnedPostId, useReactToPost, useRemovePost, useRestorePost, usePinToProfile, useRepost } from "./api";
 import { CommunityComposer, communityDraft } from "./CommunityComposer";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { EmojiText } from "@/shared/ui/customEmoji";
@@ -46,6 +46,8 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   const post = item.repostOf && !item.deleted ? item.repostOf : item;
   const repost = useRepost();
   const pin = usePinToProfile();
+  const { data: me } = useMe();
+  const pinned = useMyPinnedPostId(post.mine ? me?.id : undefined) === post.id;
   const [quoting, setQuoting] = useState(false);
   const quoteButton = useRef<HTMLButtonElement>(null);                // PT-6: Cancel gives focus back to Quote
   const remove = useDeletePost();
@@ -53,7 +55,6 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   const restore = useRestorePost();
   const react = useReactToPost();
   const { data: moderation } = useCommunityModeration();
-  const { data: me } = useMe();
   const [removing, setRemoving] = useState(false);                 // MO-14: why, before it goes
   const [restoring, setRestoring] = useState(false);
   const undo = useUndoable();                                   // E57-S03: your own post goes at once, with Undo
@@ -110,8 +111,14 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           </>
         )}
         {post.mine && !post.rootId && (
-          <Button variant="ghost" size="sm" aria-label="Pin to my profile" aria-disabled={pin.isPending || undefined}
-                  onClick={() => { if (!pin.isPending) pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile."), onError: (e) => toastError(e, "pin the post") }); }}>
+          // #1146 (R3B-18): a toggle that shows its state, so a pinned post can be unpinned here too
+          <Button variant="ghost" size="sm" aria-label={pinned ? "Unpin" : "Pin"} aria-pressed={pinned} aria-disabled={pin.isPending || undefined}
+                  title={pinned ? "Unpin from my profile" : "Pin to my profile"} className={pinned ? "text-primary" : undefined}
+                  onClick={() => {
+                    if (pin.isPending) return;
+                    if (pinned) pin.mutate(null, { onSuccess: () => toast.success("Post unpinned."), onError: (e) => toastError(e, "unpin the post") });
+                    else pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile."), onError: (e) => toastError(e, "pin the post") });
+                  }}>
             <PinIcon aria-hidden="true" className="size-3.5" />
           </Button>
         )}

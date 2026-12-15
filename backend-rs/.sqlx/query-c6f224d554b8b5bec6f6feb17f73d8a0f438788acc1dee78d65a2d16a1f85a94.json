@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO social.friendships (user_a, user_b, since) VALUES (least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3)\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6f224d554b8b5bec6f6feb17f73d8a0f438788acc1dee78d65a2d16a1f85a94"
+}

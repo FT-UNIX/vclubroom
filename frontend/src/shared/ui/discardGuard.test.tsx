@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TestRouter } from "@/shared/navigation/testing";
 import { AppDialog } from "@/features/developer/AppDialog";
 import { CreateTokenDialog } from "@/features/developer/CreateTokenDialog";
-import { RevivalDialog } from "@/features/clubs/RevivalDialog";
+import { RevivalDialog } from "@/features/clubs/LazyRevivalDialog";
 import { BusyDateDialog } from "@/features/presence/BusyDateDialog";
 import { CustomStatusDialog } from "@/features/presence/CustomStatusDialog";
 import { ReportDialog } from "@/features/reports/ReportDialog";

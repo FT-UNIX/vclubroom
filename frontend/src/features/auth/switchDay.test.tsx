@@ -29,7 +29,7 @@ describe("switch day, client side (#1611)", () => {
 
   it("an open tab's banner says the same as Log in will (SWW-3)", () => {
     markSessionEnded("update");
-    render(<TestRouter><SessionEndedBanner /></TestRouter>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><SessionEndedBanner /></TestRouter></QueryClientProvider>);
     expect(screen.getByRole("alert").textContent).toContain("We've updated Clubroom. Log in again to carry on.");
   });
 });

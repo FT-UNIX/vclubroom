@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT CASE WHEN user_a = $1 THEN user_b ELSE user_a END AS \"person!\", since\n           FROM social.friendships WHERE user_a = $1 OR user_b = $1 ORDER BY since DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "social.friendships",
+            "name": "since"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "92893c46550385744a8ec65503d34a20bab1072705b01a7c5d937341a91d4058"
+}

@@ -1,0 +1,4 @@
+# #598: until this date (YYYY-MM-DD, UTC, inclusive), new migrations are expand-only, so a rollback to a release that
+# still runs Java finds the schema it maps (.github/scripts/check-expand-only.py). `open` keeps the rule on with no end
+# date. Set it when Java is switched off: the cutover plus the bridge week (U-321). Contract migrations wait for it.
+open
