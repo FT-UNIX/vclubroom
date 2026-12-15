@@ -80,6 +80,35 @@
       },
       "accepted": false,
       "why": "authTime"
+    },
+    {
+      "now": "2026-12-25T10:00:00.000Z",
+      "change": {
+        "started": "2026-11-10T10:00:00.000Z"
+      },
+      "accepted": false,
+      "why": "absolute",
+      "note": "a start 45 days back, and no clockFrom: past started + absolute"
+    },
+    {
+      "now": "2026-12-25T10:00:00.000Z",
+      "change": {
+        "started": "2026-11-10T10:00:00.000Z",
+        "clockFrom": "2026-12-20T10:00:00.000Z"
+      },
+      "accepted": true,
+      "ttlMillis": 777600000,
+      "note": "#618: a login carried over from 1.4.3 counts its 14 days from clockFrom, not its start"
+    },
+    {
+      "now": "2027-01-03T10:00:00.000Z",
+      "change": {
+        "started": "2026-11-10T10:00:00.000Z",
+        "clockFrom": "2026-12-20T10:00:00.000Z"
+      },
+      "accepted": false,
+      "why": "absolute",
+      "note": "#618: and ends at clockFrom + absolute"
     }
   ]
 }
