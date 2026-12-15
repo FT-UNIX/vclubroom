@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"files!\", COALESCE(sum(size_bytes), 0)::bigint AS \"bytes!\" FROM media.media_objects\n           WHERE owner_id = $1 AND status = 'PENDING' AND created_at > $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "files!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "4cd4b222de5911c1dd938abcfe4c913e52fdfa75b416e5770d69cc8afb4d0d87"
+}

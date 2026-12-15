@@ -1,6 +1,6 @@
 import { CrownIcon, LockIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useOutletContext, useSearchParams } from "@/shared/navigation";
+import { Link, useNavigate, useOutletContext, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { formatDate } from "@/shared/lib/dates";
@@ -61,14 +61,22 @@ function Owners({ owners }: { owners: UserSummary[] }) {
       <CardContent>
         <ul className="space-y-2">
           {owners.map((owner) => (
-            <li key={owner.id} className="flex items-center gap-3 text-sm">
+            // OW-4 (LY-9): the row wraps on a phone; @login goes to its own line below the name
+            <li key={owner.id} className="flex min-w-0 items-center gap-3 text-sm">
               <ClubAvatar name={owner.displayName ?? ""} url={owner.avatarUrl} size="sm" />
-              <span className="font-medium">{owner.displayName}</span>
-              <span className="text-muted-foreground">@{owner.login}</span>
-              {owner.id === me?.id && <Badge variant="secondary">You</Badge>}
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+                <span className="font-medium break-words">{owner.displayName}</span>
+                {owner.id === me?.id && <Badge variant="secondary">You</Badge>}
+                <span className="basis-full break-all text-muted-foreground sm:basis-auto">@{owner.login}</span>
+              </span>
             </li>
           ))}
         </ul>
+        {/* OW-6 (CM2-3, U-143 A): owners can't remove each other */}
+        <p className="mt-3 text-xs text-muted-foreground">
+          Owners can't remove each other. Ask Clubroom admins.{" "}
+          <Link to="/support/new" className="font-medium text-link underline-offset-4 hover:underline">Help &amp; feedback</Link>
+        </p>
       </CardContent>
     </Card>
   );
@@ -77,6 +85,7 @@ function Owners({ owners }: { owners: UserSummary[] }) {
 function InviteOwner({ clubId }: { clubId: string }) {
   const invite = useInviteOwner(clubId);
   const [invitee, setInvitee] = useState<UserSummary | null>(null);
+  const [nobody, setNobody] = useState(false);
   // MS-14 (#1070): FC-8's "didn't answer in 7 days" notice lands ready to invite again: the member search, focused
   const [params, setParams] = useSearchParams();
   const card = useRef<HTMLDivElement>(null);
@@ -87,7 +96,12 @@ function InviteOwner({ clubId }: { clubId: string }) {
   }, [params, setParams]);
 
   function send(transfer: boolean) {
-    if (!invitee?.id) return;
+    if (invite.isPending) return;
+    if (!invitee?.id) {                                              // OW-2 (PT-30): say why, at the picker
+      setNobody(true);
+      document.getElementById("owner-invitee")?.focus();
+      return;
+    }
     invite.mutate({ inviteeId: invitee.id, transfer }, {
       onSuccess: () => {
         toast.success(`Invitation sent to ${isolate(invitee.displayName)}.`);
@@ -106,10 +120,11 @@ function InviteOwner({ clubId }: { clubId: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <UserPicker value={invitee} onChange={setInvitee} label="Search members" clubId={clubId} />
+        <UserPicker id="owner-invitee" value={invitee} onChange={(user) => { setInvitee(user); setNobody(false); }} label="Search members" clubId={clubId}
+                    error={nobody && !invitee ? "Choose someone first." : null} />
         <div className="flex flex-wrap gap-2">
-          <Button disabled={!invitee || invite.isPending} onClick={() => send(false)}>Invite as co-owner</Button>
-          <Button variant="outline" disabled={!invitee || invite.isPending} onClick={() => send(true)}>Transfer ownership</Button>
+          <Button aria-disabled={invite.isPending || undefined} onClick={() => send(false)}>Invite as co-owner</Button>
+          <Button variant="outline" aria-disabled={invite.isPending || undefined} onClick={() => send(true)}>Transfer ownership</Button>
         </div>
         <p className="text-xs text-muted-foreground">
           Transfer: they become an owner when they accept, and you step down at the same moment.
@@ -143,11 +158,11 @@ function PendingInvitations({ clubId }: { clubId: string }) {
                 className="ml-auto"
                 disabled={revoke.isPending}
                 onClick={() => revoke.mutate(invitation.id ?? "", {
-                  onSuccess: () => toast.success("Invitation revoked."),
+                  onSuccess: () => toast.success("Invitation withdrawn."),                // OW-1: Revoke is for tokens
                   onError: (error) => toastError(error, "withdraw the invitation"),
                 })}
               >
-                Revoke
+                Withdraw
               </Button>
             </li>
           ))}
@@ -165,7 +180,7 @@ function StepDown({ club, lastOwner }: { club: { id: string; slug: string; name:
   async function confirm() {
     // errors: the ConfirmDialog shows them, e.g. LAST_OWNER if the other owner stepped down first
     await stepDown.mutateAsync(undefined);
-    toast.success(`You are no longer an owner of ${isolate(club.name)}.`);
+    toast.success(`You're no longer an owner of ${isolate(club.name)}.`);
     void navigate(`/c/${club.slug}`);
   }
 
@@ -175,7 +190,7 @@ function StepDown({ club, lastOwner }: { club: { id: string; slug: string; name:
         <CardTitle>Step down</CardTitle>
         <CardDescription>
           {lastOwner
-            ? "You are the only owner. Invite a co-owner or transfer ownership first: a club cannot be left without an owner."
+            ? "You're the only owner. Invite a co-owner or transfer ownership first, so the club keeps an owner."
             : "You stay a member, without the owner's permissions."}
         </CardDescription>
       </CardHeader>

@@ -66,7 +66,7 @@ const FOLLOWS_KEPT = false;
 export function NewTicketPage() {
   const [params] = useSearchParams();
   const from = appPath(params.get("from"));
-  // "Ask a new question" on a closed request (HR-7): the new one follows it
+  // "New request" on a closed request (HR-7): the new one follows it
   const follows = Number(params.get("follows")) || undefined;
   const navigate = useNavigate();
   const submit = useSubmitTicket();

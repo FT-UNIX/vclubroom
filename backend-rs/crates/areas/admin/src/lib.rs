@@ -3,4 +3,7 @@
 
 pub mod audit;
 pub mod audit_log;
+pub mod campus_groups;
 pub mod needs_you;
+
+pub use campus_groups::routes;

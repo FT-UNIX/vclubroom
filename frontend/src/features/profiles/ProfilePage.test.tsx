@@ -61,7 +61,7 @@ describe("ProfilePage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "More for Ada Lopes" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Block Ada Lopes" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/They aren't told/)).toBeTruthy();
+    expect(within(dialog).getByText(/You'll stop being friends and stop following each other\./)).toBeTruthy();   // PB-1
     fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/blocks/{userId}", { params: { path: { userId: "u1" } } }));
   });
