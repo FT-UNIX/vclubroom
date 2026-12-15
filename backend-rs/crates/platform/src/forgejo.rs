@@ -37,11 +37,18 @@ impl Error {
 }
 
 /// The tracker's API at `<url>/api/v1`, as one account.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Forgejo {
     http: reqwest::Client,
     api: String,
     authorization: String,
+}
+
+impl std::fmt::Debug for Forgejo {
+    /// Never the token: a log of the client says where it goes, not as whom.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Forgejo").field("api", &self.api).field("authorization", &"<redacted>").finish_non_exhaustive()
+    }
 }
 
 impl Forgejo {
@@ -170,5 +177,7 @@ mod tests {
         let f = Forgejo::new("http://forgejo:3000///", "secret").unwrap();
         assert_eq!(f.url("/user"), "http://forgejo:3000/api/v1/user");
         assert_eq!(f.authorization, "token secret");
+        let shown = format!("{f:?}");
+        assert!(shown.contains("<redacted>") && !shown.contains("secret"), "{shown}");
     }
 }

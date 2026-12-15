@@ -301,6 +301,13 @@ struct Milestone {
     state: Option<String>,
 }
 
+/// #1486: the repository's visibility, as Forgejo answers `GET /repos/{repo}`.
+#[derive(Debug, Deserialize)]
+struct Visibility {
+    #[serde(default)]
+    private: bool,
+}
+
 #[derive(Debug, Deserialize)]
 struct Repository {
     #[serde(default)]
@@ -344,6 +351,8 @@ pub struct ForgejoTracker {
     bot: Mutex<Option<String>>,
     staff: Mutex<HashMap<String, (bool, OffsetDateTime)>>,
     staff_team: Mutex<Option<i64>>,
+    /// #1486: until when the repository is known to be private.
+    private_until: Mutex<Option<OffsetDateTime>>,
 }
 
 impl ForgejoTracker {
@@ -356,10 +365,32 @@ impl ForgejoTracker {
             bot: Mutex::new(None),
             staff: Mutex::new(HashMap::new()),
             staff_team: Mutex::new(None),
+            private_until: Mutex::new(None),
         }
     }
 
+    /// #1486 (SI-3): issues carry names, logins, browsers, pages and contact emails, so they go to a private
+    /// repository only. Asked at most hourly; a public one stops the run (retried later) and is logged as an error.
+    async fn require_private(&self) -> Result<(), TrackerError> {
+        let now = OffsetDateTime::now_utc();
+        if self.private_until.lock().expect("not poisoned").is_some_and(|until| now < until) {
+            return Ok(());
+        }
+        let visibility: Visibility = self.api.get(&self.repo).await?;
+        if !visibility.private {
+            tracing::error!(
+                "The support repository {REPOSITORY} is public: no ticket goes to it until it is private (#1486)"
+            );
+            return Err(TrackerError::down(format!(
+                "The support repository {REPOSITORY} is public, so no ticket goes to it."
+            )));
+        }
+        *self.private_until.lock().expect("not poisoned") = Some(now + time::Duration::hours(1));
+        Ok(())
+    }
+
     async fn create_issue(&self, issue: &NewIssue) -> Result<i32, TrackerError> {
+        self.require_private().await?;
         let marker = format!("<!-- vclubroom-ticket:{} -->", issue.ticket_id);
         if issue.retry {
             // The newest issues the bot created: a retry comes within the hour after its failed attempt.
@@ -391,6 +422,7 @@ impl ForgejoTracker {
         body: &str,
         retry: bool,
     ) -> Result<i64, TrackerError> {
+        self.require_private().await?;
         let marker = format!("<!-- vclubroom-message:{message} -->");
         let mut id = None;
         if retry {

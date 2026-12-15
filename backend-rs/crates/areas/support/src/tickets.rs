@@ -14,6 +14,7 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::issue_text::page_for_report;
 use crate::model::{Author, Status, TicketType, WorkState, reference};
 use crate::notices::{self, About};
 
@@ -209,7 +210,8 @@ pub fn trim(value: Option<&str>, max: usize) -> Option<String> {
 
 /// Only a page of this app ("/c/chess?tab=x"): anything else is dropped rather than passed on to the team.
 fn app_path(page_url: Option<&str>) -> Option<String> {
-    page_url.filter(|p| p.starts_with('/') && !p.starts_with("//")).and_then(|p| trim(Some(p), 500))
+    // #1486 (SI-3): never a token, whatever the client sent
+    page_url.filter(|p| p.starts_with('/') && !p.starts_with("//")).and_then(|p| trim(Some(&page_for_report(p)), 500))
 }
 
 /// Sends a ticket.
@@ -297,7 +299,7 @@ pub async fn mine(conn: &mut PgConnection, me: Uuid) -> Result<Vec<TicketView>, 
                 kind: TicketType::parse(&r.kind)?,
                 title: r.title,
                 description: r.description,
-                page_url: r.page_url,
+                page_url: r.page_url.as_deref().map(page_for_report), // #1486: older pages lose their keys too
                 status: Status::parse(&r.status)?,
                 created_at: r.created_at,
                 updated_at: r.updated_at,
@@ -326,7 +328,7 @@ async fn find(conn: &mut PgConnection, me: Uuid, number: i64) -> Result<(Uuid, T
         kind,
         title: r.title,
         description: r.description,
-        page_url: r.page_url,
+        page_url: r.page_url.as_deref().map(page_for_report), // #1486: older pages lose their keys too
         status,
         created_at: r.created_at,
         updated_at: r.updated_at,

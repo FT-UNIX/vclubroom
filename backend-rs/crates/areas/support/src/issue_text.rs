@@ -59,7 +59,7 @@ pub fn body(t: &Ticket<'_>, reporter: Option<&Reporter>, public_url: &str) -> St
         .map_or_else(|| "a deleted account".to_owned(), |p| format!("{} (`{}`)", escape(&p.display_name), p.login));
     let _ = write!(body, "**{r}** · {} · sent from the app by {who}\n\n", label(t.kind));
     if let Some(page) = t.page_url {
-        let _ = writeln!(body, "Page: {public_url}{}", url_safe(page));
+        let _ = writeln!(body, "Page: {public_url}{}", url_safe(&page_for_report(page)));
     }
     if let Some(agent) = t.user_agent {
         let _ = writeln!(body, "Browser: `{}`", one_line(&agent.replace('`', "'")));
@@ -75,6 +75,49 @@ pub fn body(t: &Ticket<'_>, reporter: Option<&Reporter>, public_url: &str) -> St
 pub fn reply(reporter: Option<&Reporter>, text: &str) -> String {
     let who = reporter.map_or_else(|| "The reporter".to_owned(), |p| escape(&p.display_name));
     format!("{who} replied in the app:\n\n{}", verbatim(text))
+}
+
+/// #1486 (SI-3): the query keys that say where on a page; every other one may be a key (`token=`, `code=`).
+const KEPT_KEYS: [&str; 2] = ["tab", "q"];
+
+/// #1486 (SI-3), as the app's `pageForReport` and Java's `IssueText.pageForReport`: the page without what makes its
+/// address a key. The path, an invite's token in it as "…", any other key-like segment as "…", and only the `tab` and
+/// `q` query keys; nothing after a #. Also applied to pages stored before, on their way out.
+#[must_use]
+pub fn page_for_report(page: &str) -> String {
+    let without_fragment = page.split('#').next().unwrap_or_default();
+    let (path, query) = match without_fragment.split_once('?') {
+        Some((path, query)) => (path, Some(query)),
+        None => (without_fragment, None),
+    };
+    let path = match path.strip_prefix("/invite/") {
+        Some(rest) if !rest.is_empty() && !rest.starts_with('/') => {
+            format!("/invite/…{}", rest.find('/').map_or("", |i| &rest[i..]))
+        }
+        _ => path.to_owned(),
+    };
+    // the code review: any other segment that looks like a key goes too
+    let path = path.split('/').map(|s| if looks_like_a_key(s) { "…" } else { s }).collect::<Vec<_>>().join("/");
+    let Some(query) = query else { return path };
+    let kept: Vec<&str> = KEPT_KEYS
+        .iter()
+        .flat_map(|key| query.split('&').filter(move |pair| pair.split('=').next() == Some(*key)))
+        .collect();
+    if kept.is_empty() { path } else { format!("{path}?{}", kept.join("&")) }
+}
+
+/// 22 or more URL-safe characters, and not an id (a UUID) or a word address (a lower-case slug like
+/// `robot-lab-and-friends`).
+fn looks_like_a_key(segment: &str) -> bool {
+    let url_safe = segment.len() >= 22 && segment.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    let uuid = segment.len() == 36
+        && segment
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| if [8, 13, 18, 23].contains(&i) { b == b'-' } else { b.is_ascii_hexdigit() });
+    let slug = segment.split('-').count() > 1
+        && segment.split('-').all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()));
+    url_safe && !uuid && !slug
 }
 
 /// The page the ticket is about, outside the fence: anything a URL path doesn't need (spaces, new lines, brackets,
@@ -161,6 +204,32 @@ mod tests {
             reporter_id: Some(uuid::Uuid::nil()),
             contact_email: None,
         }
+    }
+
+    /// #1486 (SI-3): the page never carries a working secret, whatever an older client or the API sends.
+    #[test]
+    fn the_page_loses_its_secrets() {
+        let cases = [
+            ("/invite/abc", "/invite/…"),
+            ("/invite/abc/accept?x=1", "/invite/…/accept"),
+            ("/reset-password?token=s3cret", "/reset-password"),
+            ("/sign-in-link?token=s3cret#more", "/sign-in-link"),
+            ("/c/chess?code=x&tab=posts&q=blitz#access_token=y", "/c/chess?tab=posts&q=blitz"),
+            ("/c/chess", "/c/chess"),
+            ("/reset/Xk3_pQ9vT2LmN8aB4cD6eF1g/done", "/reset/…/done"),
+            ("/posts/0193b2a4-5c6d-7e8f-9a0b-1c2d3e4f5a6b", "/posts/0193b2a4-5c6d-7e8f-9a0b-1c2d3e4f5a6b"),
+            ("/c/robot-lab-and-friends-of-lisbon", "/c/robot-lab-and-friends-of-lisbon"),
+            ("/invite/AbCdEfGhIjKlMnOpQrStUvWx?token=s3cret&tab=members#frag", "/invite/…?tab=members"),
+        ];
+        for (page, shown) in cases {
+            assert_eq!(page_for_report(page), shown, "{page}");
+        }
+        // a page stored before the fix is cleaned on its way out
+        let mut t = bug("It broke");
+        t.page_url = Some("/invite/abc?token=t");
+        let text = body(&t, None, "https://app.example");
+        assert!(text.contains("Page: https://app.example/invite/%E2%80%A6\n"), "{text}");
+        assert!(!text.contains("abc") && !text.contains("token"), "{text}");
     }
 
     #[test]

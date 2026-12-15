@@ -228,6 +228,8 @@ mod fake {
         pub removed_labels: Vec<(i64, i64)>,
         /// The next issue creation answers this status instead.
         pub fail_create: Vec<u16>,
+        /// #1486: the support repository is public.
+        pub public: bool,
         next_comment: i64,
     }
 
@@ -336,6 +338,9 @@ mod fake {
                 StatusCode::NO_CONTENT.into_response()
             }
             ("GET", ["repos", "vclubroom", "vclubroom", "issues"]) => list(w.work.clone()),
+            ("GET", ["repos", "vclubroom", "support"]) => {
+                axum::Json(json!({"full_name": "vclubroom/support", "private": !w.public})).into_response()
+            }
             _ => (StatusCode::NOT_FOUND, format!("the fake has no {method} {path}")).into_response(),
         }
     }
@@ -511,4 +516,47 @@ async fn a_refused_ticket_does_not_hold_the_others_back() {
     sync::send_tickets(&pool, &sync, t + Duration::minutes(2) + Duration::seconds(1)).await.unwrap();
     assert!(row(&pool, fourth.number).await.0.is_some());
     assert!(row(&pool, fifth.number).await.0.is_some());
+}
+
+/// #1486 (SI-3): a public support repository gets no ticket (names, logins, pages, emails); the run stops, to retry.
+#[tokio::test]
+async fn a_public_repository_gets_no_ticket() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let (sync, world) = tracker().await;
+    world.lock().unwrap().public = true;
+    let ana = identity::test_person(&pool, "support-public", None).await;
+    let t = now();
+    let view = submit(&pool, ana, TicketType::Bug, "Out in the open", t - Duration::minutes(5)).await;
+    sync::send_tickets(&pool, &sync, t).await.unwrap();
+    let (issue, _, attempts, error, refused) = row(&pool, view.number).await;
+    assert_eq!((issue, attempts, refused), (None, 1, false));
+    assert!(error.as_deref().is_some_and(|e| e.contains("is public")), "{error:?}");
+    assert_eq!(world.lock().unwrap().issues, Vec::<Value>::new(), "no issue goes to a public repository");
+}
+
+/// #1486 (SI-3): the page is stored without its keys, and one stored before the fix shows without them too.
+#[tokio::test]
+async fn a_tickets_page_never_shows_its_keys() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let ada = identity::test_person(&pool, "support-page-keys", None).await;
+    let mut asked = form(TicketType::Bug, "The invite didn't open");
+    asked.page_url = Some("/reset-password?token=s3cret&tab=a#more".to_owned());
+    let mut tx = pool.begin().await.unwrap();
+    let view = tickets::submit(&mut tx, ada, TicketType::Bug, &asked, now()).await.unwrap();
+    tx.commit().await.unwrap();
+    let stored: Option<String> = sqlx::query_scalar("SELECT page_url FROM support.tickets WHERE number = $1")
+        .bind(view.number)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored.as_deref(), Some("/reset-password?tab=a"));
+    sqlx::query("UPDATE support.tickets SET page_url = $1 WHERE number = $2")
+        .bind("/invite/AbCdEfGhIjKlMnOpQrStUvWx?token=s3cret&tab=members#frag")
+        .bind(view.number)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    let details = tickets::details(&mut c, ada, view.number).await.unwrap();
+    assert_eq!(details.ticket.page_url.as_deref(), Some("/invite/…?tab=members"));
 }
