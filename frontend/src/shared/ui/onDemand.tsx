@@ -1,0 +1,58 @@
+import { Component, type ComponentType, lazy, type ReactNode, Suspense, useState } from "react";
+import { noteStaleCode, whyLoadFailed } from "@/shared/lib/appUpdate";
+import { isLoadFailure } from "@/shared/lib/loadFailure";
+
+/**
+ * LZ-3, LZ-4, LZ-6 (#1697): a part whose code didn't load shows `failed` (nothing, by default) instead of taking the
+ * page or the app down. After a deploy (a stale file) the update bar offers the reload. Anything else thrown (a bug
+ * while rendering) goes on to the page's error boundary, as before.
+ */
+class LoadFailed extends Component<{ failed: ReactNode; children: ReactNode }, { error: unknown }> {
+  state: { error: unknown } = { error: null };
+  static getDerivedStateFromError(error: unknown) { return { error }; }
+  componentDidCatch(error: unknown) {
+    if (!isLoadFailure(error)) return;
+    void whyLoadFailed(error).then((why) => { if (why === "stale") noteStaleCode(); });
+  }
+  render() {
+    if (this.state.error === null) return this.props.children;
+    if (!isLoadFailure(this.state.error)) throw this.state.error;
+    return this.props.failed;
+  }
+}
+
+/** What a caller passes along with the part's own props. */
+export type OnDemandProps = {
+  /** While it loads. */
+  loading?: ReactNode;
+  /** When it couldn't load; `retry` loads it again. Nothing, if left out. */
+  failed?: (retry: () => void) => ReactNode;
+};
+
+/**
+ * A component loaded on first render, like React.lazy, shared by every place it shows (one load, no flash once it's
+ * here). React.lazy keeps a rejection for good, so a failed load starts a fresh one for the next mount or Try again.
+ */
+export function onDemand<P extends object>(load: () => Promise<ComponentType<P>>) {
+  let generation = 0;
+  // the moment a load fails, the next one is ready: a later mount or Try again never meets the kept rejection
+  const fresh = (): ComponentType<P> => {
+    const mine = generation;
+    return lazy(() => load().then((component) => ({ default: component }), (error: unknown) => {
+      if (mine === generation) { generation += 1; current = fresh(); }
+      throw error;
+    })) as unknown as ComponentType<P>;
+  };
+  let current = fresh();
+  function Part(all: P & OnDemandProps) {
+    const { loading = null, failed, ...props } = all;
+    const [seen, setSeen] = useState(generation);
+    const Lazy = current;
+    return (
+      <LoadFailed key={seen} failed={failed?.(() => setSeen(generation)) ?? null}>
+        <Suspense fallback={loading}><Lazy {...(props as unknown as P)} /></Suspense>
+      </LoadFailed>
+    );
+  }
+  return Part;
+}
