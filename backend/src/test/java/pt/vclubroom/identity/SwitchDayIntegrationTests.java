@@ -178,6 +178,41 @@ class SwitchDayIntegrationTests {
         me(cookie).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("SESSION_ENDED_BY_UPDATE"));
     }
 
+    /**
+     * #618 code review: a 1.4.3 login older than the 14-day absolute limit (1.4.3 had none) isn't signed out at the update:
+     * its 14 days count from its first 1.5 request, and the cut-over's 7 days still apply.
+     */
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aLongLivedLoginFromBeforeTheUpdateGetsItsSevenDays() throws Exception {
+        Cookie cookie = signIn();
+        Session session = sessions.findById(id(cookie));
+        session.removeAttribute("vclubroom.started");
+        ((SessionRepository) sessions).save(session);
+        Instant created = Instant.now().minus(Duration.ofDays(40)).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        try (var connection = redis.getConnection()) {
+            connection.hashCommands().hSet(("vclubroom:session:sessions:" + id(cookie)).getBytes(StandardCharsets.UTF_8),
+                "creationTime".getBytes(StandardCharsets.UTF_8),
+                new org.springframework.data.redis.serializer.JdkSerializationRedisSerializer().serialize(created.toEpochMilli()));
+        }
+        Instant at = Instant.now().minus(Duration.ofHours(1)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        cut(at);
+        for (int request = 0; request < 3; request++) {                       // the first stamps it; the next two keep it
+            me(cookie).andExpect(status().isOk()).andExpect(jsonPath("$.sessionEndsAt").value(at.plus(Duration.ofDays(7)).toString()));
+        }
+        assertThat(sessions.findById(id(cookie)).<Instant>getAttribute("vclubroom.started")).isEqualTo(created);
+        // the handoff tells Rust both clocks: started (the cut-over's) and clockFrom (the 14 days')
+        byte[] raw;
+        try (var connection = redis.getConnection()) {
+            raw = connection.hashCommands().hGet(("vclubroom:session:sessions:" + id(cookie)).getBytes(StandardCharsets.UTF_8),
+                "sessionAttr:vc:handoff".getBytes(StandardCharsets.UTF_8));
+        }
+        int length = ((raw[5] & 0xFF) << 8) | (raw[6] & 0xFF);
+        JsonNode handoff = json.readTree(new String(raw, 7, length, StandardCharsets.US_ASCII));
+        assertThat(Instant.parse(handoff.get("started").asString())).isEqualTo(created);
+        assertThat(Instant.parse(handoff.get("clockFrom").asString())).isAfter(at);
+    }
+
     @Test
     void aCarriedOverLoginPastItsEndIsToldWhyForFourteenDays() throws Exception {
         Instant now = Instant.now();
@@ -275,6 +310,7 @@ class SwitchDayIntegrationTests {
         }
         assertThat(handoff.get("lastProof").asString()).as("the last proof: the sign-in").isEqualTo(handoff.get("authTime").asString());
         assertThat(handoff.has("mustChange") || handoff.has("heldBack") || handoff.has("status")).isFalse();
+        assertThat(handoff.has("clockFrom")).as("only a login carried over from 1.4.3 has one").isFalse();
         assertThat(SessionClockFilter.HANDOFF).isEqualTo("vc:handoff");
     }
 }
