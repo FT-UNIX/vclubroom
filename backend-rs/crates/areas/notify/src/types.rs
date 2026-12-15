@@ -35,6 +35,8 @@ types! {
     ClubArchived = (true, true),
     ClubRevivalRequested = (true, false),
     ClubRevived = (true, true),
+    ClubRestored = (true, true),
+    ClubArchivedClosed = (true, true),
     JoinRequestReceived = (true, false),
     JoinRequestDecided = (true, true),
     OwnershipInvitationReceived = (true, true),
@@ -140,7 +142,9 @@ impl Type {
             | Self::ClubRejected
             | Self::ClubArchived
             | Self::ClubRevived
-            | Self::ClubMembershipRemoved => Group::Clubs,
+            | Self::ClubMembershipRemoved
+            | Self::ClubRestored
+            | Self::ClubArchivedClosed => Group::Clubs,
             Self::EventScheduled
             | Self::EventUpdated
             | Self::EventCancelled
@@ -346,7 +350,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 52);
+        assert_eq!(Type::ALL.len(), 54);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -380,6 +384,10 @@ mod tests {
         assert!(!Type::ReportReceived.shown_to(false, false));
         assert!(Type::ReportHandled.shown_to(false, false) && Type::NewPost.shown_to(false, false));
         assert_eq!(Type::NewPost.group(), Group::Clubs);
+        // NS-1, #1206: the archive's notices are the club's.
+        assert_eq!(Type::ClubRestored.group(), Group::Clubs);
+        assert_eq!(Type::ClubArchivedClosed.group(), Group::Clubs);
+        assert_eq!(Type::ClubArchivedClosed.name(), "CLUB_ARCHIVED_CLOSED");
         assert!(Type::PasswordResetLink.locked() && !Type::TwoFactorLockouts.locked());
         assert!(Type::TwoFactorLockouts.security() && Type::SignInLink.security() && !Type::AccountMerged.security());
         assert!(Type::SupportTicketReceived.support() && !Type::NewPost.support());

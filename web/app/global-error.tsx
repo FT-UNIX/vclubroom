@@ -15,7 +15,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
       <body className="flex min-h-svh items-center justify-center bg-background p-6 text-foreground">
         <main className="flex max-w-md flex-col items-center gap-3 text-center">
           <img src="/logo.svg" alt="" className="size-12 [image-rendering:pixelated]" />
-          <h1 className="font-display text-[28px] leading-none">{updated ? "Clubroom was updated." : "Something went wrong on our side."}</h1>
+          <h1 className="font-display text-[1.75rem] leading-none">{updated ? "Clubroom was updated." : "Something went wrong on our side."}</h1>
           <p className="text-sm text-muted-foreground">
             {updated ? "Reload to get the new version." : "Try again in a moment. If it keeps happening, the status page says whether we know."}
           </p>

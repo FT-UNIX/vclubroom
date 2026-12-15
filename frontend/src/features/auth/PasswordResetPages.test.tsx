@@ -51,7 +51,8 @@ describe("Forgot password (E37-S03)", () => {
     const set = screen.getByRole("button", { name: "Set password" });
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "short" } });
     fireEvent.click(set);
-    expect(screen.getByText("Use at least 10 characters.")).toBeTruthy();
+    // the page's line and the field's error say the rule the same way (#1384)
+    expect(screen.getAllByText("Use at least 10 characters.")).toHaveLength(2);
     expect(document.activeElement).toBe(screen.getByLabelText("New password"));
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "brand-new-pass-1" } });
     fireEvent.click(set);
@@ -60,7 +61,17 @@ describe("Forgot password (E37-S03)", () => {
     expect(api.POST).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "brand-new-pass-1" } });
     fireEvent.click(set);
-    expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong on our side. Try again. ");
+    expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong on our side. Try again.");
     expect(screen.queryByText(/NullPointer/)).toBeNull();
   });
+
+describe("a reset link that doesn't work (#958, #1452 LG-1)", () => {
+  it("says so for a link with no token, with a way to ask for a new one", () => {
+    wrap(<ResetPasswordPage />, "/reset-password");
+    expect(screen.getByText("This link doesn't work.")).toBeTruthy();
+    expect(screen.getByText("Ask for a new one. Links work once, for 30 minutes.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ask for a new link" }).getAttribute("href")).toBe("/forgot-password");
+    expect(screen.queryByLabelText("New password")).toBeNull();
+  });
+});
 });

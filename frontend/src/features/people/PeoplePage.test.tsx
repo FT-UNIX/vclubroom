@@ -176,4 +176,12 @@ describe("People's back button (PM-5, E59-S12)", () => {
     expect(back).toHaveBeenCalledOnce();
     back.mockRestore();
   });
+
+  it("offers Block and Report on a friend request (PB-1)", async () => {
+    backend({ "/api/me/friends": [], "/api/presence": [], "/api/me/friend-requests": requests, "/api/people/{login}/shared-clubs": { clubs: [] } });
+    renderAt("/people/requests");
+    fireEvent.click(await screen.findByRole("button", { name: /^More for / }));
+    expect(await screen.findByRole("menuitem", { name: /^Block .*…$/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /^Report .*…$/ })).toBeTruthy();
+  });
 });

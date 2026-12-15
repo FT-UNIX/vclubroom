@@ -68,8 +68,15 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
     setItems((current) => current.map((item) => (item.key === key ? { ...item, ...change } : item)));
   }
 
+  const [leftOut, setLeftOut] = useState<string | null>(null);
+
   function addFiles(files: FileList | null) {
-    const added = Array.from(files ?? []).slice(0, Math.max(max - items.length, 0)).map((file): Item => {
+    const chosen = Array.from(files ?? []);
+    const room = Math.max(max - items.length, 0);
+    // #963 (phone-tasks.md:187): never drop files silently; say how many didn't fit
+    const over = chosen.length - room;
+    setLeftOut(over > 0 ? `You can add up to ${max} files at a time. ${over === 1 ? "1 was" : `${over} were`} left out.` : null);
+    const added = chosen.slice(0, room).map((file): Item => {
       const problem = problemWith(file, picturesOnly);
       const previewUrl = !problem && kindOf(file) === "image" && typeof URL.createObjectURL === "function"
         ? URL.createObjectURL(file) : undefined;
@@ -114,7 +121,7 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
     setItems([]);
   }
 
-  return { items, addFiles, remove, retry, clear, full: items.length >= max };
+  return { items, addFiles, remove, retry, clear: () => { setLeftOut(null); clear(); }, full: items.length >= max, leftOut };
 }
 
 /**
@@ -132,7 +139,7 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
   compact?: boolean;
 }) {
   const picturesOnly = only ?? IMAGE_ONLY.includes(purpose);
-  const { items, addFiles, remove, retry } = useMediaUploads({ purpose, onChange, max, picturesOnly });
+  const { items, addFiles, remove, retry, leftOut } = useMediaUploads({ purpose, onChange, max, picturesOnly });
   const input = useRef<HTMLInputElement>(null);
 
   return (
@@ -156,14 +163,15 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
       </Button>
       {/* IV14-4: the limits before choosing */}
       {!compact && <p className="text-xs text-muted-foreground">{picturesOnly ? PICTURE_HINT : ANY_HINT}</p>}
+      {leftOut && <p role="status" className="text-xs text-destructive-ink">{leftOut}</p>}
       {items.length > 0 && (
         <ul className="space-y-2">
           {items.map((item) => (
-            <li key={item.key} className="flex items-center gap-3 rounded-lg border p-2">
+            <li key={item.key} data-file-row className="flex items-center gap-3 rounded-lg border p-2">
               <Thumbnail item={item} />
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="truncate text-sm">
-                  {item.file.name} <span className="text-muted-foreground">· {megabytes(item.file.size)}</span>
+              <div data-file-text className="min-w-0 flex-1 space-y-1">
+                <p data-file-name className="truncate text-sm">
+                  {item.file.name} <span data-file-size className="text-muted-foreground">· {megabytes(item.file.size)}</span>
                 </p>
                 {item.status === "uploading" && item.preparing && <p className="text-xs text-muted-foreground">Preparing…</p>}
                 {item.status === "uploading" && !item.preparing && (
