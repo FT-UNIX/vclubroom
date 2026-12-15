@@ -14,10 +14,12 @@ export interface MediaItem {
   height?: number | null;
 }
 
-/** Alt text when none is given: the file's name without its extension, never empty (E38-S02 review). */
-export function altFor(media: MediaItem): string {
-  const base = media.name?.replace(/\.[^./]+$/, "").trim();
-  return base || "Attached picture";
+/**
+ * MD-1 (#1678, AO-3, MV-5): alt text when none is given: "Picture from {sender}" (`from`, already isolated:
+ * personName), never the file's name ("IMG_20261214_2041"), until pictures have descriptions (#610).
+ */
+export function altFor(_media: MediaItem, from?: string): string {
+  return from ? `Picture from ${from}` : "Picture";
 }
 
 /**

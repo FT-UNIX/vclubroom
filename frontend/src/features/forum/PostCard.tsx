@@ -37,7 +37,7 @@ export function PostCard({ post, context, target }: { post: Post; context?: Reac
   const count = post.commentCount ?? 0;
   const remove = useDeletePost(post.channelId ?? "");
   const undo = useUndoable();                                   // E57-S03: your own post goes at once, with Undo
-  const { viewer, onImage } = usePostViewer(post.media, post.body, !!post.deleted);   // E62-S01: one viewer per post
+  const { viewer, onImage } = usePostViewer(post.media, post.body, !!post.deleted, author);   // MD-1: "Picture from …"   // E62-S01: one viewer per post
   if (undo.isHidden(post.id ?? "")) return null;
   return (
     <BlockedContent authorId={post.author?.id} kind="post">

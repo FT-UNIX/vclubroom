@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { PeopleView } from "@/features/community";
 import { MessageButton } from "@/features/conversations";
-import { type Friend, type FriendRequests, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
+import { type Friend, type FriendRequests, RemoveFriendDialog, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
 import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
 import { BLOCK_CONSEQUENCE, FollowList, useBlock, useProfile } from "@/features/profiles";
 import { ReportDialog } from "@/features/reports";
@@ -176,7 +176,6 @@ function Who({ person, line, wrap = false }: { person?: Person; line: ReactNode;
 function FriendRow({ person, presence }: { person: Person; presence?: Presence }) {
   const name = person.displayName ?? person.login ?? "them";
   const [asking, setAsking] = useState<"unfriend" | "block" | null>(null);
-  const act = useFriendAction();
   const block = useBlock();
   const queryClient = useQueryClient();
   return (
@@ -193,10 +192,8 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
           <DropdownMenuItem variant="destructive" onClick={() => setAsking("block")}>Block</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ConfirmDialog action="remove the friend" open={asking === "unfriend"} title={`Remove ${isolate(name)} as a friend?`}
-                     description="They aren't told. You can send them a friend request again later."
-                     confirmLabel="Remove friend" busyLabel="Removing…" onClose={() => setAsking(null)}
-                     onConfirm={() => act.mutateAsync({ kind: "unfriend", userId: person.id! }).then(() => { toast.success(`${isolate(name)} is no longer your friend.`); })} />
+      {/* PF-1 (#1671): the one shared confirm, as a profile's Friends button */}
+      <RemoveFriendDialog userId={person.id!} name={name} open={asking === "unfriend"} onClose={() => setAsking(null)} />
       <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${isolate(name)}?`} tone="danger"
                      description={BLOCK_CONSEQUENCE}
                      confirmLabel="Block" busyLabel="Blocking…" onClose={() => setAsking(null)}

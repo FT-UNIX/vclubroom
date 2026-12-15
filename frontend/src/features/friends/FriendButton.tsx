@@ -1,9 +1,9 @@
 import { UserCheckIcon, UserPlusIcon } from "lucide-react";
+import { RemoveFriendDialog } from "./RemoveFriendDialog";
 import { isolate } from "@/shared/lib/bidi";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useFriendAction, useFriendship } from "./api";
 import { toastError } from "@/shared/ui/toastError";
 
@@ -55,11 +55,8 @@ export function FriendButton({ userId, name, inList = false }: { userId: string;
           <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
             <UserCheckIcon aria-hidden="true" /> Friends
           </Button>
-          {/* FB-1 (#1719 review): the same words as People's, "Unfriend" is off our word list */}
-          <ConfirmDialog action="remove the friend" open={confirming} title={`Remove ${isolate(name)} as a friend?`}
-                         description="They aren't told. You can send them a friend request again later."
-                         confirmLabel="Remove friend" busyLabel="Removing…" onClose={() => setConfirming(false)}
-                         onConfirm={() => act.mutateAsync({ kind: "unfriend", userId }).then(() => { toast.success(`You and ${isolate(name)} are no longer friends.`); })} />
+          {/* PF-1 (#1671): the one shared confirm, as People's ⋯ */}
+          <RemoveFriendDialog userId={userId} name={name} open={confirming} onClose={() => setConfirming(false)} />
         </>
       );
     default:
