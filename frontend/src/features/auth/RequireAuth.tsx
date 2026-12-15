@@ -1,4 +1,6 @@
-import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { GateFailed } from "./GateFailed";
+import { onDemand } from "@/shared/ui/onDemand";
 import { Navigate, useLocation } from "@/shared/navigation";
 import { focusWasInMainAtEnd, useMembersPage, useSessionEnded } from "@/shared/lib/sessionEnded";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
@@ -7,11 +9,14 @@ import { ServerAway } from "./ServerAway";
 import { useWhoAmI } from "./useMe";
 import { endedByUpdateOnArrival } from "@/shared/lib/sessionEnded";
 
-// E21-S02: shown once or never (a first login, a reset password, an admin's two-factor setup), so they load when needed
-const AdminSetupGate = lazy(() => import("./AdminSetupGate").then((m) => ({ default: m.AdminSetupGate })));
-const WelcomeDialog = lazy(() => import("./WelcomeDialog").then((m) => ({ default: m.WelcomeDialog })));
-const ChooseNewPasswordGate = lazy(() => import("./ChooseNewPasswordGate").then((m) => ({ default: m.ChooseNewPasswordGate })));
-const AdminAccountSetup = lazy(() => import("./AdminAccountSetup").then((m) => ({ default: m.AdminAccountSetup })));
+// E21-S02: shown once or never (a first login, a reset password, an admin's two-factor setup), so they load when needed.
+// LZ-3 (#1697): a gate that can't load says so in place of the page, as a page would (P1697-1, PT-9: offline, a deploy,
+// or "Couldn't load this page"); a welcome that can't load waits for next time.
+const AdminSetupGate = onDemand(() => import("./AdminSetupGate").then((m) => m.AdminSetupGate));
+const WelcomeDialog = onDemand(() => import("./WelcomeDialog").then((m) => m.WelcomeDialog));
+const ChooseNewPasswordGate = onDemand(() => import("./ChooseNewPasswordGate").then((m) => m.ChooseNewPasswordGate));
+const AdminAccountSetup = onDemand(() => import("./AdminAccountSetup").then((m) => m.AdminAccountSetup));
+const gateFailed = (retry: () => void, error: unknown) => <GateFailed error={error} onRetry={retry} />;
 
 /**
  * Logged-out visitors go to /login?returnTo=<this page> and come back here after logging in. An administrator
@@ -43,17 +48,15 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   // URL stays, and the banner above says the same. Public pages aren't behind this, so they keep rendering.
   if (ended) return <EndedLine />;
   // FR-E1 (#1338): the first admin sets up their account, then two-factor login; a later login resumes where they were
-  if (me.adminSetup === "ACCOUNT") return <Suspense fallback={<FullPageSpinner />}><AdminAccountSetup me={me} /></Suspense>;
-  if (me.passwordChangeRequired) return <Suspense fallback={<FullPageSpinner />}><ChooseNewPasswordGate me={me} /></Suspense>;   // E37-S06
+  if (me.adminSetup === "ACCOUNT") return <AdminAccountSetup me={me} loading={<FullPageSpinner />} failed={gateFailed} />;
+  if (me.passwordChangeRequired) return <ChooseNewPasswordGate me={me} loading={<FullPageSpinner />} failed={gateFailed} />;   // E37-S06
   if (setupOpen) {
     return (
-      <Suspense fallback={<FullPageSpinner />}>
-        <AdminSetupGate firstRun={me.adminSetup === "TWO_FACTOR"} soleAdmin={!!me.soleAdmin}
-                        onDone={() => { setSetupDone(true); setSetupOpen(false); }} />
-      </Suspense>
+      <AdminSetupGate firstRun={me.adminSetup === "TWO_FACTOR"} soleAdmin={!!me.soleAdmin} loading={<FullPageSpinner />} failed={gateFailed}
+                      onDone={() => { setSetupDone(true); setSetupOpen(false); }} />
     );
   }
-  return <>{children}{me.welcomePending && <Suspense fallback={null}><WelcomeDialog me={me} /></Suspense>}</>;
+  return <>{children}{me.welcomePending && <WelcomeDialog me={me} />}</>;
 }
 /**
  * What a members' page becomes once the session ended: nothing of it (its data is gone too). LT-4 (#1684): the banner
