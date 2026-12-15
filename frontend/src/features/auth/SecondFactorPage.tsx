@@ -13,6 +13,7 @@ import { CodeField, codeReady, notReadyWords } from "./CodeField";
 import { logout } from "./logout";
 import { endSessionHere } from "./sessionEnd";
 import { resumesOnServer } from "./returnTo";
+import { clearLoginViaLink, loginViaLink } from "./viaLink";
 
 /** Whether this browser's sign-in waits for a code (E23-S02). */
 export function useSecondFactorWaiting(enabled = true) {
@@ -42,15 +43,18 @@ export function SecondFactorPage() {
   const field = useRef<HTMLInputElement>(null);
   // #1183 (R5A-2): the sign-in waits 5 minutes. Running out says so, instead of quietly becoming the login form.
   const [expired, setExpired] = useState(false);
+  // #1400 (SD-9): the admin's sign-in link this login came from was used elsewhere or ran out before the code
+  const [deadLink, setDeadLink] = useState(false);
   const [seen, setSeen] = useState(false);
   if (waiting && !seen) setSeen(true);
   // F348-2: only the server's answer (no longer waiting) or the 5-minute timer means it took too long; a check that
   // failed (the network) says it couldn't check, with Try again
   const timedOut = expired || (seen && waiting === false && !isPending);
-  usePageTitle(timedOut ? "Log in again" : "Two-factor login");
+  usePageTitle(deadLink ? "This login link doesn't work any more" : timedOut ? "Log in again" : "Two-factor login");
 
   useEffect(() => setError(null), [recovery]);
 
+  if (deadLink) return <DeadLink />;
   if (isPending) return <FullPageSpinner />;
   if (timedOut) return <TookTooLong returnTo={returnTo} />;
   if (isError && waiting === undefined) {                 // a failed re-check keeps the form and what's typed
@@ -82,6 +86,7 @@ export function SecondFactorPage() {
       const body = recovery ? { recoveryCode: value.trim() } : { code: value.trim() };
       const { data } = await api.POST("/api/auth/two-factor", { body });
       queryClient.setQueryData(["me"], data ?? null);
+      clearLoginViaLink();
       // After Login with 42, returnTo is "/" here and PostLoginRedirect resumes the remembered page. The cached
       // "waiting" stays as it is: turning it false here would send this page to the login form before it leaves.
       if (resumesOnServer(returnTo)) loadPage(returnTo, { replace: true });
@@ -89,6 +94,12 @@ export function SecondFactorPage() {
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === "NO_SIGN_IN_WAITING") {
         setExpired(true);                                          // the 5 minutes ran out
+        return;
+      }
+      if (caught instanceof ApiError && caught.code === "SIGN_IN_LINK_INVALID") {
+        setValue("");                                              // the code is spent with the link: never kept
+        clearLoginViaLink();
+        setDeadLink(true);                                         // never "wrong code": the link is what's gone
         return;
       }
       // FC2-7: never an exception's own message. A wrong or locked code is the server's own line (it counts the minutes)
@@ -136,9 +147,37 @@ export function SecondFactorPage() {
   );
 }
 
+/**
+ * #1400 (SD-9, shared-devices.md /sign-in-link): the admin's link this login came from doesn't work any more (used
+ * elsewhere, or too old), so the code can't finish it. Its title takes focus (PT-2).
+ */
+function DeadLink() {
+  const queryClient = useQueryClient();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <div className="mx-auto max-w-sm py-10">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">
+            <h1 ref={heading} tabIndex={-1} className="outline-hidden">This login link doesn't work any more</h1>
+          </CardTitle>
+          <CardDescription>It was already used, or it's too old. Ask for a new one, and say an admin sent you a link.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <Link to="/cant-log-in" className={buttonVariants({ className: "w-full" })}>Can't log in?</Link>
+          <Link to="/login" className={buttonVariants({ variant: "outline", className: "w-full" })}
+                onClick={() => queryClient.setQueryData(["auth", "two-factor"], false)}>Go to the login page</Link>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 /** The sign-in waited too long for its code: say so, with the way back (R5A-2). */
 function TookTooLong({ returnTo }: { returnTo: string }) {
   const queryClient = useQueryClient();
+  const [viaLink] = useState(loginViaLink);                        // #1400 (SD-9): the link is what to open again
   // F348-1: a real heading, focused on arrival so it's read (PT-35), rather than a title whose role=alert hid it
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -147,7 +186,9 @@ function TookTooLong({ returnTo }: { returnTo: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">
-            <h1 ref={heading} tabIndex={-1} className="outline-hidden">That took too long. Log in again.</h1>
+            <h1 ref={heading} tabIndex={-1} className="outline-hidden">
+              {viaLink ? "That took too long. Open the link from your email again." : "That took too long. Log in again."}
+            </h1>
           </CardTitle>
           <CardDescription>For your safety, a login waits 5 minutes for its code.</CardDescription>
         </CardHeader>

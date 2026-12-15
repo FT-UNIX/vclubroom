@@ -7,6 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useMe } from "./useMe";
+import { markLoginViaLink } from "./viaLink";
 
 const USED = "This login link has expired or was already used. Ask an admin for a new one.";
 
@@ -28,7 +29,7 @@ export function SignInLinkPage() {
   const { data: me } = useMe();
   const use = useMutation({
     mutationFn: async () => (await api.POST("/api/public/sign-in-link", { body: { token } })).data,
-    onSuccess: (answer) => window.location.assign(answer?.next || "/"),
+    onSuccess: (answer) => { markLoginViaLink(); window.location.assign(answer?.next || "/"); },
   });
   const busy = use.isPending || use.isSuccess;                     // logging in, or leaving for the next page
   // F351-2: unknown (404), used or expired (410) or malformed (400) all read the same: this link is spent
