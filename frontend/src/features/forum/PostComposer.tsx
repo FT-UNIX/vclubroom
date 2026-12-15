@@ -8,12 +8,12 @@ import { useCreatePost } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { toastError } from "@/shared/ui/toastError";
 import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
-import { useDraftText } from "@/shared/chat/placeDrafts";
+import { draftBoxProps, useDraftText } from "@/shared/chat/placeDrafts";
 
 /** Write a post: Markdown text and/or attachments; publishing waits until every upload is done. */
 export function PostComposer({ channelId }: { channelId: string }) {
   const create = useCreatePost(channelId);
-  const [body, setBody] = useDraftText(`post.${channelId}`);          // FUB-1: kept across a reload, per person
+  const [body, setBody, read] = useDraftText(`post.${channelId}`);          // FUB-1: kept across a reload, per person
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   useHoldsUnsentFiles(mediaIds.length > 0);                         // UP-1: the update bar warns
@@ -53,6 +53,7 @@ export function PostComposer({ channelId }: { channelId: string }) {
           {...emoji.fieldProps}
           onKeyDown={(event) => { emoji.onKeyDown(event); }}
           aria-label="Write a post"
+          {...draftBoxProps(read)}
           placeholder="Share something with the club… (Markdown works)"
           rows={3}
           value={body}

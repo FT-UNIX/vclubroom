@@ -89,7 +89,11 @@ export const writeReply = (place: string | undefined, messageId: number | null |
  * topic, a post's comment or reply), so a reload for an update, or leaving and coming back, finds it again. Set the
  * text to "" after a successful send to clear the draft. Without a place (or without storage) it's plain state.
  */
-export function useDraftText(place: string | undefined): [string, (next: string | ((previous: string) => string)) => void] {
+/**
+ * A place's draft, kept across a reload, and whether it has been read yet: until then (the Next app hydrating) the box
+ * is read-only and busy, so nothing typed into the server's box is lost when the draft arrives (P1380-1).
+ */
+export function useDraftText(place: string | undefined): [string, (next: string | ((previous: string) => string)) => void, boolean] {
   // HY-2 (#1380): the draft is in this browser's storage, which the server can't read: empty while React takes over the
   // server's HTML, then read (at once in the SPA), so the box never shows empty-then-filled as a mismatch
   const hydrated = useHydrated();
@@ -101,8 +105,11 @@ export function useDraftText(place: string | undefined): [string, (next: string 
   useEffect(() => { if (current.read) writeDraft(current.place, current.text); }, [current.place, current.text, current.read]);
   const setText = (next: string | ((previous: string) => string)) =>
     setShown((was) => ({ place: was.place, text: typeof next === "function" ? next(was.text) : next, read: was.read }));
-  return [current.text, setText];
+  return [current.text, setText, current.read];
 }
+
+/** P1380-1: a draft box's props until its draft is read: read-only and busy, so no typing is lost when it arrives. */
+export const draftBoxProps = (read: boolean) => (read ? {} : { readOnly: true, "aria-busy": true as const });
 
 /** Whether drafts can be kept at all (sessionStorage off or full: a reload loses unsent text). */
 export function draftsKept(): boolean {
