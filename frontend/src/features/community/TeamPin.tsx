@@ -87,7 +87,7 @@ export function TeamPinMenu({ post, isPost }: { post: CommunityPost; isPost: boo
         action: { label: "Undo", onClick: () => {
           if (!was) return;
           void pin.mutateAsync({ postId: was.postId, until: was.pinnedUntil }).catch((error) =>
-            toastError(error, "put the pin back", { known: { COMMUNITY_TEAM_PIN_CANNOT_RESTORE: "The pin can't be put back any more." } }));
+            toastError(error, "put the pin back", { known: { COMMUNITY_TEAM_PIN_CANNOT_RESTORE: "The pin can't be put back any more. Pin the post again for a new 7 days." } }));
         } },
       }),
       onError: (error) => toastError(error, "unpin the post"),
@@ -97,7 +97,8 @@ export function TeamPinMenu({ post, isPost }: { post: CommunityPost; isPost: boo
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger aria-label="More for this post" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+        {/* P1669F-1: each card's ⋯ names whose post it is */}
+        <DropdownMenuTrigger aria-label={`More for ${personName(post.author)}'s post`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
           <MoreHorizontalIcon aria-hidden="true" className="size-3.5" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -132,7 +133,9 @@ export function TeamPinLabel({ post }: { post: CommunityPost }) {
   return (
     <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
       <PinIcon aria-hidden="true" className="size-3.5" />
-      <span>From the Clubroom team{me?.admin && ` · until ${formatWeekdayDay(until)}`}</span>
+      {/* P1669F-3 (CG-10): first in the card, a screen reader hears "Pinned, from the Clubroom team." */}
+      <span className="sr-only">Pinned, from the Clubroom team.{me?.admin && ` Until ${formatWeekdayDay(until)}.`}</span>
+      <span aria-hidden="true">From the Clubroom team{me?.admin && ` · until ${formatWeekdayDay(until)}`}</span>
     </p>
   );
 }

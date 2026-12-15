@@ -26,18 +26,18 @@ describe("the Clubroom team's pin, for admins (#1669)", () => {
     current(null);
     vi.mocked(api.PUT).mockResolvedValue({ data: { postId: "p2", pinnedUntil: "2027-01-19T10:00:00Z", replaced: null } } as never);
     wrap(<TeamPinMenu post={post} isPost />);
-    fireEvent.click(await screen.findByRole("button", { name: "More for this post" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More for Omar's post" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Pin to the top for 7 days" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/admin/community/posts/{postId}/team-pin", { params: { path: { postId: "p2" } }, body: {} }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pinned to the top until Tue 19 Jan 2027.",
       expect.objectContaining({ duration: 10_000, action: expect.objectContaining({ label: "Undo" }) })));
     cleanup();
     wrap(<TeamPinMenu post={post} isPost={false} />);
-    expect(screen.queryByRole("button", { name: "More for this post" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More for Omar's post" })).toBeNull();
     cleanup();
     admin = false;
     wrap(<TeamPinMenu post={post} isPost />);
-    expect(screen.queryByRole("button", { name: "More for this post" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More for Omar's post" })).toBeNull();
   });
 
   it("asks before replacing another pin, naming whose post stops being pinned, and Undo puts that one back", async () => {
@@ -45,7 +45,7 @@ describe("the Clubroom team's pin, for admins (#1669)", () => {
     vi.mocked(api.PUT).mockResolvedValue({ data: { postId: "p2", pinnedUntil: "2027-01-19T10:00:00Z",
       replaced: { postId: "p1", pinnedUntil: "2027-01-12T10:00:00Z" } } } as never);
     wrap(<TeamPinMenu post={post} isPost />);
-    fireEvent.click(await screen.findByRole("button", { name: "More for this post" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More for Omar's post" }));
     await waitFor(() => expect(api.GET).toHaveBeenCalled());
     fireEvent.click(await screen.findByRole("menuitem", { name: "Pin to the top for 7 days" }));
     const dialog = await screen.findByRole("alertdialog").catch(() => screen.findByRole("dialog"));
@@ -64,7 +64,7 @@ describe("the Clubroom team's pin, for admins (#1669)", () => {
     current({ postId: "p2", pinnedUntil: "2027-01-19T10:00:00Z", author: { displayName: "Omar" }, excerpt: "Welcome week" });
     vi.mocked(api.DELETE).mockResolvedValue({} as never);
     wrap(<TeamPinMenu post={post} isPost />);
-    fireEvent.click(await screen.findByRole("button", { name: "More for this post" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More for Omar's post" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Unpin" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/community/posts/{postId}/team-pin", { params: { path: { postId: "p2" } } }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Unpinned.", expect.objectContaining({ duration: 10_000 })));
@@ -76,8 +76,10 @@ describe("the pinned post's line (TP-1's seam)", () => {
     wrap(<TeamPinLabel post={post} />);
     expect(screen.queryByText(/From the Clubroom team/)).toBeNull();                // today's feed: no field, no line
     cleanup();
-    wrap(<TeamPinLabel post={{ ...post, teamPinnedUntil: "2027-01-19T10:00:00Z" } as CommunityPost} />);
+    const { container } = wrap(<TeamPinLabel post={{ ...post, teamPinnedUntil: "2027-01-19T10:00:00Z" } as CommunityPost} />);
     expect(screen.getByText("From the Clubroom team · until Tue 19 Jan 2027")).toBeTruthy();
+    expect(container.textContent!.startsWith("Pinned, from the Clubroom team.")).toBe(true);           // P1669F-3: heard first
+    expect(screen.getByText("From the Clubroom team · until Tue 19 Jan 2027").getAttribute("aria-hidden")).toBe("true");
     cleanup();
     admin = false;
     wrap(<TeamPinLabel post={{ ...post, teamPinnedUntil: "2027-01-19T10:00:00Z" } as CommunityPost} />);
