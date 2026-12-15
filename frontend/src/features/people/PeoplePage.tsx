@@ -164,7 +164,7 @@ function Who({ person, line, wrap = false }: { person?: Person; line: ReactNode;
   return (
     <span className="min-w-0 flex-1">
       <span className="flex min-w-0 items-baseline gap-1.5">
-        <Link to={`/u/${person?.login}`} className="truncate font-semibold hover:underline">{name}</Link>
+        <Link to={`/u/${person?.login}`} className="line-clamp-2 break-words font-semibold hover:underline">{name}</Link>
         <AccountLabel label={person?.label} />
         {person?.login && <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">@{person.login}</span>}
       </span>

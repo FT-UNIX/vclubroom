@@ -70,7 +70,7 @@ export function BlockedMembersPage() {
                 <ClubAvatar name={person.displayName ?? ""} url={person.avatarUrl} size="sm" />
                 <div className="min-w-0 flex-1">
                   {/* PH-4: the name alone on line one; @login and when on line two */}
-                  <p className="truncate text-sm font-medium">{person.displayName}</p>
+                  <p className="line-clamp-2 break-words text-sm font-medium">{person.displayName}</p>
                   {/* CB-3: by whom, with their role; once the blocker left the club, just when */}
                   <p className="text-xs text-muted-foreground">
                     @{person.login}{person.blockedAt && <> · Blocked <time suppressHydrationWarning dateTime={person.blockedAt} title={formatDateTime(person.blockedAt)}>{formatRelative(person.blockedAt)}</time></>}

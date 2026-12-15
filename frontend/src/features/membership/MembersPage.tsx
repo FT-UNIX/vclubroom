@@ -145,7 +145,8 @@ export function MembersPage() {
             <li key={member.userId} data-row-key={member.userId} className="flex flex-wrap items-center gap-3 p-3">
               <ClubAvatar name={member.displayName ?? ""} url={member.avatarUrl} size="sm" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm">
+                {/* LY-9 (#1684): the whole line wraps, name and login, never cut */}
+                <p className="text-sm break-words">
                   <PersonLink login={member.login} name={member.displayName} className="font-medium" /><AccountLabel label={member.label} /> <span className="text-muted-foreground">@{member.login}</span>
                 </p>
                 {member.joinedAt && <p className="text-xs text-muted-foreground">Joined {formatDate(member.joinedAt)}</p>}

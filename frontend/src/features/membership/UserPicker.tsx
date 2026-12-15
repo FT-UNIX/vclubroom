@@ -71,7 +71,7 @@ function Person({ user }: { user: UserSummary }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-3 text-sm">
       <ClubAvatar name={user.displayName ?? ""} url={user.avatarUrl} size="sm" />
-      <span className="truncate"><span className="font-medium">{user.displayName}</span><AccountLabel label={user.label} /> <span className="text-muted-foreground">@{user.login}</span></span>
+      <span className="line-clamp-2 break-words"><span className="font-medium">{user.displayName}</span><AccountLabel label={user.label} /> <span className="text-muted-foreground">@{user.login}</span></span>
     </span>
   );
 }

@@ -123,7 +123,7 @@ export function ProfilePage() {
               </DropdownMenuTrigger>
               {/* Wide enough for "Block <name>" on one line, never wider than the screen; it opens toward the centre (S06 review) */}
               <DropdownMenuContent align="end" className="w-auto min-w-[220px] max-w-[calc(100vw-32px)]">
-                {person.active && <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> <span className="truncate">Report {isolate(name)}</span></DropdownMenuItem>}
+                {person.active && <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> <span className="line-clamp-2 break-words">Report {isolate(name)}</span></DropdownMenuItem>}
                 {person.active && person.avatarUrl && <DropdownMenuItem onClick={() => setReporting("PROFILE_PICTURE")}><ImageIcon /> <span className="truncate">Report picture</span></DropdownMenuItem>}
                 {!isBlocked && <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}><BanIcon /> <span className="truncate">Block {isolate(name)}</span></DropdownMenuItem>}
               </DropdownMenuContent>
@@ -163,7 +163,7 @@ export function ProfilePage() {
                     <Link to={club.shared ? `/c/${club.slug}` : `/clubs/${club.slug}/about`}
                           className="flex min-h-11 items-center gap-3 rounded-xl border bg-card p-3 hover:bg-muted/50">
                       <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="sm" shape="square" />
-                      <span className="min-w-0 flex-1 truncate font-medium">{club.name}</span>
+                      <span className="min-w-0 flex-1 line-clamp-2 break-words font-medium">{club.name}</span>
                       {club.owner && <Badge variant="secondary"><CrownIcon aria-hidden="true" /> Owner</Badge>}
                       {club.archived && <Badge variant="outline">Archived</Badge>}
                     </Link>
