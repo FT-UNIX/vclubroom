@@ -83,11 +83,13 @@ fn a_picture_loses_its_metadata_and_its_upload_link_can_t_bring_it_back() {
     }
     run(async {
         let mia = mia().await;
-        // The test picture with a text chunk after its header: where a camera's or an editor's words go
+        // The test picture with a text chunk after its header: where a camera's or an editor's words go. A well-formed
+        // chunk (its length, and its CRC over type and data), so it's the metadata that goes, not a broken file.
+        let text: &[u8] = b"tEXtLocation\0secret 38.7N";
         let mut tagged = PNG[..33].to_vec();
-        tagged.extend_from_slice(&[0, 0, 0, 20]);
-        tagged.extend_from_slice(b"tEXtLocation\0secret 38.7N");
-        tagged.extend_from_slice(&[0, 0, 0, 0]);
+        tagged.extend_from_slice(&u32::try_from(text.len() - 4).expect("short").to_be_bytes());
+        tagged.extend_from_slice(text);
+        tagged.extend_from_slice(&png_crc(text).to_be_bytes());
         tagged.extend_from_slice(&PNG[33..]);
         let open = mia
             .post(
@@ -125,6 +127,18 @@ fn a_picture_loses_its_metadata_and_its_upload_link_can_t_bring_it_back() {
     });
 }
 
+/// PNG's CRC-32 (ISO 3309, the zlib one) over a chunk's type and data.
+fn png_crc(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffff_u32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+        }
+    }
+    !crc
+}
+
 /// Puts `bytes` through a slot's upload link with the headers it gave (a browser sets Content-Length itself).
 async fn put_through(open: &serde_json::Value, bytes: Vec<u8>) -> reqwest::StatusCode {
     let mut put = contract::plain_client().put(open["uploadUrl"].as_str().expect("a link")).body(bytes);
@@ -153,14 +167,17 @@ fn a_picture_bomb_a_page_as_a_picture_and_a_longer_file_are_refused() {
         let mut bomb = PNG.to_vec();
         bomb[16..24].copy_from_slice(&[0, 0, 0x4e, 0x20, 0, 0, 0x4e, 0x20]); // IHDR: 20000 × 20000
         let page = b"<html><script>alert(1)</script></html>".to_vec();
-        for (bytes, what) in [(bomb, "a picture bomb"), (page, "a page")] {
+        // The bomb gets its own code, with the limit (#1512: the app says how many megapixels fit)
+        for (bytes, what, code) in
+            [(bomb, "a picture bomb", "MEDIA_TOO_MANY_PIXELS"), (page, "a page", "MEDIA_REJECTED")]
+        {
             let open = mia.post("/api/media/uploads", slot("POST_ATTACHMENT", "image/png", bytes.len() as u64)).await;
             open.status(201);
             assert!(put_through(&open.body, bytes).await.is_success(), "{what}: stored before the check");
             let media = open.body["mediaId"].as_str().expect("its id");
             let done = mia.post(&format!("/api/media/{media}/complete"), json!({})).await;
             done.status(422);
-            assert_eq!(done.body["code"], "MEDIA_REJECTED", "{what}");
+            assert_eq!(done.body["code"], code, "{what}");
         }
 
         let open = mia.post("/api/media/uploads", slot("POST_ATTACHMENT", "image/png", PNG.len() as u64)).await;
