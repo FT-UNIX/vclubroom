@@ -15,8 +15,11 @@ mod hidden;
 pub mod inbox;
 pub mod preferences;
 pub mod push;
+pub mod removal;
+pub mod titles;
 pub mod types;
 pub mod webpush;
+pub mod withdrawn;
 
 use std::sync::OnceLock;
 

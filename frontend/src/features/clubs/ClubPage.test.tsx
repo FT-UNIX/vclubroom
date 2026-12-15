@@ -149,7 +149,7 @@ describe("club page", () => {
 
     expect(await screen.findByText("This club is archived since 19 Oct 2026")).toBeTruthy();
     expect(screen.getByText("Inactive for a year.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Request a revival" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ask to revive…" })).toBeTruthy();   // P648-1: loads into the notice
     expect(screen.getByText("Archived")).toBeTruthy();
     expect(await within(screen.getByRole("navigation", { name: "Club" })).findByRole("link", { name: "Goals" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Club settings" })).toBeNull();
@@ -161,7 +161,7 @@ describe("club page", () => {
     backend(new ApiError(404, { status: 404, code: "CLUB_NOT_FOUND" }));
     renderClubPage();
 
-    expect(await screen.findByText("This club isn't available.")).toBeTruthy();
+    expect(await screen.findByText("This page isn't available.")).toBeTruthy();       // UXW-69: the one page
     expect(document.body.textContent).not.toMatch(/does not exist|waiting for approval/);   // AP-1: nothing shows through
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
   });

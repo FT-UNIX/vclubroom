@@ -176,6 +176,8 @@ class ModerationIntegrationTests {
         deletePost(founder, spam).andExpect(status().isNoContent());
         mvc.perform(get("/api/posts/{id}", spam).with(user(bob, false)))
             .andExpect(jsonPath("$.deleted").value(true))
+            .andExpect(jsonPath("$.title").value(org.hamcrest.Matchers.nullValue()))       // E1482-1: no words left
+            .andExpect(jsonPath("$.body").value(org.hamcrest.Matchers.nullValue()))
             .andExpect(jsonPath("$.deletedByModerator").value(true));
 
         pin(founder, rules, false).andExpect(status().isNoContent());

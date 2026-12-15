@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Which parts of the repository a change touches, as GitHub Actions outputs (ci.yml's "What changed" job):
-#   backend      the Java backend's tests          backend/
+#   backend      the Java backend's tests          backend/, the migrate image (deploy/migrate, deploy/flyway.toml)
 #   backend_rs   the Rust backend's tests          backend-rs/, Flyway's migrations, scripts/flyway-sql.sh
 #   frontend     lint, tests, build and size       frontend/, web/ (the Next.js app, E43), the npm workspace's root
 #                                                  package.json and package-lock.json
@@ -31,6 +31,7 @@ while IFS= read -r file; do
     scripts/lint-parser-check.mjs) frontend=true ;;     # the frontend job runs it (E43-S09)
     frontend/src/* | frontend/public/*) frontend=true ;;
     frontend/* | web/* | package.json | package-lock.json) frontend=true stack=true ;;
+    deploy/migrate/* | deploy/flyway.toml) backend=true stack=true ;;   # #1604: checked against Java's Flyway
     compose*.yaml | .env.example | deploy/* | scripts/*) stack=true ;;
     *) all ;;
   esac

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM social.activities WHERE kind = 'POSTED' AND target_id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe64ff138c7a2251b482c99ac0075a4d675fbfe4b8a580f35276b7b7a3128682"
+}

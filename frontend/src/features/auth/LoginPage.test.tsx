@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
+import { useLocation } from "@/shared/navigation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -16,13 +17,19 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** Where Log in sent them, #part included (PW-2). */
+function Here() {
+  const { hash } = useLocation();
+  return <p>club wizard{hash && ` at ${hash}`}</p>;
+}
+
 function renderLogin(path = "/login", me: object | null = null, waiting = false) {
   const queryClient = new QueryClient();
   queryClient.setQueryData(["me"], me);     // null: logged out
   queryClient.setQueryData(["auth", "two-factor"], waiting);   // no sign-in waiting for a code
   render(
     <QueryClientProvider client={queryClient}>
-      <TestRouter url={path} path="/login" routes={{ "/clubs/new": <p>club wizard</p>, "/login/two-factor": <p>code page</p> }}><LoginPage /></TestRouter>
+      <TestRouter url={path} path="/login" routes={{ "/clubs/new": <Here />, "/login/two-factor": <p>code page</p> }}><LoginPage /></TestRouter>
     </QueryClientProvider>,
   );
 }
@@ -104,6 +111,17 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("keeps Log in focusable and says it's logging in while it works; a second press sends nothing (FR-1, #1702)", async () => {
+    renderLogin();
+    vi.mocked(api.POST).mockImplementation((() => new Promise(() => {})) as never);       // still logging in
+    submit("ana", "a-long-password");
+    const button = await screen.findByRole("button", { name: "Logging in…" });
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(button);
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
   it("validates the form before calling the API", async () => {
     renderLogin();
     fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
@@ -126,6 +144,20 @@ describe("LoginPage", () => {
     expect(await screen.findByText("Too many tries. Wait a minute and try again.")).toBeTruthy();
     submit("admin", "wrong");
     expect(await screen.findByText("Something went wrong on our side. Try again.")).toBeTruthy();
+  });
+
+  it("in the tab an ended page opened, closes itself or says to go back (EF-1c, #1582)", async () => {
+    const close = vi.fn();
+    vi.stubGlobal("close", close);
+    renderLogin("/login?ended=1&popup=1", { id: "u1", login: "admin", provider: "LOCAL" });
+    expect(await screen.findByText("You're logged in. Go back to your other tab.")).toBeTruthy();
+    expect(close).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("goes back with the address's #part, which the redirect left on Log in's own address (PW-2, #1613)", async () => {
+    renderLogin("/login?returnTo=%2Fclubs%2Fnew#rules", { id: "u1", login: "admin", provider: "LOCAL" });
+    expect(await screen.findByText("club wizard at #rules")).toBeTruthy();
   });
 
   it("logs in and goes back to the page in returnTo", async () => {

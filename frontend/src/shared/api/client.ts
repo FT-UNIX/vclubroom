@@ -28,13 +28,14 @@ const csrfMiddleware: Middleware = {
 /**
  * Whether a request is the app's own doing, not the person's (#1188): polls, refetches on focus, reconnects. The server
  * doesn't count those as activity, so a tab left open on a shared iMac doesn't keep its session alive forever. A request
- * within 5 s of a key, a tap, a click or a scroll is the person's; anything later is marked `X-Vc-Background: 1`.
+ * within 5 s of a key, a tap, a click or a wheel turn is the person's; anything later is marked `X-Vc-Background: 1`.
  */
 const ACTIVE_FOR = 5_000;
 let lastInput = 0;
 if (typeof window !== "undefined") {
   const noteInput = () => { lastInput = Date.now(); };
-  for (const type of ["keydown", "pointerdown", "wheel", "touchstart", "scroll"]) {
+  // #1188: not "scroll", which a chat's own auto-scroll fires: an idle tab on a busy chat would never go idle
+  for (const type of ["keydown", "pointerdown", "wheel", "touchstart"]) {
     window.addEventListener(type, noteInput, { capture: true, passive: true });
   }
 }

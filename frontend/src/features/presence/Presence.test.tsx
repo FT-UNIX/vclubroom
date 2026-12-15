@@ -81,6 +81,9 @@ describe("StatusMenuItems", () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { mode: "AUTO" } } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: { mode: "AUTO" } } as never);
     render(<QueryClientProvider client={new QueryClient()}><CustomStatusDialog open onClose={() => {}} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));                     // #1702: empty, said under the field
+    expect(screen.getByText("Write a status or pick an emoji.")).toBeTruthy();
+    expect(api.PUT).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "📚" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Status text" }), { target: { value: "Exams" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Clear after" }), { target: { value: "1h" } });
@@ -105,5 +108,15 @@ describe("StatusMenuItems", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(false));
     expect(onClose).not.toHaveBeenCalled();
     expect((screen.getByRole("textbox", { name: "Status text" }) as HTMLInputElement).value).toBe("Exams week");
+  });
+});
+
+describe("someone else's Busy end (FC-10, #1190)", () => {
+  it("names the end only when the server shares it, and says nothing more without it", async () => {
+    const { presenceLabel } = await import("./PresenceDot");
+    const soon = new Date(); soon.setHours(soon.getHours() + 1, 0, 0, 0);
+    expect(presenceLabel({ state: "BUSY", busyUntil: soon.toISOString() })).toMatch(/^Busy until \d\d:00/);
+    expect(presenceLabel({ state: "BUSY" })).toBe("Busy");
+    expect(presenceLabel({ state: "BUSY", busyUntil: null })).toBe("Busy");
   });
 });

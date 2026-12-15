@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (\n                   SELECT id, media_ids FROM community.posts\n                   WHERE (deleted_at < $1 OR hidden_at < $3) AND (body <> '' OR cardinality(media_ids) > 0 OR hidden_reason IS NOT NULL OR hidden_note IS NOT NULL)\n                     AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'COMMUNITY_POST' AND r.target_id = posts.id::text)\n                   ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),\n               blanked AS (\n                   UPDATE community.posts p SET body = '', media_ids = '{}', hidden_reason = NULL, hidden_note = NULL FROM gone WHERE p.id = gone.id RETURNING p.id)\n               SELECT (SELECT count(*) FROM blanked) AS \"rows!\",\n                      coalesce((SELECT array_agg(f) FROM gone, unnest(gone.media_ids) f), '{}') AS \"files!: Vec<Uuid>\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "files!: Vec<Uuid>",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "c3ebe0e97257d0c4868c6fee8c94137a48b5233a6c5ea77279b1a41d47be3c8c"
+}

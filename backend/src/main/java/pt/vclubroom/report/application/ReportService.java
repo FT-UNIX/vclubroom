@@ -150,22 +150,24 @@ public class ReportService {
 
     /**
      * E34-S06: open reports about club content across all clubs, for platform admins, one row per reported item, the
-     * longest-waiting first. Admins oversee every club, so content in restricted spaces is shown too.
+     * longest-waiting first. Admins oversee every club, so content in restricted spaces is shown too. Never their own
+     * (#1215, #1482), as in every other queue.
      */
     @Transactional(readOnly = true)
-    public pt.vclubroom.shared.web.PageResponse<AdminClubReport> adminClubQueue(int page, int size) {
+    public pt.vclubroom.shared.web.PageResponse<AdminClubReport> adminClubQueue(Actor actor, int page, int size) {
         int pageSize = Math.clamp(size, 1, 100);
         int pageNo = Math.max(page, 0);
         List<Map<String, Object>> rows = jdbc.queryForList("""
             select * from (
                 select distinct on (target_type, target_id) r.*, count(*) over w as reporters, min(created_at) over w as first_reported,
                        array_agg(id) over w as report_ids, bool_or(sent_to_admins_at is not null) over w as sent_any
-                from report.reports r where club_id is not null and status = 'OPEN'
+                from report.reports r where club_id is not null and status = 'OPEN' and target_author_id is distinct from ?
                 window w as (partition by target_type, target_id)
                 order by target_type, target_id, created_at desc) items
-            order by sent_any desc, first_reported, target_id limit ? offset ?""", pageSize, pageNo * pageSize);   // #1215: sent first
+            order by sent_any desc, first_reported, target_id limit ? offset ?""", actor.userId(), pageSize, pageNo * pageSize);   // #1215: sent first
         Long total = jdbc.queryForObject(
-            "select count(distinct (target_type, target_id)) from report.reports where club_id is not null and status = 'OPEN'", Long.class);
+            "select count(distinct (target_type, target_id)) from report.reports where club_id is not null and status = 'OPEN'"
+                + " and target_author_id is distinct from ?", Long.class, actor.userId());
         List<ReportView> views = views(rows, null);
         Map<UUID, pt.vclubroom.club.api.ClubSnapshot> clubById = clubs.findByIds(
             rows.stream().map(r -> (UUID) r.get("club_id")).collect(java.util.stream.Collectors.toSet()));
@@ -226,6 +228,21 @@ public class ReportService {
         if (clubId == null) {                                    // E35: platform-level reports (people, community)
             audit.record(actor.userId(), "REPORT_" + outcome, "REPORT", reportId.toString(), (String) row.get("target_type"),
                 java.util.Map.of("targetId", String.valueOf(row.get("target_id")), "reason", String.valueOf(row.get("reason"))));
+        }
+    }
+
+    /**
+     * #1531: a moderator went to remove Community content its author had deleted already: its open reports are decided
+     * ACTIONED by that moderator (with decided_at, so they age out with the rest: #1534), and each reporter hears back.
+     */
+    @org.springframework.modulith.events.ApplicationModuleListener
+    void on(pt.vclubroom.community.api.ContentAlreadyDeleted e) {
+        Instant now = clock.instant();
+        for (Map<String, Object> row : jdbc.queryForList("""
+                update report.reports set status = 'ACTIONED', decided_by = ?, decided_at = ?
+                where target_type = ? and target_id = ? and status = 'OPEN' returning id, reporter_id""",
+            e.moderatorId(), Timestamp.from(now), e.targetType(), e.targetId())) {
+            events.publishEvent(new ReportHandled((UUID) row.get("id"), (UUID) row.get("reporter_id")));
         }
     }
 

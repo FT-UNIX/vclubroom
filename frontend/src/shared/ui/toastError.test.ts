@@ -37,5 +37,15 @@ describe("toastError (FC2-2)", () => {
     action.onClick();
     expect(go).toHaveBeenCalledWith("/people/requests");
   });
+
+  it("says the form needs a look when the server names fields the caller doesn't show (TF-1, #1703)", () => {
+    const fields = new ApiError(400, { status: 400, errors: [{ field: "name", message: "must not be blank" }] } as never);
+    toastError(fields, "save the club");
+    expect(toast.error).toHaveBeenCalledWith("Couldn't save the club. Check the form and try again.");
+    vi.mocked(toast.error).mockClear();
+    const failure = toastError(fields, "save the club", { takesFields: true });
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(failure.fields?.length).toBe(1);
+  });
 });
 

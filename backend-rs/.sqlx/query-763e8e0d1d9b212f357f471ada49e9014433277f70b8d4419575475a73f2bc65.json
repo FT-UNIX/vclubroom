@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.author_id, t.name AS topic, p.hidden_at, p.hidden_by, p.deleted_at IS NOT NULL AS \"deleted!\", p.root_id,\n                  (p.body = '' AND cardinality(p.media_ids) = 0) AS \"purged!\"\n           FROM community.posts p JOIN community.topics t ON t.id = p.topic_id\n           WHERE p.id = $1\n           FOR UPDATE OF p",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "author_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "community.posts",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "topic",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "community.topics",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "hidden_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "community.posts",
+            "name": "hidden_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "hidden_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "community.posts",
+            "name": "hidden_by"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "deleted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "root_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "community.posts",
+            "name": "root_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "purged!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "763e8e0d1d9b212f357f471ada49e9014433277f70b8d4419575475a73f2bc65"
+}

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(DISTINCT coalesce(requested_from, '')) AS \"n!\" FROM support.cant_log_in_requests\n           WHERE email = $1 AND created_at > $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "714b9ad04de5a943a6c9af29810e901ef3a4888341406af7f5a419265d3d9c72"
+}

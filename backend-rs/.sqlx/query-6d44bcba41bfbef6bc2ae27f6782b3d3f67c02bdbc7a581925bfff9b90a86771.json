@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM community.team_pin WHERE post_id = $1 AND expires_at > $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6d44bcba41bfbef6bc2ae27f6782b3d3f67c02bdbc7a581925bfff9b90a86771"
+}

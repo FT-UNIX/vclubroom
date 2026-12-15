@@ -80,10 +80,10 @@ public class AccountMergeService {
         this.clock = clock;
     }
 
-    public Preview preview(UUID keepId, UUID mergeInId) {
+    public Preview preview(UUID actorId, UUID keepId, UUID mergeInId) {
         User keep = find(keepId);
         User mergeIn = find(mergeInId);
-        List<String> blockers = blockers(keep, mergeIn);
+        List<String> blockers = blockers(actorId, keep, mergeIn);
         if (blockers.contains("SAME_ACCOUNT")) {
             return new Preview(side(keep, List.of()), side(mergeIn, List.of()), List.of(), blockers);
         }
@@ -101,7 +101,7 @@ public class AccountMergeService {
         List<MergeCount> result = transactions.execute(status -> {
             User keep = find(keepId);
             User mergeIn = find(mergeInId);
-            List<String> blockers = blockers(keep, mergeIn);
+            List<String> blockers = blockers(actorId, keep, mergeIn);
             if (!blockers.isEmpty()) {
                 throw new BusinessRuleException(blockers.get(0), message(blockers.get(0)));
             }
@@ -195,7 +195,7 @@ public class AccountMergeService {
         jdbc.update("update identity.users set updated_at = ?, version = version + 1 where id = ?", now, keep.id());
     }
 
-    private List<String> blockers(User keep, User mergeIn) {
+    private List<String> blockers(UUID actorId, User keep, User mergeIn) {
         List<String> blockers = new ArrayList<>();
         if (keep.id().equals(mergeIn.id())) {
             blockers.add("SAME_ACCOUNT");
@@ -210,7 +210,9 @@ public class AccountMergeService {
         if (mergeIn.isAdmin()) {
             blockers.add("MERGE_IN_ADMIN");
         }
-        if (keep.isAdmin()) {                    // #1525, #1458: a merge would get around the admin guards (LAST_ADMIN when it
+        if (keep.id().equals(actorId)) {        // #1458: nobody merges an account into their own
+            blockers.add("MERGE_OWN_ACCOUNT");
+        } else if (keep.isAdmin()) {             // #1525, #1458: a merge would get around the admin guards (LAST_ADMIN when it
             blockers.add("MERGE_INTO_ADMIN");    // disables, a password another admin knows when it copies one): never
         }
         if (keep.ftId() != null && mergeIn.ftId() != null && !keep.ftId().equals(mergeIn.ftId())) {
@@ -226,6 +228,7 @@ public class AccountMergeService {
             case "KEEP_NOT_ACTIVE" -> "The account to keep is disabled: enable it first.";
             case "MERGE_IN_ADMIN" -> "Remove admin rights from the account to merge in first.";
             case "MERGE_INTO_ADMIN" -> "Login methods can't move into an admin account. Close the duplicate account instead.";
+            case "MERGE_OWN_ACCOUNT" -> "You can't merge an account into your own.";
             case "DIFFERENT_42" -> "Both accounts are linked to different 42 logins, so they're probably different people. Merging isn't possible.";
             default -> "This merge isn't possible.";
         };

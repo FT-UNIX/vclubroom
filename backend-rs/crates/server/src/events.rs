@@ -95,6 +95,8 @@ impl Handlers {
             discovery::POST_PUBLISHED => {
                 discovery::cards::post_published(&self.pool, payload(&delivery)?).await.map_err(retry)
             }
+            // #1634: the activity feed's log, from the areas that record (social::activity)
+            platform::activity::KIND => social::activity::record(&self.pool, payload(&delivery)?).await.map_err(retry),
             history::CREATION_REQUESTED => {
                 history::timeline::creation_requested(&self.pool, payload(&delivery)?).await.map_err(retry)
             }

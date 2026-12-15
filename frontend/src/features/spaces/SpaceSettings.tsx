@@ -1,7 +1,9 @@
 import { ArrowDownIcon, ArrowUpIcon, LockIcon, PlusIcon } from "lucide-react";
+import { announce } from "@/shared/lib/announce";
 import { useEffect, useState } from "react";
 import { useOutletContext, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
+import { api } from "@/shared/api/client";
 import { useGroupNames } from "@/features/groups";
 import { can, useMyMembership } from "@/features/membership";
 import { Badge } from "@/shared/ui/badge";
@@ -25,6 +27,7 @@ import { ChoiceSelect } from "@/shared/ui/select";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { isolate } from "@/shared/lib/bidi";
+import { useMe } from "@/features/auth";
 
 type Confirm = { title: string; description: string; label: string; action: string; run: () => Promise<unknown> } | null;
 
@@ -66,7 +69,14 @@ export function SpaceSettings() {
   const active = spaces.filter((s) => !s.archived);
 
   function move(space: Space, by: number) {
-    save.mutate({ spaceId: space.id, position: (space.position ?? 0) + by }, { onError: (error) => toastError(error, "move the space") });
+    const from = active.findIndex((s) => s.id === space.id);
+    const to = from + by;
+    if (save.isPending || from < 0 || to < 0 || to >= active.length) return;            // CS-4: the ends do nothing
+    save.mutate({ spaceId: space.id, position: (space.position ?? 0) + by }, {
+      // CS-4 (#1702): said politely, as the arrows keep focus where it was
+      onSuccess: () => announce(`${isolate(space.name ?? "")} moved to position ${to + 1} of ${active.length}.`),
+      onError: (error) => toastError(error, "move the space"),
+    });
   }
 
   return (
@@ -117,8 +127,9 @@ function SpaceCard({ clubId, space, sentence, first, last, onMove, onEdit, onCon
         </div>
         {!archived && (
           <div className="flex flex-wrap gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUpIcon /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} down`} disabled={last} onClick={() => onMove(1)}><ArrowDownIcon /></Button>
+            {/* CS-4 (#1702, PT-30): at the ends the arrows stay focusable (aria-disabled), so a space moved to the top keeps focus */}
+            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} up`} aria-disabled={first || undefined} onClick={() => { if (!first) onMove(-1); }}><ArrowUpIcon /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} down`} aria-disabled={last || undefined} onClick={() => { if (!last) onMove(1); }}><ArrowDownIcon /></Button>
             <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
             <Button variant="outline" size="sm" onClick={() => onConfirm({
               title: `Archive ${isolate(space.name)}?`,
@@ -144,12 +155,19 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
   const [renaming, setRenaming] = useState<Channel | null>(null);
   const [type, setType] = useState<"FORUM" | "CHAT">("FORUM");
   const [name, setName] = useState("");
+  const [noName, setNoName] = useState(false);
   const channels = space.channels ?? [];
   const active = channels.filter((c) => !c.archived);
   const fail = (error: Error) => toastError(error, "save the change");
 
   function onAdd(event: React.FormEvent) {
     event.preventDefault();
+    if (add.isPending) return;
+    if (!name.trim()) {                                            // SR-2 (PT-30): say what's missing, at the field
+      setNoName(true);
+      document.getElementById(`new-channel-${space.id}`)?.focus();
+      return;
+    }
     add.mutate({ spaceId: space.id ?? "", type, name: name.trim() }, { onSuccess: () => setName(""), onError: fail });
   }
 
@@ -160,7 +178,7 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
           {channels.map((channel) => (
             <li key={channel.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
               <ChannelIcon type={channel.type} />
-              <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+              <span className="min-w-0 flex-1 line-clamp-2 break-words">{channel.name}</span>
               {channel.archived ? <Badge variant="secondary">Archived</Badge> : !space.archived && (
                 <span className="flex gap-1">
                   <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(channel.name)} up`} disabled={active[0]?.id === channel.id}
@@ -185,9 +203,11 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
         <form onSubmit={onAdd} className="flex flex-wrap gap-2">
           <ChoiceSelect aria-label={`New channel type in ${isolate(space.name)}`} value={type} onValueChange={(next) => next && setType(next)}
                         options={[{ value: "FORUM", label: "Forum" }, { value: "CHAT", label: "Chat" }] as const} />
-          <Input aria-label={`New channel name in ${isolate(space.name)}`} placeholder="Channel name" maxLength={60} className="h-8 max-w-48"
-                 value={name} onChange={(e) => setName(e.target.value)} />
-          <Button type="submit" size="sm" variant="outline" disabled={!name.trim() || add.isPending}>Add channel</Button>
+          <Input id={`new-channel-${space.id}`} aria-label={`New channel name in ${isolate(space.name)}`} placeholder="Channel name" maxLength={60} className="h-8 max-w-48"
+                 value={name} onChange={(e) => { setName(e.target.value); setNoName(false); }}
+                 aria-invalid={noName || undefined} aria-describedby={noName ? `new-channel-${space.id}-error` : undefined} />
+          <Button type="submit" size="sm" variant="outline" aria-disabled={add.isPending || undefined}>Add channel</Button>
+          {noName && <p id={`new-channel-${space.id}-error`} className="basis-full text-xs font-medium text-destructive-ink">Give the channel a name.</p>}
         </form>
       )}
       {renaming && <RenameChannelDialog clubId={clubId} channel={renaming} onClose={() => setRenaming(null)} />}
@@ -208,11 +228,72 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   const [read, setRead] = useState<Rule>(space ? rule(space, "read") : { level: "CLUB_MEMBERS", groupIds: [] });
   const [write, setWrite] = useState<Rule>(space ? rule(space, "write") : { level: "CLUB_MEMBERS", groupIds: [] });
   const emptyGroups = [read, write].some((r) => r.level === "GROUPS" && !(r.groupIds ?? []).length);
+  const [tried, setTried] = useState(false);                         // #1702 (PT-30): what's missing, at its field
+  const { data: me } = useMe();
+  const { data: membership } = useMyMembership(clubId);
+  const [lockingOut, setLockingOut] = useState(false);
 
-  function onSave() {
+  /**
+   * CM2-4 (#1079): would these rules take my own reading away? Owners and SPACE_ACCESS_ALL keep it; otherwise only
+   * the chosen groups read, so I must be in one of them. A check that can't run doesn't hold the save up.
+   */
+  async function locksMeOut(): Promise<boolean> {
+    if (!space || !me?.id || membership?.owner || can(membership, "SPACE_ACCESS_ALL") || read.level !== "GROUPS") return false;
+    try {
+      const lists = await Promise.all((read.groupIds ?? []).map(async (groupId) =>
+        (await api.GET("/api/clubs/{clubId}/groups/{groupId}/members", { params: { path: { clubId, groupId } } })).data ?? []));
+      return !lists.some((members) => members.some((m) => m.user?.id === me.id));
+    } catch {
+      return false;
+    }
+  }
+
+  async function onSaveAsked() {
+    if (save.isPending || checking) return;
+    if (!name.trim() || emptyGroups) {
+      setTried(true);
+      if (!name.trim()) document.getElementById("space-name")?.focus();
+      else document.querySelector<HTMLElement>('[data-rule] input, [data-rule] [role="combobox"], [data-rule] button')?.focus();
+      return;
+    }
+    if (await locksMeOut()) setLockingOut(true);
+    else onSave();
+  }
+
+  // #1146 (R3B-26): narrowing who can read it says who'd lose it first ("12 members will lose access to Leads.")
+  const [losing, setLosing] = useState<number | null>(null);
+  const [checking, setChecking] = useState(false);
+  const readChanged = !!space && JSON.stringify(rule(space, "read")) !== JSON.stringify(read);
+
+  async function onSave() {
+    if (save.isPending || checking) return;
+    if (readChanged && space?.id) {
+      setChecking(true);
+      try {
+        const { data } = await api.GET("/api/spaces/{spaceId}/access-preview", {
+          params: { path: { spaceId: space.id }, query: { readRule: read.level ?? "CLUB_MEMBERS", groups: (read.groupIds ?? []).join(",") || undefined } },
+        });
+        if ((data?.losing ?? 0) > 0) { setLosing(data!.losing); return; }
+      } catch {
+        // the count couldn't be had: save as before, the server still applies the rule
+      } finally {
+        setChecking(false);
+      }
+    }
+    commit();
+  }
+
+  function commit2(resolve: () => void, reject: (e: unknown) => void) {
+    save.mutate({ spaceId: space?.id, name: name.trim(), description: description.trim(), readRule: read, writeRule: write }, {
+      onSuccess: () => { toast.success(`${isolate(name.trim())} saved.`); resolve(); onClose(); },
+      onError: (error) => reject(error),
+    });
+  }
+
+  function commit() {
     save.mutate({ spaceId: space?.id, name: name.trim(), description: description.trim(), readRule: read, writeRule: write }, {
       onSuccess: () => {
-        toast.success(space ? `${name.trim()} saved.` : `${name.trim()} created.`);
+        toast.success(space ? `${isolate(name.trim())} saved.` : `${isolate(name.trim())} created.`);
         onClose();
       },
       onError: (error) => toastError(error, "save the space"),
@@ -223,23 +304,37 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{space ? `Edit ${space.name}` : "New space"}</DialogTitle>
+          <DialogTitle>{space ? `Edit ${isolate(space.name)}` : "New space"}</DialogTitle>
           <DialogDescription>{space ? "Its address stays the same." : "Add channels to it once it is created."}</DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="space-name">Name</FieldLabel>
-          <Input id="space-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Board room" />
+          <Input id="space-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Board room"
+                 aria-invalid={(tried && !name.trim()) || undefined} aria-describedby={tried && !name.trim() ? "space-name-error" : undefined} />
+          {tried && !name.trim() && <p id="space-name-error" className="text-xs font-medium text-destructive-ink">Give the space a name.</p>}
         </Field>
         <Field>
           <FieldLabel htmlFor="space-description">Description (optional)</FieldLabel>
           <Input id="space-description" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <AccessRuleEditor clubId={clubId} read={read} write={write} onChange={(r, w) => { setRead(r); setWrite(w); }} />
+        {tried && emptyGroups && <p role="alert" className="text-xs font-medium text-destructive-ink">Choose at least one group.</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!name.trim() || emptyGroups || save.isPending} onClick={onSave}>{space ? "Save" : "Create space"}</Button>
+          <Button busy={save.isPending || checking} onClick={() => void onSaveAsked()}>{space ? "Save" : "Create space"}</Button>
         </DialogFooter>
       </DialogContent>
+      {lockingOut && (
+        <ConfirmDialog action="save the space" open onClose={() => setLockingOut(false)} title={`Lose access to ${isolate(space?.name)}?`}
+                       description={`You'll stop being able to read ${isolate(space?.name)}. Only an owner or another space manager can give it back.`}
+                       confirmLabel="Save anyway" cancelLabel="Cancel"
+                       onConfirm={() => { setLockingOut(false); onSave(); return Promise.resolve(); }} />
+      )}
+      {/* #1146 (R3B-26, design lead): who'd lose reading it, before it's saved */}
+      <ConfirmDialog action="save the space" open={losing !== null} onClose={() => setLosing(null)} tone="default"
+                     title={`Change who can read ${isolate(space?.name ?? "this space")}?`}
+                     description={`${losing === 1 ? "1 member" : `${losing ?? 0} members`} will lose access to ${isolate(space?.name ?? "this space")}. They won't see its channels any more. You can open it to them again later.`}
+                     confirmLabel="Save" cancelLabel="Cancel" onConfirm={() => new Promise<void>((resolve, reject) => commit2(resolve, reject))} />
     </Dialog>
   );
 }
@@ -251,7 +346,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Rename #{channel.name}</DialogTitle>
+          <DialogTitle>Rename #{isolate(channel.name)}</DialogTitle>
           <DialogDescription>Its address stays the same.</DialogDescription>
         </DialogHeader>
         <Field>

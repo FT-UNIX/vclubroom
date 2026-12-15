@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { toast } from "sonner";
 import { BlockedContent } from "@/features/profiles";
 import { RemoveWithReasonDialog, ReportButton } from "@/features/reports";
@@ -36,6 +37,7 @@ const commentDraft = (postId: string, parentId?: string) => (parentId ? `comment
  */
 export function Comments({ post, target, onTargetGone }: { post: Post; target?: string; onTargetGone?: () => void }) {
   const postId = post.id ?? "";
+  useClearPushTag(postId ? `post:${postId}` : undefined);    // PE-3b: where a forum post is read, its pushes go
   const commentsQuery = useComments(postId);
   const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = commentsQuery;
   const reached = useRef(false);
@@ -103,7 +105,7 @@ export function Comments({ post, target, onTargetGone }: { post: Post; target?: 
                                 onSend={(body, clear) => send(body, comment.id, clear)} />
                   </div>
                 ) : (
-                  <Button variant="link" size="sm" className={cn(HIT_AREA_44, "h-auto px-0")} onClick={() => setReplyTo(comment.id ?? null)}
+                  <Button variant="link" size="sm" className={cn(HIT_AREA_44, "h-auto px-0 pointer-coarse:px-0")} onClick={() => setReplyTo(comment.id ?? null)}
                           // PT-6: after Cancel, focus goes back to the Reply that opened the box
                           ref={(button) => { if (button && refocus.current === comment.id) { refocus.current = null; button.focus(); } }}>Reply</Button>
                 ))}
@@ -113,7 +115,7 @@ export function Comments({ post, target, onTargetGone }: { post: Post; target?: 
         </ul>
       ))}
       {hasNextPage && (
-        <Button variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+        <Button variant="ghost" size="sm" aria-disabled={isFetchingNextPage || undefined} onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }}>
           {isFetchingNextPage ? "Loading…" : "Load more comments"}
         </Button>
       )}
@@ -122,16 +124,20 @@ export function Comments({ post, target, onTargetGone }: { post: Post; target?: 
   );
 }
 
-/** id: where a link can jump to (#981), on the comment itself, not its replies. */
+/**
+ * id: where a link can jump to (#981), on the comment itself, not its replies. KB-1: it's an article named by its author
+ * and time, so the focus a jump gives it reads as that comment, not a bare group.
+ */
 function CommentItem({ id, comment, readOnly, onDeleteOwn }: { id: string; comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
+  const head = `${id}-head`;
   if (comment.systemKind && !comment.deleted) {                                     // E36-S03: a goal's milestone marker
-    return <div id={id}><SystemRow kind={comment.systemKind} person={comment.author} body={comment.body} at={comment.createdAt} /></div>;
+    return <div id={id} role="article" aria-labelledby={head}><div id={head}><SystemRow kind={comment.systemKind} person={comment.author} body={comment.body} at={comment.createdAt} /></div></div>;
   }
-  return <div id={id} className="rounded-md"><UserComment comment={comment} readOnly={readOnly} onDeleteOwn={onDeleteOwn} /></div>;
+  return <div id={id} role="article" aria-labelledby={head} className="rounded-md"><UserComment headId={head} comment={comment} readOnly={readOnly} onDeleteOwn={onDeleteOwn} /></div>;
 }
 
 /** onDeleteOwn: set for your own comment without replies, which goes with Undo. Otherwise Delete asks first. */
-function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
+function UserComment({ headId, comment, readOnly, onDeleteOwn }: { headId?: string; comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
   const author = personName(comment.author);                    // PD-1
   const postId = comment.postId ?? "";
   const edit = useEditComment(postId);
@@ -143,7 +149,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
     <div className="flex gap-2 text-sm">
       <ClubAvatar name={author} url={comment.author?.avatarUrl} size="sm" />
       <div className="min-w-0 flex-1">
-        <p>
+        <p id={headId}>
           <PersonLink login={comment.author?.login} name={author} className="font-medium" />{" "}
           {comment.createdAt && (
             <time suppressHydrationWarning dateTime={comment.createdAt} title={formatDateTime(comment.createdAt)} className="text-xs text-muted-foreground">
@@ -167,8 +173,8 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
             <div className="flex flex-wrap items-center gap-2">
               <Reactions target={{ kind: "comment", id: comment.id ?? "", postId }}
                          counts={comment.reactionCounts} mine={comment.myReactions} readOnly={readOnly} />
-              {comment.canEdit && <Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => setEditing(true)}>Edit</Button>}
-              {comment.canDelete && <Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => (comment.canEdit && onDeleteOwn ? onDeleteOwn() : setDeleting(true))}>{comment.canEdit ? "Delete" : "Remove…"}</Button>}
+              {comment.canEdit && <Button variant="link" size="sm" className="h-auto px-0 pointer-coarse:px-0 text-muted-foreground" onClick={() => setEditing(true)}>Edit</Button>}
+              {comment.canDelete && <Button variant="link" size="sm" className="h-auto px-0 pointer-coarse:px-0 text-muted-foreground" onClick={() => (comment.canEdit && onDeleteOwn ? onDeleteOwn() : setDeleting(true))}>{comment.canEdit ? "Delete" : "Remove…"}</Button>}
               {!comment.canEdit && comment.id && <ReportButton targetType="COMMENT" targetId={comment.id} />}
             </div>
           </>
@@ -179,7 +185,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
                        busyLabel="Deleting…" description="Its replies stay." onConfirm={() => remove.mutateAsync(comment.id ?? "")} />
       ) : (
         // #1185: someone else's, by a moderator: a reason, and the author is told
-        <RemoveWithReasonDialog action="remove the comment" open={deleting} onClose={() => setDeleting(false)} title={`Remove ${author}'s comment?`} confirmLabel="Remove comment"
+        <RemoveWithReasonDialog action="remove the comment" open={deleting} onClose={() => setDeleting(false)} title={`Remove ${isolate(author)}'s comment?`} confirmLabel="Remove comment"
                                 description="It disappears for members. They're told the reason and your note, never who removed it."
                                 onConfirm={(removal) => remove.mutateAsync({ commentId: comment.id ?? "", removal }).then(() => { toast.success("Comment removed. The author is told."); })} />
       )}

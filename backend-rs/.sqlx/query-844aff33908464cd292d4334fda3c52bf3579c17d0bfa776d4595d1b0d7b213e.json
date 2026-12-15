@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(nullif(btrim(u.display_name), ''), u.handle, 'Someone') AS \"who!\", c.name AS \"club?\",\n                  ch.name AS \"channel?\"\n           FROM forum.posts p LEFT JOIN identity.users u ON u.id = p.author_id\n           LEFT JOIN club.clubs c ON c.id = p.club_id LEFT JOIN space.channels ch ON ch.id = p.channel_id\n           WHERE p.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "who!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "club?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "club.clubs",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "channel?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "space.channels",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "844aff33908464cd292d4334fda3c52bf3579c17d0bfa776d4595d1b0d7b213e"
+}

@@ -1,6 +1,6 @@
 //! #1227: the daily purge against PostgreSQL (`TEST_DATABASE_URL`; skipped without it), over Java's tables.
 
-use media::retention::{KEEP_DELETED, KEEP_NOTIFICATIONS, KEEP_REPORTED, purge};
+use media::retention::{KEEP_DELETED, KEEP_NOTIFICATIONS, KEEP_REMOVED, KEEP_REPORTED, purge};
 use platform::db::PgPool;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -233,4 +233,73 @@ async fn decided_reports_lose_the_reported_text_after_90_days() {
     assert_eq!(copy(recent).await.0.as_deref(), Some("what they wrote"));
     assert_eq!(copy(open).await.0.as_deref(), Some("what they wrote"));
     assert_eq!(purge(&pool, now).await.expect("again").reports, 0, "nothing left to clear");
+}
+
+/// #1531: a Community post or room message a moderator removed is erased like a deleted one (its text and files),
+/// 90 days after the removal (it can be put back until then); a file it shared with something still shown stays.
+#[tokio::test]
+async fn removed_community_content_is_erased_like_deleted() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let file = attached(&pool).await;
+    let post = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO community.posts (id, topic_id, author_id, body, media_ids, created_at, hidden_at, hidden_by)
+         SELECT $1, id, $1, 'removed words', $2, now() - interval '120 days', $3, $1 FROM community.topics WHERE slug = 'general'",
+    )
+    .bind(post)
+    .bind(vec![file])
+    .bind(now - KEEP_REMOVED - Duration::hours(1))
+    .execute(&pool)
+    .await
+    .expect("a removed post");
+    let message: i64 = sqlx::query_scalar(
+        "INSERT INTO community.room_messages (topic_id, author_id, body, created_at, hidden_at, hidden_by)
+         SELECT id, $1, 'removed message', now() - interval '120 days', $2, $1 FROM community.topics WHERE slug = 'general'
+         RETURNING id",
+    )
+    .bind(Uuid::now_v7())
+    .bind(now - KEEP_REMOVED - Duration::hours(1))
+    .fetch_one(&pool)
+    .await
+    .expect("a removed message");
+
+    let recent = Uuid::now_v7(); // removed 31 days ago: past a deletion's 30, inside a removal's 90
+    sqlx::query(
+        "INSERT INTO community.posts (id, topic_id, author_id, body, created_at, hidden_at, hidden_by)
+         SELECT $1, id, $1, 'still restorable', now() - interval '120 days', $2, $1 FROM community.topics WHERE slug = 'general'",
+    )
+    .bind(recent)
+    .bind(now - KEEP_DELETED - Duration::days(1))
+    .execute(&pool)
+    .await
+    .expect("a recently removed post");
+
+    let purged = purge(&pool, now).await.expect("purge");
+    assert!(purged.community_posts >= 1 && purged.community_rooms >= 1, "{purged:?}");
+    let kept: String = sqlx::query_scalar("SELECT body FROM community.posts WHERE id = $1")
+        .bind(recent)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(kept, "still restorable");
+    let (body, files): (String, Vec<Uuid>) =
+        sqlx::query_as("SELECT body, media_ids FROM community.posts WHERE id = $1")
+            .bind(post)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((body.as_str(), files.len()), ("", 0));
+    let body: String = sqlx::query_scalar("SELECT body FROM community.room_messages WHERE id = $1")
+        .bind(message)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(body, "");
+    let status: String = sqlx::query_scalar("SELECT status FROM media.media_objects WHERE id = $1")
+        .bind(file)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_ne!(status, "ATTACHED", "its file went back to the orphan cleanup");
 }

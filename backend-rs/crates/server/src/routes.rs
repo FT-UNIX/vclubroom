@@ -36,6 +36,9 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(emoji::routes())
         .merge(moderation::routes())
         .merge(ops::routes())
+        .merge(ops::report::routes()) // #598 F1: the operators' report
+        .merge(admin::audit_log::routes()) // #598 F1: the audit log
+        .merge(admin::needs_you::routes()) // #598 F1: Needs you
         .merge(calendar::routes())
         .merge(history::routes())
         .merge(media::routes())
@@ -46,6 +49,9 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(clubs::profiles::routes()) // #597 A: the profile page (its clubs)
         .merge(admin::forty_two_logins::routes()) // #597 A: the 42-logins setting (admins)
         .merge(identity::security_http::routes()) // #597 B1: tokens, the second factor, sign-in methods
+        .merge(clubs::routes()) // #596 slices A and C: spaces and channels, roles and groups
+        .merge(admin::routes()) // #596 slice C: campus groups (admins)
+        .merge(support::routes())
 }
 
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or

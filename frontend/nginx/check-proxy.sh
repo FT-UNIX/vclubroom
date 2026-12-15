@@ -93,6 +93,9 @@ policy() {   # policy <path> <expected Referrer-Policy>
     if [ "$got" = "$2" ]; then echo "ok   $1 Referrer-Policy: $got"; else fail "$1 Referrer-Policy: \"$got\", expected \"$2\""; fi
 }
 policy "/reset-password?token=x" "no-referrer"
+policy "/confirm-email?token=x" "no-referrer"
+policy "/confirm%2Demail?token=x" "no-referrer"          # #1338: encoded too
+policy "/%63onfirm-email?token=x" "no-referrer"          # and an encoded letter
 policy "/reset%2Dpassword?token=x" "no-referrer"          # #1188 (the code review): an encoded path too
 policy "//sign-in-link/x" "no-referrer"
 policy "/resets" "strict-origin-when-cross-origin"
@@ -114,6 +117,8 @@ media GET  "/media-public/club_avatar/x?response-content-type=text/html&response
 media HEAD "/media-public/club_avatar/x?response-content-type=text/html" ""
 media PUT  "/media-public/club_avatar/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
 media GET  "/media-private/post_attachment/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
+# A presigned private read that asks storage for HTML: its signed query can't change, and the answer is still inert
+media GET  "/media-private/post_attachment/x?X-Amz-Signature=abc&response-content-type=text/html" "X-Amz-Signature=abc&response-content-type=text/html"
 
 # The bridge hears the real method and path, even when a visitor sends their own X-Vc-Original-* (#1188)
 : > /tmp/whoami.log

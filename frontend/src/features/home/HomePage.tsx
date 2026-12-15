@@ -21,6 +21,7 @@ import { type MyClub, useMyClubs } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
 import { isolate } from "@/shared/lib/bidi";
+import { useNow } from "@/shared/lib/useNow";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -42,7 +43,7 @@ export function HomePage() {
   const { data: events, isPending: eventsPending, isError: eventsFailed, refetch: retryEvents } = useCampusCalendar("mine", {
     from: new Date(from - 6 * HOUR).toISOString(), to: new Date(from + 14 * DAY).toISOString(),
   });
-  const now = Date.now();
+  const now = useNow();                        // HO-1: a minute's tick, no refetch (the key is rounded to the hour)
   const scheduled = (events ?? []).filter((e) => e.status === "SCHEDULED" && e.start && e.end);
   const live = scheduled.filter((e) => Date.parse(e.start!) <= now && now < Date.parse(e.end!));
   const next = scheduled.filter((e) => Date.parse(e.start!) > now).slice(0, 3);
@@ -67,7 +68,7 @@ export function HomePage() {
                   <span aria-hidden="true" className="size-2 bg-live motion-safe:animate-pulse" />
                   happening now · {event.clubName}
                 </p>
-                <h2 className="mt-1 text-[17px] font-bold">{event.title}</h2>
+                <h2 className="mt-1 text-[1.0625rem] font-bold">{event.title}</h2>
                 <p className="font-mono text-xs text-muted-foreground">
                   {/* ED-3: where to go, first */}
                   {placeOf(event) ? `${placeOf(event)} · ` : ""}{event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
@@ -84,7 +85,7 @@ export function HomePage() {
         <NextUp events={next} pending={eventsPending} failed={eventsFailed && !events} onRetry={retryEvents} />
       </aside>
       <section id="for-you" aria-labelledby="for-you-title" className="min-w-0 scroll-mt-20 lg:col-start-1 lg:row-start-2">
-        <h2 id="for-you-title" className="mb-3 font-display text-[28px] leading-none font-normal">For you</h2>
+        <h2 id="for-you-title" className="mb-3 font-display text-[1.75rem] leading-none font-normal">For you</h2>
         <ForYou />
       </section>
     </div>
@@ -94,7 +95,7 @@ export function HomePage() {
 function SectionHead({ title, more }: { title: string; more?: { to: string; label: string } }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-3">
-      <h2 className="font-display text-[28px] leading-none font-normal">{title}</h2>
+      <h2 className="font-display text-[1.75rem] leading-none font-normal">{title}</h2>
       {more && <Link to={more.to} className="text-sm font-semibold text-link hover:underline">{more.label}</Link>}
     </div>
   );
@@ -124,10 +125,19 @@ function MyClubs() {
           </div>
         </div>
       ) : (
-        <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
-          {waiting.map((club) => <WaitingTile key={club.id} name={club.name ?? "Club"} slug={club.slug ?? ""} avatarUrl={club.avatarUrl} />)}
-          {clubs?.map((club) => <ClubTile key={club.clubId} club={club} />)}
-        </ul>
+        <>
+          <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+            {waiting.map((club) => <WaitingTile key={club.id} name={club.name ?? "Club"} slug={club.slug ?? ""} avatarUrl={club.avatarUrl} />)}
+            {clubs?.map((club) => <ClubTile key={club.clubId} club={club} />)}
+          </ul>
+          {/* HO-4 (first-run.md): only archived clubs count as none for the first-run help, and say so */}
+          {!!clubs?.length && waiting.length === 0 && clubs.every((club) => club.status === "ARCHIVED") && (
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+              <p className="text-muted-foreground">All your clubs are archived. Find an active club, or ask to revive one of yours.</p>
+              <Link to="/clubs" className={buttonVariants({ variant: "outline", size: "sm" })}>Browse clubs</Link>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
@@ -145,8 +155,8 @@ function ClubTile({ club }: { club: MyClub }) {
       <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name}>
         <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
-        <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
-        {archived && <span aria-hidden="true" className="font-mono text-[10px] leading-3 text-muted-foreground lowercase">Archived</span>}
+        <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
+        {archived && <span aria-hidden="true" className="font-mono text-xs leading-3 text-muted-foreground lowercase">Archived</span>}
         <CountBadge count={unread} className="absolute top-0 right-1" />
       </Link>
     </li>
@@ -158,10 +168,10 @@ function WaitingTile({ name, slug, avatarUrl }: { name: string; slug: string; av
   return (
     <li className="w-20 shrink-0">
       <Link to={`/c/${slug}`} className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
-            aria-label={`${name}, waiting for review`}>
-        <span className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
-        <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
-        <span className="text-[11px] leading-3 text-muted-foreground">Waiting for review</span>
+            aria-label={`${isolate(name)}, waiting for review`}>
+        <span /* opacity-ok: a club picture, not text */ className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
+        <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
+        <span className="text-xs leading-3 text-muted-foreground">Waiting for review</span>
       </Link>
     </li>
   );
@@ -187,7 +197,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
                     <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold group-hover:underline">{event.title}</span>
+                    <span className="line-clamp-2 break-words font-semibold group-hover:underline">{event.title}</span>
                     <span className="block truncate font-mono text-xs text-muted-foreground">
                       {event.clubName} · {timeOf(event.start!)}{placeOf(event) ? ` · ${placeOf(event)}` : ""}{event.going ? ` · ${event.going} going` : ""}
                     </span>
@@ -209,7 +219,7 @@ export function nextUpLabel(event: { start?: string; title?: string; clubName?: 
   const start = event.start!;
   const day = formatDayLabel(start, now) === "Today" ? "Today"
     : formatDayLabel(start, new Date(now.getTime() + 86_400_000)) === "Today" ? "Tomorrow" : formatDayLabel(start, now);
-  return `${day}, ${timeOf(start)}, ${event.title}${event.clubName ? `, ${event.clubName}` : ""}${event.going ? `, ${event.going} going` : ""}`;
+  return `${day}, ${timeOf(start)}, ${event.title}${event.clubName ? `, ${event.clubName}` : ""}${event.going ? `, ${event.going} going` : ""}`;   // rtl-ok: nextUpLabel, an accessible name
 }
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short" });
 const dayOfMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", day: "numeric" });

@@ -71,6 +71,17 @@ class SupportIntegrationTests {
         assertThat(browserOf(idea)).isNull();
     }
 
+    /** #1486 (SI-3), the code review: a page stored before the fix shows without its keys in our own pages too. */
+    @Test
+    void anOlderTicketsPageShowsWithoutItsKeys() throws Exception {
+        UUID ada = UUID.randomUUID();
+        long ticket = number(ada, "BUG", "The invite didn't open");
+        jdbc.update("update support.tickets set page_url = ? where number = ?",
+            "/invite/AbCdEfGhIjKlMnOpQrStUvWx?token=s3cret&tab=members#frag", ticket);
+        mvc.perform(get("/api/support/tickets/{n}", ticket).with(user(ada, false)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pageUrl").value("/invite/…?tab=members"));
+    }
+
     @Test
     void anAddressOutsideTheAppIsNotKept() throws Exception {
         UUID ada = UUID.randomUUID();
@@ -128,7 +139,8 @@ class SupportIntegrationTests {
 
         mvc.perform(get("/api/support/tickets/{n}", ticket).with(user(ada, false))).andExpect(jsonPath("$.canReply").value(false));
         reply(ada, ticket, "One more thing").andExpect(status().isUnprocessableEntity())
-            .andExpect(jsonPath("$.code").value("TICKET_CLOSED"));
+            .andExpect(jsonPath("$.code").value("TICKET_CLOSED"))
+            .andExpect(jsonPath("$.detail").value("This request is closed. If you still need help, send a new one."));
     }
 
     @Test
@@ -158,6 +170,8 @@ class SupportIntegrationTests {
         }
         submit(busy, "{\"type\":\"OTHER\",\"title\":\"One more\",\"description\":\"Again\"}")
             .andExpect(status().isUnprocessableEntity())
-            .andExpect(jsonPath("$.code").value("TICKET_LIMIT_REACHED"));
+            .andExpect(jsonPath("$.code").value("TICKET_LIMIT_REACHED"))
+            .andExpect(jsonPath("$.limit").value("10"))                 // #598 F2: its own member, a string as in Rust
+            .andExpect(jsonPath("$.detail").value("You have sent 10 tickets in the last 24 hours. Try again tomorrow."));
     }
 }

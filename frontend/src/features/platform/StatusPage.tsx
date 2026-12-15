@@ -70,7 +70,7 @@ export function StatusPage() {
             {/* role=status: screen readers say it when its text changes, not on every refresh */}
             <p role="status" className={cn("flex flex-col gap-1.5 rounded-lg border bg-card p-4 font-medium sm:flex-row sm:items-center sm:gap-3",
                                           data.status === "DOWN" && "border-destructive/50",
-                                          data.status === "DEGRADED" && "border-amber-500/50",
+                                          data.status === "DEGRADED" && "border-warning/50",
                                           data.status === "UPDATING" && "border-link/40")}>
               <ServiceStateLabel state={data.status} word={someDown ? "Partly down" : undefined} className="self-start sm:self-auto [&>svg]:size-5" />
               <span className={cn(data.status === "UPDATING" && STATE_TONE.UPDATING)}>{summary}</span>

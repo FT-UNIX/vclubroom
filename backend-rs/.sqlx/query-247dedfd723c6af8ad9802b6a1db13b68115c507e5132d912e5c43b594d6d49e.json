@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification.notifications SET title = COALESCE($2, title), body = $3 WHERE dedup_key = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Varchar",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "247dedfd723c6af8ad9802b6a1db13b68115c507e5132d912e5c43b594d6d49e"
+}

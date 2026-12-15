@@ -1,9 +1,10 @@
 //! Running the platform in the open (ARCHITECTURE.md §1): the changelog, the public status page and the admins'
-//! health view (E61-S14). The operators' report moves with the admin console.
+//! health view (E61-S14), and the operators' report (#598 F1, [`report`]).
 
 pub mod changelog;
 pub mod collect;
 pub mod release;
+pub mod report;
 pub mod status;
 
 use axum::Json;
