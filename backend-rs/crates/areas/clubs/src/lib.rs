@@ -2,7 +2,12 @@
 //! them, read-only over Java's `club`, `membership`, `space` and `groups` tables: Java keeps every write until this area
 //! moves (its catalog, `ClubAuthorization`, `SpaceAccessPolicy`).
 
+pub mod groups;
+pub mod http;
+pub mod roles;
 pub mod spaces;
+
+pub use http::routes;
 
 use std::collections::{HashMap, HashSet};
 
@@ -244,6 +249,17 @@ pub mod testing {
         .execute(pool)
         .await
         .expect("the owner role");
+        // Java's provisioning: every membership holds the Member role too (the owner's as well)
+        let member_role = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO membership.club_roles (id, club_id, name, color, system_role, permissions, position, created_at)
+             VALUES ($1, $2, 'Member', '#64748b', 'MEMBER', '{}', 1000, now())",
+        )
+        .bind(member_role)
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("the member role");
         for (user, role) in std::iter::once((owner, Some(owner_role))).chain(members.iter().map(|m| (*m, None))) {
             let membership = Uuid::now_v7();
             sqlx::query(
@@ -256,13 +272,13 @@ pub mod testing {
             .execute(pool)
             .await
             .expect("a membership");
-            if let Some(role) = role {
+            for role in role.into_iter().chain([member_role]) {
                 sqlx::query("INSERT INTO membership.membership_roles (membership_id, role_id) VALUES ($1, $2)")
                     .bind(membership)
                     .bind(role)
                     .execute(pool)
                     .await
-                    .expect("the owner's role");
+                    .expect("the membership's roles");
             }
         }
         id

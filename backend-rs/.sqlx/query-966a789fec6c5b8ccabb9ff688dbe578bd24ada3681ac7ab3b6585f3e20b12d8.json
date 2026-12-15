@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE membership.club_roles SET name = $2, color = $3, version = version + 1 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "966a789fec6c5b8ccabb9ff688dbe578bd24ada3681ac7ab3b6585f3e20b12d8"
+}

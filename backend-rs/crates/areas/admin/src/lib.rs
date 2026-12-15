@@ -2,4 +2,7 @@
 //! support tickets and account merging.
 
 pub mod audit;
+pub mod campus_groups;
 pub mod leaked_invites;
+
+pub use campus_groups::routes;
