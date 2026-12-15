@@ -155,6 +155,7 @@ fn serve(roles: Roles) -> ExitCode {
     }
 }
 
+#[allow(clippy::too_many_lines)] // the server's start, read top to bottom: config, then each role's tasks in turn
 async fn run(roles: Roles) -> Result<(), String> {
     let port = port()?;
     let var = |k: &str| std::env::var(k).ok();

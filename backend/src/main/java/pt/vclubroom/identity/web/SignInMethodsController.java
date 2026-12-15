@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.vclubroom.identity.application.SignInMethodsService;
 import pt.vclubroom.identity.application.SignInMethodsService.SignInMethods;
 import pt.vclubroom.identity.infrastructure.security.FortyTwoLinkIntent;
+import pt.vclubroom.identity.infrastructure.security.SecondFactorSessions;
 import pt.vclubroom.shared.security.AuthenticatedUser;
 
 /**
