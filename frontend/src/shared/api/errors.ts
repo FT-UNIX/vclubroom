@@ -141,7 +141,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   NOT_LOCAL_ACCOUNT: null,
   NO_UPLOADED_PICTURE: null,
   RSVP_CLOSED: "Answers are closed for this event.",
-  TICKET_CLOSED: "This request is closed. Ask a new question if you still need help.",
+  TICKET_CLOSED: "This request is closed. If you still need help, send a new one.",
   USER_NOT_FOUND: "We couldn't find that person.",
   ACCOUNT_DELETED: null,
   ACCOUNT_IS_ADMIN: null,
