@@ -189,7 +189,7 @@ export function BlockedHelp({ open, onClose }: { open: boolean; onClose: () => v
 function Drawing({ name }: { name: string }) {
   return (
     <span aria-hidden="true" className="block h-[120px] w-[240px] max-w-full bg-current"
-          style={{ mask: `url(/push/${name}.svg) center / contain no-repeat`, WebkitMask: `url(/push/${name}.svg) center / contain no-repeat` }} />
+          style={{ mask: `url(/push/${name}.svg) center / contain no-repeat`, WebkitMask: `url(/push/${name}.svg) center / contain no-repeat` }} />   // rtl-ok: a CSS url()
   );
 }
 

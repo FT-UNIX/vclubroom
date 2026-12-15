@@ -28,4 +28,22 @@ class IssueTextTests {
         assertThat(beforeFence).contains("`Ada [admin](https://evil.example) @support-lead`");          // a code span
         assertThat(IssueText.reply(reporter, "thanks")).startsWith("`Ada [admin](https://evil.example) @support-lead` replied");
     }
+
+    /** #1486 (SI-3): the page never carries a working secret, whatever an older client or the API sends. */
+    @Test
+    void thePageLosesItsSecrets() {
+        assertThat(IssueText.pageForReport("/invite/abc")).isEqualTo("/invite/…");
+        assertThat(IssueText.pageForReport("/invite/abc/accept?x=1")).isEqualTo("/invite/…/accept");
+        assertThat(IssueText.pageForReport("/reset-password?token=s3cret")).isEqualTo("/reset-password");
+        assertThat(IssueText.pageForReport("/sign-in-link?token=s3cret#more")).isEqualTo("/sign-in-link");
+        assertThat(IssueText.pageForReport("/c/chess?code=x&tab=posts&q=blitz#access_token=y")).isEqualTo("/c/chess?tab=posts&q=blitz");
+        assertThat(IssueText.pageForReport("/c/chess")).isEqualTo("/c/chess");
+        assertThat(IssueText.pageForReport("/reset/Xk3_pQ9vT2LmN8aB4cD6eF1g/done")).isEqualTo("/reset/…/done");   // a key-like segment
+        assertThat(IssueText.pageForReport("/posts/0193b2a4-5c6d-7e8f-9a0b-1c2d3e4f5a6b")).isEqualTo("/posts/0193b2a4-5c6d-7e8f-9a0b-1c2d3e4f5a6b");
+        assertThat(IssueText.pageForReport("/c/robot-lab-and-friends-of-lisbon")).isEqualTo("/c/robot-lab-and-friends-of-lisbon");
+
+        Ticket t = Ticket.open(8, UUID.randomUUID(), TicketType.BUG, "Broken", "It broke", "/invite/abc?token=t", null, Instant.now());
+        assertThat(IssueText.body(t, null, "https://app.example")).contains("Page: https://app.example/invite/%E2%80%A6\n")
+            .doesNotContain("abc").doesNotContain("token");        // a page stored before the fix is cleaned on its way out
+    }
 }

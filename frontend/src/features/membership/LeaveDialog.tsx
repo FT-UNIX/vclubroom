@@ -23,8 +23,8 @@ type Named = { title: string };
 export function listed(first: Named[], count: number): string {
   const names = first.slice(0, 3).map((item) => item.title);
   const more = count - names.length;
-  if (more > 0) return `${names.join(", ")} and ${more} more`;
-  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  if (more > 0) return `${names.map(isolate).join(", ")} and ${more} more`;
+  return names.length <= 1 ? names.map(isolate).join("") : `${names.slice(0, -1).map(isolate).join(", ")} and ${isolate(names.at(-1) ?? "")}`;
 }
 
 /**
@@ -133,15 +133,15 @@ export function leaveWithUndo(name: string, send: () => Promise<unknown>) {
   const attempt = () => {
     send().catch((error: unknown) => {
       // LD-3, through toastError (#452): Try again where it may help; LAST_OWNER says where to go instead
-      toastError(error, `leave ${name}`, { retry: attempt, known: {
-        LAST_OWNER: `Couldn't leave ${name}. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.`,
+      toastError(error, `leave ${isolate(name)}`, { retry: attempt, known: {
+        LAST_OWNER: `Couldn't leave ${isolate(name)}. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.`,
       } });
     });
   };
   const commit = () => { if (settle()) attempt(); };
   const timer = setTimeout(commit, LEAVE_UNDO_MS);
   waiting.add(commit);
-  const shown = toast.success(`You left ${name}.`, {
+  const shown = toast.success(`You left ${isolate(name)}.`, {
     duration: LEAVE_UNDO_MS,
     action: { label: "Undo", onClick: () => { settle(); } },
   });

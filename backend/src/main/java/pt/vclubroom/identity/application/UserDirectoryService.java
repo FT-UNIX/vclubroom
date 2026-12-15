@@ -214,6 +214,7 @@ public class UserDirectoryService implements UserDirectory {
         boolean soleAdmin = u.isAdmin() && u.isActive() && users.findIdsByRole(PlatformRole.ADMIN).equals(List.of(u.id()));
         return new MeResponse(u.id(), u.handle(), u.displayName(), u.email(), u.avatarUrl(),
             u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin(), u.passwordMustChange(),
-            u.adminSetup(), soleAdmin, u.emailConfirmed(), updateCardDue(u));
+            u.isAdmin() ? u.adminSetup() : null, soleAdmin,   // #1720: an admin's own setup, nobody else's
+            u.emailConfirmed(), updateCardDue(u));
     }
 }

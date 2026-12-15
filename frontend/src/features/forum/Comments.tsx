@@ -185,7 +185,7 @@ function UserComment({ headId, comment, readOnly, onDeleteOwn }: { headId?: stri
                        busyLabel="Deleting…" description="Its replies stay." onConfirm={() => remove.mutateAsync(comment.id ?? "")} />
       ) : (
         // #1185: someone else's, by a moderator: a reason, and the author is told
-        <RemoveWithReasonDialog action="remove the comment" open={deleting} onClose={() => setDeleting(false)} title={`Remove ${author}'s comment?`} confirmLabel="Remove comment"
+        <RemoveWithReasonDialog action="remove the comment" open={deleting} onClose={() => setDeleting(false)} title={`Remove ${isolate(author)}'s comment?`} confirmLabel="Remove comment"
                                 description="It disappears for members. They're told the reason and your note, never who removed it."
                                 onConfirm={(removal) => remove.mutateAsync({ commentId: comment.id ?? "", removal }).then(() => { toast.success("Comment removed. The author is told."); })} />
       )}

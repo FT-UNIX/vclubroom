@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE community.posts SET deleted_at = $1 WHERE author_id = $2 AND repost_of = $3 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "efffb25c9f393d7834af091d75eddb2617fe0ec6a6a4f7675e11ca06ee42c6f3"
+}
