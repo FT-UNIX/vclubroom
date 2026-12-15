@@ -1,9 +1,10 @@
 //! Moderation (ARCHITECTURE.md §1). Moved from Java in E61-S06: the community rules (Java's `CommunityRules`) and the
-//! community's moderators (`ModerationService`'s appointments). Reports, and moderators removing community posts and
-//! room messages, move with the areas they reach (posts, messages, profile): until then Java keeps them, and asks
-//! the same table who moderates.
+//! community's moderators (`ModerationService`'s appointments); in #598 F3, reports ([`reports`]). Moderators removing
+//! community posts and room messages move with the Community: until then Java keeps them, and asks the same table who
+//! moderates.
 
 pub mod moderators;
+pub mod reports;
 pub mod rules;
 
 use axum::Json;
@@ -94,6 +95,7 @@ pub fn routes() -> ApiRoutes<AppState> {
         .put("/api/admin/community/moderators/{login}", Access::Admin, appoint)
         // Java names this segment {userId} for DELETE; axum takes one name per segment.
         .delete("/api/admin/community/moderators/{login}", Access::Admin, dismiss)
+        .merge(reports::http::routes())
 }
 
 type Answer<T> = Result<Json<T>, ApiProblem>;

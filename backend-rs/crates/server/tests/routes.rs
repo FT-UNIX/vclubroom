@@ -341,7 +341,16 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/community/moderators", Access::Admin),
             ("PUT", "/api/admin/community/moderators/{login}", Access::Admin),
             ("DELETE", "/api/admin/community/moderators/{login}", Access::Admin), // Java's {userId}
-            ("GET", "/api/admin/platform/health", Access::Admin),                 // ops (E61-S14)
+            ("POST", "/api/reports", write), // reports (#598 F3), with the reports' limit
+            ("GET", "/api/clubs/{clubId}/reports", read),
+            ("GET", "/api/community/reports", session),
+            ("GET", "/api/admin/reports", Access::Admin),
+            ("GET", "/api/admin/reports/club-content", Access::Admin),
+            ("POST", "/api/reports/{reportId}/dismiss", write),
+            ("POST", "/api/admin/reports/{reportId}/remove-picture", Access::Admin),
+            ("POST", "/api/reports/{reportId}/send-to-admins", write),
+            ("POST", "/api/reports/{reportId}/handled", write),
+            ("GET", "/api/admin/platform/health", Access::Admin), // ops (E61-S14)
             // calendar (E61-S07): the events area for tokens
             ("GET", "/api/calendar", events_read),
             ("GET", "/api/clubs/{clubId}/events", events_read),

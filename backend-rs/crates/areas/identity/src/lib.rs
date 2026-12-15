@@ -1,6 +1,8 @@
 //! Accounts (ARCHITECTURE.md §1): for now, what every area needs from them. Each person as lists show them, and who
 //! blocked whom. Sign-in, sessions and the rest move here later (S11).
 
+pub mod picture_removal;
+
 use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;

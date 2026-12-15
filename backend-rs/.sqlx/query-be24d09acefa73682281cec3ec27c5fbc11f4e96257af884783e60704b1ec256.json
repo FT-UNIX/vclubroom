@@ -1,0 +1,189 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id!\", target_type AS \"target_type!\", target_id AS \"target_id!\", club_id,\n                  target_author_id AS \"target_author_id!\", reason AS \"reason!\", details, created_at AS \"created_at!\",\n                  picture_url, snapshot_text, snapshot_media AS \"snapshot_media!\", snapshot_at,\n                  reporters AS \"reporters!\", first_reported AS \"first_reported!\", report_ids AS \"report_ids!\",\n                  sent_any AS \"sent_any!\"\n           FROM (SELECT DISTINCT ON (target_type, target_id) r.*, count(*) OVER w AS reporters,\n                        min(created_at) OVER w AS first_reported, array_agg(id) OVER w AS report_ids,\n                        bool_or(sent_to_admins_at IS NOT NULL) OVER w AS sent_any\n                 FROM report.reports r WHERE club_id IS NOT NULL AND status = 'OPEN'\n                 WINDOW w AS (PARTITION BY target_type, target_id)\n                 ORDER BY target_type, target_id, created_at DESC) items\n           ORDER BY sent_any DESC, first_reported, target_id LIMIT $1 OFFSET $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "target_type!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "target_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "target_id!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "club_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "club_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "target_author_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "target_author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "reason!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "details",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "details"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "picture_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "picture_url"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "snapshot_text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "snapshot_text"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "snapshot_media!",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "snapshot_media"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "snapshot_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "snapshot_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "reporters!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "first_reported!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "report_ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "sent_any!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "be24d09acefa73682281cec3ec27c5fbc11f4e96257af884783e60704b1ec256"
+}

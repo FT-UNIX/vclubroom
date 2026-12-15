@@ -13,6 +13,7 @@ pub mod bridge;
 pub mod comments;
 pub mod cursor;
 pub mod http;
+pub mod lookups;
 pub mod posts;
 pub mod reactions;
 pub mod reads;

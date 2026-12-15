@@ -146,6 +146,8 @@ pub enum Permission {
     EmojiManage,
     ContentModerate,
     EventManage,
+    /// Reads every space of the club, restricted ones too (#598 F3: a report whose channel is gone).
+    SpaceAccessAll,
 }
 
 impl Permission {
@@ -156,6 +158,7 @@ impl Permission {
             Self::EmojiManage => "EMOJI_MANAGE",
             Self::ContentModerate => "CONTENT_MODERATE",
             Self::EventManage => "EVENT_MANAGE",
+            Self::SpaceAccessAll => "SPACE_ACCESS_ALL",
         }
     }
 }

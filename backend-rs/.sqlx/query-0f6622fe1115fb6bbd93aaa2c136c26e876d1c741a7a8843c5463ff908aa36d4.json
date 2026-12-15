@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT m.user_id AS \"user!\"\n           FROM membership.memberships m\n           JOIN membership.membership_roles mr ON mr.membership_id = m.id\n           JOIN membership.club_roles r ON r.id = mr.role_id\n           WHERE m.club_id = $1 AND m.status = 'ACTIVE'\n             AND (r.system_role = 'OWNER' OR 'CONTENT_MODERATE' = ANY(r.permissions))\n             AND m.user_id NOT IN (SELECT user_id FROM membership.disabled_accounts)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.memberships",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0f6622fe1115fb6bbd93aaa2c136c26e876d1c741a7a8843c5463ff908aa36d4"
+}
