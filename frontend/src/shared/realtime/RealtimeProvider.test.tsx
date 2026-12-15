@@ -52,6 +52,10 @@ vi.mock("@stomp/stompjs", () => ({
   },
 }));
 
+// #1740: whether the page may start the heartbeat's Worker; allowed unless a test says otherwise
+const ticks = vi.hoisted(() => ({ worker: true }));
+vi.mock("./workerTicks", () => ({ workerTicks: () => Promise.resolve(ticks.worker) }));
+
 // #1556: the connect waits for the page to settle; the tests run it at once, or hold it where they say
 const settle = vi.hoisted(() => ({ hold: false, pending: [] as (() => void)[] }));
 vi.mock("@/shared/lib/afterPageSettles", () => ({
@@ -69,6 +73,7 @@ function Listener({ onMessage }: { onMessage: (type: string) => void }) {
 afterEach(() => {
   cleanup();
   stomp.clients.length = 0;
+  ticks.worker = true;
   settle.hold = false;
   settle.pending = [];
 });
@@ -173,6 +178,13 @@ describe("RealtimeProvider", () => {
     act(() => stomp.clients[0]!.onConnect!());
     expect(invalidate).toHaveBeenCalledTimes(2);                       // a reconnect: what came during the gap
     expect(stomp.clients[0]!.heartbeatStrategy).toBe("worker");        // RT-1 (#1358): not throttled in a hidden tab
+  });
+
+  it("keeps the interval heartbeat where the page can't start the Worker, so a heartbeat always goes out (#1740)", async () => {
+    ticks.worker = false;
+    render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled><Listener onMessage={() => {}} /></RealtimeProvider></QueryClientProvider>);
+    await waitFor(() => expect(stomp.clients).toHaveLength(1));
+    expect(stomp.clients[0]!.heartbeatStrategy).toBe("interval");
   });
 
   it("loads the realtime client only once the page has settled (#1556)", async () => {
