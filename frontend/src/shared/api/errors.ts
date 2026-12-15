@@ -81,11 +81,9 @@ const LIMITS: Record<string, (error: ApiError) => Pick<Failure, "text" | "link">
   TOO_MANY_ATTACHMENTS: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many files for one message." : `You can attach up to ${n} files to one message.` }; },
   PROFILE_TOO_MANY_LINKS: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many links." : `You can add up to ${n} links.` }; },
   COMMUNITY_TOO_MANY_IMAGES: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many pictures for one post." : `A post can have up to ${n} pictures.` }; },
-  // #1512 (failure-copy.md:166): "N megapixels at most for this picture." A file that's too big to use, never "Try again"
-  MEDIA_TOO_MANY_PIXELS: (e) => {
-    const n = /^\s*(\d+(?:\.\d+)?)/.exec(e.problem?.detail ?? "")?.[1];
-    return { text: n ? `This picture is too big to use. Choose one under ${n} megapixels.` : "This picture is too big to use. Choose a smaller one." };
-  },
+  // #1468/#1512: a picture with more pixels than the server decodes; picking it again won't help, so never "Try again"
+  MEDIA_TOO_MANY_PIXELS: (e) => { const n = limitIn(e); return { text: n === null
+    ? "This picture is too big to use. Choose a smaller one." : `This picture is too big to use. Choose one under ${n} megapixels.` }; },
   TICKET_LIMIT_REACHED: () => ({ text: "You've sent as many help requests as you can for now. Try again tomorrow, or add to one you've already sent.",
     link: { label: "Your requests", to: "/support" } }),
 };
