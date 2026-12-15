@@ -74,18 +74,41 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select u.id from User u where u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE")
     List<UUID> findActiveIds();
 
+    /** #1338 (AE-2): another account whose confirmed address this is (compared without case). */
+    @Query("select u.id from User u where lower(u.email) = lower(:email) and u.id <> :me and u.emailConfirmedAt is not null")
+    List<UUID> findOthersWithConfirmedEmail(@Param("email") String email, @Param("me") UUID me);
+
     @Query("select u.id from User u where u.id in :ids and u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE")
     List<UUID> findActiveIdsAmong(@Param("ids") java.util.Collection<UUID> ids);
 
-    @Query("""
-           select u from User u
-           where u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE
-             and (lower(u.handle) like lower(concat(:q, '%')) or lower(u.displayName) like lower(concat('%', :q, '%'))
-                  or (lower(u.ftLogin) like lower(concat(:q, '%'))
-                      and (u.ftLoginOverride = 'SHOWN' or (u.ftLoginOverride is null and (:shown = true or u.showFtLogin = true)))))
-           order by u.handle
-           """)
-    List<User> search(@Param("q") String query, @Param("shown") boolean platformShows, Limit limit);
+    /**
+     * #1629 (SE-1): people search, ranked so the exact person comes first: the exact Clubroom name or shown 42 login, then
+     * a name that starts with it, then a display name with a word that starts with it, then a display name containing
+     * it; ties by name. Active accounts only, a 42 login only where it's shown, and nobody blocked either way, all
+     * before the limit. q is lowercase with %, _ and \ escaped.
+     */
+    @Query(value = """
+           select u.* from identity.users u
+           where u.status = 'ACTIVE'
+             and not exists (select 1 from identity.blocks b
+                             where (b.blocker_id = :me and b.blocked_id = u.id) or (b.blocker_id = u.id and b.blocked_id = :me))
+             and (lower(u.handle) like :q || '%' escape '\\'
+                  or lower(u.display_name) like '%' || :q || '%' escape '\\'
+                  or (lower(u.ft_login) like :q || '%' escape '\\'
+                      and (u.ft_login_override = 'SHOWN' or (u.ft_login_override is null and (:shown or u.show_ft_login)))))
+           order by case
+                      when lower(u.handle) = :exact then 0
+                      when lower(u.ft_login) = :exact
+                           and (u.ft_login_override = 'SHOWN' or (u.ft_login_override is null and (:shown or u.show_ft_login))) then 0
+                      when lower(u.handle) like :q || '%' escape '\\' then 1
+                      when lower(u.display_name) like :q || '%' escape '\\'
+                           or lower(u.display_name) like '% ' || :q || '%' escape '\\' then 2
+                      else 3
+                    end, lower(u.handle)
+           limit :limit
+           """, nativeQuery = true)
+    List<User> search(@Param("q") String escaped, @Param("exact") String exact, @Param("shown") boolean platformShows,
+                      @Param("me") UUID me, @Param("limit") int limit);
 
     /** E42-S07: ids whose handle or display name contains q (already lowercase, with %, _ and \\ escaped). */
     @Query("""

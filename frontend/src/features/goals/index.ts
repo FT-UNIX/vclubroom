@@ -4,5 +4,6 @@ export { FeaturedGoalStrip } from "./LazyFeaturedGoalStrip";
 export { readOnlyLine } from "./readOnlyLine";
 
 export { TodayStrip } from "./TodayStrip";
-export { BadgeList, BadgeSettings } from "./BadgeList";
+export { BadgeList } from "./BadgeList";
+export { BadgeSettings } from "./LazyBadgeSettings";   // #1691: on demand
 export { useGoalDeadlines } from "./api";

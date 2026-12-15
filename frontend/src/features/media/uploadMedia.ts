@@ -54,7 +54,8 @@ function putWithProgress(url: string, file: File, signedHeaders: Record<string, 
     xhr.onabort = () => reject(aborted());
     xhr.open("PUT", url);
     Object.entries(signedHeaders).forEach(([name, values]) => {
-      if (name.toLowerCase() !== "host") xhr.setRequestHeader(name, values.join(","));   // Host is set by the browser
+      // Host and Content-Length are signed (#1512) but set by the browser, which refuses to take them from a page
+      if (!["host", "content-length"].includes(name.toLowerCase())) xhr.setRequestHeader(name, values.join(","));
     });
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100));

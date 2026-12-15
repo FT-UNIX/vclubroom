@@ -138,7 +138,7 @@ describe("ConsentPage", () => {
   it.each([
     [400, "This request has expired: go back to the app and log in again."],
     [404, "This request has expired: go back to the app and log in again."],
-    [502, "Couldn't answer. Try again."],
+    [502, "Couldn't answer this app. Try again."],                                      // RE-1 (#1586): failureText's words
   ])("says an answer's failure apart: %s (E1026-2)", async (status, text) => {
     fetchMock.mockResolvedValueOnce(new Response("{}", { status }));
     renderConsent();
@@ -150,7 +150,7 @@ describe("ConsentPage", () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     renderConsent();
     fireEvent.click(await screen.findByRole("button", { name: "Allow" }, { timeout: 3000 }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't answer. Try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't answer this app. Try again.");
   });
 
   it("asks \"Confirm it's you\" when the last proof is old, then sends the answer again (#1188-1)", async () => {
@@ -166,8 +166,8 @@ describe("ConsentPage", () => {
 
   it.each([
     [new ApiError(404, { status: 404, code: "APP_NOT_FOUND" }), "This app doesn't exist any more."],
-    [new ApiError(400, { status: 400, code: "UNKNOWN_SCOPE" }), /asks for access Clubroom doesn't have/],
-    [new ApiError(500, { status: 500 }), /Couldn't load/],                             // EO-25: with Try again
+    [new ApiError(400, { status: 400, code: "UNKNOWN_SCOPE" }), /^This app asked for something Clubroom doesn't offer\.$/],
+    [new ApiError(500, { status: 500 }), /Couldn't load this request/],                             // EO-25: with Try again
   ])("tells its failures apart (#1026): %s", async (error, text) => {
     vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/me" ? Promise.resolve({ data: { login: "ada.lopes" } })
       : Promise.reject(error)) as never);

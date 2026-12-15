@@ -1,8 +1,8 @@
 /**
  * #1562 (AN-6, AN-6b, AN-6c): the people-written notes for each release, bundled with the app (there's no backend for
  * them). Text from release-notes-1-5.md, word for word. A line that's only true once something merges carries `needs`
- * (or `unless`, for the line that replaces it); SHIPPED decides. At the tag: update SHIPPED with what merged and set
- * LOGGED_OUT_ONCE_FROM to the session end (cut + 7 days, U-219 A).
+ * (or `unless`, for the line that replaces it); SHIPPED decides. At the tag: check SHIPPED against main
+ * (scripts/check-shipped.mjs --strict, #1659) and set LOGGED_OUT_ONCE_FROM to the session end (cut + 7 days, U-219 A).
  */
 export type Audience = "everyone" | "owners" | "admins";
 type Line = { md: string; needs?: readonly string[]; unless?: readonly string[] };
@@ -15,8 +15,25 @@ export type ReleaseNotesText = {
   renamed: readonly { from: string; to: string; where?: string }[];
 };
 
-/** Merged on main when this was written (2026-12-14); the release lead updates it at the tag. */
-export const SHIPPED: readonly string[] = ["#375", "#1142", "#1251", "#1468", "#1519", "#1565", "#1591", "#1593", "U-242", "U-243"];
+/**
+ * Every key a guarded line may name (release-notes-1-5.md's CONDITION marks): a typo in `needs`, `unless` or SHIPPED
+ * fails the test instead of quietly hiding or showing a line.
+ */
+export const GUARDS: readonly string[] = [
+  "#375", "#1128", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1338", "#1378",
+  "#1393", "#1405", "#1436", "#1468", "#1512", "#1519", "#1541", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593",
+  "#1614", "#1628", "#1630", "#1639", "#1646", "#1684", "#1702", "#1722", "#1405-server", "U-242", "U-243",
+];
+
+/**
+ * #1659: what has shipped, set from main by scripts/check-shipped.mjs (--write), never by hand. CI checks it on every
+ * push to main; the release lead runs it with --strict at the tag.
+ */
+export const SHIPPED: readonly string[] = [
+  "#375", "#1128", "#1142", "#1190", "#1251", "#1338", "#1378", "#1393", "#1405", "#1436", "#1468", "#1512", "#1519",
+  "#1541", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628", "#1639", "#1646", "#1684", "#1722",
+  "#1405-server", "U-242", "U-243",
+];
 
 /** JS-3: the session end (cut + 7 days); "Logged out once?" shows from then for 14 days. Set at the tag. */
 export const LOGGED_OUT_ONCE_FROM: string | null = null;
@@ -36,10 +53,13 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Safer reports.** Moderators see what was reported even if it's edited later, and every report reaches someone." },
         { md: "**Online events: answer Going to see the link.** The meeting link shows to people going, the host and the club's event managers." },
         { md: "**Event places.** Copy a place with one tap, and open street addresses in Maps." },
-        { md: "**Who sees you online.** Only your friends and people in your clubs see when you're online." },
+        { md: "**Who sees you online.** Only your friends and people in your clubs see when you're online.", needs: ["#1246"] },
         { md: "**Groups respect people who leave.** If you left a group, nobody can add you back; they can invite you, and you choose Join or No thanks. People added to a group see messages from when they joined." },
         { md: "**Blocks reach further.** People you've blocked can't add you to groups or invite you to own a club, and you don't see each other in search, typing indicators, attendee lists or Community rooms." },
         { md: "**One login per browser.** Log out in one tab and every tab logs out, so two people never mix on a shared computer." },
+        { md: "**Nothing left behind.** When you log out or your login ends, this browser forgets the messages and pages Clubroom kept for you, and stops receiving new ones.", needs: ["#1436"] },
+        { md: "**Larger text fits.** With a bigger text size, the tab bar stays on one row and the message box no longer covers the chat. In a chat, the first Tab offers \"Skip to the message box\".", needs: ["#1646"] },
+        { md: "**A faster first visit.** The first page you open downloads less, so Clubroom starts sooner on a slow connection.", needs: ["#1556"] },
         { md: "**You can always see where you are.** The keyboard focus ring now shows on every button and field, also in Windows high-contrast mode." },
         { md: "**Going, Maybe, Can't go.** Event answers use plain words, and your answer says what it means." },
         { md: "**Busy for longer.** Busy can last until tomorrow at 18:00 or until a day you pick, up to 14 days. Home reminds you while it's on, and the Busy banner lists what still comes through." },
@@ -50,11 +70,12 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Your sessions.** Settings › Account and security lists the devices you're logged in on, and you can log any of them out. Making a personal token or a calendar link, and logging out other devices, ask you to confirm it's you first." },
         { md: "**Notification settings in plain words.** Each switch says what it's for, like “Someone sends me a friend request”." },
         { md: "**Chat keeps your words.** A reply you started and messages that didn't send come back when you return to a chat; Undo only shows when it can undo. Each conversation keeps its own draft." },
-        { md: "**Phone chat.** Long-press a message for its actions; Back closes sheets first; messages and toasts stay above the keyboard." },
+        { md: "**Phone chat.** Long-press a message for its actions; Back closes sheets first; messages and toasts stay above the keyboard.", needs: ["#1614"] },
+        { md: "**Phone chat.** Long-press a message for its actions; messages and toasts stay above the keyboard.", unless: ["#1614"] },
         { md: "**Screen readers.** New direct and group messages are read out one at a time, every page announces its name, and buttons say what they do.", needs: ["#375"] },
         { md: "**Screen readers.** Every page announces its name, and buttons say what they do.", unless: ["#375"] },
         { md: "**Deleted means gone.** Messages, posts and comments you delete lose their text and files after 30 days." },
-        { md: "**Leaving a club says what happens.** Before you leave, you see which event answers are removed, and what happens to events you host and to your goal progress." },
+        { md: "**Leaving a club says what happens.** Before you leave, you see which event answers are removed, and what happens to events you host and to your goal progress.", needs: ["#1549"] },
         { md: "**Lost your phone?** A recovery code can turn two-factor login off or make new codes." },
         { md: "**Leaving from inside a channel** takes you to the club's page." },
         { md: "**Quiet clubs show what's next.** A club's page and your calendar show its next event, even if it's months away." },
@@ -71,11 +92,22 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Uploads.** If you have a lot of files waiting to send, Clubroom asks you to send or remove some before adding more.", needs: ["#1512"] },
         { md: "**A privacy page.** /privacy says what Clubroom keeps, why, for how long, and how to ask for a copy or for deletion.", needs: ["#1593"] },
         { md: "**Archived and private places stay private.** Posts and unread counts from archived channels, and spaces you can't enter, no longer show." },
+        { md: "**Nothing from before you joined.** A reply to an older message in a group you just joined says \"Original message from before you joined\", without showing it.", needs: ["#1405", "#1405-server"] },
+        { md: "**Profiles that are gone say so plainly.** A profile that was deleted or merged reads 'This profile isn't available.', never 'User not found'.", needs: ["#1630"] },
+        { md: "**One message bar at a time.** When you're offline and an update is waiting, you see the most important one first, and the next when it clears.", needs: ["#1628"] },
+        { md: "**Typing survives a login ending.** If your login ends while you're writing an event or a help request, you log in again and what you typed is still there.", needs: ["#1582"] },
+        { md: "**Notifications clear themselves.** Reading a message, post or event removes its notifications from your phone, and Mark all as read clears them all.", needs: ["#1378"] },
+        { md: "**Friends see how long you're Busy.** Your friends see \"Busy until 18:00\", and someone writing to you is told their message waits until then.", needs: ["#1190"] },
+        { md: "**Dates read the same everywhere.** \"Mon 19 Oct, 18:00\", in Lisbon time and 24-hour, with the year only when it isn't this year.", needs: ["#1233"] },
+        { md: "**Names in any language.** Arabic, Hebrew and emoji-only names no longer scramble the sentences around them.", needs: ["#1639"] },
+        { md: "**Club links work logged out.** A link to a club opened without logging in shows the club's public page, and Log in brings you back to where the link pointed.", needs: ["#1541"] },
+        { md: "**Large text, all the way.** With a bigger text size, names wrap instead of being cut, list rows make room for them, and the top bar keeps the bell and your account on screen.", needs: ["#1684", "#1722"] },
+        { md: "**Buttons say what's missing.** Instead of greying out, a button you press tells you what to fill in, and shows when it's working.", needs: ["#1702"] },
       ],
     },
     {
       audience: "owners", title: "For club owners", lines: [
-        { md: "**Close your club yourself.** Owners can archive their club from Club settings › Ownership, and restore it within 30 days." },
+        { md: "**Close your club yourself.** Owners can archive their club from Club settings › Ownership, and restore it within 30 days.", needs: ["#1393"] },
         { md: "**Starting a club asks how people join**, and says who can read the chat before you choose." },
         { md: "**Remove and block.** Remove someone from your club and stop them joining again. Club settings › Blocked lists them, and Unblock can be undone." },
         { md: "**Removing someone asks why.** Choose whether they asked to leave, broke the club's rules, or are spam. They see the reason, and only breaking the rules or spam makes them ask before joining again.", needs: ["#1591", "#1519"] },
@@ -98,6 +130,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Other admins are told.** When an admin makes or removes an admin, or disables an admin's account, the other admins get a notice with the reason.", needs: ["#1251"] },
         { md: "**Disabling pauses access.** A disabled account's personal tokens and connected apps stop working, and work again if the account is enabled. Disabling an admin also ends their admin rights; enabling brings them back as a member.", needs: ["#1251", "U-242", "U-243"] },
         { md: "**Guests in People.** Admin › People has a Guest filter for students from other campuses.", needs: ["#1194"] },
+        { md: "**The first admin sets up their own account,** with their own password, an email and two-factor login, before anything else.", needs: ["#1338"] },
         { md: "**Login links ask first.** A login link you send asks the person before it logs them in." },
         { md: "**Temporary passwords** open only the change-password screen." },
         { md: "**Password resets can't be blocked for everyone** by one person on the campus network." },
@@ -113,7 +146,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
   ],
 };
 
-const ALL: readonly ReleaseNotesText[] = [NOTES_1_5_0];
+export const ALL: readonly ReleaseNotesText[] = [NOTES_1_5_0];
 
 /** A release's notes with only the lines SHIPPED makes true, or null when it has none ("Small fixes and improvements."). */
 export function notesFor(version: string | undefined, shipped: readonly string[] = SHIPPED): ReleaseNotesText | null {
@@ -122,6 +155,11 @@ export function notesFor(version: string | undefined, shipped: readonly string[]
   const shows = (line: Line) => (line.needs ?? []).every((n) => shipped.includes(n))
     && !(line.unless?.length && line.unless.every((n) => shipped.includes(n)));
   return { ...notes, sections: notes.sections.map((s) => ({ ...s, lines: s.lines.filter(shows) })) };
+}
+
+/** SWW-4 (#1611): the session end, from the server's public changelog when it says, else the constant set at the tag. */
+export function sessionsEndAt(changelog?: { sessionsEndAt?: string | null } | null): string | null {
+  return changelog?.sessionsEndAt ?? LOGGED_OUT_ONCE_FROM;
 }
 
 /** JS-3: whether "Logged out once?" shows now: from the session end, for 14 days. */

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO social.follow_privacy (user_id, list_visibility) VALUES ($1, $2)\n         ON CONFLICT (user_id) DO UPDATE SET list_visibility = excluded.list_visibility",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2625df3f0c6b083fad4cf35824eceea9d99d6d4a82948a284b0b5909e02d32c2"
+}

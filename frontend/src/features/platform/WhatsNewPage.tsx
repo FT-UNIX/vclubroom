@@ -7,12 +7,15 @@ import { useLocation, useNavigate } from "@/shared/navigation";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/ErrorState";
-import { Markdown } from "@/shared/ui/Markdown";
+// #1689 (WP-2): the renderer itself, not the lazy wrapper, so the server's HTML has the headings and lists, never
+// raw "## …" for readers without JavaScript, the first paint and search engines
+import { Markdown } from "@/shared/ui/MarkdownRenderer";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { Loading } from "@/shared/ui/Loading";
 import { isolate } from "@/shared/lib/bidi";
 import { type Release, useChangelog } from "./api";
-import { type Audience, loggedOutOnceShows, notesFor } from "./releaseNotes";
+import { type Audience, loggedOutOnceShows, notesFor, sessionsEndAt } from "./releaseNotes";
 
 /** "1.5.0" from "v1.5.0" or "1.5.0". */
 const bare = (version?: string | null) => version?.trim().replace(/^v/i, "") ?? "";
@@ -70,7 +73,7 @@ function EveryChange({ release }: { release: Release }) {
   );
 }
 
-function ReleaseSection({ release, current, audiences }: { release: Release; current: boolean; audiences: Set<Audience> }) {
+function ReleaseSection({ release, current, audiences, endsAt }: { release: Release; current: boolean; audiences: Set<Audience>; endsAt: string | null }) {
   const notes = notesFor(release.version);
   const sections = notes?.sections.filter((s) => audiences.has(s.audience) && s.lines.length > 0) ?? [];
   return (
@@ -81,7 +84,7 @@ function ReleaseSection({ release, current, audiences }: { release: Release; cur
         {bare(release.version)}{release.date && <> · {formatDate(release.date)}</>}
         {current && <Badge variant="secondary">Running now</Badge>}
       </h2>
-      {notes?.loggedOutOnce && loggedOutOnceShows() && <Markdown className="text-base">{notes.loggedOutOnce}</Markdown>}
+      {notes?.loggedOutOnce && loggedOutOnceShows(Date.now(), endsAt) && <Markdown className="text-base">{notes.loggedOutOnce}</Markdown>}
       {notes ? (
         <>
           {sections.map((section) => (
@@ -149,18 +152,20 @@ export function WhatsNewPage() {
         {releases.length > 1 && (
           <label className="flex items-center gap-2 text-sm lg:hidden">
             Earlier releases
-            <select className="rounded-md border bg-background px-2 py-1" value={location.hash.slice(1)}
+            <select className="min-h-11 rounded-md border bg-background px-2 py-1" value={location.hash.slice(1)}
                     onChange={(e) => navigate(`#${e.target.value}`)}>
               <option value="" disabled>Choose a release</option>
               {releases.map((r) => <option key={r.version} value={anchorOf(r.version)}>{bare(r.version)}</option>)}
             </select>
           </label>
         )}
-        {isPending && <div aria-busy="true" className="space-y-3"><Skeleton className="h-7 w-48" />{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-4 w-full" />)}</div>}
+        {/* KB-3: the skeleton says what's loading */}
+        {isPending && <Loading label="Loading what's new…"><div className="space-y-3"><Skeleton className="h-7 w-48" />{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-4 w-full" />)}</div></Loading>}
         {isError && !data && <ErrorState what="what's new" onRetry={refetch} retrying={isRefetching} />}
         {data && releases.length === 0 && <p className="text-muted-foreground">Nothing here yet.</p>}
         {releases.map((release) => (
-          <ReleaseSection key={release.version} release={release} current={bare(release.version) === bare(data?.current)} audiences={audiences} />
+          <ReleaseSection key={release.version} release={release} current={bare(release.version) === bare(data?.current)} audiences={audiences}
+                          endsAt={sessionsEndAt(data)} />
         ))}
       </div>
     </div>

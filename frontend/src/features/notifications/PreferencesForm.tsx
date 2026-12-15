@@ -26,7 +26,7 @@ export const AREAS: Record<PreferenceGroup, { title: string; about: string; hidd
   CLUBS: { title: "Clubs", about: "Posts, replies, join requests, owners and club news" },
   EVENTS: { title: "Events", about: "New events, changes, reminders" },
   MESSAGES: { title: "Messages", about: "Direct and group messages, mentions" },
-  GOALS: { title: "Goals", about: "Things due" },
+  GOALS: { title: "Goals", about: "Things due, and goals that start and end" },          // NS-5
   PEOPLE: { title: "People", about: "Community" },
   BADGES: { title: "Badges", about: "Badges you earn", hidden: true },
   MODERATION: { title: "Moderation", about: "Reports to review, and what happened to yours" },
@@ -53,14 +53,25 @@ function areaOf(p: Preference): PreferenceGroup {
 const labelOf = (type: Type) => LABELS[type]?.label
   ?? type.charAt(0) + type.slice(1).toLowerCase().replaceAll("_", " ");
 
+/**
+ * NT-7 (#1178): broadcasts reach the bell only until one-click unsubscribe (#1045, v1.6.0). The server ignores a stored
+ * email choice for these, so their email column says so instead of a switch.
+ */
+const BELL_ONLY: ReadonlySet<string> = new Set([
+  "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "CLUB_ARCHIVED", "CLUB_REVIVED", "COMMUNITY_RULES_UPDATED",
+]);
+const bellOnly = (p: Preference) => BELL_ONLY.has(p.type ?? "");
+
 function defaults(p: Preference): string {
-  const on = [p.defaultInApp && "in-app", p.defaultEmail && "email", p.pushable && p.defaultPush && "push"].filter(Boolean) as string[];
+  const on = [p.defaultInApp && "in-app", p.defaultEmail && !bellOnly(p) && "email", p.pushable && p.defaultPush && "push"].filter(Boolean) as string[];
   if (on.length === 0) return "Default: off";
   if (on.length === 1) return `Default: ${on[0]} only`;
   return `Default: ${on.slice(0, -1).join(", ")} and ${on.at(-1)}`;
 }
 
-const isDefault = (p: Preference) => p.inApp === p.defaultInApp && p.email === p.defaultEmail && (!p.pushable || !!p.push === !!p.defaultPush);
+// NT-7: a bell-only type's stored email choice doesn't count, since the server ignores it
+const isDefault = (p: Preference) => p.inApp === p.defaultInApp && (bellOnly(p) || p.email === p.defaultEmail)
+  && (!p.pushable || !!p.push === !!p.defaultPush);
 
 type Channel = "inApp" | "email" | "push";
 const CHANNELS: { channel: Channel; name: string }[] = [
@@ -69,7 +80,7 @@ const CHANNELS: { channel: Channel; name: string }[] = [
 
 /** All on, all off, or some of each, for one channel of an area (push counts only the types that can push). */
 function stateOf(rows: Preference[], channel: Channel): "on" | "off" | "some" | "none" {
-  const counted = channel === "push" ? rows.filter((p) => p.pushable) : rows;
+  const counted = channel === "push" ? rows.filter((p) => p.pushable) : channel === "email" ? rows.filter((p) => !bellOnly(p)) : rows;
   if (counted.length === 0) return "none";
   const on = counted.filter((p) => p[channel]).length;
   return on === counted.length ? "on" : on === 0 ? "off" : "some";
@@ -134,6 +145,10 @@ export function PreferencesForm() {
               <div className="flex gap-4">
                 {CHANNELS.map(({ channel, name }) => {
                   const state = stateOf(rows, channel);
+                  // NT-7: the area's email switch covers the kinds that can email; with none, it says in the app only
+                  if (state === "none" && channel === "email") {
+                    return <span key={channel} className="self-center text-xs text-muted-foreground">In the app only</span>;
+                  }
                   if (state === "none") return null;
                   return (
                     <label key={channel} className="flex items-center gap-2 text-sm font-semibold">
@@ -161,7 +176,7 @@ export function PreferencesForm() {
               <>
               {/* N-1: below 480 px each kind is a block, its label first, then three labelled 44 px switches; a table from 480 px */}
               <table id={listId} className="mt-2 w-full text-sm max-[480px]:block">
-                <caption className="sr-only">{title}: each kind</caption>
+                <caption className="sr-only">{title}: each kind</caption>{/* rtl-ok: a fixed product label */}
                 <thead className="text-xs text-muted-foreground max-[480px]:hidden">
                 <tr>
                   <th scope="col" className="text-left font-normal"><span className="sr-only">Notification</span></th>
@@ -186,9 +201,11 @@ export function PreferencesForm() {
                         <span aria-hidden="true" className={CELL_LABEL}>In app</span>
                       </td>
                       <td className={CELL}>
-                        <Switch aria-label={`${label}: email`} checked={!!p.email}
-                                onCheckedChange={(on) => choose([choice(p, { email: on })])} />
-                        <span aria-hidden="true" className={CELL_LABEL}>Email</span>
+                        {bellOnly(p) ? <span className="text-xs text-muted-foreground"><span className="min-[480px]:hidden">Email: </span>In the app only</span> : <>
+                          <Switch aria-label={`${label}: email`} checked={!!p.email}
+                                  onCheckedChange={(on) => choose([choice(p, { email: on })])} />
+                          <span aria-hidden="true" className={CELL_LABEL}>Email</span>
+                        </>}
                       </td>
                       <td className={CELL}>
                         {/* PU-3: a few types are email only, never pushed */}
@@ -197,7 +214,7 @@ export function PreferencesForm() {
                               <Switch aria-label={`${label}: push`} checked={!!p.push} onCheckedChange={(on) => choose([choice(p, { push: on })])} />
                               <span aria-hidden="true" className={CELL_LABEL}>Push</span>
                             </>
-                          : <span className="text-xs text-muted-foreground"><span className="min-[480px]:hidden">Push: </span><span>Email only</span></span>}
+                          : <span className="text-xs text-muted-foreground"><span className="min-[480px]:hidden">Push: </span><span>{bellOnly(p) ? "In the app only" : "Email only"}</span></span>}
                       </td>
                     </tr>
                   );

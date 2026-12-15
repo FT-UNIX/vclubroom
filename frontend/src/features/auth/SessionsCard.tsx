@@ -11,6 +11,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { toastError } from "@/shared/ui/toastError";
 import { ConfirmResumeNote } from "./confirmResume";
+import { Link } from "@/shared/navigation";
 
 type Session = components["schemas"]["SessionView"];
 const key = ["me", "sessions"] as const;
@@ -22,6 +23,9 @@ const key = ["me", "sessions"] as const;
  */
 export function SessionsCard() {
   const queryClient = useQueryClient();
+  // DE-1: the same reads (and cache keys) as Settings › Developer and Connected apps, which import this feature
+  const tokens = useQuery({ queryKey: ["tokens"], queryFn: async () => (await api.GET("/api/me/tokens")).data ?? [] });
+  const apps = useQuery({ queryKey: ["authorized-apps"], queryFn: async () => (await api.GET("/api/me/authorized-apps")).data ?? [] });
   const { data: sessions, isPending, isError, refetch, isRefetching } = useQuery({
     queryKey: key,
     queryFn: async () => (await api.GET("/api/me/sessions")).data ?? [],
@@ -65,6 +69,9 @@ export function SessionsCard() {
   // WQ-2: a failed load isn't an empty list, and must not hide "Log out other devices"
   if (isError && !sessions) return <ErrorState compact what="your sessions" onRetry={() => void refetch()} retrying={isRefetching} />;
   const others = (sessions ?? []).filter((session) => !session.current);
+  const hasTokens = (tokens.data?.length ?? 0) > 0;
+  const hasApps = (apps.data?.length ?? 0) > 0;
+  const keepWorking = hasTokens || hasApps;
   return (
     <div className="space-y-3">
       <ConfirmResumeNote form="log-out-others" />
@@ -75,9 +82,23 @@ export function SessionsCard() {
         ))}
       </ul>
       {others.length > 0 && (
-        <Button ref={othersButton} variant="outline" busy={logOutOthers.isPending} onClick={() => logOutOthers.mutate()}>
-          {logOutOthers.isPending ? "Logging out…" : "Log out other devices"}
-        </Button>
+        <div className="space-y-1">
+          <Button ref={othersButton} variant="outline" busy={logOutOthers.isPending} onClick={() => logOutOthers.mutate()}
+                  aria-describedby={keepWorking ? "others-keep-working" : undefined}>
+            {logOutOthers.isPending ? "Logging out…" : "Log out other devices"}
+          </Button>
+          {/* DE-1 (#1114): it ends sessions only; tokens and apps someone let in carry on, so say where they're removed */}
+          {keepWorking && (
+            <p id="others-keep-working" className="text-xs text-muted-foreground">
+              {/* only the kinds there are */}
+              {hasTokens && hasApps ? <>Your personal tokens and connected apps keep working. Remove them in{" "}
+                <Link to="/settings/developer" className="text-link underline underline-offset-4">Settings › Developer</Link> and{" "}
+                <Link to="/settings/apps" className="text-link underline underline-offset-4">Settings › Connected apps</Link>.</>
+                : hasTokens ? <>Your personal tokens keep working. Remove them in <Link to="/settings/developer" className="text-link underline underline-offset-4">Settings › Developer</Link>.</>
+                : <>Your connected apps keep working. Remove them in <Link to="/settings/apps" className="text-link underline underline-offset-4">Settings › Connected apps</Link>.</>}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

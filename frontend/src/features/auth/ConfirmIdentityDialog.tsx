@@ -25,6 +25,10 @@ type Step = "password" | "code" | "fortyTwo";
  * - 42 only: the 42 view at once; with two-factor, back from 42, the code.
  * Its own words throughout: never the server's PASSWORD_WRONG or PROOF_REQUIRED text (F369-8). Cancel is silent.
  */
+/** #1146 (write-actions.md): a wrong password, at its field. */
+const WRONG_PASSWORD = "That password isn't right.";
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
 export function ConfirmIdentityDialog() {
   const ask = useSyncExternalStore(subscribeConfirm, confirmAsked, () => null);
   const open = !!ask;
@@ -82,8 +86,8 @@ export function ConfirmIdentityDialog() {
       } else if (why === "PASSWORD_WRONG") {
         // the text stays, selected, so it can be retyped or fixed (SD-2b)
         setStep("password");
-        setError("That's not your password.");
-        setTimeout(() => passwordField.current?.select(), 0);
+        setError(WRONG_PASSWORD);                         // #1146 (PT-30): said at the field, which keeps focus
+        setTimeout(() => { passwordField.current?.focus(); passwordField.current?.select(); }, 0);   // design: focus at the field
       } else if (codeOn && (why === "CODE_WRONG" || why === "TWO_FACTOR_CODE_WRONG" || why === "TWO_FACTOR_RECOVERY_CODE_WRONG")) {
         setCode("");
         setError("That code didn't work. Try again.");
@@ -119,17 +123,21 @@ export function ConfirmIdentityDialog() {
     window.location.assign("/oauth2/authorization/fortytwo");
   }
 
-  const description = current === "fortyTwo"
+  // SS-2: an action can say what it does first (its consequence); then what this step asks for
+  const consequence = ask?.consequence;
+  const asks = current === "fortyTwo"
     ? "Log in with 42 again to confirm it's you. You'll come back to this page with what you typed."
     : current === "code" && !hasPassword
       ? "Enter a two-factor or recovery code to finish confirming it's you."
-      : "This is a sensitive change. Enter your password.";
+      : consequence ? "Enter your password." : "This is a sensitive change. Enter your password.";
+  const description = consequence ? `${consequence} ${asks}` : asks;
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) close(false); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Confirm it's you</DialogTitle>
+          {/* #1146: the title names what's being confirmed: the action's own question, or "Confirm it's you to …" */}
+          <DialogTitle>{ask?.title ?? (ask?.resume?.action ? `Confirm it's you to ${lowerFirst(ask.resume.action)}` : "Confirm it's you")}</DialogTitle>
           <DialogDescription>{current ? description : "Checking how you log in…"}</DialogDescription>
         </DialogHeader>
         {current === null ? <Skeleton className="h-24" /> : current === "fortyTwo" ? (
@@ -144,8 +152,12 @@ export function ConfirmIdentityDialog() {
                 <FieldLabel htmlFor="confirm-password">Password</FieldLabel>
                 <Input id="confirm-password" ref={passwordField} type="password" autoComplete="current-password"
                        autoFocus={current === "password"} readOnly={current === "code"}
-                       aria-invalid={current === "password" && !!error} value={password}
-                       onChange={(e) => setPassword(e.target.value)} />
+                       aria-invalid={current === "password" && error === WRONG_PASSWORD}
+                       aria-describedby={current === "password" && error === WRONG_PASSWORD ? "confirm-password-wrong" : undefined} value={password}
+                       onChange={(e) => { setPassword(e.target.value); if (error === WRONG_PASSWORD) setError(null); }} />
+                {current === "password" && error === WRONG_PASSWORD && (
+                  <p id="confirm-password-wrong" className="text-xs font-medium text-destructive-ink">{WRONG_PASSWORD}</p>
+                )}
               </Field>
             )}
             {/* UXM-117: login's code field: the number keypad and one-time-code autofill, or a recovery code as text */}
@@ -154,7 +166,7 @@ export function ConfirmIdentityDialog() {
                          recovery={recovery} onRecovery={(on) => { setRecovery(on); setCode(""); setError(null); }}
                          error={error} autoFocus />
             )}
-            {current !== "code" && error && <p role="alert" className="text-sm text-destructive-ink">{error}</p>}
+            {current !== "code" && error && error !== WRONG_PASSWORD && <p role="alert" className="text-sm text-destructive-ink">{error}</p>}
             {paused !== null && <PasswordPaused minutes={paused} />}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => close(false)}>Cancel</Button>

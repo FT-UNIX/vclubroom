@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM club.clubs c WHERE c.status = 'ACTIVE' AND NOT EXISTS (\n               SELECT 1 FROM membership.club_roles r\n               JOIN membership.membership_roles mr ON mr.role_id = r.id\n               JOIN membership.memberships m ON m.id = mr.membership_id AND m.status = 'ACTIVE'\n               WHERE r.club_id = c.id AND r.system_role = 'OWNER'\n                 AND m.user_id NOT IN (SELECT user_id FROM membership.disabled_accounts))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c40f7efceb889bc650bcc987093229289ec91686800750c6c2c0ea94255b9bfb"
+}

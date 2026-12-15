@@ -26,6 +26,26 @@ afterEach(() => {
 });
 
 describe("reports (E25-S02)", () => {
+  it("keeps a report from a space I can't read to Dismiss and Send to admins, showing none of it (CM2-5, #1079)", async () => {
+    renderWith(<ReportQueue query={loaded([{ id: "r1", targetType: "MESSAGE", reason: "SPAM", clubId: "c1", readable: false, excerpt: null,
+      link: null, details: null, targetAuthor: { displayName: "Mo" } } as never])} />);
+    expect(screen.getByText("You can't read this space. An owner can act on it.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Dismiss" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Mark handled" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send to admins" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/send-to-admins", { params: { path: { reportId: "r1" } } }));
+    expect(toast.success).toHaveBeenCalledWith("Sent to Clubroom admins. It stays here too.");
+  });
+
+  it("shows an archived club's reports to read, with nothing to decide (CM2-4, #1079)", () => {
+    renderWith(<ReportQueue readOnly query={loaded([{ id: "r1", targetType: "POST", reason: "SPAM", clubId: "c1", excerpt: "Buy now", link: "/posts/p1",
+      targetAuthor: { displayName: "Mo" } }])} />);
+    expect(screen.getByText("Buy now")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open" })).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("reports a message with a reason and details, which are required in that order", async () => {
     renderWith(<ReportButton targetType="MESSAGE" targetId="42" />);
     fireEvent.click(screen.getByRole("button", { name: "Report" }));
@@ -80,6 +100,31 @@ describe("reports (E25-S02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This report is about you, so someone else will decide it.", expect.anything()));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["reports"] });
+  });
+
+  it("opens at a notice's report: in view, marked and focused; one it can't show says so (NM-3, #1673)", async () => {
+    const two: Report[] = [{ id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } },
+      { id: "r2", targetType: "POST", reason: "HARASSMENT", excerpt: "Go away", targetAuthor: { displayName: "Zé" } }];
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/reports?report=r2"><ReportQueue query={loaded(two)} /></TestRouter></QueryClientProvider>);
+    const card = (await screen.findByText("Go away")).closest("li")!;
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    expect(card.hasAttribute("data-jump-target")).toBe(true);
+    expect(screen.queryByText("This report isn't available.")).toBeNull();
+    cleanup();
+
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/reports?report=gone"><ReportQueue query={loaded(two)} /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("This report isn't available.")).toBeTruthy();
+    cleanup();
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/reports?report=gone"><ReportQueue query={loaded([])} /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("This report isn't available.")).toBeTruthy();
+    expect(screen.getByText("No open reports")).toBeTruthy();
+  });
+
+  it("says who already sent a report to the admins, in the server's words (RQ-1, #1673)", async () => {
+    renderWith(<ReportQueue query={loaded([{ id: "r1", targetType: "POST", reason: "SPAM", clubId: "c1", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } }])} />);
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "REPORT_ALREADY_SENT", detail: "Marta already sent this to admins." }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send to admins" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Marta already sent this to admins.", expect.anything()));
   });
 
   it("keeps the general words, with Try again, when the server fails, and Dismiss and Handled stay focusable while it works", async () => {

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE support.ticket_messages SET tracker_attempts = tracker_attempts + 1,\n                       tracker_last_error = $2, tracker_next_attempt_at = $3\n                     WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e3a5627ff272028a3a70ffe4735a406bbcfa4126f371163affbcccc0377f3313"
+}

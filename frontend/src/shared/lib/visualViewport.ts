@@ -16,6 +16,13 @@ import { useSyncExternalStore } from "react";
 /** A short screen (TZ-2, #1089): less visible height than this, in CSS px (zoom shrinks it too). */
 export const SHORT_PX = 520;
 
+/**
+ * P1725-1 (#1725): theme.css's short: variant also matches this media query, which counts in the browser's own text
+ * size (so 1,040 px at 200% text). data-short follows it too, or CSS lays the page out short while useShortScreen
+ * says it isn't (a channel then opened at the top, with Send under the tab bar).
+ */
+export const SHORT_QUERY = "(max-height: 32.5rem)";
+
 /** Under this share of the tallest height seen at a width, a keyboard is taking the rest. */
 const KEYBOARD_SHARE = 0.75;
 
@@ -35,6 +42,7 @@ export function trackVisualViewport(target: Window = window): () => void {
   if (!vv) return () => {};
   const root = target.document.documentElement;
   const tallest = new Map<number, number>();               // per width: a rotation is not a keyboard
+  const shortQuery = target.matchMedia?.(SHORT_QUERY);
   const update = () => {
     if (vv.scale > 1.01) return;
     root.style.setProperty("--vv-height", `${Math.round(vv.height)}px`);
@@ -44,7 +52,7 @@ export function trackVisualViewport(target: Window = window): () => void {
     tallest.set(width, most);
     if (vv.height < most * KEYBOARD_SHARE && typingOnTouch(target)) root.dataset.keyboard = "open";
     else delete root.dataset.keyboard;
-    if (vv.height < SHORT_PX) root.dataset.short = "";        // TZ-2: theme.css's short: variant, useShortScreen
+    if (vv.height < SHORT_PX || shortQuery?.matches) root.dataset.short = "";   // TZ-2: theme.css's short: variant, useShortScreen
     else delete root.dataset.short;
   };
   update();
@@ -52,7 +60,9 @@ export function trackVisualViewport(target: Window = window): () => void {
   vv.addEventListener("scroll", update);
   target.document.addEventListener("focusin", update);          // focus leaving the field: the keyboard is gone
   target.document.addEventListener("focusout", update);
+  shortQuery?.addEventListener?.("change", update);             // the text size changed
   return () => {
+    shortQuery?.removeEventListener?.("change", update);
     vv.removeEventListener("resize", update);
     vv.removeEventListener("scroll", update);
     target.document.removeEventListener("focusin", update);

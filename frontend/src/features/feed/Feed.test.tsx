@@ -66,8 +66,22 @@ describe("FeedPage (E30-S02)", () => {
   it("points to clubs when there's nothing yet", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { items: [], nextBefore: null } } as never);
     renderPage(<FeedPage />);
-    expect(await screen.findByText("Nothing here yet")).toBeTruthy();
+    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
+  });
+
+  it("says nothing new yet to someone in clubs, and why to someone whose clubs are all archived (HO-2, HO-4)", async () => {
+    const answer = (clubs: object[]) => vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/me/memberships" ? clubs : { items: [], nextBefore: null } })) as never);
+    answer([{ clubId: "c1", status: "ACTIVE" }]);
+    renderPage(<FeedPage />);
+    expect(await screen.findByText("When your clubs or friends share something, it shows up here.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Browse clubs" })).toBeNull();
+    cleanup();
+    answer([{ clubId: "c1", status: "ARCHIVED" }]);
+    renderPage(<FeedPage />);
+    expect(await screen.findByText("Your clubs are archived, so new posts come from friends and clubs you join.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Browse clubs" })).toBeTruthy();
   });
 });
 

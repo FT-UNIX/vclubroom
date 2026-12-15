@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH unsent AS (\n               SELECT created_at, tracker_last_error AS error, tracker_next_attempt_at AS tried, 'ticket' AS kind\n               FROM support.tickets WHERE tracker_issue IS NULL AND tracker_refused_at IS NULL\n               UNION ALL\n               SELECT created_at, tracker_last_error, tracker_next_attempt_at, 'reply'\n               FROM support.ticket_messages WHERE author = 'REPORTER' AND tracker_comment_id IS NULL)\n           SELECT (SELECT count(*) FROM unsent WHERE kind = 'ticket') AS \"tickets!\",\n                  (SELECT count(*) FROM unsent WHERE kind = 'reply') AS \"replies!\",\n                  (SELECT min(created_at) FROM unsent) AS oldest,\n                  c.read_until AS \"read_until?\",\n                  coalesce(c.last_error, (SELECT error FROM unsent WHERE error IS NOT NULL\n                                          ORDER BY tried DESC NULLS LAST LIMIT 1)) AS last_error\n           FROM support.tracker_cursor c",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tickets!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "replies!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "oldest",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "read_until?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "support.tracker_cursor",
+            "name": "read_until"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_error",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "d6f23559b32995dd98f40c181e4778d558bff54cf84b831eb82d507dae176197"
+}

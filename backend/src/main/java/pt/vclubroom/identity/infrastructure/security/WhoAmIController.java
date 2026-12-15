@@ -72,6 +72,9 @@ class WhoAmIController {
         if (auth instanceof SecondFactorPending pending) {
             return answer("second-factor-pending").header("X-Vc-User-Id", pending.userId().toString()).build();
         }
+        if (request.getAttribute(RustSessionAuthenticationFilter.PENDING) instanceof java.util.UUID waiting) {
+            return answer("second-factor-pending").header("X-Vc-User-Id", waiting.toString()).build();   // #1610 B
+        }
         if (auth == null || auth instanceof AnonymousAuthenticationToken || !auth.isAuthenticated()
             || !(auth.getPrincipal() instanceof AuthenticatedUser user)) {
             return answer("anonymous").build();
@@ -80,17 +83,17 @@ class WhoAmIController {
             return passwordChangeRequired(user.userId());
         }
         boolean heldBack = request.getAttribute(AdminSecondFactorFilter.HELD_BACK) != null;
-        jakarta.servlet.http.HttpSession session = request.getSession(false);
-        java.time.Instant proof = SecondFactorSessions.lastProof(session);     // #1188 (SD-2)
+        java.time.Instant proof = RustSessionAuthenticationFilter.lastProof(request);     // #1188 (SD-2); #1610 B: Rust's too
         // #597 B1: the sign-in alone (a confirmation isn't one), how it was made, and which session this is, for the
-        // routes that keep this browser signed in while ending the others
-        java.time.Instant signedIn = session != null && session.getAttribute(SecondFactorSessions.AUTH_TIME) instanceof java.time.Instant at ? at : null;
-        String amr = session != null && session.getAttribute(SecondFactorSessions.AMR) instanceof String a ? a : "";
+        // routes that keep this browser signed in while ending the others; a Rust session's id is rs:<its hash>
+        java.time.Instant signedIn = RustSessionAuthenticationFilter.authTime(request);
+        String amr = RustSessionAuthenticationFilter.amr(request);
+        String sessionId = RustSessionAuthenticationFilter.currentSessionId(request);
         return answer("session").header("X-Vc-User-Id", user.userId().toString())
             .header("X-Vc-Last-Proof", proof == null ? "" : Long.toString(proof.getEpochSecond()))
             .header("X-Vc-Auth-Time", signedIn == null ? "" : Long.toString(signedIn.getEpochSecond()))
             .header("X-Vc-Amr", amr)
-            .header("X-Vc-Session-Id", session == null ? "" : session.getId())
+            .header("X-Vc-Session-Id", sessionId == null ? "" : sessionId)
             .header("X-Vc-Admin", Boolean.toString(user.admin()))
             .header("X-Vc-Admin-Held-Back", Boolean.toString(heldBack))
             .build();

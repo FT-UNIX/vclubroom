@@ -27,6 +27,8 @@ pub enum Caller {
     Token { user: UserId, token: TokenId, scopes: Scopes },
     /// An `Authorization: Bearer` header that isn't a valid token now.
     InvalidToken,
+    /// #1610: a login from before the update, past its carry-over (Java's `ended-update`): signed out, and told why.
+    EndedByUpdate,
 }
 
 impl Caller {
@@ -53,6 +55,7 @@ impl Caller {
             None if !headers.contains_key("x-vc-auth") => Ok(Self::Anonymous),
             Some("anonymous") => Ok(Self::Anonymous),
             Some("invalid-token") => Ok(Self::InvalidToken),
+            Some("ended-update") => Ok(Self::EndedByUpdate),
             Some("second-factor-pending") => Ok(Self::SecondFactorPending { user: user()? }),
             Some("password-change-required") => Ok(Self::PasswordChangeRequired { user: user()? }),
             Some("session") => Ok(Self::Session {
@@ -158,6 +161,8 @@ mod tests {
         let user: UserId = USER.parse().unwrap();
         assert_eq!(Caller::from_trusted_headers(&headers(&[])), Ok(Caller::Anonymous));
         assert_eq!(Caller::from_trusted_headers(&headers(&[("x-vc-auth", "anonymous")])), Ok(Caller::Anonymous));
+        // #1610: a stale login past the update's carry-over is signed out, never a broken bridge (a 500)
+        assert_eq!(Caller::from_trusted_headers(&headers(&[("x-vc-auth", "ended-update")])), Ok(Caller::EndedByUpdate));
         assert_eq!(Caller::from_trusted_headers(&headers(&[("x-vc-auth", "invalid-token")])), Ok(Caller::InvalidToken));
         assert_eq!(
             Caller::from_trusted_headers(&headers(&[("x-vc-auth", "second-factor-pending"), ("x-vc-user-id", USER)])),

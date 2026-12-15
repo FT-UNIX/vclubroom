@@ -24,19 +24,24 @@ class FollowListController {
 
     private final FollowService follows;
 
-    FollowListController(FollowService follows) {
+    private final pt.vclubroom.identity.api.ProfileAccess profiles;
+
+    FollowListController(FollowService follows, pt.vclubroom.identity.api.ProfileAccess profiles) {
+        this.profiles = profiles;
         this.follows = follows;
     }
 
     @GetMapping("/api/users/{userId}/followers")
     FollowList followers(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                          @RequestParam(name = "before", required = false) String before, @RequestParam(name = "q", required = false) String q) {
+        profiles.require(me.userId(), userId);                              // #1630 (PF-1)
         return follows.list(me.userId(), userId, true, before, q);
     }
 
     @GetMapping("/api/users/{userId}/following")
     FollowList following(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                          @RequestParam(name = "before", required = false) String before, @RequestParam(name = "q", required = false) String q) {
+        profiles.require(me.userId(), userId);                              // #1630 (PF-1)
         return follows.list(me.userId(), userId, false, before, q);
     }
 

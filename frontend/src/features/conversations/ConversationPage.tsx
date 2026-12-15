@@ -1,4 +1,6 @@
 import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
+import { isolate, personName } from "@/shared/lib/bidi";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -15,7 +17,7 @@ import { GroupPanel, LeaveGroupDialog } from "./GroupPanel";
 import { conversationName, othersIn } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { cn } from "@/shared/lib/utils";
-import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
+import { busyUntilText, CustomStatus, presenceLabel, usePresence } from "@/features/presence";
 import { ConversationAvatar } from "./ConversationAvatar";
 import type { Conversation } from "./api";
 import { Loading } from "@/shared/ui/Loading";
@@ -30,6 +32,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
  */
 export function ConversationPage() {
   const { id = "" } = useParams();
+  useClearPushTag(id ? `dm:${id}` : undefined);                // PN-1: the conversation's pushes go
   const conversationQuery = useConversation(id);
   const { data: conversation, error, isPending } = conversationQuery;
   const messages = useDirectMessages(id);
@@ -77,24 +80,29 @@ export function ConversationPage() {
   const group = conversation.kind === "GROUP";
   // one h1 per screen (design review): beside the list, "Messages" is the h1 and this an h2; on its own, this is the h1
   const level = besideList ? 2 : 1;
+  const Heading = level === 1 ? "h1" : "h2";
   const header = (
     <header className="flex min-h-11 items-center gap-2">
       {back}
       {group ? (
         <GroupPanel conversation={conversation} meId={me?.id} trigger={(open) => (
-          // E58-S06: the stacked avatars and the name open the group panel
-          <button type="button" onClick={open} aria-haspopup="dialog"
+          // E58-S06: the stacked avatars and the name open the group panel. A2-38: the heading holds the button, never
+          // the other way round; the button is named by the group's name, and the people line describes it
+          <Heading className="flex min-w-0 flex-1">
+          <button type="button" onClick={open} aria-haspopup="dialog" aria-label={name} aria-describedby="group-head-people group-head-hint"
                   className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
-            <ConversationAvatar conversation={conversation} meId={me?.id} size={36} stack={28} ring="ring-card group-hover/head:ring-muted" />
+            {/* P1722-7 (PT-8b's exception): at large text on phones the header drops its avatar, so the chat keeps its height */}
+            <span className="contents max-lg:large-text:hidden"><ConversationAvatar conversation={conversation} meId={me?.id} size={36} stack={28} ring="ring-card group-hover/head:ring-muted" /></span>
             <span className="min-w-0 flex-1">
-              <span role="heading" aria-level={level} className="block truncate text-base leading-tight font-semibold">{name}</span>
-              <span className="block truncate text-xs text-muted-foreground" title={conversation.description}>
-                {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${conversationName({ ...conversation, title: undefined }, me?.id)}` : ""}
+              <span title={name} className="line-clamp-2 break-words text-base leading-tight font-semibold max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{name}</span>
+              <span id="group-head-people" className="block truncate text-xs font-normal text-muted-foreground" title={conversation.description}>
+                {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${isolate(conversationName({ ...conversation, title: undefined }, me?.id))}` : ""}
                 {conversation.description ? ` · ${conversation.description}` : ""}
               </span>
             </span>
-            <span className="sr-only">, open the group's people</span>
+            <span id="group-head-hint" className="sr-only">Opens the group's people.</span>
           </button>
+          </Heading>
         )} />
       ) : (
         // E58-S06: a 1:1 shows only the other person, with their presence and status; the block opens their profile
@@ -120,14 +128,15 @@ export function ConversationPage() {
   const firstName = (others[0]?.displayName || others[0]?.login || "").split(/\s+/)[0];
   const offer = (
     <PushOffer moment="messages" when={sentHere || firstNewId !== undefined}
-               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${firstName} replies?`} />
+               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${isolate(firstName)} replies?`} />
   );
+  const busyLine = !group && others[0]?.id ? <BusyLine personId={others[0].id} name={firstName} /> : null;
 
   return (
     // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
-    <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={withBanner}
+    <ChatThread key={id} label={`Conversation: ${isolate(name)}`} hideTabsOnPhone header={withBanner}
                 // #1223: DMs and groups were silent for screen readers
-                announceWhere={group ? `in ${name}` : `from ${name}`}
+                announceWhere={group ? `in ${name}` : `from ${name}`}   // rtl-ok: announceWhere, a live region
                 // #1084 (LU-9): read only once seen, at the bottom of a visible tab; never behind the pill
                 onSeen={markRead}
                 me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}
@@ -148,7 +157,7 @@ export function ConversationPage() {
                 } : { note: "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
                 typing={{ names: typing.names }}
                 // F345-12: only above a composer someone can write in (never blocked, archived or read-only)
-                aboveComposer={conversation.canWrite ? offer : undefined}
+                aboveComposer={conversation.canWrite ? <>{busyLine}{offer}</> : undefined}
                 // errors: the thread toasts them and keeps the edit open
                 edit={{ can: (m) => mine(m) && !!conversation.canWrite, save: (m, body) => change.mutateAsync({ messageId: m.id ?? 0, body }) }}
                 // errors: the thread toasts them
@@ -157,7 +166,7 @@ export function ConversationPage() {
                 remove={{ can: mine, run: (m) => change.mutateAsync({ messageId: m.id ?? 0 }) }}
                 report="DIRECT_MESSAGE"
                 focusComposer={list.length === 0 && !!conversation.canWrite}
-                empty="No messages yet. Say hello." />
+                empty="No messages yet. Say hi." />
   );
 }
 
@@ -165,13 +174,16 @@ export function ConversationPage() {
 function PersonHeader({ person, conversation, meId, level }: { person?: NonNullable<Conversation["people"]>[number]; conversation: Conversation; meId?: string; level: number }) {
   const { data: presence } = usePresence([person?.id]);
   const theirs = person?.id ? presence?.get(person.id) : undefined;
-  const name = person?.displayName ?? person?.login ?? "Someone";
+  const name = personName(person);
   const body = (
     <>
-      <ConversationAvatar conversation={conversation} meId={meId} presence={presence} size={36} />
+      <span className="contents max-lg:large-text:hidden"><ConversationAvatar conversation={conversation} meId={meId} presence={presence} size={36} /></span>
       <span className="min-w-0 flex-1">
-        <span role="heading" aria-level={level} className="flex items-baseline gap-1 truncate text-base leading-tight font-semibold">{name}<AccountLabel label={person?.label} /></span>
+        <span role="heading" aria-level={level} title={name} className="line-clamp-2 break-words text-base leading-tight font-semibold max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{name}<AccountLabel label={person?.label} className="max-lg:large-text:hidden" /></span>
         <span className="block truncate text-xs text-muted-foreground">
+          {/* LT-12 (#1723): at large text on phones the label sits here, where the clamped name can't hide it */}
+          <AccountLabel label={person?.label} className="mr-1 hidden max-lg:large-text:inline" />
+          {person?.label && <span className="sr-only hidden max-lg:large-text:inline">, </span>}{/* P1723-2: "Guest, Offline" */}
           {theirs?.text || theirs?.emoji ? <CustomStatus presence={theirs} className="text-xs" /> : presenceLabel(theirs)}
         </span>
       </span>
@@ -181,4 +193,20 @@ function PersonHeader({ person, conversation, meId, level }: { person?: NonNulla
   return person?.login
     ? <Link to={`/u/${person.login}`} className={cn(look, "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}>{body}</Link>
     : <div className={look}>{body}</div>;
+}
+
+/**
+ * FC-10 (#1190, U-177 A): in a 1:1 with someone Busy whose end I may see, the message arrives but their notifications
+ * wait. The server sends the end only to people allowed to see their status, never with Invisible or Show my status
+ * off, so without it there's no line.
+ */
+function BusyLine({ personId, name }: { personId: string; name: string }) {
+  const { data: presence } = usePresence([personId]);
+  const theirs = presence?.get(personId);
+  if (theirs?.state !== "BUSY" || !theirs.busyUntil || !name) return null;   // no end, or no name: no line
+  return (
+    <p className="px-1 pb-1 text-xs text-muted-foreground">
+      {isolate(name)} is Busy {busyUntilText(theirs)}. Your message arrives, but their notifications wait until then.
+    </p>
+  );
 }

@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { CountBadge } from "./CountBadge";
+import { BadgeSlot, CountBadge } from "./CountBadge";
 
 afterEach(cleanup);
 
@@ -34,5 +34,15 @@ describe("CountBadge (E57-S05)", () => {
     expect(swapped.container.querySelector("[data-slot=count-badge]")!.className).not.toContain("fade-in");
     swapped.rerender(<CountBadge count={3} appear />);            // a re-render never starts the fade on a badge on screen
     expect(swapped.container.querySelector("[data-slot=count-badge]")!.className).not.toContain("fade-in");
+  });
+
+  it("keeps its place in a row from the start, so a count that arrives moves nothing (NX-1, #717)", () => {
+    const { container, rerender } = render(<p>Messages<BadgeSlot><CountBadge count={0} /></BadgeSlot></p>);
+    const slot = container.querySelector("[data-slot=badge-slot]")!;
+    expect(slot.className).toContain("w-5");
+    expect(slot.innerHTML).toBe("");
+    rerender(<p>Messages<BadgeSlot><CountBadge count={3} /></BadgeSlot></p>);
+    expect(container.querySelector("[data-slot=badge-slot]")).toBe(slot);
+    expect(slot.textContent).toBe("3");
   });
 });
