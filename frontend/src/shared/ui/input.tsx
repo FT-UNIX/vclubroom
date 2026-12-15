@@ -1,6 +1,7 @@
 import * as React from "react"
 import { Input as InputPrimitive } from "@base-ui/react/input"
 import { cn } from "cn"
+import { useFieldError, withFieldError } from "@/shared/ui/field"
 
 /**
  * Addresses are typed as they are (E42-S06, support T-5): URL and email fields switch off autocorrect, capitals and
@@ -11,7 +12,8 @@ const ADDRESS_FIELD: Partial<Record<string, React.ComponentProps<"input">>> = {
   email: { inputMode: "email", autoCapitalize: "none", autoCorrect: "off", spellCheck: false },
 }
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+function Input({ className, type, ...rest }: React.ComponentProps<"input">) {
+  const props = withFieldError(rest, useFieldError())          // #1111: its Field's error, if one shows
   return (
     <InputPrimitive
       // PT-8 (#1233): names and titles people type keep their own direction; addresses, numbers and dates stay as they are
