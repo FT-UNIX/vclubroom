@@ -12,5 +12,6 @@ describe("conversation names (E58-S06)", () => {
     expect(conversationName({ kind: "GROUP", people: [me, carol, dave, eve, finn] }, me.id)).toBe("Carol, Dave and 2 others");
     expect(conversationName({ kind: "GROUP", title: "Shell project", people: [carol, dave] }, me.id)).toBe("Shell project");
     expect(conversationName({ kind: "GROUP", people: [me] }, me.id)).toBe("Nobody else here");
+    expect(conversationName({ kind: "DIRECT", people: [me] }, me.id)).toBe("Deleted account");        // DM-2 (#1455)
   });
 });

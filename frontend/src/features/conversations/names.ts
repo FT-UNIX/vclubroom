@@ -18,7 +18,8 @@ export function conversationName(conversation: Conversation | undefined, meId?: 
   if (!conversation) return "";
   if (conversation.title) return conversation.title;
   const others = othersIn(conversation, meId);
-  if (others.length === 0) return "Nobody else here";
+  // DM-2 (#1455, DL-3): a 1:1 whose other account is gone is with "Deleted account"; an emptied group has nobody else
+  if (others.length === 0) return conversation.kind === "GROUP" ? "Nobody else here" : "Deleted account";
   if (others.length === 1) return nameOf(others[0]!);
   const first = (p: Person) => (p.displayName ? nameOf(p).split(" ")[0]! : nameOf(p));   // "Deleted account" whole
   if (others.length === 2) return `${first(others[0]!)} and ${first(others[1]!)}`;

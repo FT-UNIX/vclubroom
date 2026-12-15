@@ -112,7 +112,8 @@ export function ChatRoom({ channel, readFrom }: {
                     // errors: the thread shows "Not sent" with Retry
                     return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
                   },
-                } : undefined}
+                // FM-1 (#1455): in place of the composer, why: archived, or only some members may post here
+                } : !viewingHistory ? { note: readOnlyLine(channel.archived) } : undefined}
                 closed={!viewingHistory && !channel.canWrite ? readOnlyLine(channel.archived) : undefined}
                 typing={{ names: typists.names }}
                 // errors: the thread toasts them and keeps the edit open
