@@ -64,7 +64,7 @@ public class RevivalService {
     public RevivalRequestView request(Actor actor, UUID clubId, String motivation) {
         Club club = clubs.findById(clubId)
             .filter(c -> c.isVisibleTo(actor.userId(), actor.admin()))
-            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
         if (club.status() != ClubStatus.ARCHIVED) {
             throw new BusinessRuleException("CLUB_NOT_ARCHIVED", "Only archived clubs can be revived.");
         }
@@ -86,7 +86,7 @@ public class RevivalService {
         requireAdmin(actor);
         RevivalRequest request = load(requestId);
         Club club = clubs.findWithErasById(request.clubId())
-            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
         if (guard.isBlockedLocked(club.id(), request.requesterId())) {   // #1142: blocked after they asked; under the
             refuseBlocked(club);                                           // lock, so no ClubRevived for them
         }
@@ -148,7 +148,7 @@ public class RevivalService {
 
     private RevivalRequest load(UUID requestId) {
         return requests.findById(requestId)
-            .orElseThrow(() -> new NotFoundException("REVIVAL_NOT_FOUND", "Revival request not found"));
+            .orElseThrow(() -> new NotFoundException("REVIVAL_NOT_FOUND", "This revival request isn't available."));
     }
 
     private static void requireAdmin(Actor actor) {

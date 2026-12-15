@@ -52,7 +52,7 @@ impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         let (status, code, detail) = match self {
-            Self::ConversationNotFound => (404, "CONVERSATION_NOT_FOUND", "Conversation not found"),
+            Self::ConversationNotFound => (404, "CONVERSATION_NOT_FOUND", "This conversation isn't available."),
             Self::NotAGroup => (400, "NOT_A_GROUP", "This is a conversation between two people."),
             Self::MessageNotAllowed => (403, "MESSAGE_NOT_ALLOWED", "You can't message this person."),
             Self::BodyInvalid => (400, "MESSAGE_BODY_INVALID", "Write a message of up to 4000 characters."),
@@ -66,7 +66,7 @@ impl Refusal {
             Self::JoinNotAllowed => (403, "GROUP_JOIN_NOT_ALLOWED", "You can't join this group."),
             Self::NotCreator => (403, "NOT_GROUP_CREATOR", "Only whoever started this group can remove people."),
             Self::ParticipantNotFound => (404, "PARTICIPANT_NOT_FOUND", "They're not in this conversation."),
-            Self::MessageNotFound => (404, "MESSAGE_NOT_FOUND", "Message not found"),
+            Self::MessageNotFound => (404, "MESSAGE_NOT_FOUND", "This message isn't available."),
             Self::NotYourMessage => (403, "NOT_YOUR_MESSAGE", "You can only change your own messages."),
             Self::CannotReact => (400, "CANNOT_REACT", "You can't react to this message."),
             Self::ReactionInvalid => (400, "REACTION_INVALID", "Pick one emoji."),

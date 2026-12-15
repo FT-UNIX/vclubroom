@@ -229,7 +229,7 @@ public class User {
                 }
             }
             case "INITIALS" -> { }
-            default -> throw new pt.vclubroom.shared.error.InvalidRequestException("PICTURE_SOURCE_INVALID", "Choose FORTY_TWO, UPLOAD or INITIALS.");
+            default -> throw new pt.vclubroom.shared.error.InvalidRequestException("PICTURE_SOURCE_INVALID", "Choose where the profile picture comes from: FORTY_TWO, UPLOAD or INITIALS.");
         }
         this.avatarSource = source;
         showChosenPicture();

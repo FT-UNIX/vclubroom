@@ -282,7 +282,7 @@ public class LocalAccountService {
     }
 
     private User load(UUID userId) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         if (user.mergedInto() != null) {
             throw new BusinessRuleException("ACCOUNT_MERGED", "This account was merged into another one and can't be changed.");
         }

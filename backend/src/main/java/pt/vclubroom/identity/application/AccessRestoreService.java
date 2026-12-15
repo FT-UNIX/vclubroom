@@ -51,7 +51,7 @@ public class AccessRestoreService {
 
     @Transactional
     public Restored restore(UUID userId, String method) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         if (user.mergedInto() != null) {
             throw new BusinessRuleException("ACCOUNT_MERGED", "This account was merged into another one: restore that one instead.");
         }
@@ -86,7 +86,7 @@ public class AccessRestoreService {
     /** E37-S06: the person who logged in with a temporary password picks their own. */
     @Transactional
     public void replaceTemporaryPassword(UUID userId, String newPassword, LocalAccountService accounts) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         if (!user.passwordMustChange()) {
             throw new BusinessRuleException("NO_TEMPORARY_PASSWORD", "Change your password in Sign-in methods.");
         }

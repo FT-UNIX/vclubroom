@@ -242,6 +242,6 @@ public class AccountMergeService {
     }
 
     private User find(UUID id) {
-        return users.findById(id).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        return users.findById(id).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 }

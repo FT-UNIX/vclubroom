@@ -41,7 +41,7 @@ impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         let (status, code, detail) = match self {
-            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found"),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available."),
             Self::NotAMember => (403, "NOT_A_MEMBER", "Only the club's members see its emoji."),
             Self::ManageClub => (403, "EMOJI_MANAGE_REQUIRED", "You need Manage emoji in this club."),
             Self::ManageCommunity => (403, "EMOJI_MANAGE_REQUIRED", "Only admins manage the Community's emoji."),

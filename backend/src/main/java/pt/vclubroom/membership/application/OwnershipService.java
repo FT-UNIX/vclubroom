@@ -130,7 +130,7 @@ public class OwnershipService {
     @Transactional
     public void revoke(Actor actor, UUID invitationId) {
         OwnershipInvitation invitation = invitations.findById(invitationId)
-            .orElseThrow(() -> new NotFoundException("INVITATION_NOT_FOUND", "Invitation not found"));
+            .orElseThrow(() -> new NotFoundException("INVITATION_NOT_FOUND", "This invitation isn't available."));
         requireOwner(invitation.clubId(), actor.userId(), ownerRole(invitation.clubId(), false));
         invitation.revoke(clock.instant());
     }
@@ -185,13 +185,13 @@ public class OwnershipService {
     private OwnershipInvitation loadForInvitee(Actor actor, UUID invitationId) {
         return invitations.findById(invitationId)
             .filter(i -> i.inviteeId().equals(actor.userId()))
-            .orElseThrow(() -> new NotFoundException("INVITATION_NOT_FOUND", "Invitation not found"));
+            .orElseThrow(() -> new NotFoundException("INVITATION_NOT_FOUND", "This invitation isn't available."));
     }
 
     private ClubRole ownerRole(UUID clubId, boolean forUpdate) {
         return (forUpdate ? roles.findSystemRoleForUpdate(clubId, SystemRole.OWNER)
                           : roles.findSystemRole(clubId, SystemRole.OWNER))
-            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
     }
 
     private void requireOwner(UUID clubId, UUID userId, ClubRole owner) {

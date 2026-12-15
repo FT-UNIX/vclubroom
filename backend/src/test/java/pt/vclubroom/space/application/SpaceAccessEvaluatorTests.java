@@ -185,7 +185,7 @@ class SpaceAccessEvaluatorTests {
             Space open = space(AccessRule.publicRule(), AccessRule.publicRule());
             // to a stranger it reads as a missing space: 404 SPACE_NOT_FOUND, never 403 (the code review)
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> access(open, stranger)).as(hidden.name())
-                .isInstanceOf(pt.vclubroom.shared.error.NotFoundException.class).hasMessage("Space not found")
+                .isInstanceOf(pt.vclubroom.shared.error.NotFoundException.class).hasMessage("This space isn't available.")
                 .extracting("code").isEqualTo("SPACE_NOT_FOUND");
             Channel talk = open.addChannel(ChannelType.CHAT, "Talk", NOW);
             given(channels.findById(talk.id())).willReturn(Optional.of(talk));

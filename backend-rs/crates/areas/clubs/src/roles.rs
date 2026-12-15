@@ -95,11 +95,13 @@ impl Refusal {
     #[must_use]
     pub fn problem(&self) -> Problem {
         let (status, code, detail): (u16, &str, String) = match self {
-            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found".into()),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available.".into()),
             Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", format!("This club is {status} and is read-only.")),
-            Self::PermissionDenied => (403, "PERMISSION_DENIED", "Missing club permission ROLE_MANAGE.".into()),
+            Self::PermissionDenied => {
+                (403, "PERMISSION_DENIED", "You need the club's Manage roles permission (ROLE_MANAGE).".into())
+            }
             Self::MembersOnly => (403, "MEMBERS_ONLY", "Only members can see the club's roles.".into()),
-            Self::RoleNotFound => (404, "ROLE_NOT_FOUND", "Role not found".into()),
+            Self::RoleNotFound => (404, "ROLE_NOT_FOUND", "This role isn't available.".into()),
             Self::RoleNameTaken => (409, "ROLE_NAME_TAKEN", "A role with this name already exists.".into()),
             Self::RoleIncomplete => (400, "ROLE_INCOMPLETE", "A new role needs a name and its permissions.".into()),
             Self::SystemRoleImmutable(why) => (422, "SYSTEM_ROLE_IMMUTABLE", (*why).into()),

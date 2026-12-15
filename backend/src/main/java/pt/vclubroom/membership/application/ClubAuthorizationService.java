@@ -77,7 +77,7 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
             throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is " + club.status() + " and is read-only.");
         }
         if (!hasPermission(clubId, actor, permission)) {
-            throw new ForbiddenException("PERMISSION_DENIED", "Missing club permission " + permission + ".");
+            throw new ForbiddenException("PERMISSION_DENIED", PermissionCatalog.denied(permission));
         }
     }
 
