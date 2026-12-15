@@ -66,7 +66,8 @@ export function insertAtCaret(field: HTMLTextAreaElement | HTMLInputElement | nu
 }
 
 // PW-72 (#1074): 44 px on touch, so neighbouring buttons' hit areas don't overlap (a tap meant for Send opened emoji)
-const iconButton = "inline-flex size-9 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
+// P1723-1: at large text the buttons stop at 48 px (rem sizes reached 88 px at 200%)
+const iconButton = "inline-flex size-9 pointer-coarse:size-11 large-text:max-h-[48px] large-text:max-w-[48px] shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
 export type EmojiInsert = (emoji: string, options: { focus: boolean }) => void;
 

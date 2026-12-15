@@ -24,7 +24,7 @@ export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onCha
              onChange={(event) => { addFiles(event.target.files); event.target.value = ""; }} />
       <button type="button" aria-label={full ? `Attach files (up to ${max})` : "Attach photos, videos or audio"} disabled={full}
               onClick={() => input.current?.click()}
-              className={cn(HIT_AREA_44, "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring disabled:opacity-50")}>
+              className={cn(HIT_AREA_44, "inline-flex size-9 large-text:max-h-[48px] large-text:max-w-[48px] shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring disabled:opacity-50")}>
         <PaperclipIcon aria-hidden="true" className="size-[18px]" />
       </button>
     </>

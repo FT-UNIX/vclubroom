@@ -183,6 +183,7 @@ function PersonHeader({ person, conversation, meId, level }: { person?: NonNulla
         <span className="block truncate text-xs text-muted-foreground">
           {/* LT-12 (#1723): at large text on phones the label sits here, where the clamped name can't hide it */}
           <AccountLabel label={person?.label} className="mr-1 hidden max-lg:large-text:inline" />
+          {person?.label && <span className="sr-only hidden max-lg:large-text:inline">, </span>}{/* P1723-2: "Guest, Offline" */}
           {theirs?.text || theirs?.emoji ? <CustomStatus presence={theirs} className="text-xs" /> : presenceLabel(theirs)}
         </span>
       </span>
