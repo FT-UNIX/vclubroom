@@ -1,6 +1,6 @@
 import { CheckIcon, ChevronDownIcon, LogOutIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "@/shared/navigation";
+import { Link, useLocation, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -37,7 +37,6 @@ export interface JoinableClub {
  */
 export function JoinButton({ club }: { club: JoinableClub }) {
   const { data: me } = useMe();
-  const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const { data: membership } = useMyMembership(club.id, !!me);
@@ -102,7 +101,8 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     // #1616: only a club that can be joined offers Log in to join; an archived or not-yet-open club has no button
     if (club.status !== "ACTIVE") return null;
     const returnTo = encodeURIComponent(`${location.pathname}?intent=join`);
-    return <Button onClick={() => { rememberJoinIntent(location.pathname); navigate(`/login?returnTo=${returnTo}`); }}>Log in to join</Button>;
+    // IV10-2 (#1386): it goes somewhere, so it's a link (open in a new tab, copy, the link's own role)
+    return <Link to={`/login?returnTo=${returnTo}`} onClick={() => rememberJoinIntent(location.pathname)} className={buttonVariants()}>Log in to join</Link>;
   }
   // CM2-7 (#1206): members of an archived club keep the menu, so they can leave it
   const archived = club.status === "ARCHIVED";

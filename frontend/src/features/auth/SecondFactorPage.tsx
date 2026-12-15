@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
@@ -62,7 +63,7 @@ export function SecondFactorPage() {
         <h1 className="text-xl font-semibold">Two-factor login</h1>
         <p role="alert" className="text-sm">
           Couldn't check your login.{" "}
-          <Button variant="link" className="h-auto p-0" aria-disabled={isRefetching || undefined}
+          <Button variant="link" className={`h-auto p-0 ${HIT_AREA_44}`} aria-disabled={isRefetching || undefined}
                   onClick={() => { if (!isRefetching) void refetch(); }}>Try again</Button>
         </p>
       </div>
