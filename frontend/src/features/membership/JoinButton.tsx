@@ -64,6 +64,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
 
   // #1565: a join link that didn't come from our own button asks first ("Join Robot Lab?")
   const [asking, setAsking] = useState(false);
+  const askLoading = Confirm.useLoading(asking);                 // HR-2 (PT-30): Join shows busy while the ask loads
 
   useEffect(() => {
     if (!wantsToJoin || !membership || intentHandled.current) return;
@@ -76,6 +77,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     if (ours) {
       join.mutate(undefined, joinFeedback(club.name, setTooSoon, (cancel) => { arrival.current = cancel; }));   // errors: joinFeedback has onError
     } else if (club.joinPolicy === "OPEN" && !membership.mustAsk) {
+      void Confirm.preload().catch(() => undefined);           // HR-2: on its way while the page settles
       setAsking(true);                                       // a club that approves: its Request to join is right there
     }
   }, [wantsToJoin, membership, params, setParams, joinable, join, club.name, club.joinPolicy, location.pathname]);
@@ -121,7 +123,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       </DropdownMenuContent>
     </DropdownMenu>
   ) : (
-    <Button disabled={join.isPending} onClick={() => join.mutate(undefined, joinFeedback(club.name, setTooSoon)) /* errors: joinFeedback has onError */}>
+    <Button disabled={join.isPending} busy={askLoading} onClick={() => join.mutate(undefined, joinFeedback(club.name, setTooSoon)) /* errors: joinFeedback has onError */}>
       {/* #1519 (CM2-10): someone removed for moderation asks, even where anyone can join (mustAsk) */}
       {club.joinPolicy === "OPEN" && !membership.mustAsk ? "Join club" : "Request to join"}
     </Button>
