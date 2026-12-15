@@ -45,3 +45,5 @@ mod presence;
 mod probes;
 #[path = "scenarios/realtime.rs"]
 mod realtime;
+#[path = "scenarios/support.rs"]
+mod support;
