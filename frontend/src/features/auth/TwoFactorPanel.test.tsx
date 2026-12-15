@@ -112,7 +112,9 @@ describe("TwoFactorPanel", () => {
 
     const turnOn = screen.getByRole("button", { name: "Turn on" });
     fireEvent.change(screen.getByLabelText("Enter the 6-digit code it shows"), { target: { value: "12345" } });
-    expect(turnOn.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(turnOn);                                          // AS-3: pressable, and says why at the field
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter the 6-digit code from your app.");
+    expect(api.POST).not.toHaveBeenCalledWith("/api/me/two-factor/confirm", expect.anything());
     fireEvent.change(screen.getByLabelText("Enter the 6-digit code it shows"), { target: { value: "123 456" } });
     fireEvent.click(turnOn);
 
@@ -206,5 +208,13 @@ describe("TwoFactorPanel", () => {
 
     expect(await screen.findByText("Two-factor login isn't available yet.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("says it couldn't load, with Try again, never that two-factor isn't available (AS-1, #1708)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(500, { status: 500 }));
+    renderPanel();
+    expect(await screen.findByText("Couldn't load your two-factor login.", {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByText(/isn't available/)).toBeNull();
   });
 });

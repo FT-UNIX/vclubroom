@@ -13,6 +13,8 @@ import { ConfirmResumeNote } from "./confirmResume";
 import { MIN_PASSWORD, useNewPassword } from "./newPassword";
 import { aboutThePassword, PasswordLine } from "./PasswordPaused";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { ErrorState } from "@/shared/ui/ErrorState";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 const KEY = ["sign-in-methods"] as const;
 
@@ -40,7 +42,7 @@ async function call(action: Action, password: string | undefined, newPassword?: 
 export function SignInMethodsCard() {
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const { data: methods } = useSignInMethods();
+  const { data: methods, isPending: loading, isError, refetch, isRefetching } = useSignInMethods();
   const [pending, setPending] = useState<Action | null>(null);         // asking for the password before this
   const [password, setPassword] = useState("");
   const [empty, setEmpty] = useState(false);                             // #404: an empty password is stopped here
@@ -88,7 +90,12 @@ export function SignInMethodsCard() {
   }
 
 
-  if (!methods) return null;
+  // AS-2 (#1708): never an empty "How you log in" while it loads or after a failure
+  if (!methods) {
+    if (loading) return <Skeleton className="h-28 max-w-xl" />;
+    if (isError) return <div className="max-w-xl"><ErrorState compact what="your login methods" onRetry={refetch} retrying={isRefetching} /></div>;
+    return null;
+  }
   const restored = params.get("restored") === "1";                     // E37-S06: back in through support
 
   return (
@@ -105,11 +112,14 @@ export function SignInMethodsCard() {
           </div>
           {methods.fortyTwoLinked ? (
             <div className="text-right">
-              <Button variant="outline" size="sm" disabled={!methods.canUnlinkFortyTwo || run.isPending} onClick={() => start("unlink")}>Unlink</Button>
-              {!methods.canUnlinkFortyTwo && <p className="mt-1 text-xs text-muted-foreground">Add a password first, so you can still log in.</p>}
+              {/* AS-4 (PT-30): focusable, with its reason; a press does nothing until it can */}
+              <Button variant="outline" size="sm" busy={run.isPending} aria-disabled={!methods.canUnlinkFortyTwo || undefined}
+                      aria-describedby={!methods.canUnlinkFortyTwo ? "unlink-why" : undefined}
+                      onClick={() => { if (methods.canUnlinkFortyTwo && !run.isPending) start("unlink"); }}>Unlink</Button>
+              {!methods.canUnlinkFortyTwo && <p id="unlink-why" className="mt-1 text-xs text-muted-foreground">Add a password first, so you can still log in.</p>}
             </div>
           ) : (
-            <Button variant="outline" size="sm" disabled={run.isPending} onClick={() => start("link")}>Link 42</Button>
+            <Button variant="outline" size="sm" busy={run.isPending} onClick={() => { if (!run.isPending) start("link"); }}>Link 42</Button>
           )}
         </li>
         <li className="flex flex-wrap items-center justify-between gap-3 p-3">
@@ -119,8 +129,10 @@ export function SignInMethodsCard() {
           </div>
           {methods.passwordSet && (
             <div className="text-right">
-              <Button variant="outline" size="sm" disabled={!methods.canRemovePassword || run.isPending} onClick={() => start("remove")}>Remove</Button>
-              {!methods.canRemovePassword && <p className="mt-1 text-xs text-muted-foreground">Link 42 first, so you can still log in.</p>}
+              <Button variant="outline" size="sm" busy={run.isPending} aria-disabled={!methods.canRemovePassword || undefined}
+                      aria-describedby={!methods.canRemovePassword ? "remove-password-why" : undefined}
+                      onClick={() => { if (methods.canRemovePassword && !run.isPending) start("remove"); }}>Remove</Button>
+              {!methods.canRemovePassword && <p id="remove-password-why" className="mt-1 text-xs text-muted-foreground">Link 42 first, so you can still log in.</p>}
             </div>
           )}
         </li>
