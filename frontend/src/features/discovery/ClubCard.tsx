@@ -21,7 +21,7 @@ export function ClubCard({ club }: { club: ClubCardData }) {
         {/* Decorative: the name follows, so screen readers announce "Chess Club…", not "CC Chess Club…". */}
         <span aria-hidden="true"><ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" shape="square" /></span>
         <div className="min-w-0 flex-1">
-          <h3 id={`${id}-name`} className="truncate font-medium group-hover:text-primary">{club.name}</h3>
+          <h3 id={`${id}-name`} className="line-clamp-2 font-medium break-words group-hover:text-primary">{club.name}</h3>
           <p id={`${id}-category`} className="text-xs text-muted-foreground">{club.category}</p>
         </div>
         {club.status === "ARCHIVED" && <StatusBadge status="ARCHIVED" />}
