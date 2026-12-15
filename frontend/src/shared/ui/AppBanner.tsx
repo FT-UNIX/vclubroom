@@ -9,6 +9,7 @@ export const BANNER_RANK = {
   offline: 1,                 // You're offline (PT-9)
   logoutFailed: 2,            // We couldn't log you out (SD-3)
   trouble: 3,                 // Clubroom is having problems (EF-1)
+  reconnecting: 3.5,          // Reconnecting… / Back. (PD-1, #1358): live updates only, so after problems (TO REVIEW)
   sessionEnd: 4,              // Planned re-login (AN-1)
   update: 5,                  // Update available (UP-1)
 } as const;

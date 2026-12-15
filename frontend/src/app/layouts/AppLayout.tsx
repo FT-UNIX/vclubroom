@@ -20,6 +20,7 @@ import { navLinkClass } from "./navLinkClass";
 import { recordPath } from "@/shared/lib/previousPath";
 import { UpdateBar } from "@/shared/ui/UpdateBar";
 import { useChatSkips } from "@/shared/chat/chatSkips";
+import { ReconnectingStrip } from "@/shared/realtime/ReconnectingStrip";
 
 /**
  * Top bar, page area and footer for every route; logged-in users also get the live connection. While a chat is on screen
@@ -106,6 +107,7 @@ export function AppLayout() {
         <OfflineBanner />
         <LogoutFailedBanner />
         <TroubleBar />
+        {me && <ReconnectingStrip />}{/* PD-1 (#1358) */}
         {/* AN-1 (#1236): the day before carried-over logins end */}
         <SessionEndBanner />
         <UpdateBar />

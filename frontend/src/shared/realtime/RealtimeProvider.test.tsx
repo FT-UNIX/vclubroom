@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RECEIPT_WAIT_MS, RealtimeProvider, backoff, useTopic } from "./RealtimeProvider";
+import { LONG_HIDDEN_MS, RECEIPT_WAIT_MS, RealtimeProvider, backoff, useTopic } from "./RealtimeProvider";
 
 /** A stand-in for @stomp/stompjs: records the client and lets the test play the server. */
 const stomp = vi.hoisted(() => ({
@@ -12,11 +12,16 @@ const stomp = vi.hoisted(() => ({
     subscriptions: Map<string, (message: { body: string }) => void>;
     activate: ReturnType<typeof vi.fn>;
     deactivate: ReturnType<typeof vi.fn>;
+    forceDisconnect: ReturnType<typeof vi.fn>;
+    connected: boolean;
+    beforeConnect?: () => Promise<void>;
+    heartbeatStrategy?: string;
     subscribeHeaders: Map<string, Record<string, string>>;
     receive: (destination: string) => void;
   }[],
 }));
 vi.mock("@stomp/stompjs", () => ({
+  TickerStrategy: { Interval: "interval", Worker: "worker" },
   Client: class {
     brokerURL: string;
     onConnect?: () => void;
@@ -24,8 +29,14 @@ vi.mock("@stomp/stompjs", () => ({
     subscriptions = new Map<string, (message: { body: string }) => void>();
     activate = vi.fn();
     deactivate = vi.fn();
-    constructor(config: { brokerURL: string }) {
+    forceDisconnect = vi.fn();
+    connected = false;
+    beforeConnect?: () => Promise<void>;
+    heartbeatStrategy?: string;
+    constructor(config: { brokerURL: string; beforeConnect?: () => Promise<void>; heartbeatStrategy?: string }) {
       this.brokerURL = config.brokerURL;
+      this.heartbeatStrategy = config.heartbeatStrategy;
+      this.beforeConnect = config.beforeConnect;
       stomp.clients.push(this);
     }
     receipts = new Map<string, () => void>();
@@ -161,6 +172,7 @@ describe("RealtimeProvider", () => {
     act(() => stomp.clients[0]!.onWebSocketClose!());
     act(() => stomp.clients[0]!.onConnect!());
     expect(invalidate).toHaveBeenCalledTimes(2);                       // a reconnect: what came during the gap
+    expect(stomp.clients[0]!.heartbeatStrategy).toBe("worker");        // RT-1 (#1358): not throttled in a hidden tab
   });
 
   it("loads the realtime client only once the page has settled (#1556)", async () => {
@@ -198,5 +210,66 @@ describe("RealtimeProvider", () => {
     expect(backoff(20, () => 0.5)).toBe(30_000);
     expect(backoff(2, () => 0)).toBe(1000);
     expect(backoff(2, () => 0.999)).toBe(2998);
+  });
+
+  describe("reconnecting at once (RT-2, #1358)", () => {
+    const setVisibility = (state: "hidden" | "visible") => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(document, "visibilityState");
+    });
+
+    async function connected() {
+      render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled>{null}</RealtimeProvider></QueryClientProvider>);
+      await waitFor(() => expect(stomp.clients).toHaveLength(1));
+      const client = stomp.clients[0]!;
+      client.connected = true;
+      act(() => client.onConnect?.());
+      return client;
+    }
+
+    it("drops the old socket when the network comes back", async () => {
+      const client = await connected();
+      act(() => { window.dispatchEvent(new Event("online")); });
+      expect(client.forceDisconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops it back in view after a long while hidden, not after a short one", async () => {
+      const client = await connected();
+      let now = 1_000_000;
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+      act(() => setVisibility("hidden"));
+      now += 5_000;
+      act(() => setVisibility("visible"));
+      expect(client.forceDisconnect).not.toHaveBeenCalled();
+      act(() => setVisibility("hidden"));
+      now += LONG_HIDDEN_MS + 1;
+      act(() => setVisibility("visible"));
+      expect(client.forceDisconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("cuts a backoff wait short instead, and a close it asked for doesn't count as a failure", async () => {
+      const client = await connected();
+      for (let i = 0; i < 6; i++) act(() => client.onWebSocketClose?.());   // six failures: a wait of 16 s or more
+      client.connected = false;
+      let ready = false;
+      void client.beforeConnect!().then(() => { ready = true; });
+      await act(async () => { await Promise.resolve(); });
+      expect(ready).toBe(false);
+      act(() => { window.dispatchEvent(new Event("online")); });
+      await waitFor(() => expect(ready).toBe(true));
+      expect(client.forceDisconnect).not.toHaveBeenCalled();                // nothing to drop: it was waiting
+
+      client.connected = true;
+      act(() => client.onConnect?.());
+      act(() => { window.dispatchEvent(new Event("online")); });
+      act(() => client.onWebSocketClose?.());                                 // the close it asked for
+      const start = Date.now();
+      await act(async () => { await client.beforeConnect!(); });
+      expect(Date.now() - start).toBeLessThan(500);                          // no backoff after it
+    });
   });
 });
