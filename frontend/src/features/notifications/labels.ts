@@ -58,6 +58,8 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   SIGN_IN_PAUSED: { label: "Password logins to my account are paused after wrong tries" },
   PASSWORD_RESET_LINK: { label: "I ask to reset my password" },
   SIGN_IN_LINK: { label: "An admin sends me a login link" },
+  EMAIL_CONFIRMATION_LINK: { label: "I add or change my email address" },   // #1338 (AE-1)
+  EMAIL_ADDRESS_IN_USE: { label: "Someone tries to use my email address for another account" },   // #1338 (AE-2)
   ACCESS_RESTORED: { label: "I get back into my account" },
   ACCOUNT_MERGED: { label: "Two of my accounts become one" },
   ACCESS_REMOVED: { label: "My tokens and app access are removed after a password reset or a restore" },   // #1399
