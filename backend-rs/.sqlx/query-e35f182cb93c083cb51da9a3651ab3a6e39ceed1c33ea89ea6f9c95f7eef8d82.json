@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT actor_id AS \"actor!\" FROM audit.entries WHERE actor_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "actor!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit.entries",
+            "name": "actor_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e35f182cb93c083cb51da9a3651ab3a6e39ceed1c33ea89ea6f9c95f7eef8d82"
+}
