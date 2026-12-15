@@ -2,10 +2,11 @@ import { HistoryIcon, NewspaperIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
-import { Button, buttonVariants } from "@/shared/ui/button";
+import { buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useChannelLive, useChannelPosts, useMarkForumRead, usePinnedPosts } from "./api";
+import { clearWaitingPosts, useChannelLive, useChannelPosts, useMarkForumRead, usePinnedPosts, useWaitingPosts } from "./api";
+import { FeedEnd, NewPostsButton, PostsLoading } from "./FeedParts";
 import { PostCard } from "./PostCard";
 import { PostComposer } from "./PostComposer";
 import { ErrorState } from "@/shared/ui/ErrorState";
@@ -30,18 +31,31 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
   const viewingHistory = era !== null && era !== channel.currentEra;
   const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useChannelPosts(channel.id ?? "", era);
   useChannelLive(channel.id ?? "");                         // new posts, counts and reactions as they happen
-  // E24-S02: opening the channel reads it, and so does leaving it (what arrived meanwhile was on screen).
+  // E24-S02: opening the channel reads it, and so does leaving it, unless new posts were still waiting unseen
+  // (CH-1: leaving marks read only what was shown)
   const { mutate: markRead } = useMarkForumRead();
+  const unseen = useRef(0);
   useEffect(() => {
     if (!channel.id || viewingHistory) return;
     markRead(channel.id);
-    return () => markRead(channel.id ?? "");
+    return () => { if (unseen.current === 0) markRead(channel.id ?? ""); };
   }, [channel.id, viewingHistory, markRead]);
   // load-state: the pinned strip is extra; the feed is guarded
   const { data: pinned = [] } = usePinnedPosts(viewingHistory ? "" : channel.id ?? "");
   const shownPinned = viewingHistory ? [] : pinned;
   const pinnedIds = new Set(shownPinned.map((post) => post.id));
   const posts = (data?.pages.flatMap((page) => page.items ?? []) ?? []).filter((post) => !pinnedIds.has(post.id));
+  // CH-1 (#1505): others' new posts wait behind "N new posts"; one already in the list (mine, a refetch) isn't counted
+  const loadedIds = new Set([...posts, ...shownPinned].map((post) => post.id));
+  const waitingNew = useWaitingPosts(channel.id ? [channel.id] : []).filter((id) => !loadedIds.has(id)).length;
+  unseen.current = waitingNew;
+  const showNew = () => {
+    clearWaitingPosts(channel.id ? [channel.id] : []);
+    void refetch().then(() => requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLElement>("[data-feed-posts] [id^='post-']");
+      if (first) { if (!first.hasAttribute("tabindex")) first.setAttribute("tabindex", "-1"); first.focus(); }
+    }));
+  };
 
   const targetPost = params.get("post");
   const target = { comment: params.get("comment") ?? undefined };
@@ -95,8 +109,9 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         </section>
       )}
 
+      {!viewingHistory && <NewPostsButton count={waitingNew} onShow={showNew} />}
       {isPending ? (
-        <div className="space-y-4" aria-hidden="true">{[0, 1].map((i) => <Skeleton key={i} className="h-40" />)}</div>
+        <PostsLoading />
       ) : isError && !data ? (
         <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 && shownPinned.length === 0 ? (
@@ -106,7 +121,7 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
           description={channel.canWrite && !viewingHistory ? "Be the first to share something." : undefined}
         />
       ) : (
-        <ul className="space-y-4">
+        <ul data-feed-posts="" className="space-y-4">
           {posts.map((post) => <li key={post.id} className="empty:hidden">{cardOf(post)}</li>)}
         </ul>
       )}
@@ -115,12 +130,8 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         <Loading label="Loading older posts…"><Skeleton className="h-24" /></Loading>
       )}
       <div ref={end} />
-      {hasNextPage && (
-        <div className="flex justify-center">
-          <Button variant="outline" aria-disabled={isFetchingNextPage || undefined} onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }}>
-            {isFetchingNextPage ? "Loading…" : "Load older posts"}
-          </Button>
-        </div>
+      {!isPending && !(isError && !data) && (
+        <FeedEnd hasNextPage={!!hasNextPage} loading={isFetchingNextPage} onMore={() => void fetchNextPage()} any={posts.length > 0} />
       )}
     </div>
   );

@@ -1,4 +1,6 @@
 import { type InfiniteData, type QueryClient, type QueryKey, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
@@ -51,8 +53,9 @@ export function useCreatePost(channelId: string) {
     mutationFn: async (variables: NewPost & Drafted) =>
       (await api.POST("/api/channels/{channelId}/posts", { params: { path: { channelId } }, body: withoutDraft(variables) })).data as Post,
     // The new post must appear on top: reload the channel's pages and the feeds (E10-S01 pushes it to the others).
-    onSuccess: (_post, { draft }) => {
+    onSuccess: (post, { draft }) => {
       if (draft) writeDraft(draft, "");
+      if (post?.id) mine.add(post.id);                     // CH-1: my own post shows at once, never "1 new post"
       return Promise.all(postKeys(channelId).map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     },
   });
@@ -172,6 +175,38 @@ function updateCachedItems<P extends { items?: { id?: string }[] }>(
   });
 }
 
+/** A post gone from every cached page and pinned list that shows it (CH-1: deleted, never a refetch that moves the rest). */
+function removeCachedPost(queryClient: QueryClient, channelId: string, id: string) {
+  postKeys(channelId).forEach((key) => queryClient.setQueriesData<InfiniteData<PostPage>>({ queryKey: key }, (data) => data && {
+    ...data, pages: data.pages.map((page) => ({ ...page, items: page.items?.filter((item) => item.id !== id) })),
+  }));
+  queryClient.setQueriesData<Post[]>({ queryKey: forumKeys.pinned(channelId) }, (list) => list?.filter((item) => item.id !== id));
+}
+
+/**
+ * CH-1 (#1505, PT-18): a feed never moves what's being read. Others' new posts wait here, by channel, behind "3 new
+ * posts" until the reader asks for them; my own show at once (mine). Module state: a channel's feed and the club feed
+ * read the same.
+ */
+const waiting = new Map<string, Set<string>>();
+const mine = new Set<string>();
+const waitingListeners = new Set<() => void>();
+let waitingVersion = 0;
+function waitingChanged() { waitingVersion++; waitingListeners.forEach((listener) => listener()); }
+const subscribeWaiting = (listener: () => void) => { waitingListeners.add(listener); return () => { waitingListeners.delete(listener); }; };
+
+/** The new posts waiting in these channels, not yet shown (the feed leaves out any it already holds). */
+export function useWaitingPosts(channelIds: readonly string[]): string[] {
+  useSyncExternalStore(subscribeWaiting, () => waitingVersion, () => 0);
+  return channelIds.flatMap((id) => [...(waiting.get(id) ?? [])]).filter((id) => !mine.has(id));
+}
+
+/** The reader asked for them: they're no longer waiting. */
+export function clearWaitingPosts(channelIds: readonly string[]) {
+  channelIds.forEach((id) => waiting.delete(id));
+  waitingChanged();
+}
+
 /** The fixed emoji set (GET /api/reactions): it never changes while the app runs. */
 export function useReactionOptions() {
   return useQuery({
@@ -245,12 +280,39 @@ type LivePayload = { postId?: string; commentId?: string; commentCount?: number;
 export function useChannelLive(channelId: string) {
   const queryClient = useQueryClient();
   useTopic<LivePayload>(channelId ? `/topic/channels/${channelId}/posts` : null, ({ type, payload }) => {
-    if (type === "post.updated" || type === "post.deleted") {
+    // CH-1 (#1505): someone else's new post waits behind "N new posts"; mine are shown by my own send
+    if (type === "post.created") {
+      if (payload.postId && !mine.has(payload.postId)) {
+        waiting.set(channelId, new Set([...(waiting.get(channelId) ?? []), payload.postId]));
+        waitingChanged();
+      }
+      return;
+    }
+    // CH-1: a deleted post leaves where it was, the rest staying put; if it held the focus, focus goes on to the next
+    if (type === "post.deleted" && payload.postId) {
+      const id = payload.postId;
+      const card = document.getElementById(`post-${id}`);
+      const focused = !!card && card.contains(document.activeElement);
+      const row = card?.closest("li");
+      const nextCard = focused ? (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>("[id^='post-']") : null;
+      removeCachedPost(queryClient, channelId, id);
+      const queued = waiting.get(channelId);
+      if (queued?.delete(id)) waitingChanged();
+      if (focused) {
+        toast("That post was removed.");
+        requestAnimationFrame(() => {
+          if (!nextCard) return;
+          if (!nextCard.hasAttribute("tabindex")) nextCard.setAttribute("tabindex", "-1");
+          nextCard.focus();
+        });
+      }
+      return;
+    }
+    if (type === "post.updated") {                          // an edit, a pin or an unpin: the post stays where it is
       void refreshPosts(queryClient, channelId);
       return;
     }
     postKeys(channelId).forEach((key) => {
-      if (type === "post.created") void queryClient.invalidateQueries({ queryKey: key });
       if (type === "comment.created" && payload.postId && payload.commentCount !== undefined) {
         if (payload.commentId) countedByPush.add(payload.commentId);
         updateCachedItems<PostPage>(queryClient, key, payload.postId, (post) => ({ ...post, commentCount: payload.commentCount }));
@@ -261,6 +323,9 @@ export function useChannelLive(channelId: string) {
     });
   }, { resync: () => void refreshPosts(queryClient, channelId) });   // #1084: what came before the subscription
 }
+
+/** For tests: nothing waiting, nothing of mine. */
+export function resetWaitingPosts() { waiting.clear(); mine.clear(); waitingChanged(); }
 
 /** An open thread listens to its post: new, edited and deleted comments reload it, comment reactions update their counts. */
 export function usePostLive(postId: string) {
