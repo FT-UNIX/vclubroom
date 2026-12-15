@@ -2,7 +2,7 @@
 //! The happy path runs in presence's and emoji's scenarios ([`crate::presence::upload`]); these are the refusals, in
 //! Java's order, with Media's own person.
 
-use contract::{Client, person, run};
+use contract::{Client, Mode, SETTINGS, person, run};
 use serde_json::json;
 use tokio::sync::OnceCell;
 
@@ -77,6 +77,10 @@ fn a_file_completes_once_and_only_for_its_owner() {
 #[test]
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
 fn a_picture_loses_its_metadata_and_its_upload_link_can_t_bring_it_back() {
+    // #1468, #1512: Rust's upload completion only; Java's never stripped or sniffed (its route is Rust's since S07)
+    if SETTINGS.mode == Mode::Java {
+        return;
+    }
     run(async {
         let mia = mia().await;
         // The test picture with a text chunk after its header: where a camera's or an editor's words go
@@ -140,6 +144,10 @@ async fn put_through(open: &serde_json::Value, bytes: Vec<u8>) -> reqwest::Statu
 #[test]
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
 fn a_picture_bomb_a_page_as_a_picture_and_a_longer_file_are_refused() {
+    // #1468, #1512: Rust's upload completion only; Java's never stripped or sniffed (its route is Rust's since S07)
+    if SETTINGS.mode == Mode::Java {
+        return;
+    }
     run(async {
         let mia = mia().await;
         let mut bomb = PNG.to_vec();
