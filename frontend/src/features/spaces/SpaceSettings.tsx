@@ -1,4 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon, LockIcon, PlusIcon } from "lucide-react";
+import { announce } from "@/shared/lib/announce";
 import { useEffect, useState } from "react";
 import { useOutletContext, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -68,7 +69,14 @@ export function SpaceSettings() {
   const active = spaces.filter((s) => !s.archived);
 
   function move(space: Space, by: number) {
-    save.mutate({ spaceId: space.id, position: (space.position ?? 0) + by }, { onError: (error) => toastError(error, "move the space") });
+    const from = active.findIndex((s) => s.id === space.id);
+    const to = from + by;
+    if (save.isPending || from < 0 || to < 0 || to >= active.length) return;            // CS-4: the ends do nothing
+    save.mutate({ spaceId: space.id, position: (space.position ?? 0) + by }, {
+      // CS-4 (#1702): said politely, as the arrows keep focus where it was
+      onSuccess: () => announce(`${isolate(space.name ?? "")} moved to position ${to + 1} of ${active.length}.`),
+      onError: (error) => toastError(error, "move the space"),
+    });
   }
 
   return (
@@ -119,8 +127,9 @@ function SpaceCard({ clubId, space, sentence, first, last, onMove, onEdit, onCon
         </div>
         {!archived && (
           <div className="flex flex-wrap gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUpIcon /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} down`} disabled={last} onClick={() => onMove(1)}><ArrowDownIcon /></Button>
+            {/* CS-4 (#1702, PT-30): at the ends the arrows stay focusable (aria-disabled), so a space moved to the top keeps focus */}
+            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} up`} aria-disabled={first || undefined} onClick={() => { if (!first) onMove(-1); }}><ArrowUpIcon /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} down`} aria-disabled={last || undefined} onClick={() => { if (!last) onMove(1); }}><ArrowDownIcon /></Button>
             <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
             <Button variant="outline" size="sm" onClick={() => onConfirm({
               title: `Archive ${isolate(space.name)}?`,
