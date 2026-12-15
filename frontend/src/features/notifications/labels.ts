@@ -22,6 +22,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   NEW_REPLY: { label: "Replies to my comments" },
   REPORT_RECEIVED: { label: "A report comes in for a club I moderate (or for admins)" },
   REPORT_HANDLED: { label: "A report I made is dealt with" },
+  REPORT_DISMISSED: { label: "A report I made is closed with no action" },   // #598 F3b
   EVENT_SCHEDULED: { label: "New events in my clubs" },
   EVENT_UPDATED: { label: "An event I answered changes" },
   EVENT_CANCELLED: { label: "An event I answered is cancelled" },

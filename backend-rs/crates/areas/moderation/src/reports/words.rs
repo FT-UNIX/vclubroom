@@ -189,6 +189,7 @@ fn thing(target_type: &str) -> &'static str {
 }
 
 /// The reporter's notice of a decision (AC-9): its title and body. `place`: the club's name, "Community", or None.
+/// An emoji report's dismissal doesn't suggest blocking: an emoji has no person to block (B1330-2).
 #[must_use]
 pub fn told(target_type: &str, place: Option<&str>, what: Done) -> (&'static str, String) {
     let about = match place {
@@ -196,6 +197,9 @@ pub fn told(target_type: &str, place: Option<&str>, what: Done) -> (&'static str
         None => format!("About {}.", thing(target_type)),
     };
     match what {
+        Done::Dismissed if target_type == "EMOJI" => {
+            ("We looked at your report", format!("{about} We didn't find a rule broken."))
+        }
         Done::Dismissed => (
             "We looked at your report",
             format!(
@@ -291,6 +295,10 @@ mod tests {
             told("USER", None, Done::Dismissed).1,
             "About a profile. We didn't find a rule broken. If it still bothers you, you can block the person from \
              their profile."
+        );
+        assert_eq!(
+            told("EMOJI", Some("Robot Lab"), Done::Dismissed),
+            ("We looked at your report", "About an emoji in Robot Lab. We didn't find a rule broken.".to_owned())
         );
     }
 }
