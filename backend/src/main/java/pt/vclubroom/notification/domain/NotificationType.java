@@ -48,7 +48,10 @@ public enum NotificationType {
     NEW_DIRECT_MESSAGE(true, false),            // E27: once per conversation until read; never quotes the message
     DIRECT_MESSAGE_MENTION(true, false),        // E38-S03: someone mentioned you in a group conversation (mutable on its own)
     COMMUNITY_CONTENT_REMOVED(true, false),     // E32-S03: a moderator removed your community post or message
+    COMMUNITY_CONTENT_RESTORED(true, false),    // #1080 (MO-14): an admin restored it (posts by Rust, room messages here)
     COMMUNITY_RULES_UPDATED(true, false),       // E42-S10: an admin published new community rules and told everyone
+    COMMUNITY_REPLY(true, false),               // #1096 (CO-2): someone replied to or quoted your Community post (sent by Rust)
+    COMMUNITY_REPOST(false, false),             // #1096: someone reposted it (off until chosen; sent by Rust)
     GOAL_DUE_SOON(true, false),                 // E36-S02: an item of a goal you joined is due tomorrow
     EVENT_HOST_CHANGED(true, true),             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
     GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
@@ -84,8 +87,9 @@ public enum NotificationType {
             case EVENT_SCHEDULED, EVENT_UPDATED, EVENT_CANCELLED, EVENT_REMINDER, EVENT_HOST_CHANGED -> Group.EVENTS;
             case NEW_DIRECT_MESSAGE, DIRECT_MESSAGE_MENTION, GROUP_INVITED, GROUP_REMOVED -> Group.MESSAGES;
             case GOAL_DUE_SOON -> Group.GOALS;
-            case FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, COMMUNITY_CONTENT_REMOVED, COMMUNITY_RULES_UPDATED -> Group.PEOPLE;
-            case REPORT_RECEIVED, REPORT_HANDLED -> Group.MODERATION;
+            case FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, COMMUNITY_RULES_UPDATED, COMMUNITY_REPLY, COMMUNITY_REPOST ->
+                Group.PEOPLE;
+            case REPORT_RECEIVED, REPORT_HANDLED, COMMUNITY_CONTENT_REMOVED, COMMUNITY_CONTENT_RESTORED -> Group.MODERATION;   // NS-1
             case CLUB_CREATION_SUBMITTED, CLUB_REVIVAL_REQUESTED, TWO_FACTOR_LOCKOUTS,
                  FORTY_TWO_APP_REJECTED, ADMIN_RIGHTS_CHANGED -> Group.ADMIN;   // #1363: about Clubroom itself; R9A-10/11
             default -> Group.ACCOUNT;      // support, tokens, sign-in and profile notices

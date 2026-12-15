@@ -162,6 +162,8 @@ pub enum Permission {
     /// Approving joins and making invite links.
     MemberApprove,
     SpaceManage,
+    /// Reads every space of the club, restricted ones too (#598 F3: a report whose channel is gone).
+    SpaceAccessAll,
 }
 
 impl Permission {
@@ -174,6 +176,7 @@ impl Permission {
             Self::EventManage => "EVENT_MANAGE",
             Self::MemberApprove => "MEMBER_APPROVE",
             Self::SpaceManage => "SPACE_MANAGE",
+            Self::SpaceAccessAll => "SPACE_ACCESS_ALL",
         }
     }
 }

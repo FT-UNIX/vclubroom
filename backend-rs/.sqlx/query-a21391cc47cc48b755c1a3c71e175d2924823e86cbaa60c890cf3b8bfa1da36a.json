@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE community.posts SET hidden_at = $1, hidden_by = $2, hidden_reason = $4, hidden_note = $5 WHERE id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a21391cc47cc48b755c1a3c71e175d2924823e86cbaa60c890cf3b8bfa1da36a"
+}

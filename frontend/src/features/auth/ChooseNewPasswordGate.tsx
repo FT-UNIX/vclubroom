@@ -48,7 +48,7 @@ export function ChooseNewPasswordGate({ me }: { me: Me }) {
             {save.isError && <p role="alert" className="text-sm text-destructive-ink">{failureLine(save.error, "save your password")}</p>}
             <Button type="submit" className="w-full" busy={save.isPending}>Save password</Button>
           </form>
-          <Button variant="link" className="mt-3 h-auto px-0 text-muted-foreground" onClick={() => void signOut()}>Log out</Button>
+          <Button variant="link" className="mt-3 h-auto px-0 pointer-coarse:px-0 text-muted-foreground" onClick={() => void signOut()}>Log out</Button>
         </CardContent>
       </Card>
     </div>

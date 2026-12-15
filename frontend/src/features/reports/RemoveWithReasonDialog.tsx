@@ -64,7 +64,7 @@ export function RemoveWithReasonDialog({ open, onClose, title, description, conf
                    reason={{ label: "Note for them (optional)", required: false, placeholder: "Anything they should know" }}
                    onConfirm={(note) => {
                      const cited = rules.find((r) => String(r.number) === rule);
-                     const reason = rule === OTHER ? other.trim() : cited ? `Rule ${cited.number}: ${cited.name}` : "";   // sent as written (PT-8: isolate is display only)
+                     const reason = rule === OTHER ? other.trim() : cited ? `Rule ${cited.number}: ${cited.name}` : "";   // sent as written (PT-8: isolate is display only; rtl-ok: sent to the server, PD-1)
                      if (!reason) return Promise.reject(new Error("Choose the rule it broke."));      // validate stops this first
                      return onConfirm({ reason, note: note || undefined }).then(() => { setRule(null); setOther(""); });
                    }}>

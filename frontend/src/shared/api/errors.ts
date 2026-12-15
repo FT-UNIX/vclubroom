@@ -174,6 +174,8 @@ export const APPROVED_CODES: Record<string, string | null> = {
   GUEST_CANNOT_START_CLUB: "Starting a club is for 42 Lisboa students and staff.",
   PUSH_UNAVAILABLE: "Phone notifications aren't available on Clubroom yet.",
   PUSH_ENDPOINT_NOT_ALLOWED: "This browser can't get Clubroom notifications. Try Chrome, Firefox, Edge or Safari.",
+  REPORT_ALREADY_HANDLED: null,                 // RQ-1 (#1673): "Someone already handled this report."
+  REPORT_ALREADY_SENT: null,                    // RQ-1: "{name} already sent this to admins."
   RULES_UNCHANGED: null,
   BUSY_DURATION_INVALID: "Choose how long to be Busy.",
   RATE_LIMIT_PUBLIC_BURST: null,                // developer API only: the server's text stays (limits pass)

@@ -67,6 +67,20 @@ describe("JoinRequestsPage", () => {
     expect(within(card).getByText((_, el) => el?.tagName === "P" && el.textContent === "Removed on 3 Dec 2026: broke the club's rules")).toBeTruthy();
   });
 
+  it("while one request is approved, only its card waits, on the pressed button (RM-2, #1702)", async () => {
+    const ana = { ...sam, id: "r2", userId: "u3", requester: { id: "u3", login: "ana", displayName: "Ana Silva" }, message: "" };
+    backend(approver, [sam, ana]);
+    vi.mocked(api.POST).mockImplementation((() => new Promise(() => {})) as never);   // still deciding
+    renderPage();
+    const samCard = (await screen.findByText("Sam Student")).closest('[data-slot="card"]') as HTMLElement;
+    const anaCard = screen.getByText("Ana Silva").closest('[data-slot="card"]') as HTMLElement;
+    fireEvent.click(within(samCard).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(within(samCard).getByRole("button", { name: "Approve" }).getAttribute("aria-busy")).toBe("true"));
+    expect(within(samCard).getByRole("button", { name: "Decline" }).getAttribute("aria-disabled")).toBe("true");
+    expect(within(anaCard).getByRole("button", { name: "Approve" }).getAttribute("aria-disabled")).toBeNull();
+    expect(within(anaCard).getByRole("button", { name: "Decline" }).hasAttribute("disabled")).toBe(false);
+  });
+
   it("declines a request with Undo (E57-S03)", async () => {
     backend(approver, [sam], []);
     renderPage();

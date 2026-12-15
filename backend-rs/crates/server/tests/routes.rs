@@ -364,11 +364,22 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/community-rules/versions", Access::Admin),
             ("GET", "/api/admin/community-rules/versions/{version}", Access::Admin),
             ("GET", "/api/community/moderation", session),
+            ("POST", "/api/community/posts/{postId}/remove", session), // E61-S09c, #1185
+            ("POST", "/api/community/posts/{postId}/restore", session), // #1080 (MO-14)
             ("GET", "/api/admin/community/moderators", Access::Admin),
             ("PUT", "/api/admin/community/moderators/{login}", Access::Admin),
             ("DELETE", "/api/admin/community/moderators/{login}", Access::Admin), // Java's {userId}
-            ("GET", "/api/admin/platform/health", Access::Admin),                 // ops (E61-S14)
-            ("GET", "/api/admin/ops", Access::Admin),                             // #598 F1: ops, audit, Needs you
+            ("POST", "/api/reports", write), // reports (#598 F3), with the reports' limit
+            ("GET", "/api/clubs/{clubId}/reports", read),
+            ("GET", "/api/community/reports", session),
+            ("GET", "/api/admin/reports", Access::Admin),
+            ("GET", "/api/admin/reports/club-content", Access::Admin),
+            ("POST", "/api/reports/{reportId}/dismiss", write),
+            ("POST", "/api/admin/reports/{reportId}/remove-picture", Access::Admin),
+            ("POST", "/api/reports/{reportId}/send-to-admins", write),
+            ("POST", "/api/reports/{reportId}/handled", write),
+            ("GET", "/api/admin/platform/health", Access::Admin), // ops (E61-S14)
+            ("GET", "/api/admin/ops", Access::Admin),             // #598 F1: ops, audit, Needs you
             ("GET", "/api/admin/audit", Access::Admin),
             ("GET", "/api/admin/audit/actors", Access::Admin),
             ("GET", "/api/admin/audit/actions", Access::Admin),
@@ -428,6 +439,18 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/posts/{postId}/reactions/{code}", forum_write),
             ("PUT", "/api/comments/{commentId}/reactions/{code}", forum_write),
             ("DELETE", "/api/comments/{commentId}/reactions/{code}", forum_write),
+            // the Community (E61-S09c): the app's sessions only
+            ("GET", "/api/community/topics", session),
+            ("GET", "/api/community/posts", session),
+            ("POST", "/api/community/posts", session),
+            ("GET", "/api/community/posts/{postId}", session),
+            ("DELETE", "/api/community/posts/{postId}", session),
+            ("PUT", "/api/community/posts/{postId}/reactions/{emoji}", session),
+            ("DELETE", "/api/community/posts/{postId}/reactions/{emoji}", session),
+            ("PUT", "/api/community/posts/{postId}/repost", session),
+            ("DELETE", "/api/community/posts/{postId}/repost", session),
+            ("PUT", "/api/me/pinned-community-post", session),
+            ("GET", "/api/users/{userId}/pinned-community-post", session),
             ("GET", "/api/conversations", session), // messages (E61-S09a): session only, as Java
             ("POST", "/api/conversations", session),
             ("GET", "/api/conversations/invites", session),

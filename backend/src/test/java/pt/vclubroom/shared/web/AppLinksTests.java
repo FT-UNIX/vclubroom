@@ -33,8 +33,7 @@ class AppLinksTests {
      * Builders whose page is still on its way, each with the change that brings it; app-links.txt can't list it before
      * the frontend has the route (app-links.test.ts checks each pattern against the router). Remove each with it.
      */
-    private static final Map<String, String> PAGES_ON_THEIR_WAY = Map.of(
-        "confirmEmail", "/confirm-email: the first admin's email confirmation page comes with the frontend's #1338 (#445)");
+    private static final Map<String, String> PAGES_ON_THEIR_WAY = Map.of();   // #445 brought /confirm-email (#1338)
 
     @Test
     void everyBuilderLandsOnAPageAndEveryPageHasABuilder() throws Exception {
