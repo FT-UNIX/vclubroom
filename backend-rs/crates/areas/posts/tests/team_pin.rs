@@ -52,13 +52,22 @@ async fn one_post_is_pinned_at_a_time_and_unpins_itself() {
     let Some(pool) = platform::testing::database().await else { return };
     let _one = ONE_PIN.lock().await;
     let admin = Actor { user: identity::test_person(&pool, "pinadm", None).await, admin: true };
-    let author = identity::test_person(&pool, "pinauth", None).await;
+    let author = admin.user; // #1764: the team's pin is an admin's own post
     let first = community_post(&pool, author, None).await;
     let second = community_post(&pool, author, None).await;
     let reply = community_post(&pool, author, Some(first)).await;
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap(); // as stored
 
     assert_eq!(refused(pin(&pool, admin, reply, None, now).await), Refusal::PostsOnly);
+    let someone = identity::test_person(&pool, "pinother", None).await;
+    let theirs = community_post(&pool, someone, None).await;
+    let refusal = refused(pin(&pool, admin, theirs, None, now).await);
+    assert_eq!(refusal, Refusal::OwnPostsOnly, "#1764: only an admin's own post");
+    let p = refusal.problem();
+    assert_eq!(
+        (p.status, p.code.as_str(), p.detail.as_deref()),
+        (400, "COMMUNITY_TEAM_PIN_OWN_POSTS_ONLY", Some("Only your own post can be pinned for the Clubroom team."))
+    );
     assert_eq!(refused(pin(&pool, admin, Uuid::now_v7(), None, now).await), Refusal::NotFound);
 
     assert_eq!(
@@ -118,7 +127,7 @@ async fn a_pin_ends_with_its_post_and_names_it() {
     let Some(pool) = platform::testing::database().await else { return };
     let _one = ONE_PIN.lock().await;
     let admin = Actor { user: identity::test_person(&pool, "pinadm2", None).await, admin: true };
-    let author = identity::test_person(&pool, "pinauth2", None).await;
+    let author = admin.user; // #1764: the team's pin is an admin's own post
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
     let mut conn = pool.acquire().await.unwrap();
 
@@ -160,7 +169,7 @@ async fn the_pin_goes_first_on_everything_and_its_topic() {
     let public = PublicFiles::new("https://club.invalid");
     let files = || Files { public: &public, objects: None };
     let admin = Actor { user: identity::test_person(&pool, "pinadm3", None).await, admin: true };
-    let author = identity::test_person(&pool, "pinauth3", None).await;
+    let author = admin.user; // #1764: the team's pin is an admin's own post
     let reader = identity::test_person(&pool, "pinread3", None).await;
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
 
