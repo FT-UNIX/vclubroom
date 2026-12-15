@@ -87,7 +87,9 @@ public final class SessionClockFilter extends OncePerRequestFilter {
             Instant started = session.getAttribute(STARTED) instanceof Instant at ? at : null;
             Instant active = session.getAttribute(LAST_ACTIVE) instanceof Instant at ? at : null;
             if (started == null) {                                       // the first request since signing in
-                session.setAttribute(STARTED, now);
+                // #618 code review: a login carried over from 1.4.3 has no start of its own; its session's creation is
+                // when it began, so the cut-over still ends it (stamping now would let it outlive its 7 days for ever)
+                session.setAttribute(STARTED, started(session));
                 session.setAttribute(LAST_ACTIVE, now);
                 String agent = request.getHeader("User-Agent");
                 session.setAttribute(SessionRevocationService.USER_AGENT, agent == null ? null : agent.substring(0, Math.min(agent.length(), 300)));
