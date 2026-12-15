@@ -226,7 +226,16 @@ fn comments_and_replies_have_one_level_and_tell_the_author() {
 
         // Java's listeners still hear about it: the post's author is told of the comments, the members of the post.
         let link = format!("/posts/{post}");
-        let new_post = arrived(member, "NEW_POST").await;
+        // The members share this scenario's people with others that post too: wait for this post's notice, not the first
+        // NEW_POST of any post (an earlier one can arrive first and leave this one still on its way).
+        let mut new_post = arrived(member, "NEW_POST").await;
+        for _ in 0..40 {
+            if new_post.iter().any(|n| n["link"] == link.as_str()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            new_post = arrived(member, "NEW_POST").await;
+        }
         assert!(new_post.iter().any(|n| n["link"] == link.as_str()), "{new_post:?}");
         let mut told = arrived(owner, "NEW_COMMENT").await;
         for _ in 0..40 {

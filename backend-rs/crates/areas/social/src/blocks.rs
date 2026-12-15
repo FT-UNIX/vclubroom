@@ -33,7 +33,7 @@ pub async fn block(conn: &mut PgConnection, me: Uuid, them: Uuid, now: OffsetDat
         .fetch_one(&mut *conn)
         .await?;
     if !found {
-        return Err(Error::refused(Problem::new(404, "USER_NOT_FOUND", "User not found")));
+        return Err(Error::refused(Problem::new(404, "USER_NOT_FOUND", "We couldn't find that person.")));
     }
     friends::lock_pair(conn, me, them).await?; // the code review on #1320: never past an acceptance under way
     let at = now.replace_nanosecond(now.nanosecond() / 1000 * 1000).unwrap_or(now);

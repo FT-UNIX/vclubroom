@@ -93,7 +93,7 @@ export function ClubSettingsProfile() {
           <FieldError errors={[errors.name]} />
         </Field>
         <Field data-invalid={!!errors.tagline}>
-          <FieldLabel htmlFor="tagline">Tagline</FieldLabel>
+          <FieldLabel htmlFor="tagline">Tagline (optional)</FieldLabel>
           <Input id="tagline" aria-invalid={!!errors.tagline} {...form.register("tagline")} />
           <FieldError errors={[errors.tagline]} />
         </Field>
@@ -111,13 +111,13 @@ export function ClubSettingsProfile() {
           <FieldError errors={[errors.category]} />
         </Field>
         <Field data-invalid={!!errors.description}>
-          <FieldLabel htmlFor="description">Description</FieldLabel>
+          <FieldLabel htmlFor="description">Description (optional)</FieldLabel>
           <Textarea id="description" rows={8} aria-invalid={!!errors.description} {...form.register("description")} />
           <FieldDescription>Markdown works: **bold**, lists, [links](https://…).</FieldDescription>
           <FieldError errors={[errors.description]} />
         </Field>
         <Field data-invalid={!!errors.tags}>
-          <FieldLabel htmlFor="tags">Tags</FieldLabel>
+          <FieldLabel htmlFor="tags">Tags (optional)</FieldLabel>
           <Input id="tags" aria-invalid={!!errors.tags} {...form.register("tags")} />
           <div className="flex flex-wrap gap-1">{parseTags(form.watch("tags")).map((tag) => <Badge key={tag} variant="secondary">#{tag}</Badge>)}</div>
           <FieldError errors={[errors.tags]} />

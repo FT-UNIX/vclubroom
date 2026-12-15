@@ -95,7 +95,7 @@ describe("EventDialog", () => {
     type("Starts", "2026-10-23T18:30");
     expect(screen.getAllByText(line)).toHaveLength(1);
     expect(screen.getByText(line).closest('[data-slot="field"]')?.querySelector("#event-location")).toBeFalsy();  // under the time
-    type("Where", "Cluster 3");
+    type("Where (optional)", "Cluster 3");
     expect(screen.getAllByText(line)).toHaveLength(1);                                    // still once, now under Where
     expect(screen.getByText(line).closest('[data-slot="field"]')?.querySelector("#event-location")).toBeTruthy();
   }, SLOW);

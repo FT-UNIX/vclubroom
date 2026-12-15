@@ -45,4 +45,13 @@ describe("formatDayLabel (E58-S01)", () => {
   it("uses Lisbon's calendar day: 23:30 UTC in summer is already the next day there", () => {
     expect(formatDayLabel("2026-07-01T23:30:00Z", new Date("2026-07-02T09:00:00Z"))).toBe("Today");
   });
+
+  it("marks the last message of each group, where a phone shows the time (HV-1, #1389)", () => {
+    const placed = placeMessages([
+      { id: 1, who: "ana", at: "2026-12-08T20:00:00Z" }, { id: 2, who: "ana", at: "2026-12-08T20:01:00Z" },
+      { id: 3, who: "rui", at: "2026-12-08T20:02:00Z" },
+      { id: 4, who: "ana", at: "2026-12-08T20:03:00Z" }, { id: 5, who: "ana", at: "2026-12-08T20:04:00Z" },
+    ] as M[], (m) => ({ id: m.id, authorId: m.who, createdAt: m.at }), { now });
+    expect(placed.map((p) => [p.item.id, p.first, p.last])).toEqual([[1, true, false], [2, false, true], [3, true, true], [4, true, false], [5, false, true]]);
+  });
 });

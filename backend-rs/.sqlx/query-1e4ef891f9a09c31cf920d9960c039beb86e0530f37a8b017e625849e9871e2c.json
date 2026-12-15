@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification.settled_keys (dedup_key, settled_at) SELECT unnest($1::text[]), $2\n         ON CONFLICT (dedup_key) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1e4ef891f9a09c31cf920d9960c039beb86e0530f37a8b017e625849e9871e2c"
+}

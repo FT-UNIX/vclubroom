@@ -136,20 +136,28 @@ function LinkForm({ initial, saving, errors = {}, onEdited, onSave, onCancel }: 
 }) {
   const [label, setLabel] = useState(initial?.label ?? "");
   const [url, setUrl] = useState(initial?.url ?? "");
+  // IV6-1 (#1384): Save stays pressable; without an address it says so at the field, which takes focus
+  const [noUrl, setNoUrl] = useState(false);
+  const urlError = noUrl ? "Enter an address, like github.com/you." : errors.url;
   return (
     <form noValidate className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => { e.preventDefault(); if (url.trim() && !saving) onSave({ label: label.trim() || undefined, url: withScheme(url) }); }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (saving) return;
+            if (!url.trim()) { setNoUrl(true); document.getElementById("profile-link-url")?.focus(); return; }
+            onSave({ label: label.trim() || undefined, url: withScheme(url) });
+          }}
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } }}>
       <Input id="profile-link-label" aria-label="Label" placeholder="Label (GitHub, website…)" maxLength={30} value={label} autoFocus
              className="w-40" onChange={(e) => { setLabel(e.target.value); onEdited?.("label"); }}
              aria-invalid={!!errors.label || undefined} aria-describedby={errors.label ? "profile-link-label-error" : undefined} />
       <Input id="profile-link-url" aria-label="Address" type="url" placeholder="github.com/you" value={url} className="min-w-48 flex-1"
-             onChange={(e) => { setUrl(e.target.value); onEdited?.("url"); }}
-             aria-invalid={!!errors.url || undefined} aria-describedby={errors.url ? "profile-link-url-error" : undefined} />
-      <Button type="submit" size="sm" disabled={!url.trim()} busy={saving}>Save</Button>
+             onChange={(e) => { setUrl(e.target.value); setNoUrl(false); onEdited?.("url"); }}
+             aria-invalid={!!urlError || undefined} aria-describedby={urlError ? "profile-link-url-error" : undefined} />
+      <Button type="submit" size="sm" busy={saving}>Save</Button>
       <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       {errors.label && <p id="profile-link-label-error" className="basis-full text-xs font-medium text-destructive-ink">{errors.label}</p>}
-      {errors.url && <p id="profile-link-url-error" className="basis-full text-xs font-medium text-destructive-ink">{errors.url}</p>}
+      {urlError && <p id="profile-link-url-error" className="basis-full text-xs font-medium text-destructive-ink">{urlError}</p>}
     </form>
   );
 }

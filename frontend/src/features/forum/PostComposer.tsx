@@ -8,12 +8,12 @@ import { useCreatePost } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { toastError } from "@/shared/ui/toastError";
 import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
-import { useDraftText } from "@/shared/chat/placeDrafts";
+import { draftBoxProps, useDraftText } from "@/shared/chat/placeDrafts";
 
 /** Write a post: Markdown text and/or attachments; publishing waits until every upload is done. */
 export function PostComposer({ channelId }: { channelId: string }) {
   const create = useCreatePost(channelId);
-  const [body, setBody] = useDraftText(`post.${channelId}`);          // FUB-1: kept across a reload, per person
+  const [body, setBody, read] = useDraftText(`post.${channelId}`);          // FUB-1: kept across a reload, per person
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   useHoldsUnsentFiles(mediaIds.length > 0);                         // UP-1: the update bar warns
@@ -29,7 +29,13 @@ export function PostComposer({ channelId }: { channelId: string }) {
     ids: { body: fieldId },
   });
 
+  // IV6-1 (#1384): Post stays pressable; pressed with nothing to post, it says so under the box
+  const [emptyTried, setEmptyTried] = useState(false);
+  const bodyError = emptyTried && empty ? "Write something or attach a file." : failures.errors.body;
+
   function publish() {
+    if (create.isPending || uploading) return;
+    if (empty) { setEmptyTried(true); document.getElementById(fieldId)?.focus(); return; }
     create.mutate({ body, mediaIds, draft: `post.${channelId}` }, {
       onSuccess: () => {
         setBody("");
@@ -47,16 +53,17 @@ export function PostComposer({ channelId }: { channelId: string }) {
           {...emoji.fieldProps}
           onKeyDown={(event) => { emoji.onKeyDown(event); }}
           aria-label="Write a post"
+          {...draftBoxProps(read)}
           placeholder="Share something with the club… (Markdown works)"
           rows={3}
           value={body}
-          onChange={(event) => { setBody(event.target.value); failures.clear("body"); }}
+          onChange={(event) => { setBody(event.target.value); setEmptyTried(false); failures.clear("body"); }}
           id={fieldId}
-          aria-invalid={!!failures.errors.body || undefined}
-          aria-describedby={failures.errors.body ? `${fieldId}-error` : undefined}
+          aria-invalid={!!bodyError || undefined}
+          aria-describedby={bodyError ? `${fieldId}-error` : undefined}
         />
         {emoji.list}
-        {failures.errors.body && <p id={`${fieldId}-error`} className="text-xs font-medium text-destructive-ink">{failures.errors.body}</p>}
+        {bodyError && <p id={`${fieldId}-error`} className="text-xs font-medium text-destructive-ink">{bodyError}</p>}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <MediaPicker
             key={pickerKey}
@@ -66,7 +73,7 @@ export function PostComposer({ channelId }: { channelId: string }) {
               setUploading(busy);
             }}
           />
-          <Button onClick={publish} disabled={empty || uploading || create.isPending}>
+          <Button onClick={publish} busy={uploading || create.isPending}>
             {uploading ? "Uploading…" : "Post"}
           </Button>
         </div>

@@ -10,6 +10,27 @@ export type AdminUser = components["schemas"]["AdminUserView"];
 export type NewLocalAccount = components["schemas"]["CreateLocalAccountRequest"];
 export type ClubStatusFilter = "PENDING_APPROVAL" | "ACTIVE" | "REJECTED" | "ARCHIVED";
 
+/**
+ * AF-1 (#1736, WA-5): another admin decided first: the error says so, and the queue refreshes so the card goes.
+ */
+const DECIDED_ELSEWHERE = new Set(["CLUB_NOT_PENDING", "REVIVAL_NOT_PENDING"]);
+export const decidedElsewhere = (error: unknown) => error instanceof ApiError && DECIDED_ELSEWHERE.has(error.code ?? "");
+function refreshIfDecided(queryClient: ReturnType<typeof useQueryClient>) {
+  return (error: unknown) => {
+    if (decidedElsewhere(error)) void queryClient.invalidateQueries({ queryKey: adminKeys.all() });
+  };
+}
+
+/**
+ * P1736-1: where focus goes once a card another admin decided leaves: the next card's first action, or the queue's
+ * heading when it was the last.
+ */
+export function nextInQueue(cardId: string, headingId: string): HTMLElement | null {
+  let next = document.getElementById(cardId)?.nextElementSibling;
+  while (next && !next.querySelector("button")) next = next.nextElementSibling;
+  return next?.querySelector<HTMLElement>("button") ?? document.getElementById(headingId);
+}
+
 /** Query keys of the admin console (everything under ["admin"] is refreshed after an admin action). */
 export const adminKeys = {
   all: () => ["admin"] as const,
@@ -60,6 +81,7 @@ export function useApproveClub() {
       refreshPublicPages();             // the Next.js app's cached public pages too (E43-S04)
       return queryClient.invalidateQueries({ queryKey: adminKeys.all() });
     },
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -169,6 +191,7 @@ export function useApproveRevival() {
         queryClient.invalidateQueries({ queryKey: ["public"] }),
       ]);
     },
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -178,6 +201,7 @@ export function useRejectRevival() {
     mutationFn: async ({ requestId, reason }: { requestId: string; reason: string }) =>
       (await api.POST("/api/admin/revival-requests/{requestId}/reject", { params: { path: { requestId } }, body: { reason } })).data,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -187,6 +211,7 @@ export function useRejectClub() {
     mutationFn: async ({ clubId, reason }: { clubId: string; reason: string }) =>
       (await api.POST("/api/admin/clubs/{clubId}/reject", { params: { path: { clubId } }, body: { reason } })).data as AdminClub,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -405,8 +430,9 @@ export function usePeopleNames(ids: string[]) {
   return useQuery({
     queryKey: ["people-names", ...unique],
     queryFn: async () => {
+      // AL-2 (#1679): a person who's gone answers 404; the others still get their names ("Deleted account" for theirs)
       const people = await Promise.all(unique.map(async (id) =>
-        (await api.GET("/api/users/{userId}", { params: { path: { userId: id } } })).data));
+        (await api.GET("/api/users/{userId}", { params: { path: { userId: id } } }).catch(() => ({ data: undefined }))).data));
       return new Map(people.filter(Boolean).map((p) => [p!.id ?? "", p!.displayName ?? p!.login ?? ""]));
     },
     enabled: unique.length > 0,

@@ -262,7 +262,7 @@ async fn unknown_paths_and_methods_are_problems() {
         a.body,
         serde_json::json!({
             "type": "about:blank", "title": "Not Found", "status": 404,
-            "detail": "No such resource.", "instance": "/api/nope", "code": "NOT_FOUND"
+            "detail": "This isn't available.", "instance": "/api/nope", "code": "NOT_FOUND"
         })
     );
     let m = send(Request::delete("/health").body(Body::empty()).unwrap()).await;

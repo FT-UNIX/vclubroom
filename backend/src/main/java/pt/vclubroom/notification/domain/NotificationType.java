@@ -43,6 +43,8 @@ public enum NotificationType {
     ADMIN_RIGHTS_CHANGED(true, true),                  // R9A-10/11, admins: another admin made, removed, disabled or reset an admin
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
     REPORT_HANDLED(true, false),                // E25: a report you made was handled
+    REPORT_DISMISSED(true, false),              // #1330 (AC-9): a report you made was closed with no rule broken (Rust sends it)
+    REPORT_WAITING(true, true),                 // #1125 (NT-6), admins: a report nobody acted on for 2 hours (Rust sends it)
     FRIEND_REQUEST_RECEIVED(true, false),       // E26: someone asks to be your friend
     FRIEND_REQUEST_ACCEPTED(true, false),       // E26: someone accepted your friend request
     NEW_DIRECT_MESSAGE(true, false),            // E27: once per conversation until read; never quotes the message
@@ -90,9 +92,10 @@ public enum NotificationType {
             case GOAL_DUE_SOON -> Group.GOALS;
             case FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, COMMUNITY_RULES_UPDATED, COMMUNITY_REPLY, COMMUNITY_REPOST ->
                 Group.PEOPLE;
-            case REPORT_RECEIVED, REPORT_HANDLED, COMMUNITY_CONTENT_REMOVED, COMMUNITY_CONTENT_RESTORED -> Group.MODERATION;   // NS-1
+            case REPORT_RECEIVED, REPORT_HANDLED, COMMUNITY_CONTENT_REMOVED, COMMUNITY_CONTENT_RESTORED, REPORT_DISMISSED ->
+                Group.MODERATION;   // NS-1
             case CLUB_CREATION_SUBMITTED, CLUB_REVIVAL_REQUESTED, TWO_FACTOR_LOCKOUTS,
-                 FORTY_TWO_APP_REJECTED, ADMIN_RIGHTS_CHANGED -> Group.ADMIN;   // #1363: about Clubroom itself; R9A-10/11
+                 FORTY_TWO_APP_REJECTED, ADMIN_RIGHTS_CHANGED, REPORT_WAITING -> Group.ADMIN;   // #1363: about Clubroom itself; R9A-10/11
             default -> Group.ACCOUNT;      // support, tokens, sign-in and profile notices
         };
     }

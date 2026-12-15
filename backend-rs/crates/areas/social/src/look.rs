@@ -104,7 +104,10 @@ pub async fn change(
         return Err(Error::refused(Problem::new(400, "PROFILE_TOO_MANY_LINKS", format!("Up to {MAX_LINKS} links."))));
     }
     if look.link_style.as_deref().is_some_and(|s| !LINK_STYLES.contains(&s)) {
-        return Err(invalid("PROFILE_LINK_STYLE_INVALID", "Show links as ICON_AND_LABEL, ICONS or LABELS."));
+        return Err(invalid(
+            "PROFILE_LINK_STYLE_INVALID",
+            "Choose how the profile shows its links: ICON_AND_LABEL, ICONS or LABELS.",
+        ));
     }
     let current = sqlx::query_scalar!("SELECT banner_media_id FROM social.profile_looks WHERE user_id = $1", me)
         .fetch_optional(&mut *conn)

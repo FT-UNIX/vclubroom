@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { watchRootFontSize } from "./rootFontSize";
 
 /**
  * The keyboard on iOS (release-1-5-gaps.md SA-1): Safari ignores interactive-widget=resizes-content, so the layout
@@ -61,7 +62,9 @@ export function trackVisualViewport(target: Window = window): () => void {
   target.document.addEventListener("focusin", update);          // focus leaving the field: the keyboard is gone
   target.document.addEventListener("focusout", update);
   shortQuery?.addEventListener?.("change", update);             // the text size changed
+  const unwatch = watchRootFontSize(update);                     // M-7 (#1726): Chromium fires that only on a resize
   return () => {
+    unwatch();
     shortQuery?.removeEventListener?.("change", update);
     vv.removeEventListener("resize", update);
     vv.removeEventListener("scroll", update);

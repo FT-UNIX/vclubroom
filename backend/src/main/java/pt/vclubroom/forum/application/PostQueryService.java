@@ -39,7 +39,7 @@ public class PostQueryService {
 
     /** One post, for whoever can read its channel (a notification's link lands here, E12-S01). */
     public PostView get(Actor actor, UUID postId) {
-        Post post = posts.findById(postId).orElseThrow(() -> new NotFoundException("POST_NOT_FOUND", "Post not found"));
+        Post post = posts.findById(postId).orElseThrow(() -> new NotFoundException("POST_NOT_FOUND", "This post isn't available."));
         ChannelAccess access = spaceAccess.forChannel(post.channelId(), actor).requireRead();
         return assembler.toViews(List.of(post), access, actor.userId()).getFirst();
     }

@@ -45,7 +45,7 @@ public class FollowService implements Follows {
             throw new InvalidRequestException("CANNOT_FOLLOW_YOURSELF", "You can't follow yourself.");
         }
         if (users.findById(them).isEmpty() || blocks.eitherBlocked(me, them)) {
-            throw new NotFoundException("USER_NOT_FOUND", "User not found");
+            throw new NotFoundException("USER_NOT_FOUND", "We couldn't find that person.");
         }
         jdbc.update("insert into social.follows (follower_id, followee_id, created_at) values (:me, :them, :at) on conflict do nothing",
             new MapSqlParameterSource("me", me).addValue("them", them).addValue("at", Timestamp.from(clock.instant())));
@@ -90,7 +90,7 @@ public class FollowService implements Follows {
     @Transactional(readOnly = true)
     public FollowList list(UUID viewer, UUID owner, boolean followers, String before, String query) {
         if (users.findById(owner).isEmpty()) {
-            throw new NotFoundException("USER_NOT_FOUND", "User not found");
+            throw new NotFoundException("USER_NOT_FOUND", "We couldn't find that person.");
         }
         if (!canSeeLists(viewer, owner)) {
             throw new ForbiddenException("FOLLOW_LISTS_PRIVATE", "This person keeps these lists private.");
@@ -172,7 +172,7 @@ public class FollowService implements Follows {
     @Transactional
     public String chooseListVisibility(UUID me, String visibility) {
         if (visibility == null || !VISIBILITIES.contains(visibility)) {
-            throw new InvalidRequestException("FOLLOW_VISIBILITY_INVALID", "Choose EVERYONE, FOLLOWED or ONLY_ME.");
+            throw new InvalidRequestException("FOLLOW_VISIBILITY_INVALID", "Choose who can see who you follow: EVERYONE, FOLLOWED or ONLY_ME.");
         }
         jdbc.update("""
             insert into social.follow_privacy (user_id, list_visibility) values (:me, :v)

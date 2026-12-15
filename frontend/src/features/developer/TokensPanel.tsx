@@ -80,7 +80,12 @@ export function TokensPanel() {
       {full && <p className="text-muted-foreground">You have {MAX_ACTIVE_TOKENS} active tokens: revoke one to create another.</p>}
       {creating && (
         <CreateTokenDialog onClose={() => setCreating(false)} resumed={resumed}
-                           onCreated={(token) => { setCreated(token); setCreating(false); }} />
+                           onCreated={(token) => {
+                             setCreated(token);
+                             setCreating(false);
+                             // DT-2 (#1140): to the new token, once the dialog has given focus back
+                             requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("new-token")?.focus()));
+                           }} />
       )}
       <ConfirmDialog action="revoke the token" open={revoking !== null} title={`Revoke “${isolate(revoking?.name ?? "")}”?`} confirmLabel="Revoke"
                      description="The scripts and apps using it stop working at once. This can't be undone."

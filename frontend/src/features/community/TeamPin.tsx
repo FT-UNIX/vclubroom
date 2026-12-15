@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { MoreHorizontalIcon, PinIcon } from "lucide-react";
 import { useMe } from "@/features/auth";
 import { api } from "@/shared/api/client";
@@ -63,7 +64,8 @@ export function TeamPinMenu({ post, isPost }: { post: CommunityPost; isPost: boo
 export function TeamPinLabel({ post }: { post: CommunityPost }) {
   const { data: me } = useMe();
   const until = (post as CommunityPost & { teamPinnedUntil?: string | null }).teamPinnedUntil;
-  if (!until) return null;
+  const over = usePassed(until);
+  if (!until || over) return null;
   return (
     <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
       <PinIcon aria-hidden="true" className="size-3.5" />
@@ -74,3 +76,22 @@ export function TeamPinLabel({ post }: { post: CommunityPost }) {
   );
 }
 
+/** The longest a browser timer waits (about 24.8 days); a pin lasts 7, so one timer always reaches its end. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/**
+ * #1669 (design lead's acceptance): when the pin ends, its label and "until" go at once on the page that's open; the card
+ * moves back to its place with the feed's next refetch. True once `at` has passed.
+ */
+function usePassed(at: string | null | undefined): boolean {
+  const end = at ? Date.parse(at) : NaN;
+  const [passed, setPassed] = useState(() => !Number.isNaN(end) && end <= Date.now());
+  const [seen, setSeen] = useState(at);
+  if (seen !== at) { setSeen(at); setPassed(!Number.isNaN(end) && end <= Date.now()); }   // a new pin, or Undo's
+  useEffect(() => {
+    if (Number.isNaN(end) || passed) return;
+    const timer = setTimeout(() => setPassed(true), Math.min(Math.max(0, end - Date.now()), MAX_TIMER_MS));
+    return () => clearTimeout(timer);
+  }, [end, passed]);
+  return passed;
+}

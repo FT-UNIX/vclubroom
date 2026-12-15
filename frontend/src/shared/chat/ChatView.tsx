@@ -1,4 +1,4 @@
-import { Fragment, type HTMLAttributes, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { Fragment, type HTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useShortScreen } from "@/shared/lib/visualViewport";
 import { formatDateTime, formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
@@ -16,7 +16,7 @@ import { plainPersonName } from "@/shared/lib/bidi";
  * own scroll area (anchored to the bottom while they're fewer than a screen), and the composer pinned below. While it's
  * mounted the app switches to its full-height layout (`useChatLayout`), so nothing else scrolls.
  */
-export function ChatView({ label, header, footer, overlay, children, scrollRef, scrollProps, className, ...layout }: ChatLayoutOptions & {
+export function ChatView({ label, header, footer, overlay, children, scrollRef, scrollProps, className, waiting = false, ...layout }: ChatLayoutOptions & {
   /** Names the chat for screen readers: "Conversation with Carol Silva". */
   label: string;
   header?: ReactNode;
@@ -28,6 +28,8 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
   scrollRef?: Ref<HTMLDivElement>;
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children">;
   className?: string;
+  /** NS-2 (#1728): the first messages are still on their way; a short screen follows the newest until they're in. */
+  waiting?: boolean;
 }) {
   useChatLayout(layout);
   const scroller = useRef<HTMLDivElement>(null);
@@ -39,24 +41,42 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
   }, [inLayout]);
   // M-5 (#1725): a short screen scrolls the page, not the messages: open it at the newest ones, with the composer in view
   const short = useShortScreen();
+  // NS-2 (#1728): on a slow load the first messages come long after the page (13 s on Slow 3G), so it follows the newest
+  // until they're in, with one more layout after that, never on a timer; only the person's own scroll stops it
+  const following = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const content = scroller.current?.firstElementChild;
     if (!short || !content) return;
     const toNewest = () => window.scrollTo({ top: document.documentElement.scrollHeight });
     toNewest();
-    // messages arrive after the first paint: keep to the newest until they settle, or until the person scrolls
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(toNewest);
     observer?.observe(content);
-    const stop = () => { observer?.disconnect(); window.removeEventListener("wheel", stop); window.removeEventListener("touchstart", stop); };
-    window.addEventListener("wheel", stop, { passive: true });
-    window.addEventListener("touchstart", stop, { passive: true });
-    const timer = setTimeout(stop, 3000);
-    return () => { clearTimeout(timer); stop(); };
+    const own = (event: Event) => {
+      if (event instanceof KeyboardEvent && !SCROLL_KEYS.has(event.key)) return;
+      stop();
+    };
+    const stop = () => {
+      observer?.disconnect();
+      PERSON_SCROLLS.forEach((type) => window.removeEventListener(type, own));
+      following.current = null;
+    };
+    PERSON_SCROLLS.forEach((type) => window.addEventListener(type, own, { passive: true }));
+    following.current = stop;
+    return stop;
   }, [short]);
+  useEffect(() => {
+    if (waiting || !following.current) return;
+    // the first messages are in: one more frame for them to lay out, then the person's
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight });
+      following.current?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [waiting]);
   const composer = useToastsAbove(!!layout.hideTabsOnPhone && !!footer);
   return (
     // Phones: edge to edge under the top bar, as in the mockup; from sm up, a card.
-    <section aria-label={label}
+    <section aria-label={label} data-chat-frame=""
              // TL-07/09 (#1089): on a short screen the page scrolls; the messages keep a usable height, the composer sticks
              className={cn("-ml-[max(1rem,var(--sa-left))] -mr-[max(1rem,var(--sa-right))] flex min-h-0 flex-1 flex-col overflow-hidden bg-card short:overflow-visible",
                            "sm:mx-0 sm:rounded-xl sm:border", className)}>
@@ -75,6 +95,10 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
     </section>
   );
 }
+
+/** NS-2: what counts as the person scrolling (a press: the scrollbar, or tapping into the page). */
+const PERSON_SCROLLS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
 /** The API client's message when the server gave no reason: a status code, which means nothing to people. */
 
@@ -156,12 +180,14 @@ export type MessageAuthor = { id?: string; login?: string; displayName?: string;
  * are compact, with their time in the gutter on hover. Times are "22:19", with the full date on hover. My own messages
  * keep the same left-aligned layout, with a faint duck tint: 5% over the card, 3% in dark, where yellow over navy reads as grey.
  */
-export function MessageRow({ id, author, createdAt, first, mine, above, status, actions, children, className }: {
+export function MessageRow({ id, author, createdAt, first, last = false, mine, above, status, actions, children, className }: {
   /** The element id, for jumping to a replied-to message. */
   id?: string;
   author?: MessageAuthor;
   createdAt?: string;
   first: boolean;
+  /** HV-1 (#1389): ends its group; on a phone (no hover) its time shows. */
+  last?: boolean;
   mine: boolean;
   /** E58-S02, my message before the server has it: at 60% with a clock while sending; "Not sent" when it failed. */
   /** No onRetry where the place can't be written to any more (WA-7): Delete only. */
@@ -180,13 +206,20 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
   const sending = !!status && "sending" in status;
   const { rowProps, lit, toolbar, sheet } = useMessageActions(status ? undefined : actions, createdAt ? formatTime(createdAt) : undefined);
   const clock = <ClockIcon role="img" aria-label="Sending" className="inline size-3 text-muted-foreground" />;
+  // HV-1 (#1389): no hover on a phone, so a group's last time shows, and a tap on any message shows its own
+  const [tapped, setTapped] = useState(false);
+  const tap = (event: ReactMouseEvent) => {
+    if (first || !window.matchMedia?.("(pointer: coarse)").matches) return;
+    if ((event.target as Element).closest("a, button, input, textarea, video, audio, [role=button], [role=dialog]")) return;
+    setTapped((on) => !on);
+  };
   const time = sending ? clock : createdAt && (
     <time dateTime={createdAt} title={full} className="font-mono text-xs font-normal text-muted-foreground tabular-nums">
       {formatTime(createdAt)}
     </time>
   );
   return (
-    <li id={id} data-first={first || undefined} {...rowProps}
+    <li id={id} data-first={first || undefined} {...rowProps} onClick={tap}
         className={cn(actions && "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]","group/row relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
                       first ? "mt-2.5 pt-1.5" : "", sending && "opacity-60", lit && "z-[60] bg-card shadow-lg ring-1 ring-border", mine && "rounded-none bg-[color-mix(in_srgb,var(--duck)_5%,transparent)] dark:bg-[color-mix(in_srgb,var(--duck)_3%,transparent)]", className)}>
       {above && <div className="col-start-2 min-w-0">{above}</div>}
@@ -199,7 +232,8 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
           </p>
         </>
       ) : (
-        <span className={cn("pt-0.5 text-right leading-5", !sending && "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100")}>
+        <span data-time="" className={cn("pt-0.5 text-right leading-5", !sending && "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
+                                     !sending && last && "pointer-coarse:opacity-100", tapped && "opacity-100")}>
           <span className="sr-only">{shown}, </span>
           {sending ? clock : createdAt && (
             <time dateTime={createdAt} title={full} className="font-mono text-xs tracking-tighter text-muted-foreground tabular-nums">

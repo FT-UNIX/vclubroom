@@ -16,7 +16,7 @@ export const AREAS = [
   { id: "chat", label: "Chat", description: "Chat messages",
     read: "Read messages in club channels and Community rooms you can see, including other people's",
     write: "Send messages as you in those channels", note: "Includes other people's messages" },
-  { id: "events", label: "Events", description: "Events, RSVPs and calendars",
+  { id: "events", label: "Events", description: "Events, answers (Going, Maybe, Can't go) and calendars",   // DT-3 (#1140)
     read: "See events and your RSVPs", write: "Create events you're allowed to, and RSVP as you" },
   { id: "notifications", label: "Notifications", description: "Notifications and their preferences",
     read: "See your notifications and their settings, except Admin and Messages notifications", write: "Mark them read" },
@@ -59,21 +59,35 @@ const FIRST_PARTY: Record<string, { area: string; description: string; access: s
 /** Active (not expired) tokens per person (backend AccessTokenService.MAX_ACTIVE). */
 export const MAX_ACTIVE_TOKENS = 5;
 
+/** #1140: tokens expire, at most a year out, 30 days by default; never "Never". */
 export const EXPIRY_CHOICES = [
+  { id: "1", label: "1 day" },
   { id: "7", label: "7 days" },
   { id: "30", label: "30 days" },
-  { id: "60", label: "60 days" },
   { id: "90", label: "90 days" },
   { id: "365", label: "1 year" },
   { id: "date", label: "A date" },
-  { id: "never", label: "Never" },
 ] as const;
+
+/** DC-1 (developer-experience.md:42, P1140-1): what a new token's fields say when something's missing. One set. */
+export const TOKEN_FIELD_WORDS = {
+  name: "Give the token a name.",
+  scopes: "Tick at least one scope.",
+  dateTooSoon: "Pick a date from tomorrow on.",
+  dateTooLate: "Pick a date within a year.",
+} as const;
+
+/** The latest day a token can be made to last to (#1140): a year from today. */
+export function lastExpiryDay(now = new Date()): string {
+  const day = new Date(now);
+  day.setFullYear(day.getFullYear() + 1);
+  return day.toISOString().slice(0, 10);
+}
 
 export type ExpiryChoice = (typeof EXPIRY_CHOICES)[number]["id"];
 
-/** When a token made now expires: a number of days, the end of a chosen day (local time), or never (null). */
-export function expiresAt(choice: ExpiryChoice, date: string, now = new Date()): string | null {
-  if (choice === "never") return null;
+/** When a token made now expires: a number of days, or the end of a chosen day (local time). */
+export function expiresAt(choice: ExpiryChoice, date: string, now = new Date()): string {
   if (choice === "date") return new Date(`${date}T23:59:59`).toISOString();
   return new Date(now.getTime() + Number(choice) * 24 * 60 * 60 * 1000).toISOString();
 }

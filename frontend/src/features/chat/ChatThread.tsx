@@ -50,6 +50,27 @@ export type ThreadMessage = {
 /** What I send: the reply travels with it, so the pending row shows its quote. */
 export type Outgoing = { body: string; mediaIds: string[]; replyTo?: ThreadMessage };
 
+/**
+ * #1365: what an unsent message keeps across a reload (sessionStorage, this person's): its text, its files (already
+ * uploaded: their ids), and of a reply, which message it answers with its author and a short preview, never the whole
+ * message or its files' signed links (code review of #434).
+ */
+const KEEP_FOR_RELOAD = {
+  keep: keepForReload,
+  // only what this version reads (code review): a change to Outgoing never breaks a page on old storage
+  valid: (payload: unknown): payload is Outgoing => !!payload && typeof (payload as Outgoing).body === "string"
+    && Array.isArray((payload as Outgoing).mediaIds),
+};
+
+function keepForReload(item: Outgoing): Outgoing {
+  const reply = item.replyTo;
+  return {
+    body: item.body,
+    mediaIds: item.mediaIds,
+    ...(reply ? { replyTo: { id: reply.id, author: reply.author, body: (reply.body ?? "").slice(0, 140) } as ThreadMessage } : {}),
+  };
+}
+
 
 /**
  * #1168: someone deleted the message meanwhile: one plain sentence, not the server's code. Anything else says what
@@ -169,7 +190,7 @@ export function ChatThread<M extends ThreadMessage>({
     sentHere.current.add(nonce);
     return writing!.send(item, nonce).catch((error: unknown) =>
       item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error));
-  }, (nonce) => known.has(nonce), resetKey);
+  }, (nonce) => known.has(nonce), resetKey, KEEP_FOR_RELOAD);
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
   const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
@@ -283,7 +304,7 @@ export function ChatThread<M extends ThreadMessage>({
   ) : null;
 
   return (
-    <ChatView label={label} header={header} footer={footer} hideTabsOnPhone={hideTabsOnPhone}
+    <ChatView label={label} header={header} footer={footer} hideTabsOnPhone={hideTabsOnPhone} waiting={!!loading}
               scrollRef={scroll.scrollRef} scrollProps={{ ...scrollProps, onScroll: scroll.onScroll }}
               overlay={<>
                 <NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />
@@ -308,11 +329,11 @@ export function ChatThread<M extends ThreadMessage>({
         <div className="py-8 text-center text-sm text-muted-foreground">{empty}</div>
       ) : (
         <ChatMessages placed={placed} keyOf={keyOf}>
-          {({ item: row, first }) => {
+          {({ item: row, first, last }) => {
             if (row.kind === "pending") {
               const { item } = row;
               return (
-                <MessageRow author={me} createdAt={item.createdAt} first={first} mine above={item.payload.replyTo && quote({ replyTo: item.payload.replyTo })}
+                <MessageRow author={me} createdAt={item.createdAt} first={first} last={last} mine above={item.payload.replyTo && quote({ replyTo: item.payload.replyTo })}
                             status={item.error === undefined ? { sending: true }
                               : { error: item.error, onRetry: writing ? () => outbox.retry(item.nonce) : undefined, onDiscard: () => outbox.discard(item.nonce) }}>
                   {item.payload.body && <p dir="auto" className="break-words whitespace-pre-wrap"><MessageText body={item.payload.body} mentions={writing?.people} myId={me?.id} /></p>}
@@ -327,7 +348,7 @@ export function ChatThread<M extends ThreadMessage>({
             if (platform) return platform;
             const mine = isMine(message);
             return (
-              <ThreadItem message={message} first={first} mine={mine} author={nameOf(message)} myId={me?.id} above={quote(message)}
+              <ThreadItem message={message} first={first} last={last} mine={mine} author={nameOf(message)} myId={me?.id} above={quote(message)}
                           canEdit={!!edit?.can(message)} save={edit ? (body) => edit.save(message, body) : undefined}
                           react={react && ((emoji, add) => react(message, emoji, add))}
                           onReply={writing?.replies ? () => {
@@ -384,8 +405,8 @@ function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMes
   return <button type="button" onClick={jump} className={`${look} hover:bg-muted`}>{text}</button>;
 }
 
-function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, react, onReply, onDelete, deleteLabel, onReport }: {
-  message: ThreadMessage; first: boolean; mine: boolean; author: string; myId?: string; above?: ReactNode;
+function ThreadItem({ message, first, last, mine, author, myId, above, canEdit, save, react, onReply, onDelete, deleteLabel, onReport }: {
+  message: ThreadMessage; first: boolean; last: boolean; mine: boolean; author: string; myId?: string; above?: ReactNode;
   canEdit: boolean; save?: (body: string) => Promise<unknown>;
   react?: (emoji: string, add: boolean) => Promise<unknown>;
   onReply?: () => void; onDelete?: () => void; deleteLabel: string; onReport?: () => void;
@@ -414,9 +435,12 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
     if (row) { row.tabIndex = -1; row.focus(); }
   }, [draft, saving, message.id]);
 
+  // IV6-1 (#1384): Save stays pressable; an emptied message says so at the field (deleting is the menu's Delete)
+  const [emptied, setEmptied] = useState(false);
   function commit() {
     const body = draft?.trim();
-    if (!body || busy.current || !save) return;
+    if (!body) { setEmptied(true); return; }
+    if (busy.current || !save) return;
     busy.current = true;
     setSaving(true);
     save(withTokens(body, message.mentions ?? []))
@@ -427,7 +451,7 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
 
   return (
     <BlockedContent authorId={message.author?.id} blocked={message.fromBlocked} kind="message" listItem>
-      <MessageRow id={`message-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine} above={above}
+      <MessageRow id={`message-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} last={last} mine={mine} above={above}
                   actions={draft === null ? {
                     label: `Message from ${mine ? "you" : author}`, author,   // rtl-ok: the row's accessible label
                     react: toggle && { mine: message.myReactions, onToggle: toggle },
@@ -442,14 +466,16 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
             <div className="space-y-1">
               {/* E58-S04: the composer's keys; Enter saves, Shift+Enter is a new line, Esc cancels */}
               <Textarea {...emoji.fieldProps} aria-label="Edit your message" rows={2} autoFocus value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
+                        aria-invalid={emptied || undefined} aria-describedby={emptied ? `edit-${message.id}-error` : undefined}
+                        onChange={(event) => { setDraft(event.target.value); setEmptied(false); }}
                         onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: commit, onEscape: endEdit }); }} />
               {emoji.list}
+              {emptied && <p id={`edit-${message.id}-error`} className="text-xs font-medium text-destructive-ink">Write something, or delete the message instead.</p>}
             </div>
             <div className="flex gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={endEdit}>Cancel</Button>
               {/* CK-4 (FC2-5): aria-disabled while saving, so focus stays on Save; commit ignores presses meanwhile */}
-              <Button type="submit" size="sm" disabled={!draft.trim()} aria-disabled={saving || undefined}>Save</Button>
+              <Button type="submit" size="sm" busy={saving}>Save</Button>
             </div>
           </form>
         ) : (
