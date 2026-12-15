@@ -2,10 +2,10 @@
 //! this process's sockets, and the session sweep. Java's `WebSocketConfig` with its interceptors and
 //! `RedisRealtimeRelay`, in one place.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -13,6 +13,7 @@ use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Router, routing::get};
+use futures_util::stream::SplitSink;
 use futures_util::{SinkExt, StreamExt};
 use platform::db::PgPool;
 use platform::http::RequestContext;
@@ -37,6 +38,16 @@ const TRANSPORT_LIMIT: usize = 64 * 1024;
 /// Frames waiting for a slow socket; past them it's closed (Spring closes one whose send buffer or send time runs
 /// over: 512 KiB or 10 s).
 const QUEUE: usize = 256;
+/// Bytes waiting for a socket; past them it's closed (Spring's `sendBufferSizeLimit`, 512 KiB).
+const SEND_BUFFER: usize = 512 * 1024;
+/// One send to a socket; a client that stops reading is closed past it (Spring's `sendTimeLimit`, 10 s).
+const SEND_LIMIT: Duration = Duration::from_secs(10);
+/// The last close of a socket that's ending anyway; one that doesn't read isn't waited for.
+const CLOSE_WAIT: Duration = Duration::from_secs(1);
+/// Access checks a push asks at once, one per person (never per socket).
+const CHECKS_AT_ONCE: usize = 16;
+/// One access check (a pooled connection and its query); past it the answer is no, and isn't kept.
+const CHECK_WAIT: Duration = Duration::from_secs(2);
 /// A socket that hasn't sent CONNECT by then is closed (Spring's `timeToFirstMessage`).
 const FIRST_FRAME: Duration = Duration::from_secs(60);
 /// How often sessions are asked again (Java's #1522: at most every 10 s).
@@ -87,6 +98,8 @@ pub struct Config {
 /// What the gateway keeps per socket.
 struct Line {
     tx: mpsc::Sender<Vec<u8>>,
+    /// Bytes queued and not yet sent ([`SEND_BUFFER`]).
+    queued: Arc<AtomicUsize>,
     close: Arc<Notify>,
     person: Person,
     checked: Instant,
@@ -98,8 +111,8 @@ struct Inner {
     sessions: Arc<dyn Sessions>,
     registry: Mutex<Registry<Line>>,
     seen: Mutex<Seen>,
-    /// (socket, topic) → (may read, when asked).
-    verdicts: Mutex<HashMap<(SocketId, String), (bool, Instant)>>,
+    /// (person, topic) → (may read, when asked): one answer for all of a person's sockets.
+    verdicts: Mutex<HashMap<(Person, String), (bool, Instant)>>,
     messages: AtomicU64,
 }
 
@@ -139,7 +152,7 @@ impl Gateway {
     fn line(&self, socket: SocketId) -> Option<LineParts> {
         self.registry()
             .get(socket)
-            .map(|s| (s.extra.tx.clone(), s.extra.close.clone(), s.extra.person, s.extra.checked))
+            .map(|s| (s.extra.tx.clone(), s.extra.queued.clone(), s.extra.person, s.extra.checked))
     }
 
     /// Closes a socket from outside its task (a gone session, a slow reader): out of the registry at once, so that
@@ -152,8 +165,20 @@ impl Gateway {
     }
 }
 
-/// A socket's sender, its close signal, its person and when its session was last checked.
-type LineParts = (mpsc::Sender<Vec<u8>>, Arc<Notify>, Person, Instant);
+/// A socket's sender, its bytes queued, its person and when its session was last checked.
+type LineParts = (mpsc::Sender<Vec<u8>>, Arc<AtomicUsize>, Person, Instant);
+
+type Sink = SplitSink<WebSocket, Message>;
+
+/// Sends one message unless the socket is closed from outside first; false: stop (it failed, took over
+/// [`SEND_LIMIT`], or the socket was killed meanwhile).
+async fn send_or_stop(sink: &mut Sink, close: &Notify, message: Message) -> bool {
+    tokio::select! {
+        biased;
+        () = close.notified() => false,
+        sent = tokio::time::timeout(SEND_LIMIT, sink.send(message)) => matches!(sent, Ok(Ok(()))),
+    }
+}
 
 async fn upgrade(
     Extension(gateway): Extension<Gateway>,
@@ -214,14 +239,14 @@ impl Gateway {
     async fn run(self, socket: WebSocket, person: Person, handle: String) {
         let (tx, mut rx) = mpsc::channel::<Vec<u8>>(QUEUE);
         let close = Arc::new(Notify::new());
-        let line = Line { tx, close: close.clone(), person, checked: Instant::now() };
+        let queued = Arc::new(AtomicUsize::new(0));
+        let line = Line { tx, queued: queued.clone(), close: close.clone(), person, checked: Instant::now() };
         let (mut sink, mut stream) = socket.split();
         let opened = self.registry().open(person.user, handle, line); // the guard goes before any await
         let Ok(id) = opened else {
             // past the cap: the handshake is done, so say it on the socket (policy violation)
-            let _ = sink
-                .send(Message::Close(Some(CloseFrame { code: 1008, reason: "Too many open connections".into() })))
-                .await;
+            let full = Message::Close(Some(CloseFrame { code: 1008, reason: "Too many open connections".into() }));
+            let _ = tokio::time::timeout(CLOSE_WAIT, sink.send(full)).await;
             return;
         };
         let instance = &self.0.config.instance;
@@ -236,18 +261,18 @@ impl Gateway {
                 incoming = stream.next() => {
                     let data = match incoming {
                         Some(Ok(Message::Text(text))) if text.encode_utf16().count() > MAX_MESSAGE => {
-                            let _ = sink.send(too_big()).await;
+                            send_or_stop(&mut sink, &close, too_big()).await;
                             break;
                         }
                         Some(Ok(Message::Binary(bytes))) if bytes.len() > MAX_MESSAGE => {
-                            let _ = sink.send(too_big()).await;
+                            send_or_stop(&mut sink, &close, too_big()).await;
                             break;
                         }
                         Some(Ok(Message::Text(text))) => text.as_bytes().to_vec(),
                         Some(Ok(Message::Binary(bytes))) => bytes.to_vec(),
                         Some(Ok(Message::Ping(_) | Message::Pong(_))) => { last_in = Instant::now(); continue; }
                         Some(Err(e)) if too_long(&e) => {
-                            let _ = sink.send(too_big()).await;
+                            send_or_stop(&mut sink, &close, too_big()).await;
                             break;
                         }
                         Some(Ok(Message::Close(_)) | Err(_)) | None => break,
@@ -256,7 +281,7 @@ impl Gateway {
                     let answer = self.on_frames(id, person, &mut conn, &data).await;
                     let mut failed = false;
                     for frame in answer.frames {
-                        failed |= sink.send(text(frame.encode())).await.is_err();
+                        failed = failed || !send_or_stop(&mut sink, &close, text(frame.encode())).await;
                     }
                     last_out = Instant::now();
                     if answer.close || failed {
@@ -265,7 +290,8 @@ impl Gateway {
                 }
                 out = rx.recv() => match out {
                     Some(bytes) => {
-                        if sink.send(text(bytes)).await.is_err() { break; }
+                        queued.fetch_sub(bytes.len(), Ordering::Relaxed);
+                        if !send_or_stop(&mut sink, &close, text(bytes)).await { break; }
                         last_out = Instant::now();
                     }
                     None => break, // taken out of the registry: its sender is gone
@@ -274,16 +300,27 @@ impl Gateway {
                     if !conn.connected && opened.elapsed() > FIRST_FRAME { break; }
                     let beat = conn.beat;
                     if beat.write_every > 0 && last_out.elapsed() >= Duration::from_millis(beat.write_every) {
-                        if sink.send(Message::Text("\n".into())).await.is_err() { break; }
+                        if !send_or_stop(&mut sink, &close, Message::Text("\n".into())).await { break; }
                         last_out = Instant::now();
                     }
                     if beat.silent_after > 0 && last_in.elapsed() > Duration::from_millis(beat.silent_after) { break; }
                 }
             }
         }
-        let _ = sink.close().await;
-        self.registry().close(id);
-        self.0.verdicts.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|(s, _), _| *s != id);
+        let _ = tokio::time::timeout(CLOSE_WAIT, sink.close()).await;
+        let last = {
+            let mut registry = self.registry();
+            registry.close(id);
+            registry.sockets_of(person.user).is_empty()
+        };
+        if last {
+            // the person's last socket here: their answers go with it
+            self.0
+                .verdicts
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .retain(|(p, _), _| p.user != person.user);
+        }
         tracing::info!(%instance, user = %person.user, socket = id, "live connection closed");
     }
 
@@ -346,7 +383,7 @@ impl Gateway {
     async fn subscribe(&self, id: SocketId, person: Person, frame: &Frame) -> bool {
         let (Some(sub), Some(destination)) = (frame.get("id"), frame.get("destination")) else { return false };
         let Some(parsed) = Destination::parse(destination) else { return false };
-        if !self.reads(person, &parsed).await {
+        if self.reads(person, &parsed).await != Some(true) {
             return false;
         }
         if self.registry().subscribe(id, sub, destination).is_err() {
@@ -357,21 +394,25 @@ impl Gateway {
                 .verdicts
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .insert((id, destination.to_owned()), (true, Instant::now()));
+                .insert((person, destination.to_owned()), (true, Instant::now()));
         }
         true
     }
 
-    /// Whether this person may read it now; a database error is a no (fail closed).
-    async fn reads(&self, person: Person, destination: &Destination) -> bool {
-        let Ok(mut conn) = self.0.pool.acquire().await else { return false };
-        access::may_read(&mut conn, person, destination).await.unwrap_or(false)
+    /// Whether this person may read it now; none when the database didn't answer within [`CHECK_WAIT`] (callers
+    /// take it as a no: fail closed).
+    async fn reads(&self, person: Person, destination: &Destination) -> Option<bool> {
+        let ask = async {
+            let mut conn = self.0.pool.acquire().await.ok()?;
+            access::may_read(&mut conn, person, destination).await.ok()
+        };
+        tokio::time::timeout(CHECK_WAIT, ask).await.ok().flatten()
     }
 
-    /// Java's `LiveAccessInterceptor`: a topic's verdict for this socket, asked again once older than the recheck
-    /// interval.
-    async fn still_reads(&self, socket: SocketId, person: Person, topic: &str) -> bool {
-        let key = (socket, topic.to_owned());
+    /// Java's `LiveAccessInterceptor`: a topic's verdict for this person, asked again once older than the recheck
+    /// interval. No answer is a no, and isn't kept: the next push asks again.
+    async fn still_reads(&self, person: Person, topic: &str) -> bool {
+        let key = (person, topic.to_owned());
         let cached = self.0.verdicts.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key).copied();
         if let Some((verdict, at)) = cached
             && at.elapsed() < self.0.config.recheck
@@ -379,7 +420,10 @@ impl Gateway {
             return verdict;
         }
         let verdict = match Destination::parse(topic) {
-            Some(d) => self.reads(person, &d).await,
+            Some(d) => match self.reads(person, &d).await {
+                Some(verdict) => verdict,
+                None => return false,
+            },
             None => false,
         };
         self.0
@@ -388,6 +432,16 @@ impl Gateway {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(key, (verdict, Instant::now()));
         verdict
+    }
+
+    /// Each of these people's verdict on a topic, [`CHECKS_AT_ONCE`] asked at a time: a push waits for its slowest
+    /// check, never for the sum of them.
+    async fn verdicts_of(&self, people: HashSet<Person>, topic: &str) -> HashMap<Person, bool> {
+        futures_util::stream::iter(people)
+            .map(|p| async move { (p, self.still_reads(p, topic).await) })
+            .buffer_unordered(CHECKS_AT_ONCE)
+            .collect()
+            .await
     }
 
     /// Hands one push to this process's sockets, as Java's `RedisRealtimeRelay`.
@@ -401,11 +455,13 @@ impl Gateway {
         let mut sends: Vec<(Target, String)> = Vec::new();
         match &push.audience {
             Audience::Topic { destination } => {
-                let targets = self.registry().on(destination);
-                for t in targets {
-                    if let Some((.., person, _)) = self.line(t.socket)
-                        && self.still_reads(t.socket, person, destination).await
-                    {
+                let on = self.registry().on(destination); // the guard goes before `line` locks again
+                let targets: Vec<(Target, Person)> =
+                    on.into_iter().filter_map(|t| self.line(t.socket).map(|(.., person, _)| (t, person))).collect();
+                let verdicts = self.verdicts_of(targets.iter().map(|(_, p)| *p).collect(), destination).await;
+                // the registry's order, whatever order the checks finished in
+                for (t, person) in targets {
+                    if verdicts.get(&person) == Some(&true) {
                         sends.push((t, destination.clone()));
                     }
                 }
@@ -416,13 +472,15 @@ impl Gateway {
             }
             Audience::Subscribers { topic, except, destination } => {
                 let own = format!("/user{destination}");
-                let people = self.registry().people_on(topic);
-                for (user, socket) in people {
-                    if except.contains(&user) {
-                        continue;
-                    }
-                    let Some((.., person, _)) = self.line(socket) else { continue };
-                    if self.still_reads(socket, person, topic).await {
+                let on = self.registry().people_on(topic);
+                let people: Vec<(Uuid, Person)> = on
+                    .into_iter()
+                    .filter(|(user, _)| !except.contains(user))
+                    .filter_map(|(user, socket)| self.line(socket).map(|(.., person, _)| (user, person)))
+                    .collect();
+                let verdicts = self.verdicts_of(people.iter().map(|(_, p)| *p).collect(), topic).await;
+                for (user, person) in people {
+                    if verdicts.get(&person) == Some(&true) {
                         sends.extend(self.registry().of_user_on(user, &own).into_iter().map(|t| (t, own.clone())));
                     }
                 }
@@ -430,7 +488,7 @@ impl Gateway {
         }
         self.check_sessions_of(sends.iter().map(|(t, _)| t.socket)).await;
         for (target, destination) in sends {
-            let Some((tx, ..)) = self.line(target.socket) else { continue }; // closed by the session check
+            let Some((tx, queued, ..)) = self.line(target.socket) else { continue }; // closed by the session check
             let n = self.0.messages.fetch_add(1, Ordering::Relaxed);
             let frame = Frame::new("MESSAGE")
                 .header("destination", &destination)
@@ -438,8 +496,11 @@ impl Gateway {
                 .header("subscription", &target.subscription)
                 .header("message-id", &format!("{}-{n}", target.socket))
                 .body(body.to_vec());
-            if tx.try_send(frame.encode()).is_err() {
-                self.kill(target.socket); // a slow reader: closed, as Spring closes one past its send limits
+            let bytes = frame.encode();
+            let len = bytes.len();
+            // a slow reader: closed, as Spring closes one past its send limits (512 KiB waiting, or the queue full)
+            if queued.fetch_add(len, Ordering::Relaxed) + len > SEND_BUFFER || tx.try_send(bytes).is_err() {
+                self.kill(target.socket);
             }
         }
     }

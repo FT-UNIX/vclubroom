@@ -551,6 +551,47 @@ async fn closed_too_big(tab: &mut Tab) {
     }
 }
 
+/// Review must-fix 1: a push asks each person once, all at the same time, and every tab still gets the pushes in order.
+#[tokio::test]
+async fn pushes_reach_every_tab_of_every_reader_in_order() {
+    let Some(w) = world().await else { return };
+    let topic = posts_of(w.open_forum);
+    let mut tabs = vec![w.connect(w.stranger).await, w.connect(w.stranger).await, w.connect(w.founder).await];
+    for tab in &mut tabs {
+        assert!(tab.subscribe(&topic).await);
+    }
+    for i in 0..5 {
+        w.deliver(&Push::to_topic(&topic, "post.created", json!({"postId": i})), None).await;
+    }
+    for tab in &mut tabs {
+        for i in 0..5 {
+            assert_eq!(tab.message().await.expect("the push")["payload"]["postId"], i);
+        }
+    }
+}
+
+/// Review must-fix 2: a client that stops reading is closed (Spring's 512 KiB send buffer and 10 s send limit) and
+/// leaves the registry at once, so it stops counting against the 20 sockets per person.
+#[tokio::test]
+async fn a_client_that_never_reads_is_closed_and_leaves_the_registry() {
+    let Some(w) = world().await else { return };
+    let topic = posts_of(w.open_forum);
+    let mut tab = w.connect(w.stranger).await;
+    assert!(tab.subscribe(&topic).await);
+    assert_eq!(w.gateway.open_connections(), 1);
+    // enough to fill the sockets' buffers between us: 30 MB, never read
+    let pad = "x".repeat(100 * 1024);
+    for i in 0..300 {
+        w.deliver(&Push::to_topic(&topic, "post.created", json!({"postId": i, "pad": pad})), None).await;
+    }
+    let started = std::time::Instant::now();
+    while w.gateway.open_connections() > 0 {
+        assert!(started.elapsed() < Duration::from_secs(10), "closed within 10 s");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    drop(tab); // held, unread, until now
+}
+
 #[tokio::test]
 async fn a_twenty_first_socket_is_closed_at_once() {
     let Some(w) = world().await else { return };

@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::destinations::Destination;
 
 /// The person a socket is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Person {
     pub user: Uuid,
     /// An administrator who may act as one now (false while held back until their second factor is set up, as

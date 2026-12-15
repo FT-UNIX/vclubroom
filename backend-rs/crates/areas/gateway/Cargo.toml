@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 axum = { workspace = true, features = ["ws", "tokio", "http1"] }
 clubs.workspace = true
-futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "alloc"] }
 platform.workspace = true
 redis = { workspace = true, features = ["tokio-comp"] }
 serde = { workspace = true, features = ["derive"] }
