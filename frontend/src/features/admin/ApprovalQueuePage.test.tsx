@@ -69,4 +69,21 @@ describe("ApprovalQueuePage", () => {
     renderQueue();
     expect(await screen.findByText("Nothing to review")).toBeTruthy();
   });
+
+  it("opens at a notice's request from the address, and leaves the page as it is for one that's gone (#1649)", async () => {
+    window.history.replaceState(null, "", "/admin/approvals#club-c2");
+    renderQueue();
+    const card = (await screen.findByText("Duplicate Club")).closest("[id]") as HTMLElement;
+    expect(card.id).toBe("club-c2");
+    await vi.waitFor(() => expect(document.activeElement).toBe(card));
+    expect(card.hasAttribute("data-jump-target")).toBe(true);
+    expect(screen.queryByText("This request isn't waiting any more.")).toBeNull();
+    cleanup();
+    window.history.replaceState(null, "", "/admin/approvals#club-gone");
+    renderQueue();
+    expect(await screen.findByText("Chess Club")).toBeTruthy();
+    expect(document.querySelector("[data-jump-target]")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("This request isn't waiting any more.");   // P1649-1
+    window.history.replaceState(null, "", "/");
+  });
 });

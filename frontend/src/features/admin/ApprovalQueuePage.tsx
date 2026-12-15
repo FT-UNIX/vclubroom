@@ -1,4 +1,5 @@
 import { InboxIcon } from "lucide-react";
+import { useJumpToHash } from "@/shared/lib/useJumpToHash";
 import { toastError } from "@/shared/ui/toastError";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,10 +24,13 @@ import { isolate } from "@/shared/lib/bidi";
 export function ApprovalQueuePage() {
   const { data, isPending, isError, refetch, isRefetching } = useAdminClubs("PENDING_APPROVAL");
   const [rejecting, setRejecting] = useState<AdminClub | null>(null);
+  // #1649: "/admin/approvals#club-{clubId}" from a notice; P1649-1: a request already decided says so
+  const gone = useJumpToHash(!!data, "club-", (data?.items ?? []).map((club) => `club-${club.id}`));
 
   return (
     <>
       <PageHeader title="Club approvals" description="Requests are listed oldest first." />
+      {gone && <p role="status" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm">This request isn't waiting any more.</p>}{/* P1649-1 */}
       {isPending && <Loading label="Loading club requests…"><Skeleton className="h-32" /></Loading>}
       {isError && <ErrorState what="the requests" onRetry={refetch} retrying={isRefetching} />}
       {data?.items?.length === 0 && (
@@ -52,7 +56,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
   }
 
   return (
-    <Card>
+    <Card id={`club-${club.id}`}>
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">

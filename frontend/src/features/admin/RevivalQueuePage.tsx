@@ -1,4 +1,5 @@
 import { HistoryIcon } from "lucide-react";
+import { useJumpToHash } from "@/shared/lib/useJumpToHash";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -22,9 +23,12 @@ export function RevivalQueuePage() {
   const { data, isPending, isError, refetch, isRefetching } = useRevivalRequests();
   const [rejecting, setRejecting] = useState<RevivalRequest | null>(null);
 
+  // #1649: "/admin/revivals#request-{requestId}" from a notice; P1649-1: a request already decided says so
+  const gone = useJumpToHash(!!data, "request-", (data?.items ?? []).map((request) => `request-${request.id}`));
   return (
     <>
       <PageHeader title="Revival requests" description="Requests are listed oldest first." />
+      {gone && <p role="status" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm">This request isn't waiting any more.</p>}{/* P1649-1 */}
       {isPending && <Loading label="Loading revival requests…"><Skeleton className="h-32" /></Loading>}
       {isError && <ErrorState what="the requests" onRetry={refetch} retrying={isRefetching} />}
       {data?.items?.length === 0 && (
@@ -54,7 +58,7 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
   }
 
   return (
-    <Card>
+    <Card id={`request-${request.id}`}>
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
