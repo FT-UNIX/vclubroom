@@ -179,8 +179,10 @@ function PersonHeader({ person, conversation, meId, level }: { person?: NonNulla
     <>
       <span className="contents max-lg:large-text:hidden"><ConversationAvatar conversation={conversation} meId={meId} presence={presence} size={36} /></span>
       <span className="min-w-0 flex-1">
-        <span role="heading" aria-level={level} title={name} className="line-clamp-2 break-words text-base leading-tight font-semibold max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{name}<AccountLabel label={person?.label} /></span>
+        <span role="heading" aria-level={level} title={name} className="line-clamp-2 break-words text-base leading-tight font-semibold max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{name}<AccountLabel label={person?.label} className="max-lg:large-text:hidden" /></span>
         <span className="block truncate text-xs text-muted-foreground">
+          {/* LT-12 (#1723): at large text on phones the label sits here, where the clamped name can't hide it */}
+          <AccountLabel label={person?.label} className="mr-1 hidden max-lg:large-text:inline" />
           {theirs?.text || theirs?.emoji ? <CustomStatus presence={theirs} className="text-xs" /> : presenceLabel(theirs)}
         </span>
       </span>

@@ -151,7 +151,8 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
         {/* LT-2 (#1684): the field keeps room for words (rem, so it grows with the text size); the buttons wrap first */}
         <div className="flex flex-wrap items-end justify-end gap-1">
           {attach}
-          <div ref={fieldBox} className="min-w-[min(8rem,100%)] flex-1">{children}</div>
+          {/* LT-11 (#1723): at large text on phones the field takes the first row, and attach, emoji and send share one row under it */}
+          <div ref={fieldBox} className="min-w-[min(8rem,100%)] flex-1 max-lg:large-text:order-first max-lg:large-text:basis-full">{children}</div>
           {onEmoji && (
             <button ref={button} type="button" aria-label="Add an emoji" aria-keyshortcuts={EMOJI_SHORTCUT} aria-expanded={!!picker}
                     onClick={() => (picker ? close("outside") : open())} className={cn(HIT_AREA_44, iconButton)}>
