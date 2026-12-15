@@ -4,6 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { UsersPage } from "./UsersPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
@@ -50,7 +51,7 @@ describe("UsersPage", () => {
     renderPage([...users, rui]);
     const other = await row("Rui Costa");
     expect(within(other).queryByRole("button", { name: /Reset password/ })).toBeNull();
-    expect(within(other).queryByRole("button", { name: "Reset second factor" })).toBeNull();
+    expect(within(other).queryByRole("button", { name: "Reset two-factor login" })).toBeNull();
     expect(within(other).queryByRole("button", { name: "Restore access" })).toBeNull();
     expect(screen.getAllByText("Admins' passwords and two-factor are reset by Clubroom's owner, outside the console.")).toHaveLength(1);
     expect(within(await row("Nina Partner")).getByRole("button", { name: /Reset password/ })).toBeTruthy();   // not an admin
@@ -167,6 +168,21 @@ describe("UsersPage", () => {
       { body: expect.objectContaining({ username: "omar", admin: true, reason: "Runs the welcome week" }) }));
   });
 
+  it("says what's missing at the fields instead of a dead Create account (AD-3, PT-30)", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /New local account/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Temporary password"), { target: { value: "short" } });
+    const create = within(dialog).getByRole("button", { name: "Create account" });
+    expect(create.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(create);
+    expect(within(dialog).getByText("Enter a Clubroom name.")).toBeTruthy();
+    expect(within(dialog).getByText("Enter their name.")).toBeTruthy();
+    expect(within(dialog).getByText("Use at least 10 characters.")).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText("Clubroom name"));
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
   it("prepares a new account for someone's 42 login (E37-S02)", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /New local account/ }));
@@ -208,17 +224,18 @@ describe("UsersPage", () => {
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/tokens", { params: { path: { userId: "u-sam" } }, body: { reason: "Leaked token" } }));
   });
 
-  it("resets someone's second factor after a warning, and shows who has one (E23-S03)", async () => {
+  it("resets someone's two-factor login after a warning, and shows who has one (E23-S03, UXW-36)", async () => {
     renderPage();
     const nina = await row("Nina Partner");
-    expect(within(nina).getByText("Second factor")).toBeTruthy();
-    expect(within(await row("Sam Student")).queryByRole("button", { name: "Reset second factor" })).toBeNull();
+    expect(within(nina).getByText("Two-factor login")).toBeTruthy();
+    expect(within(await row("Sam Student")).queryByRole("button", { name: "Reset two-factor login" })).toBeNull();
 
-    fireEvent.click(within(nina).getByRole("button", { name: "Reset second factor" }));
+    fireEvent.click(within(nina).getByRole("button", { name: "Reset two-factor login" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/lost their phone/)).toBeTruthy();
+    expect(within(dialog).getByRole("heading", { name: "Reset Nina Partner's two-factor login?" })).toBeTruthy();
+    expect(within(dialog).getByText(/They log in without a code until they turn two-factor login on again/)).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Lost phone, checked in person" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Reset second factor" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset two-factor login" }));
 
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/two-factor", { params: { path: { userId: "u-nina" } }, body: { reason: "Lost phone, checked in person" } }));
   });
@@ -242,5 +259,12 @@ describe("UsersPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Reset password" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users/{userId}/password",
       { params: { path: { userId: "u-nina" } }, body: { temporaryPassword: "fresh-start-1", reason: "Locked out, checked in person" } }));
+  });
+
+  it("says it couldn't load the people, with Try again (AD-1, #1714)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(500, { status: 500 }));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><UsersPage /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText(/Couldn't load the people/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
   });
 });

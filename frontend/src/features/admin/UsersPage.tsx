@@ -115,7 +115,7 @@ export function UsersPage() {
         <Input aria-label="Search users" placeholder="Login, name or email" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       {isPending && <Loading label="Loading people…"><Skeleton className="h-24" /></Loading>}
-      {failedLoad(users, "people")}
+      {failedLoad(users, "the people")}                                {/* AD-1 (#1714) */}
       {data?.items?.length === 0 && <NoResults query={query} onClear={query ? () => setQuery("") : undefined} />}
       {data?.items?.some((user) => user.role === "ADMIN" && user.id !== me?.id) && (
         <p className="mb-2 text-sm text-muted-foreground">Admins' passwords and two-factor are reset by Clubroom's owner, outside the console.</p>
@@ -136,8 +136,8 @@ export function UsersPage() {
                       <Badge variant="outline">{user.provider === "LOCAL" ? "Local" : "42"}</Badge>
                       {user.role === "ADMIN" && <Badge>Admin</Badge>}
                       {user.twoFactorEnabled
-                        ? <Badge variant="outline" title="Signs in with an authenticator app too">Second factor</Badge>
-                        : user.role === "ADMIN" && <Badge variant="destructive" title="No admin rights until it's set up">No second factor</Badge>}
+                        ? <Badge variant="outline" title="Signs in with an authenticator app too">Two-factor login</Badge>
+                        : user.role === "ADMIN" && <Badge variant="destructive" title="No admin rights until it's set up">No two-factor login</Badge>}
                       {user.expectedFortyTwoLogin && (
                         <Badge variant="outline" title={`When they first log in with 42 as ${user.expectedFortyTwoLogin}, they land in this account.`}>Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
                       )}
@@ -188,16 +188,17 @@ export function UsersPage() {
                       })}>Revoke tokens</Button>
                       {user.twoFactorEnabled && user.role !== "ADMIN" && (
                         <Button variant="ghost" size="sm" onClick={() => setConfirm({
-                          title: `Reset ${isolate(user.displayName ?? user.login)}'s second factor?`,
-                          description: "Their authenticator app and recovery codes stop working, and they log in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
-                            + (user.role === "ADMIN" ? " As an administrator, they'll have to set it up again before using admin rights." : ""),
-                          label: "Reset second factor",
-                          action: "reset the second factor",
+                          // AD-2 (UXW-36): reset turns two-factor login off, in the same words everywhere
+                          title: `Reset ${isolate(user.displayName ?? user.login)}'s two-factor login?`,
+                          description: "Their authenticator app and recovery codes stop working. They log in without a code until they turn two-factor login on again, and they get an email saying so. Only do this after checking it's them."
+                            + (user.role === "ADMIN" ? " As an admin, they'll have to turn it on again before using admin pages." : ""),
+                          label: "Reset two-factor login",
+                          action: "reset their two-factor login",
                           withReason: true,
-                          done: `${isolate(user.displayName ?? user.login)}'s second factor is reset.`,
+                          done: `${isolate(user.displayName ?? user.login)}'s two-factor login is off.`,
                           known: { ADMIN_ACCOUNT: `${firstName(user)} is an admin, so their two-factor can only be reset by Clubroom's owner.` },
                           run: (reason) => resetTwoFactor.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
-                        })}>Reset second factor</Button>
+                        })}>Reset two-factor login</Button>
                       )}
                     </div>
                   )}
@@ -238,6 +239,7 @@ function PasswordField({ id, value, onChange, error }: { id: string; value: stri
 
 function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   const create = useCreateUser();
+  const [tried, setTried] = useState(false);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -249,6 +251,10 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   const [label, setLabel] = useState<"GUEST" | "PARTNER">("GUEST");
 
   function onCreate() {
+    const missing = { username: !username.trim(), displayName: !displayName.trim(), password: password.length < 10 };
+    setTried(true);
+    const first = missing.username ? "new-username" : missing.displayName ? "new-display-name" : missing.password ? "new-password" : null;
+    if (first) { document.getElementById(first)?.focus(); return; }
     if (admin) {
       const problem = reasonProblem(reason);
       if (problem) {
@@ -277,17 +283,20 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="new-username">Clubroom name</FieldLabel>
-          <Input id="new-username" maxLength={30} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva" />
+          <Input id="new-username" aria-invalid={(tried && !username.trim()) || undefined} aria-describedby={tried && !username.trim() ? "new-username-error" : undefined} maxLength={30} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva" />
+          {tried && !username.trim() && <p id="new-username-error" className="text-xs font-medium text-destructive-ink">Enter a Clubroom name.</p>}
         </Field>
         <Field>
           <FieldLabel htmlFor="new-display-name">Name</FieldLabel>
-          <Input id="new-display-name" maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+          <Input id="new-display-name" maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)}
+                 aria-invalid={(tried && !displayName.trim()) || undefined} aria-describedby={tried && !displayName.trim() ? "new-display-name-error" : undefined} />
+          {tried && !displayName.trim() && <p id="new-display-name-error" className="text-xs font-medium text-destructive-ink">Enter their name.</p>}
         </Field>
         <Field>
           <FieldLabel htmlFor="new-email">Email (optional; needed to reset their password and get emails)</FieldLabel>
           <Input id="new-email" type="email" maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <PasswordField id="new-password" value={password} onChange={setPassword} />
+        <PasswordField id="new-password" value={password} onChange={setPassword} error={tried && password.length < 10 ? "Use at least 10 characters." : null} />
         <Field>
           <FieldLabel htmlFor="new-forty-two">Their 42 login (optional)</FieldLabel>
           <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => setFortyTwo(e.target.value.toLowerCase())} placeholder="jsilva" />
@@ -308,7 +317,8 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         )}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!username.trim() || !displayName.trim() || password.length < 10 || create.isPending} onClick={onCreate}>Create account</Button>
+          {/* AD-3 (PT-30): pressable; what's missing is said at its field */}
+          <Button busy={create.isPending} onClick={() => { if (!create.isPending) onCreate(); }}>Create account</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -364,7 +374,7 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
               : "They'll have to choose a new password right after logging in. Share it with them privately, never in a public channel."}</p>
             <DialogFooter>
               <Button variant="ghost" onClick={() => setConfirming(null)}>Back</Button>
-              <Button disabled={restore.isPending} onClick={() => run(confirming)}>{confirming === "SIGN_IN_LINK" ? "Send link" : "Set temporary password"}</Button>
+              <Button busy={restore.isPending} onClick={() => { if (!restore.isPending) run(confirming); }}>{confirming === "SIGN_IN_LINK" ? "Send link" : "Set temporary password"}</Button>
             </DialogFooter>
           </div>
         ) : (
@@ -375,10 +385,12 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
             </Field>
             <AuditReasonField id="restore-reason" value={reason} error={reasonError} onChange={(value) => { setReason(value); setReasonError(null); }} />
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" disabled={!user.email} title={user.email ? undefined : "No email on this account"}
-                      onClick={() => choose("SIGN_IN_LINK")}>Send a login link</Button>
+              <Button variant="outline" aria-disabled={!user.email || undefined} aria-describedby={user.email ? undefined : "restore-no-email"}
+                      onClick={() => { if (user.email) choose("SIGN_IN_LINK"); }}>Send a login link</Button>
               <Button variant="outline" onClick={() => choose("TEMPORARY_PASSWORD")}>Set a temporary password</Button>
             </div>
+            {/* AD-3: the reason as text, tied to the button, not only a tooltip */}
+            {!user.email && <p id="restore-no-email" className="text-xs text-muted-foreground">No email on this account.</p>}
           </div>
         )}
       </DialogContent>
