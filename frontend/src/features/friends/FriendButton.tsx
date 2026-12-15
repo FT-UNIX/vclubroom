@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useFriendAction, useFriendship } from "./api";
 import { toastError } from "@/shared/ui/toastError";
 
-/** On someone's profile (E26-S01): Add friend, Requested (Cancel), Accept and Decline, or Friends (Unfriend). */
+/** On someone's profile (E26-S01): Add friend, Requested (Cancel), Accept and Decline, or Friends (Remove friend). */
 /**
  * States (Friends, Requested) are a muted fill; actions (Add friend, Accept) are filled on a profile and outline in a
  * list (`inList`, P-4: one primary per view), as FollowButton does (E59-S02 design review).
@@ -55,9 +55,10 @@ export function FriendButton({ userId, name, inList = false }: { userId: string;
           <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
             <UserCheckIcon aria-hidden="true" /> Friends
           </Button>
-          <ConfirmDialog action="unfriend them" open={confirming} title={`Unfriend ${isolate(name)}?`}
-                         description="You'll no longer be friends. They aren't told, and either of you can send a new request later."
-                         confirmLabel="Unfriend" onClose={() => setConfirming(false)}
+          {/* FB-1 (#1719 review): the same words as People's, "Unfriend" is off our word list */}
+          <ConfirmDialog action="remove the friend" open={confirming} title={`Remove ${isolate(name)} as a friend?`}
+                         description="They aren't told. You can send them a friend request again later."
+                         confirmLabel="Remove friend" busyLabel="Removing…" onClose={() => setConfirming(false)}
                          onConfirm={() => act.mutateAsync({ kind: "unfriend", userId }).then(() => { toast.success(`You and ${isolate(name)} are no longer friends.`); })} />
         </>
       );

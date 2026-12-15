@@ -158,7 +158,7 @@ export function ProfilePage() {
                   ? <span className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
                   // PR-c: a pictures-only post shows its first picture, or says what it is, never an empty card
                   : pinned.media?.find((m) => m.kind === "IMAGE" && m.url)
-                    ? <img src={pinned.media.find((m) => m.kind === "IMAGE" && m.url)!.url} alt="A post with pictures" className="max-h-40 rounded-lg object-cover" />
+                    ? <img src={pinned.media.find((m) => m.kind === "IMAGE" && m.url)!.url} alt={`Picture from ${isolate(name)}`} className="max-h-40 rounded-lg object-cover" />
                     : <span className="text-muted-foreground">A post with pictures</span>}
                 <span className="mt-2 block text-xs text-muted-foreground">{pinned.topic?.name} · {replies(pinned.replyCount ?? 0)}</span>
               </Link>
