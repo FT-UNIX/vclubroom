@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
-import { isolate } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -166,7 +166,7 @@ export function ConversationPage() {
 function PersonHeader({ person, conversation, meId, level }: { person?: NonNullable<Conversation["people"]>[number]; conversation: Conversation; meId?: string; level: number }) {
   const { data: presence } = usePresence([person?.id]);
   const theirs = person?.id ? presence?.get(person.id) : undefined;
-  const name = person?.displayName ?? person?.login ?? "Someone";
+  const name = personName(person);
   const body = (
     <>
       <ConversationAvatar conversation={conversation} meId={meId} presence={presence} size={36} />

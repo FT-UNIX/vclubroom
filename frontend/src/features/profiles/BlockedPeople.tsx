@@ -1,5 +1,5 @@
 import { PresenceAvatar } from "@/features/presence";
-import { isolate } from "@/shared/lib/bidi";
+import { isolate, plainPersonName } from "@/shared/lib/bidi";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { PersonRow } from "@/shared/ui/PersonRow";
@@ -21,7 +21,7 @@ export function BlockedPeople() {
   return (
     <ul aria-label="Blocked people" className="max-w-lg divide-y rounded-xl border">
       {shown.map(({ person }) => {
-        const name = person?.displayName || person?.login || "Someone";
+        const name = plainPersonName(person);                         // CH-1: isolated below, where it meets a sentence
         return (
           <PersonRow key={person?.id} avatar={<PresenceAvatar name={name} url={person?.avatarUrl} size={32} />} name={name}
             login={person?.login ?? undefined} className="text-sm" actions={<Button variant="outline" size="sm" onClick={() => undo.run(person?.id ?? "", {

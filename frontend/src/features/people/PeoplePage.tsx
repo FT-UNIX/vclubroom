@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { isolate } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
 import { ArrowLeftIcon, EllipsisIcon, SearchIcon, UsersIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
@@ -157,7 +157,7 @@ function PersonAvatar({ person, presence, size = 40, withLine = false }: { perso
 /** Name, @login and a line under: one person at the start of a row, linking to their profile. `wrap` lets the line take
  * two lines instead of cutting it (a request's shared clubs are why you'd accept it). */
 function Who({ person, line, wrap = false }: { person?: Person; line: ReactNode; wrap?: boolean }) {
-  const name = person?.displayName ?? person?.login ?? "Someone";
+  const name = personName(person);
   return (
     <span className="min-w-0 flex-1">
       <span className="flex min-w-0 items-baseline gap-1.5">
@@ -267,7 +267,7 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
           <h2 id="requests-sent" className="text-sm font-semibold text-muted-foreground">You sent · {sent.length}</h2>
           <ul className="divide-y rounded-xl border bg-card">
             {sent.map((r) => (
-              <PersonRow key={r.id} avatar={<PersonAvatar person={r.person} />} name={r.person?.displayName ?? r.person?.login ?? "Someone"} login={r.person?.login}
+              <PersonRow key={r.id} avatar={<PersonAvatar person={r.person} />} name={personName(r.person)} login={r.person?.login}
                          tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <>Sent <span suppressHydrationWarning>{formatRelative(r.sentAt)}</span></> : "Sent"} actions={<>
                 <Button variant="outline" size="sm" disabled={act.isPending} className="pointer-coarse:h-11"
                         onClick={() => act.mutate({ kind: "cancel", requestId: r.id ?? "" },

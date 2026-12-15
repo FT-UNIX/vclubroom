@@ -34,7 +34,7 @@ export function GroupInvites() {
     <ul aria-label="Invitations" className="mx-3 mb-2 space-y-2">
       {invites.map((invite) => (
         <li key={invite.id} className="rounded-lg border bg-background p-3 text-sm">
-          <p>{invite.invitedBy ? personName(invite.invitedBy) : "Someone"} invited you to <span className="font-semibold">{invite.title || "a group"}</span>.</p>
+          <p>{personName(invite.invitedBy)} invited you to <span className="font-semibold">{invite.title || "a group"}</span>.</p>
           <div className="mt-2 flex gap-2">
             <Button size="sm" busy={pressed(invite, true)} onClick={() => reply(invite, true)}>Join</Button>
             <Button size="sm" variant="outline" busy={pressed(invite, false)} onClick={() => reply(invite, false)}>No thanks</Button>
