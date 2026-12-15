@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { ErrorView } from "@/app/ErrorView";
+import { GateFailed } from "./GateFailed";
 import { onDemand } from "@/shared/ui/onDemand";
 import { Navigate, useLocation } from "@/shared/navigation";
 import { focusWasInMainAtEnd, useMembersPage, useSessionEnded } from "@/shared/lib/sessionEnded";
@@ -16,7 +16,7 @@ const AdminSetupGate = onDemand(() => import("./AdminSetupGate").then((m) => m.A
 const WelcomeDialog = onDemand(() => import("./WelcomeDialog").then((m) => m.WelcomeDialog));
 const ChooseNewPasswordGate = onDemand(() => import("./ChooseNewPasswordGate").then((m) => m.ChooseNewPasswordGate));
 const AdminAccountSetup = onDemand(() => import("./AdminAccountSetup").then((m) => m.AdminAccountSetup));
-const gateFailed = (retry: () => void, error: unknown) => <ErrorView error={error} onRetry={retry} />;
+const gateFailed = (retry: () => void, error: unknown) => <GateFailed error={error} onRetry={retry} />;
 
 /**
  * Logged-out visitors go to /login?returnTo=<this page> and come back here after logging in. An administrator
