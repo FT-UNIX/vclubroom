@@ -84,7 +84,7 @@ export function MembersPage() {
   /** Why a manager sees no buttons on a row (R2C-1, CS-U1): someone who can do more, or as much. */
   const hint = (member: Member) => {
     if (!(canAssign || canRemove) || member.owner || member.userId === me?.id || membership?.owner || !roles) return null;
-    const first = (member.displayName ?? member.login ?? "They").split(" ")[0];
+    const first = isolate((member.displayName ?? member.login ?? "They").split(" ")[0]);
     const noRoles = canAssign && !assignable(member);
     const noRemove = canRemove && !removable(member);
     if (!noRoles && !noRemove) return null;
@@ -145,7 +145,8 @@ export function MembersPage() {
             <li key={member.userId} data-row-key={member.userId} className="flex flex-wrap items-center gap-3 p-3">
               <ClubAvatar name={member.displayName ?? ""} url={member.avatarUrl} size="sm" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm">
+                {/* LY-9 (#1684): the whole line wraps, name and login, never cut */}
+                <p className="text-sm break-words">
                   <PersonLink login={member.login} name={member.displayName} className="font-medium" /><AccountLabel label={member.label} /> <span className="text-muted-foreground">@{member.login}</span>
                 </p>
                 {member.joinedAt && <p className="text-xs text-muted-foreground">Joined {formatDate(member.joinedAt)}</p>}

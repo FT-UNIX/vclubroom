@@ -57,7 +57,7 @@ export function ChannelPage() {
   if (!listed && notice.data) {
     return (
       <EmptyState icon={ArchiveIcon} title="This channel was archived"
-                  description={`${isolate(notice.data.name)} in ${notice.data.spaceName}${club.name ? `, ${isolate(club.name)}` : ""}, was archived${notice.data.archivedAt ? ` on ${formatDate(notice.data.archivedAt)}` : ""}. Its messages are kept, but only the club's owners can open it.`}
+                  description={`${isolate(notice.data.name)} in ${isolate(notice.data.spaceName)}${club.name ? `, ${isolate(club.name)}` : ""}, was archived${notice.data.archivedAt ? ` on ${formatDate(notice.data.archivedAt)}` : ""}. Its messages are kept, but only the club's owners can open it.`}
                   action={club.slug && <Link to={`/c/${club.slug}`} className={buttonVariants({ variant: "outline" })}>Open the club</Link>} />
     );
   }
@@ -76,8 +76,8 @@ export function ChannelPage() {
           </Link>
         )}
         <ChannelIcon type={channel.type} className="size-5 shrink-0 text-muted-foreground" />
-        <h2 className={cn("text-lg font-semibold wrap-anywhere", channel.type === "CHAT" && "min-w-0 truncate")}>{channel.name}</h2>
-        <span className={cn("text-sm text-muted-foreground", channel.type === "CHAT" && "min-w-0 truncate")}>in {channel.spaceName}</span>
+        <h2 className={cn("text-lg font-semibold wrap-anywhere", channel.type === "CHAT" && "min-w-0 line-clamp-2")}>{channel.name}</h2>
+        <span className={cn("text-sm text-muted-foreground", channel.type === "CHAT" && "min-w-0 truncate")}>in {isolate(channel.spaceName)}</span>
         {!channel.canWrite && !channel.archived && <Badge variant="secondary">Read-only</Badge>}
       </header>
       {channel.archived && (

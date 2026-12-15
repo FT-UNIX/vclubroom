@@ -62,7 +62,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   if (post.deleted && !post.removal) {                          // MO-14: moderators still see a removed post, with why
     return <li className="p-4 text-sm text-muted-foreground italic">{post.hidden ? "Removed by a moderator." : "This was deleted."}</li>;
   }
-  const name = post.author?.displayName ?? post.author?.login ?? "Someone";
+  const name = personName(post.author);
   return (
     <li className="space-y-2 p-4">
       {repostedBy && (
@@ -160,7 +160,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         )}
       </div>
       {quoting && (
-        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${name}'s post…`} onDone={() => setQuoting(false)}
+        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${isolate(name)}'s post…`} onDone={() => setQuoting(false)}
                            onCancel={(text) => discardDraft(communityDraft({ quoteOf: post.id }), text, "Quote discarded.",
                              { close: () => { setQuoting(false); quoteButton.current?.focus(); }, reopen: () => setQuoting(true) })} />
       )}

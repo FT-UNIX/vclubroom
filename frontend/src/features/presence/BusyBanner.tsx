@@ -16,7 +16,7 @@ export function BusyBanner({ admin = false }: { admin?: boolean }) {
     <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm">
       {/* BB-2, status-feedback.md (2026-12-13): health alerts for admins only */}
       <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> Notifications aren't emailed or pushed.
-        A few things still come through: security alerts, changes and reminders for events you're going to, things waiting
+        A few things still come through: security notices, changes and reminders for events you're going to, things waiting
         on your decision{admin ? ", health alerts" : ""}, and Help &amp; feedback replies.</p>
       <Button variant="outline" size="sm" busy={save.isPending}
               onClick={() => save.mutate({ mode: "AUTO", text: status.text, emoji: status.emoji, expiresAt: status.expiresAt }, { onError: (e) => toastError(e, "change your status") })}>

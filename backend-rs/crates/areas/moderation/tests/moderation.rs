@@ -4,9 +4,10 @@
 
 use clubs::Actor;
 use moderation::rules::{self, PublishRequest};
-use moderation::{Error, Refusal, moderators};
+use moderation::{Error, Refusal, moderators, removals};
 use platform::db::PgPool;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
     match r {
@@ -129,4 +130,176 @@ async fn admins_appoint_moderators_by_name_and_dismiss_them() {
         actions,
         ["COMMUNITY_MODERATOR_APPOINTED", "COMMUNITY_MODERATOR_APPOINTED", "COMMUNITY_MODERATOR_DISMISSED"]
     );
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one removal story in order: the refusals, the notice, the reports, the audit
+async fn moderators_remove_posts_and_the_author_hears_why() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let ana = identity::test_person(&pool, "rmana", None).await;
+    let mia = Actor { user: identity::test_person(&pool, "rmmia", None).await, admin: false };
+    let boss = identity::test_person(&pool, "rmboss", None).await;
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
+        .bind(boss)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let post = |author: Uuid, body: &'static str| {
+        let pool = pool.clone();
+        async move {
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO community.posts (id, topic_id, author_id, body, created_at)
+                 SELECT $1, id, $2, $3, now() FROM community.topics WHERE slug = 'general'",
+            )
+            .bind(id)
+            .bind(author)
+            .bind(body)
+            .execute(&pool)
+            .await
+            .unwrap();
+            id
+        }
+    };
+    let spam = post(ana, "buy now").await;
+    let admins = post(boss, "rules").await;
+    let why = notify::removal::Why { reason: Some("Spam".into()), note: Some("keeps posting links".into()) };
+    let now = OffsetDateTime::now_utc();
+
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(refused(removals::post(&mut tx, mia, spam, &why, now).await), Refusal::NotAModerator);
+    sqlx::query("INSERT INTO community.moderators (user_id, appointed_by, appointed_at) VALUES ($1, $1, now())")
+        .bind(mia.user)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(refused(removals::post(&mut tx, mia, Uuid::now_v7(), &why, now).await), Refusal::PostNotFound);
+    assert_eq!(refused(removals::post(&mut tx, mia, admins, &why, now).await), Refusal::AdminsContent);
+    removals::post(&mut tx, mia, spam, &why, now).await.unwrap();
+    removals::post(&mut tx, mia, spam, &why, now).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let hidden_by: Option<Uuid> = sqlx::query_scalar("SELECT hidden_by FROM community.posts WHERE id = $1")
+        .bind(spam)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(hidden_by, Some(mia.user));
+    let told: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox.messages WHERE kind = 'notify.requested' AND payload->'draft'->'data'->>'contentId' = $1",
+    )
+    .bind(spam.to_string())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(told.len(), 1, "once, however often it's removed");
+    let draft = &told[0]["draft"];
+    assert_eq!(draft["title"], "A moderator removed your Community post in General");
+    assert_eq!(
+        draft["body"],
+        format!(
+            "Reason: Spam.\nTheir note: “keeps posting links”\nWhat you posted: buy now\n{}",
+            notify::removal::RECOURSE
+        )
+    );
+    assert_eq!(told[0]["recipients"], serde_json::json!([ana]));
+    let details: serde_json::Value = sqlx::query_scalar(
+        "SELECT details FROM audit.entries WHERE action = 'COMMUNITY_POST_REMOVED' AND target_id = $1",
+    )
+    .bind(spam.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details, serde_json::json!({"reason": "Spam", "note": "keeps posting links", "authorId": ana}));
+
+    // An admin removes an admin's post.
+    let mut tx = pool.begin().await.unwrap();
+    removals::post(&mut tx, Actor { user: boss, admin: true }, admins, &notify::removal::Why::default(), now)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    // #1531: a post its author deleted: 409 ALREADY_DELETED naming them, no notice, its open reports decided
+    // (each reporter told), and a reply's root counted down once only.
+    let root = post(ana, "root").await;
+    let reply = post(ana, "a reply").await;
+    sqlx::query("UPDATE community.posts SET root_id = $1, reply_to_id = $1 WHERE id = $2")
+        .bind(root)
+        .bind(reply)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE community.posts SET reply_count = 0 WHERE id = $1").bind(root).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE community.posts SET deleted_at = now() WHERE id = $1")
+        .bind(reply)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO report.reports (id, reporter_id, target_type, target_id, target_author_id, reason, created_at)
+         VALUES (gen_random_uuid(), $1, 'COMMUNITY_POST', $2, $3, 'SPAM', now())",
+    )
+    .bind(boss)
+    .bind(reply.to_string())
+    .bind(ana)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let removal = removals::post(&mut tx, mia, reply, &why, now).await.unwrap();
+    tx.commit().await.unwrap();
+    let ana_name = identity::summaries(&pool, &[ana]).await.unwrap().remove(&ana).unwrap().display_name;
+    let problem = removal.problem().expect("409");
+    assert_eq!((problem.status, problem.code.as_str()), (409, "ALREADY_DELETED"));
+    assert_eq!(problem.detail, Some(format!("{ana_name} already deleted this, so there's nothing to remove.")));
+    let (status, by): (String, Option<Uuid>) = sqlx::query_as(
+        "SELECT status, decided_by FROM report.reports WHERE target_type = 'COMMUNITY_POST' AND target_id = $1",
+    )
+    .bind(reply.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((status.as_str(), by), ("ACTIONED", Some(mia.user)));
+    let handled: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox.messages WHERE kind = 'notify.requested'
+           AND payload->'draft'->>'type' = 'REPORT_HANDLED' AND payload->'recipients' ? $1",
+    )
+    .bind(boss.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(handled >= 1, "the reporter is told");
+    let notices: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox.messages WHERE kind = 'notify.requested' AND payload->'draft'->'data'->>'contentId' = $1",
+    )
+    .bind(reply.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(notices, 0, "the author hears nothing");
+    let hidden: bool = sqlx::query_scalar("SELECT hidden_at IS NOT NULL FROM community.posts WHERE id = $1")
+        .bind(reply)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!hidden, "nothing removed");
+
+    // A live reply removed: its root counts one fewer (the author deleting it afterwards: posts' community tests).
+    let live = post(ana, "another reply").await;
+    sqlx::query("UPDATE community.posts SET root_id = $1, reply_to_id = $1 WHERE id = $2")
+        .bind(root)
+        .bind(live)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE community.posts SET reply_count = 1 WHERE id = $1").bind(root).execute(&pool).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(removals::post(&mut tx, mia, live, &why, now).await.unwrap(), removals::Removal::Done);
+    tx.commit().await.unwrap();
+    let count: i32 = sqlx::query_scalar("SELECT reply_count FROM community.posts WHERE id = $1")
+        .bind(root)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
 }

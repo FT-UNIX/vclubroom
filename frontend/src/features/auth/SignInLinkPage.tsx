@@ -43,7 +43,7 @@ export function SignInLinkPage() {
           {!failed && <CardDescription>This link logs you in to Clubroom once. If you didn't ask for it, close this page.</CardDescription>}
           {/* F351-4: someone else is logged in in this browser; continuing ends that */}
           {!failed && me?.login && preview.data?.login && me.login !== preview.data.login && (
-            <p className="text-sm font-medium">You're logged in as @{me.login}. Continuing logs you out of that account.</p>
+            <p className="text-sm font-medium">You're logged in as @{me.login}. Continuing logs you out of that account.{/* rtl-ok: a login, ASCII only */}</p>
           )}
         </CardHeader>
         <CardContent className="space-y-3 text-sm">

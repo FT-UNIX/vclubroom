@@ -57,7 +57,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
       <header className="flex items-center gap-3">
         <ClubAvatar name={name} url={person.avatarUrl} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-bold">{name}</h1>
+          <h1 className="line-clamp-2 break-words text-lg font-bold">{name}</h1>
           <Link to={`/u/${person.login}`} className="text-link text-sm underline underline-offset-4">Back to profile</Link>
         </div>
       </header>
@@ -119,7 +119,7 @@ export function FollowList({ person, kind, isMine, me }: {
   }
 
   if (hidden) {
-    return <EmptyState icon={LockIcon} title={`${name} keeps this list private.`}
+    return <EmptyState icon={LockIcon} title={`${isolate(name)} keeps this list private.`}
                        description={<Link to={`/u/${person.login}`} className="text-link underline underline-offset-4">Back to profile</Link>} />;
   }
   if (list.isPending) return <Skeleton className="h-40" />;
@@ -151,8 +151,8 @@ export function FollowList({ person, kind, isMine, me }: {
 
 function emptyText(kind: "followers" | "following", mine: boolean, name: string, searching: boolean): string {
   if (searching) return "Nobody matches that.";
-  if (kind === "followers") return mine ? "No followers yet." : `${name} has no followers yet.`;
-  return mine ? "You're not following anyone yet." : `${name} isn't following anyone yet.`;
+  if (kind === "followers") return mine ? "No followers yet." : `${isolate(name)} has no followers yet.`;
+  return mine ? "You're not following anyone yet." : `${isolate(name)} isn't following anyone yet.`;
 }
 
 function emptyHint(kind: "followers" | "following"): string {

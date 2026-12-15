@@ -169,7 +169,7 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
           {channels.map((channel) => (
             <li key={channel.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
               <ChannelIcon type={channel.type} />
-              <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+              <span className="min-w-0 flex-1 line-clamp-2 break-words">{channel.name}</span>
               {channel.archived ? <Badge variant="secondary">Archived</Badge> : !space.archived && (
                 <span className="flex gap-1">
                   <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(channel.name)} up`} disabled={active[0]?.id === channel.id}
@@ -276,7 +276,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   function commit() {
     save.mutate({ spaceId: space?.id, name: name.trim(), description: description.trim(), readRule: read, writeRule: write }, {
       onSuccess: () => {
-        toast.success(space ? `${name.trim()} saved.` : `${name.trim()} created.`);
+        toast.success(space ? `${isolate(name.trim())} saved.` : `${isolate(name.trim())} created.`);
         onClose();
       },
       onError: (error) => toastError(error, "save the space"),
@@ -287,7 +287,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{space ? `Edit ${space.name}` : "New space"}</DialogTitle>
+          <DialogTitle>{space ? `Edit ${isolate(space.name)}` : "New space"}</DialogTitle>
           <DialogDescription>{space ? "Its address stays the same." : "Add channels to it once it is created."}</DialogDescription>
         </DialogHeader>
         <Field>
@@ -326,7 +326,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Rename #{channel.name}</DialogTitle>
+          <DialogTitle>Rename #{isolate(channel.name)}</DialogTitle>
           <DialogDescription>Its address stays the same.</DialogDescription>
         </DialogHeader>
         <Field>

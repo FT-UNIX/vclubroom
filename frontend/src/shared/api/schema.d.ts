@@ -4697,6 +4697,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/admin-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description FA-1: the first admin's name, email and own password, in one step. */
+        put: operations["adminSetup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/email/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Send the email confirmation link again. */
+        post: operations["sendEmailConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/email-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What the link would confirm, without using it (#1338). Hand-written until the backend's snapshot. */
+        get: operations["previewEmailConfirmation"];
+        put?: never;
+        /** @description Confirm an email address with the link's token. */
+        post: operations["confirmEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6017,6 +6069,10 @@ export interface components {
         MeResponse: {
             passwordChangeRequired?: boolean;
             welcomePending?: boolean;
+            /** @enum {string} */
+            adminSetup?: "ACCOUNT" | "TWO_FACTOR" | null;
+            soleAdmin?: boolean;
+            emailConfirmed?: boolean;
             fortyTwoLogin?: string;
             /** Format: uuid */
             id?: string;
@@ -6864,6 +6920,25 @@ export interface components {
             invitedBy?: components["schemas"]["UserSummary"];
             /** Format: date-time */
             invitedAt?: string;
+        };
+        AdminSetupRequest: {
+            displayName: string;
+            email: string;
+            newPassword: string;
+        };
+        AdminSetupResponse: {
+            emailSent?: boolean;
+        };
+        EmailConfirmationRequest: {
+            token: string;
+        };
+        EmailConfirmationResponse: {
+            email?: string;
+        };
+        /** @description Hand-written until the backend's snapshot (#1338): the address with its domain left out, and the handle without @. */
+        EmailConfirmationPreview: {
+            email?: string;
+            handle?: string;
         };
     };
     responses: never;
@@ -14086,6 +14161,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PushSettings"];
+                };
+            };
+        };
+    };
+    adminSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminSetupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminSetupResponse"];
+                };
+            };
+        };
+    };
+    sendEmailConfirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirmEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailConfirmationResponse"];
+                };
+            };
+        };
+    };
+    previewEmailConfirmation: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailConfirmationPreview"];
                 };
             };
         };

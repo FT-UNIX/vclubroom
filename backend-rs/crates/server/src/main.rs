@@ -39,21 +39,31 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
-        // #1486: `admin leaked-invites [--revoke]`, beside #1338's `admin reset-two-factor <login>` (one shape for
-        // deploy/clubroom)
-        Some("admin") => match args.collect::<Vec<_>>().as_slice() {
-            [command] if command == "leaked-invites" => leaked_invites(false),
-            [command, flag] if command == "leaked-invites" && flag == "--revoke" => leaked_invites(true),
-            _ => {
-                eprintln!("usage: `admin leaked-invites [--revoke]`");
-                ExitCode::from(2)
+        // #1338 (FA-2): `admin reset-two-factor <login>`, the break-glass for a sole admin's lost second factor; #1486:
+        // `admin leaked-invites [--revoke]` (one shape for deploy/clubroom)
+        Some("admin") => {
+            let rest: Vec<String> = args.collect();
+            match rest.as_slice() {
+                [command] if command == "leaked-invites" => leaked_invites(false),
+                [command, flag] if command == "leaked-invites" && flag == "--revoke" => leaked_invites(true),
+                [command, ..] if command == "leaked-invites" => {
+                    eprintln!("usage: `admin leaked-invites [--revoke]`");
+                    ExitCode::from(2)
+                }
+                _ => match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    Ok(runtime) => runtime.block_on(server::setup::run(&rest)),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        ExitCode::FAILURE
+                    }
+                },
             }
-        },
+        }
         Some("strip-metadata") => strip_metadata(),
         Some(other) => {
             eprintln!(
-                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, `strip-metadata`, or \
-                 `admin leaked-invites [--revoke]`"
+                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, `strip-metadata`, \
+                 `admin reset-two-factor <login>` or `admin leaked-invites [--revoke]`"
             );
             ExitCode::from(2)
         }
@@ -152,6 +162,7 @@ async fn run(roles: Roles) -> Result<(), String> {
     let redis_config = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
     let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
     let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
+    support::configure(var); // #1546: the key "Can't log in" hashes addresses with
     // Pushes wait longer for Redis than a request's rate limit may.
     let realtime_redis = platform::kv::connect_lazy(&redis_config, Duration::from_secs(3))
         .map_err(|e| format!("bad Redis settings: {e}"))?;
@@ -224,10 +235,14 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
         tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
         tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
+        // #598 F2: the support sync, on the network the worker shares with the tracker only
+        let tracker = support::tracker::Tracker::from_vars(var)?;
+        let sync = support::sync::Sync::new(tracker, &platform::state::public_url(var));
+        tasks.spawn(support::sync::sync_periodically(pool.clone(), sync, stopped(stopping.clone())));
         tasks.spawn(admin::audit_log::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #598 F1
         tasks.spawn(social::activity::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #1634
         tracing::info!(
-            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune"
+            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune, the support sync"
         );
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).

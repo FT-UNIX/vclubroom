@@ -41,7 +41,7 @@ export function TokensPanel() {
       </p>
       {created && (
         <div className="space-y-2 rounded-lg border p-3">
-          <p className="font-medium">“{created.details?.name}” is ready. Copy it now: it won't be shown again.</p>
+          <p className="font-medium">“{isolate(created.details?.name)}” is ready. Copy it now: it won't be shown again.</p>
           <div className="flex gap-2">
             <Input id="new-token" aria-label="New token" readOnly value={created.token ?? ""} className="font-mono text-base sm:pointer-fine:text-xs"
                    onFocus={(e) => e.target.select()} />
