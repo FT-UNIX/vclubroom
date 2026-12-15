@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { personKey, readPerson, writePerson } from "@/shared/lib/personStorage";
 import { failureText } from "@/shared/api/errors";
 import { newNonce } from "@/shared/lib/nonce";
 import { onPersonLeft } from "@/shared/lib/signedInAs";
@@ -22,10 +23,47 @@ const listeners = new Set<() => void>();
 const NONE: PendingSend<unknown>[] = [];
 /** Each message goes, and goes again on Retry, to the place it was written in: the `send` of that moment (#951). */
 const sendOf = new Map<string, (payload: never, nonce: string) => Promise<unknown>>();
+/**
+ * #1365 (code review of #434): the place's own send, for messages that came back after a reload with no send of their
+ * moment; without it they'd hold the place's queue forever.
+ */
+const senderOf = new Map<string, { current: (payload: never, nonce: string) => Promise<unknown> }>();
+/** #1365: places that keep their outbox across a reload, and what of each message they keep (never signed URLs). */
+const keepOf = new Map<string, (payload: never) => unknown>();
+
+/** #1365: where a place's unsent messages wait across a reload: this person's, this tab's (sessionStorage). */
+const storedAt = (place: string) => `outbox.${place}`;
+
+function save(place: string) {
+  const keep = keepOf.get(place);
+  if (!keep) return;
+  const list = outboxes.get(place) ?? NONE;
+  writePerson("session", storedAt(place), list.length
+    ? JSON.stringify(list.map((p) => ({ nonce: p.nonce, createdAt: p.createdAt, payload: keep(p.payload as never) })))
+    : null);
+}
+
+/** #1365: the person and place whose stored outbox was read, once each (a new person reads their own). */
+const restored = new Set<string>();
+
+/** #1365: what was waiting when the page went: back as "Not sent", for Try again (the same nonce: never a second copy). */
+function restore(place: string) {
+  const whose = personKey(storedAt(place));
+  if (!whose || restored.has(whose)) return;
+  restored.add(whose);
+  if (outboxes.has(place)) return;
+  const stored = readPerson("session", storedAt(place));
+  if (!stored) return;
+  try {
+    const list = JSON.parse(stored) as PendingSend<unknown>[];
+    if (Array.isArray(list) && list.length) outboxes.set(place, list.map((p) => ({ nonce: p.nonce, createdAt: p.createdAt, payload: p.payload, error: "" })));
+  } catch { writePerson("session", storedAt(place), null); }
+}
 
 function update(place: string, change: (list: PendingSend<unknown>[]) => PendingSend<unknown>[]) {
   const next = change(outboxes.get(place) ?? NONE);
   if (next.length) outboxes.set(place, next); else outboxes.delete(place);
+  save(place);
   listeners.forEach((changed) => changed());
 }
 function subscribe(changed: () => void) {
@@ -41,6 +79,7 @@ function subscribe(changed: () => void) {
  */
 export function keepUnsentAsDrafts(readDraft: (place: string) => string, writeDraft: (place: string, body: string) => void) {
   for (const [place, list] of outboxes) {
+    if (keepOf.has(place)) continue;                         // #1365: kept as they are, and back as "Not sent"
     const bodies = list.filter((p) => p.error !== undefined).map((p) => (p.payload as { body?: unknown })?.body).filter((b): b is string => typeof b === "string" && !!b.trim());
     if (!bodies.length) continue;
     writeDraft(place, [...bodies, readDraft(place)].filter((b) => b.trim()).join("\n\n"));
@@ -68,7 +107,7 @@ function timed<T>(promise: Promise<T>): Promise<T> {
 function pump(place: string) {
   if (sending.has(place)) return;
   const next = (outboxes.get(place) ?? NONE).find((p) => p.error === undefined);
-  const to = next && sendOf.get(next.nonce);
+  const to = next && (sendOf.get(next.nonce) ?? senderOf.get(place)?.current);
   if (!next || !to) return;
   sending.add(place);
   const mine = generation;
@@ -105,6 +144,7 @@ if (typeof window !== "undefined") window.addEventListener("online", () => { for
 export function dropOutboxes() {
   generation++;
   outboxes.clear();
+  restored.clear();
   sendOf.clear();
   sending.clear();
   listeners.forEach((changed) => changed());
@@ -127,12 +167,28 @@ onPersonLeft(dropOutboxes);
  */
 export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<unknown>, isKnown: (nonce: string) => boolean,
                                    /** The place's own key (a conversation, a channel); without one, the outbox lasts as long as the hook. */
-                                   place?: string) {
+                                   place?: string,
+                                   /** #1365: keep the outbox across a reload, this much of each message (a place's key is needed) */
+                                   keep?: (payload: P) => unknown) {
   const own = useId();
   const at = place ?? own;
-  const pending = useSyncExternalStore(subscribe, () => outboxes.get(at) ?? NONE, () => NONE) as PendingSend<P>[];
   const latest = useRef(send);
   useEffect(() => { latest.current = send; });
+  // #1365: a place that keeps its outbox gets back what was waiting before a reload, sent by the place's own send
+  if (place && keep) { if (!keepOf.has(place)) keepOf.set(place, keep as (payload: never) => unknown); restore(place); }
+  useEffect(() => {
+    senderOf.set(at, latest as { current: (payload: never, nonce: string) => Promise<unknown> });
+    return () => { if (senderOf.get(at) === latest) senderOf.delete(at); };
+  }, [at]);
+  const pending = useSyncExternalStore(subscribe, () => outboxes.get(at) ?? NONE, () => NONE) as PendingSend<P>[];
+  // #1365 (code review): one the server already has (it got there before the page went) is no longer waiting
+  const arrived = pending.filter((p) => isKnown(p.nonce)).map((p) => p.nonce).join(" ");
+  useEffect(() => {
+    if (!arrived) return;
+    const gone = new Set(arrived.split(" "));
+    gone.forEach((nonce) => sendOf.delete(nonce));
+    update(at, (list) => list.filter((p) => !gone.has(p.nonce)));
+  }, [arrived, at]);
 
   function deliver(item: PendingSend<P>) {
     if (!sendOf.has(item.nonce)) sendOf.set(item.nonce, latest.current as (payload: never, nonce: string) => Promise<unknown>);

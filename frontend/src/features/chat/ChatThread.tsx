@@ -50,6 +50,20 @@ export type ThreadMessage = {
 /** What I send: the reply travels with it, so the pending row shows its quote. */
 export type Outgoing = { body: string; mediaIds: string[]; replyTo?: ThreadMessage };
 
+/**
+ * #1365: what an unsent message keeps across a reload (sessionStorage, this person's): its text, its files (already
+ * uploaded: their ids), and of a reply, which message it answers with its author and a short preview, never the whole
+ * message or its files' signed links (code review of #434).
+ */
+function keepForReload(item: Outgoing): Outgoing {
+  const reply = item.replyTo;
+  return {
+    body: item.body,
+    mediaIds: item.mediaIds,
+    ...(reply ? { replyTo: { id: reply.id, author: reply.author, body: (reply.body ?? "").slice(0, 140) } as ThreadMessage } : {}),
+  };
+}
+
 
 /**
  * #1168: someone deleted the message meanwhile: one plain sentence, not the server's code. Anything else says what
@@ -169,7 +183,7 @@ export function ChatThread<M extends ThreadMessage>({
     sentHere.current.add(nonce);
     return writing!.send(item, nonce).catch((error: unknown) =>
       item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error));
-  }, (nonce) => known.has(nonce), resetKey);
+  }, (nonce) => known.has(nonce), resetKey, keepForReload);
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
   const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
