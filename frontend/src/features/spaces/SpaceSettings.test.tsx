@@ -124,3 +124,22 @@ describe("SpaceSettings", () => {
     expect(await screen.findByText("Only space managers see this", {}, { timeout: 3000 })).toBeTruthy();
   });
 });
+
+describe("narrowing who can read a space (#1146, R3B-26)", () => {
+  it("says who would lose it first, and saves only on Save", async () => {
+    backend(["SPACE_MANAGE"]);
+    const base = vi.mocked(api.GET).getMockImplementation() as unknown as (path: string, init?: unknown) => Promise<unknown>;
+    vi.mocked(api.GET).mockImplementation(((path: string, init?: unknown) => path === "/api/spaces/{spaceId}/access-preview"
+      ? Promise.resolve({ data: { losing: 12 } }) : base(path, init)) as never);
+    renderPage();
+    fireEvent.click(within(await card("General")).getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(within(dialog).getByRole("group", { name: "Who can read" })).getByRole("radio", { name: "Club members" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("heading", { name: "Change who can read General?" })).toBeTruthy();
+    expect(screen.getByText("12 members will lose access to General. They won't see its channels any more. You can open it to them again later.")).toBeTruthy();
+    expect(api.PATCH).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled());
+  });
+});
