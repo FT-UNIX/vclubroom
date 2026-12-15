@@ -168,10 +168,14 @@ public final class SessionClockFilter extends OncePerRequestFilter {
         Instant started = session.getAttribute(STARTED) instanceof Instant at ? at : authTime;
         Instant active = session.getAttribute(LAST_ACTIVE) instanceof Instant at ? at : started;
         String amr = session.getAttribute(SecondFactorSessions.AMR) instanceof String a && a.matches("[a-z]+( [a-z]+)*") ? a : null;
+        // #618 code review: where the 14 days count from when that isn't "started" (a login carried over from 1.4.3); absent
+        // otherwise, and the reader takes clockFrom ?? started for the absolute limit, as this filter does
+        Instant clockFrom = session.getAttribute(CLOCK_FROM) instanceof Instant at ? at : null;
         String handoff = "{\"v\":1,\"factor\":\"done\",\"userId\":\"" + user + "\",\"started\":" + instant(started)
             + ",\"lastActive\":" + instant(active) + ",\"authTime\":" + instant(authTime)
             + ",\"amr\":" + (amr == null ? "null" : "\"" + amr + "\"")
-            + ",\"lastProof\":" + instant(SecondFactorSessions.lastProof(session)) + "}";   // = X-Vc-Last-Proof
+            + ",\"lastProof\":" + instant(SecondFactorSessions.lastProof(session))       // = X-Vc-Last-Proof
+            + (clockFrom == null ? "" : ",\"clockFrom\":" + instant(clockFrom)) + "}";
         if (!handoff.equals(session.getAttribute(HANDOFF))) {
             session.setAttribute(HANDOFF, handoff);                         // a java.lang.String: TC_STRING in Redis
         }

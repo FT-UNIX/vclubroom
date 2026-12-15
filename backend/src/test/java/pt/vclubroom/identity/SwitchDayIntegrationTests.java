@@ -201,6 +201,16 @@ class SwitchDayIntegrationTests {
             me(cookie).andExpect(status().isOk()).andExpect(jsonPath("$.sessionEndsAt").value(at.plus(Duration.ofDays(7)).toString()));
         }
         assertThat(sessions.findById(id(cookie)).<Instant>getAttribute("vclubroom.started")).isEqualTo(created);
+        // the handoff tells Rust both clocks: started (the cut-over's) and clockFrom (the 14 days')
+        byte[] raw;
+        try (var connection = redis.getConnection()) {
+            raw = connection.hashCommands().hGet(("vclubroom:session:sessions:" + id(cookie)).getBytes(StandardCharsets.UTF_8),
+                "sessionAttr:vc:handoff".getBytes(StandardCharsets.UTF_8));
+        }
+        int length = ((raw[5] & 0xFF) << 8) | (raw[6] & 0xFF);
+        JsonNode handoff = json.readTree(new String(raw, 7, length, StandardCharsets.US_ASCII));
+        assertThat(Instant.parse(handoff.get("started").asString())).isEqualTo(created);
+        assertThat(Instant.parse(handoff.get("clockFrom").asString())).isAfter(at);
     }
 
     @Test
@@ -278,6 +288,7 @@ class SwitchDayIntegrationTests {
         }
         assertThat(handoff.get("lastProof").asString()).as("the last proof: the sign-in").isEqualTo(handoff.get("authTime").asString());
         assertThat(handoff.has("mustChange") || handoff.has("heldBack") || handoff.has("status")).isFalse();
+        assertThat(handoff.has("clockFrom")).as("only a login carried over from 1.4.3 has one").isFalse();
         assertThat(SessionClockFilter.HANDOFF).isEqualTo("vc:handoff");
     }
 }
