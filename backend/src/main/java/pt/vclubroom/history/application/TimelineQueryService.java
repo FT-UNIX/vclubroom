@@ -43,7 +43,7 @@ public class TimelineQueryService {
         ClubSnapshot club = clubs.require(clubId);
         boolean open = club.status() == ClubStatus.ACTIVE || club.status() == ClubStatus.ARCHIVED;
         if (!open && !actor.admin()) {
-            throw new NotFoundException("CLUB_NOT_FOUND", "Club not found");
+            throw new NotFoundException("CLUB_NOT_FOUND", "This club isn't available.");
         }
         TimeCursor after = cursor == null ? FIRST_PAGE : TimeCursor.decode(cursor);
         List<TimelineEntry> rows = entries.findPage(clubId, after.createdAt(), after.id(), Limit.of(limit + 1));

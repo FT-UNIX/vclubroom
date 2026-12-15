@@ -134,7 +134,7 @@ public class ModerationService implements CommunityContent {
                 select m.author_id, m.body, cardinality(m.media_ids) as pictures, m.topic_id, m.created_at, m.hidden_at, m.deleted_at,
                        t.name as topic from community.room_messages m
                 join community.topics t on t.id = m.topic_id where m.id = :id""", new MapSqlParameterSource("id", messageId))
-            .stream().findFirst().orElseThrow(() -> new NotFoundException("ROOM_MESSAGE_NOT_FOUND", "Message not found"));
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("ROOM_MESSAGE_NOT_FOUND", "This message isn't available."));
         if (row.get("hidden_at") != null) {
             return Optional.empty();
         }

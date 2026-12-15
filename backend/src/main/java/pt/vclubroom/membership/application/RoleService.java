@@ -237,7 +237,7 @@ public class RoleService {
 
     private ClubRole load(UUID clubId, UUID roleId) {
         return roles.findById(roleId).filter(r -> r.clubId().equals(clubId))
-            .orElseThrow(() -> new NotFoundException("ROLE_NOT_FOUND", "Role not found"));
+            .orElseThrow(() -> new NotFoundException("ROLE_NOT_FOUND", "This role isn't available."));
     }
 
     private ClubRoleView view(Actor actor, UUID clubId, ClubRole r) {

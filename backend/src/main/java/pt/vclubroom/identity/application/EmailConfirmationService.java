@@ -99,7 +99,7 @@ public class EmailConfirmationService {
     /** Sends a link to my own address again. */
     @Transactional
     public boolean resend(UUID userId) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         if (user.email() == null) {
             throw new NotFoundException("EMAIL_MISSING", "Add an email address first.");
         }

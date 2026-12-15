@@ -47,11 +47,13 @@ impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         let (status, code, detail) = match self {
-            Self::GoalNotFound => (404, "GOAL_NOT_FOUND", "Goal not found"),
-            Self::ItemNotFound => (404, "GOAL_ITEM_NOT_FOUND", "Item not found"),
-            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found"),
+            Self::GoalNotFound => (404, "GOAL_NOT_FOUND", "This goal isn't available."),
+            Self::ItemNotFound => (404, "GOAL_ITEM_NOT_FOUND", "This goal item isn't available."),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available."),
             Self::MembersOnly => (403, "GOALS_MEMBERS_ONLY", "Only the club's members see its goals."),
-            Self::PermissionDenied => (403, "PERMISSION_DENIED", "You need the Manage goals permission."),
+            Self::PermissionDenied => {
+                (403, "PERMISSION_DENIED", "You need the club's Manage goals permission (GOALS_MANAGE).")
+            }
             Self::ClubNotActive => (422, "CLUB_NOT_ACTIVE", "This club is archived: its goals can't change."),
             Self::Ended => (422, "GOAL_ENDED", "This goal has ended."),
             Self::Title => (400, "GOAL_TITLE", "A goal needs a title of up to 120 characters."),

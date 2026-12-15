@@ -156,7 +156,7 @@ public class ClubGroupService {
 
     private Group load(UUID clubId, UUID groupId) {
         return groups.findById(groupId).filter(g -> g.belongsToClub(clubId))
-            .orElseThrow(() -> new NotFoundException("GROUP_NOT_FOUND", "Group not found"));
+            .orElseThrow(() -> new NotFoundException("GROUP_NOT_FOUND", "This group isn't available."));
     }
 
     private void ensureNameFree(UUID clubId, String name, UUID except) {
