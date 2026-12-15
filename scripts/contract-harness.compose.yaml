@@ -1,0 +1,8 @@
+# The contract harness's stack only (scripts/contract-harness.sh adds this file after compose.yaml and
+# compose.prod.yaml; production never reads it). SeaweedFS sizes its volumes at 1 GB by default and hosts as many as
+# the disk's free space allows, and each new collection grows several at once, so on a nearly full disk the second
+# bucket gets no volume ("failed to find writable volumes", a 500 on upload). A harness writes a few MB: 64 MB volumes
+# keep it independent of the disk it runs on. The command is compose.yaml's own, plus that flag: keep them in step.
+services:
+  seaweedfs:
+    command: "server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -master.volumeSizeLimitMB=64"

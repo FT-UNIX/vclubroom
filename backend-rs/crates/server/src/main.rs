@@ -39,9 +39,87 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+        // #1486: `admin leaked-invites [--revoke]`, beside #1338's `admin reset-two-factor <login>` (one shape for
+        // deploy/clubroom)
+        Some("admin") => match args.collect::<Vec<_>>().as_slice() {
+            [command] if command == "leaked-invites" => leaked_invites(false),
+            [command, flag] if command == "leaked-invites" && flag == "--revoke" => leaked_invites(true),
+            _ => {
+                eprintln!("usage: `admin leaked-invites [--revoke]`");
+                ExitCode::from(2)
+            }
+        },
+        Some("strip-metadata") => strip_metadata(),
         Some(other) => {
-            eprintln!("unknown command {other:?}: `serve [--role <role>]…` (bare: every role), or `healthcheck`");
+            eprintln!(
+                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, `strip-metadata`, or \
+                 `admin leaked-invites [--revoke]`"
+            );
             ExitCode::from(2)
+        }
+    }
+}
+
+/// #1486's one-off (SI-3), run by an admin: reports the invite links whose tokens help requests stored in their page
+/// address, and with `--revoke` turns the live ones off. Reporting changes nothing; revoking needs the owner's word.
+fn leaked_invites(revoke: bool) -> ExitCode {
+    let var = |k: &str| std::env::var(k).ok();
+    let work = async {
+        let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
+        let pool = platform::db::connect_lazy(&db);
+        admin::leaked_invites::run(&pool, revoke, time::OffsetDateTime::now_utc()).await.map_err(|e| e.to_string())
+    };
+    let result = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime.block_on(work),
+        Err(error) => Err(format!("couldn't start the runtime: {error}")),
+    };
+    match result {
+        Ok(found) => {
+            println!(
+                "help requests with an invite token in their page: {}; links still working: {}; turned off now: {}; \
+                 with another token= (sign-in or reset codes, short-lived): {}",
+                found.tickets_with_invites, found.live_links, found.revoked, found.tickets_with_other_tokens
+            );
+            if !revoke && found.live_links > 0 {
+                println!(
+                    "nothing changed: run `admin leaked-invites --revoke` to turn off the {} working links",
+                    found.live_links
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// #1468's one-off, run by an admin in the media service after the deploy that brings it: pictures uploaded before
+/// lose their metadata, a batch at a time. Safe to run again, or after it stopped: it carries on where it was.
+fn strip_metadata() -> ExitCode {
+    let var = |k: &str| std::env::var(k).ok();
+    let work = async {
+        let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
+        let objects = platform::objects::ObjectStore::from_vars(var).map_err(|e| e.to_string())?;
+        let pool = platform::db::connect_lazy(&db);
+        media::uploads::strip_existing(&pool, &objects, 100).await.map_err(|e| format!("{e:?}"))
+    };
+    let result = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime.block_on(work),
+        Err(error) => Err(format!("couldn't start the runtime: {error}")),
+    };
+    match result {
+        Ok(done) => {
+            println!(
+                "pictures without their metadata now: {} rewritten, {} had none, {} skipped (gone, or not what their type says)",
+                done.cleaned, done.already_clean, done.skipped
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("stopped: {error} (run it again to carry on)");
+            ExitCode::FAILURE
         }
     }
 }
@@ -99,6 +177,7 @@ async fn run(roles: Roles) -> Result<(), String> {
             None
         },
         public_url: platform::state::public_url(var),
+        tickets_public_url: var("TICKETS_PUBLIC_URL").unwrap_or_default(),
     };
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
         .await
@@ -145,7 +224,11 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
         tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
         tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
-        tracing::info!("worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders");
+        tasks.spawn(admin::audit_log::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #598 F1
+        tasks.spawn(social::activity::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #1634
+        tracing::info!(
+            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune"
+        );
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
     axum::serve(listener, router(state, &roles).into_make_service_with_connect_info::<std::net::SocketAddr>())

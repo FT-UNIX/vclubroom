@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { OfflineBanner } from "@/shared/ui/OfflineBanner";
 import { Link, NavLink, Outlet, routerAnnounces, useLocation } from "@/shared/navigation";
-import { ConfirmIdentityDialog, LogoutFailedBanner, PostLoginRedirect, SessionEndBanner, SessionEndedBanner, SessionWatch, TroubleBar, UserMenu, useWhoAmI } from "@/features/auth";
+import { ConfirmIdentityDialog, LogoutFailedBanner, PostLoginRedirect, SessionEndBanner, SessionEndedBanner, SessionWatch, SettleKeptForms, TroubleBar, UserMenu, useWhoAmI } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell, PushBridge } from "@/features/notifications";
@@ -9,6 +9,7 @@ import { PeopleNavLink } from "@/features/people";
 import { MyStatusLive, PresenceHeartbeat } from "@/features/presence";
 import { SiteFooter } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
+import { useSessionEnded } from "@/shared/lib/sessionEnded";
 import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
 // its own module, not the barrel: the chat views and the composer load with their routes (size budget)
 import { ChatLayoutProvider } from "@/shared/chat/chatLayout";
@@ -18,13 +19,18 @@ import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
 import { recordPath } from "@/shared/lib/previousPath";
 import { UpdateBar } from "@/shared/ui/UpdateBar";
+import { useChatSkips } from "@/shared/chat/chatSkips";
 
 /**
  * Top bar, page area and footer for every route; logged-in users also get the live connection. While a chat is on screen
  * (E58-S01) the frame is exactly the screen's height, without the footer: only the chat's messages scroll.
  */
 export function AppLayout() {
+  const skips = useChatSkips();
   const { me, state } = useWhoAmI();             // EF-1 (#1136): a deploy keeps the last known person
+  // U-293 A (#1436): once the session ended, nothing live: the socket closes, and no private count or prompt asks again
+  const ended = useSessionEnded();
+  const live = !!me && !ended;
   const location = useLocation();
   recordPath(location.pathname);                    // PM-5: People's back knows whether it came from Messages
   // On the login pages themselves there's no Log in button: it would only link to the page (and be a second primary)
@@ -33,7 +39,7 @@ export function AppLayout() {
   const announcement = useRouteAnnouncement(location.pathname);
 
   return (
-    <RealtimeProvider enabled={!!me}>
+    <RealtimeProvider enabled={live}>
       <ChatLayoutProvider>{(chat) => {
       const tabs = !!me && !chat?.hideTabsOnPhone;
       return (
@@ -43,11 +49,15 @@ export function AppLayout() {
         ? "h-[var(--vv-height,100dvh)] overflow-hidden short:h-auto short:min-h-[var(--vv-height,100dvh)] short:overflow-visible" : "min-h-svh",
                          tabs && "pb-[calc(var(--bottom-tabs-height)+var(--sa-bottom))] lg:pb-0")}>
         {/* E57-S08: the first thing Tab reaches, past the top bar to the page */}
-        <a href="#main" className="fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-hidden transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none">
+        {/* KB-1 (#1646): on a chat page, its own skips come first, in the same place and look */}
+        {skips?.composer && <a href="#main" className={SKIP_LINK} onClick={(event) => { event.preventDefault(); skips.composer?.(); }}>Skip to the message box</a>}
+        {skips && <a href="#main" className={SKIP_LINK} onClick={(event) => { event.preventDefault(); skips.newest(); }}>Skip to the newest message</a>}
+        <a href="#main" className={SKIP_LINK}>
           Skip to content
         </a>
         <PostLoginRedirect />
-        {me && <><PresenceHeartbeat /><MyStatusLive /><PushBridge /><SessionWatch /><ConfirmIdentityDialog /></>}
+        {live && <><PresenceHeartbeat /><MyStatusLive /></>}
+        {me && <><PushBridge /><SessionWatch /><ConfirmIdentityDialog /></>}
         {/* SA-2: the bar grows under the notch, its content stays below it and inside the sides */}
         {/* TL-03/04 (#1089): on a short screen it scrolls away instead of keeping a third of the height */}
         <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur short:static">
@@ -66,8 +76,8 @@ export function AppLayout() {
                 <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>
                 <span aria-hidden="true" data-nav-divider className="mx-2 h-5 w-px shrink-0 bg-border" />
                 <NavLink to="/community" className={navLinkClass}>Community</NavLink>
-                <MessagesNavLink className={navLinkClass} />
-                <PeopleNavLink className={navLinkClass} />
+                <MessagesNavLink className={navLinkClass} live={live} />
+                <PeopleNavLink className={navLinkClass} live={live} />
               </nav>
             ) : (
               <nav className="flex items-center" aria-label="Main">
@@ -77,7 +87,7 @@ export function AppLayout() {
             <div className="ml-auto flex items-center gap-1">
               {me ? (
                 <>
-                  <NotificationBell />
+                  {live && <NotificationBell />}
                   <UserMenu me={me} />
                 </>
               ) : (
@@ -99,14 +109,15 @@ export function AppLayout() {
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
         <main id="main" tabIndex={-1} className={cn("outline-hidden", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
           <SessionEndedBanner />
+          <SettleKeptForms />
           {/* Home places them among its cards (LY-8, #1208); every other page shows them on top. PW-B (#1074): never
               inside a chat, where it took the messages' room */}
-          {me && location.pathname !== "/" && !chat && <OwnershipInvitations />}
+          {live && location.pathname !== "/" && !chat && <OwnershipInvitations />}
           <Outlet />
         </main>
         {!chat && <SiteFooter />}
         {/* Phones, in a conversation: it takes the whole screen (the mockup), so no tab bar, and toasts sit at the bottom */}
-        {tabs && <BottomTabs />}
+        {tabs && <BottomTabs live={live} />}
       </div>
       );
       }}</ChatLayoutProvider>
@@ -130,3 +141,6 @@ function useRouteAnnouncement(pathname: string) {
   }, [pathname]);
   return announcement;
 }
+
+/** E57-S08: hidden above the screen until focused, then just below the notch. */
+const SKIP_LINK = "fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-hidden transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none";

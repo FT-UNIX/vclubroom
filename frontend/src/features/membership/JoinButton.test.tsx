@@ -195,14 +195,16 @@ describe("JoinButton", () => {
     fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
 
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
-    // focus moves once the leave dialog has gone (arriveThenSay waits up to 5 s for it): under load that's past 1 s
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Chess Club" })), { timeout: 3000 });
+    // #1654: focus moves once the leave dialog has gone. Under a full suite's load its closing can outlast a short
+    // wait, and arriveThenSay then focuses after its 5 s fallback: so wait for the dialog to go, then past that fallback
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 6_000 });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Chess Club" })), { timeout: 6_000 });
     expect(toast.success).not.toHaveBeenCalled();                                // heard after the h1, not over it
     // LC-2: the line now carries Undo, so it comes with its options
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
-    // its held leave goes in this test, not during the next one's 10 s
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalled(), { timeout: 12_000 });
-  }, 20_000);
+    // its held leave (a real 10 s timer, LEAVE_UNDO_MS) goes in this test, not during the next one's; room for load
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalled(), { timeout: 15_000 });
+  }, 30_000);
 
   it("undoing a leave within 10 s sends nothing (LC-2)", async () => {
     backend(member, visitor);
@@ -322,6 +324,15 @@ describe("JoinButton", () => {
     expect(screen.getByTestId("location").textContent).toBe("/c/chess-club");
     expect(api.POST).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Join club" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Join club" })));   // SG-5
+  });
+
+  it("Escape on the ask it opened by itself puts focus on Join, not the page (SG-5)", async () => {
+    backend(visitor);
+    renderButton(open, "/c/chess-club?intent=join");
+    fireEvent.keyDown(await screen.findByRole("dialog", {}, { timeout: 3000 }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Join club" })));
   });
 
   it("sends nothing to a club that approves from someone else's join link; its Request to join stays (#1565)", async () => {
