@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { MediaPicker } from "@/features/media";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -42,6 +43,19 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   const length = [...body].length;
   const topic = topicId ?? chosenTopic;
   const ready = (body.trim() || mediaIds.length > 0) && length <= MAX_LENGTH && (replyTo || topic || quoteOf) && !uploading;
+  // #1704: what the server refuses is said under the composer, keeping the text and pictures
+  const fieldId = useId();
+  const failures = useFieldFailures({
+    words: { body: { required: "Write something or add a picture.", tooLong: `Use at most ${MAX_LENGTH} characters.` }, mediaIds: {}, topicId: {} },
+    codes: {
+      COMMUNITY_POST_EMPTY: ["body", "Write something or add a picture."],
+      COMMUNITY_POST_TOO_LONG: ["body", `Use at most ${MAX_LENGTH} characters.`],
+      COMMUNITY_TOO_MANY_IMAGES: ["mediaIds", `A post can have up to ${MAX_IMAGES} pictures.`],
+      COMMUNITY_TOPIC_INVALID: ["topicId", "Choose a topic."],
+    },
+    ids: { body: fieldId, topicId: `${fieldId}-topic` },
+  });
+  const problem = failures.errors.body ?? failures.errors.mediaIds ?? failures.errors.topicId;
 
   function send() {
     // the hook clears the draft, even if the box or the page is gone by then (#1359 review)
@@ -52,7 +66,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
         setPickerKey((k) => k + 1);
         onDone?.();
       },
-      onError: (e) => toastError(e, "post"),
+      onError: (e) => { if (!failures.show(e)) toastError(e, "post"); },
     });
   }
 
@@ -60,15 +74,18 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
     <div className="space-y-2 rounded-xl border p-3">
       <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
                 aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
-                value={body} onChange={(e) => setBody(e.target.value)} />
+                value={body} onChange={(e) => { setBody(e.target.value); failures.clear("body"); }} id={fieldId}
+                aria-invalid={!!failures.errors.body || undefined} aria-describedby={problem ? `${fieldId}-error` : undefined} />
       {emoji.list}
       {/* E57-S07: one row on phones too: the paperclip, the topic taking what's left, the count and Post */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-start gap-2">
           <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" picturesOnly max={MAX_IMAGES} compact
-                       onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
+                       onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); failures.clear("mediaIds"); }} />
           {!replyTo && !topicId && !quoteOf && (
-            <ChoiceSelect aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic} onValueChange={setChosenTopic}
+            <ChoiceSelect id={`${fieldId}-topic`} aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic}
+                          onValueChange={(next) => { setChosenTopic(next); failures.clear("topicId"); }}
+                          aria-invalid={!!failures.errors.topicId || undefined} aria-describedby={failures.errors.topicId ? `${fieldId}-error` : undefined}
                           className="min-w-0 flex-1 sm:max-w-48 sm:flex-none" options={(topics ?? []).map((t) => ({ value: t.id ?? "", label: t.name ?? "" }))} />
           )}
         </div>
@@ -82,6 +99,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
           </Button>
         </div>
       </div>
+      {problem && <p id={`${fieldId}-error`} className="text-xs font-medium text-destructive-ink">{problem}</p>}
       {/* CO-2 / CF2-1 (#1209): the rules stay in reach after the first-post sheet; not under every reply */}
       {!replyTo && (
         <p className="text-xs text-muted-foreground">

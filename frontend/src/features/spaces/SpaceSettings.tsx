@@ -1,4 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon, LockIcon, PlusIcon } from "lucide-react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { announce } from "@/shared/lib/announce";
 import { useEffect, useState } from "react";
 import { useOutletContext, useSearchParams } from "@/shared/navigation";
@@ -14,7 +15,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { Field, FieldLabel } from "@/shared/ui/field";
+import { Field, FieldError, FieldLabel } from "@/shared/ui/field";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { AccessRuleEditor, audienceSentence } from "./AccessRuleEditor";
@@ -290,13 +291,20 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
     });
   }
 
+  // #1704: what the server refuses is said at its field
+  const failures = useFieldFailures({
+    words: { name: { required: "Give the space a name.", tooLong: "Use at most 60 characters." }, description: { tooLong: "Use at most 500 characters." } },
+    ids: { name: "space-name", description: "space-description" },
+  });
+  const nameError = tried && !name.trim() ? "Give the space a name." : failures.errors.name;
+
   function commit() {
     save.mutate({ spaceId: space?.id, name: name.trim(), description: description.trim(), readRule: read, writeRule: write }, {
       onSuccess: () => {
         toast.success(space ? `${isolate(name.trim())} saved.` : `${isolate(name.trim())} created.`);
         onClose();
       },
-      onError: (error) => toastError(error, "save the space"),
+      onError: (error) => { if (!failures.show(error)) toastError(error, "save the space"); },
     });
   }
 
@@ -309,13 +317,14 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="space-name">Name</FieldLabel>
-          <Input id="space-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Board room"
-                 aria-invalid={(tried && !name.trim()) || undefined} aria-describedby={tried && !name.trim() ? "space-name-error" : undefined} />
-          {tried && !name.trim() && <p id="space-name-error" className="text-xs font-medium text-destructive-ink">Give the space a name.</p>}
+          <Input id="space-name" maxLength={60} value={name} onChange={(e) => { setName(e.target.value); failures.clear("name"); }} placeholder="Board room"
+                 aria-invalid={!!nameError || undefined} aria-describedby={nameError ? "space-name-error" : undefined} />
+          {nameError && <p id="space-name-error" className="text-xs font-medium text-destructive-ink">{nameError}</p>}
         </Field>
         <Field>
           <FieldLabel htmlFor="space-description">Description (optional)</FieldLabel>
-          <Input id="space-description" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <Input id="space-description" maxLength={500} value={description} onChange={(e) => { setDescription(e.target.value); failures.clear("description"); }} />
+          {failures.errors.description && <FieldError>{failures.errors.description}</FieldError>}
         </Field>
         <AccessRuleEditor clubId={clubId} read={read} write={write} onChange={(r, w) => { setRead(r); setWrite(w); }} />
         {tried && emptyGroups && <p role="alert" className="text-xs font-medium text-destructive-ink">Choose at least one group.</p>}
@@ -342,6 +351,10 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
 function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; channel: Channel; onClose: () => void }) {
   const update = useUpdateChannel(clubId);
   const [name, setName] = useState(channel.name ?? "");
+  const failures = useFieldFailures({                                // #1704
+    words: { name: { required: "Give the channel a name.", tooLong: "Use at most 60 characters." } },
+    ids: { name: "channel-name" },
+  });
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
@@ -351,12 +364,13 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="channel-name">Name</FieldLabel>
-          <Input id="channel-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input id="channel-name" maxLength={60} value={name} onChange={(e) => { setName(e.target.value); failures.clear("name"); }} />
+          {failures.errors.name && <FieldError>{failures.errors.name}</FieldError>}
         </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!name.trim() || update.isPending}
-                  onClick={() => update.mutate({ channelId: channel.id ?? "", name: name.trim() }, { onSuccess: onClose, onError: (e) => toastError(e, "rename the channel") })}>
+                  onClick={() => update.mutate({ channelId: channel.id ?? "", name: name.trim() }, { onSuccess: onClose, onError: (e) => { if (!failures.show(e)) toastError(e, "rename the channel"); } })}>
             Rename
           </Button>
         </DialogFooter>

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { PostComposer } from "./PostComposer";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
@@ -52,5 +53,17 @@ describe("PostComposer", () => {
 
     expect(postButton().textContent).toBe("Uploading…");
     expect(postButton().disabled).toBe(true);
+  });
+
+  it("says a post the server finds too long under the box, keeping the text (#1704)", async () => {
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(400, { status: 400, code: "VALIDATION_FAILED",
+      errors: [{ field: "body", message: "size must be between 0 and 20000" }] } as never));
+    renderComposer();
+    const box = screen.getByRole("textbox", { name: "Write a post" }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "A long post" } });
+    fireEvent.click(postButton());
+    expect(await screen.findByText("Use at most 20,000 characters.")).toBeTruthy();
+    expect(box.value).toBe("A long post");
+    expect(box.getAttribute("aria-invalid")).toBe("true");
   });
 });

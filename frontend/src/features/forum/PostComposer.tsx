@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { MediaPicker } from "@/features/media";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
@@ -20,6 +21,13 @@ export function PostComposer({ channelId }: { channelId: string }) {
   const [pickerKey, setPickerKey] = useState(0);       // a new key empties the picker after publishing
 
   const empty = !body.trim() && mediaIds.length === 0;
+  // #1704: what the server refuses (empty, too long) is said under the box, keeping the text
+  const fieldId = useId();
+  const failures = useFieldFailures({
+    words: { body: { required: "Write something or attach a file.", tooLong: "Use at most 20,000 characters." } },
+    codes: { EMPTY_POST: ["body", "Write something or attach a file."] },
+    ids: { body: fieldId },
+  });
 
   function publish() {
     create.mutate({ body, mediaIds, draft: `post.${channelId}` }, {
@@ -28,7 +36,7 @@ export function PostComposer({ channelId }: { channelId: string }) {
         setMediaIds([]);
         setPickerKey((k) => k + 1);
       },
-      onError: (error) => toastError(error, "post"),
+      onError: (error) => { if (!failures.show(error)) toastError(error, "post"); },
     });
   }
 
@@ -42,9 +50,13 @@ export function PostComposer({ channelId }: { channelId: string }) {
           placeholder="Share something with the club… (Markdown works)"
           rows={3}
           value={body}
-          onChange={(event) => setBody(event.target.value)}
+          onChange={(event) => { setBody(event.target.value); failures.clear("body"); }}
+          id={fieldId}
+          aria-invalid={!!failures.errors.body || undefined}
+          aria-describedby={failures.errors.body ? `${fieldId}-error` : undefined}
         />
         {emoji.list}
+        {failures.errors.body && <p id={`${fieldId}-error`} className="text-xs font-medium text-destructive-ink">{failures.errors.body}</p>}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <MediaPicker
             key={pickerKey}

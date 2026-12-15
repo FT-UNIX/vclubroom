@@ -13,7 +13,8 @@ import { AUDIT_REASON, ConfirmDialog, REASON_MISSING } from "@/shared/ui/Confirm
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
-import { Field, FieldLabel } from "@/shared/ui/field";
+import { Field, FieldError, FieldLabel } from "@/shared/ui/field";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -249,6 +250,24 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [fortyTwo, setFortyTwo] = useState("");
   const [label, setLabel] = useState<"GUEST" | "PARTNER">("GUEST");
+  // #1704: the server's field errors at their inputs, in these words (TO REVIEW where the issue gives none)
+  const failures = useFieldFailures({
+    words: {
+      username: { required: "Enter a Clubroom name.", tooLong: "Use at most 30 characters." },
+      displayName: { required: "Enter their name.", tooLong: "Use at most 100 characters." },
+      email: { invalid: "Enter an email address, like ana@example.com.", tooLong: "Use at most 320 characters." },
+      temporaryPassword: { tooLong: "Use at most 128 characters." },
+      expectedFortyTwoLogin: { tooLong: "Use at most 64 characters." },
+    },
+    codes: {
+      INVALID_LOGIN: ["username", "Use 3 to 30 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit."],
+      LOGIN_TAKEN: ["username", "Someone already has this Clubroom name. Choose another."],
+      INVALID_FORTY_TWO_LOGIN: ["expectedFortyTwoLogin", "Use their 42 login: lowercase letters, digits and dashes."],
+      FORTY_TWO_LINKED_ELSEWHERE: ["expectedFortyTwoLogin", "Another account is already linked to this 42 login."],
+      FORTY_TWO_ALREADY_EXPECTED: ["expectedFortyTwoLogin", "Another account is already prepared for this 42 login."],
+    },
+    ids: { username: "new-username", displayName: "new-display-name", email: "new-email", temporaryPassword: "new-password", expectedFortyTwoLogin: "new-forty-two" },
+  });
 
   function onCreate() {
     const missing = { username: !username.trim(), displayName: !displayName.trim(), password: password.length < 10 };
@@ -270,7 +289,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         toast.success(`${isolate(user.displayName)} can now log in as ${isolate(user.login)}.`);
         onClose();
       },
-      onError: (error) => toastError(error, "create the account"),
+      onError: (error) => { if (!failures.show(error)) toastError(error, "create the account"); },
     });
   }
 
@@ -283,23 +302,28 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="new-username">Clubroom name</FieldLabel>
-          <Input id="new-username" aria-invalid={(tried && !username.trim()) || undefined} aria-describedby={tried && !username.trim() ? "new-username-error" : undefined} maxLength={30} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva" />
+          <Input id="new-username" aria-invalid={(tried && !username.trim()) || undefined} aria-describedby={tried && !username.trim() ? "new-username-error" : undefined} maxLength={30} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(e) => { setUsername(e.target.value.toLowerCase()); failures.clear("username"); }} placeholder="jose.silva" />
           {tried && !username.trim() && <p id="new-username-error" className="text-xs font-medium text-destructive-ink">Enter a Clubroom name.</p>}
+          {username.trim() && failures.errors.username && <FieldError>{failures.errors.username}</FieldError>}
         </Field>
         <Field>
           <FieldLabel htmlFor="new-display-name">Name</FieldLabel>
-          <Input id="new-display-name" maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)}
+          <Input id="new-display-name" maxLength={100} value={displayName} onChange={(e) => { setDisplayName(e.target.value); failures.clear("displayName"); }}
                  aria-invalid={(tried && !displayName.trim()) || undefined} aria-describedby={tried && !displayName.trim() ? "new-display-name-error" : undefined} />
           {tried && !displayName.trim() && <p id="new-display-name-error" className="text-xs font-medium text-destructive-ink">Enter their name.</p>}
+          {displayName.trim() && failures.errors.displayName && <FieldError>{failures.errors.displayName}</FieldError>}
         </Field>
         <Field>
           <FieldLabel htmlFor="new-email">Email (optional; needed to reset their password and get emails)</FieldLabel>
-          <Input id="new-email" type="email" maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input id="new-email" type="email" maxLength={320} value={email} onChange={(e) => { setEmail(e.target.value); failures.clear("email"); }} />
+          {failures.errors.email && <FieldError>{failures.errors.email}</FieldError>}
         </Field>
-        <PasswordField id="new-password" value={password} onChange={setPassword} error={tried && password.length < 10 ? "Use at least 10 characters." : null} />
+        <PasswordField id="new-password" value={password} onChange={(next) => { setPassword(next); failures.clear("temporaryPassword"); }}
+                       error={tried && password.length < 10 ? "Use at least 10 characters." : failures.errors.temporaryPassword ?? null} />
         <Field>
           <FieldLabel htmlFor="new-forty-two">Their 42 login (optional)</FieldLabel>
-          <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => setFortyTwo(e.target.value.toLowerCase())} placeholder="jsilva" />
+          <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => { setFortyTwo(e.target.value.toLowerCase()); failures.clear("expectedFortyTwoLogin"); }} placeholder="jsilva" />
+          {failures.errors.expectedFortyTwoLogin && <FieldError>{failures.errors.expectedFortyTwoLogin}</FieldError>}
           <p className="text-xs text-muted-foreground">When they first log in with 42 as that login, they land in this account, with everything you set up.</p>
         </Field>
         <Field>
