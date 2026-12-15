@@ -148,7 +148,8 @@ impl Gateway {
         self.registry().len()
     }
 
-    /// Bytes queued for this process's sockets and not sent yet ([`SEND_BUFFER`] is per socket).
+    /// Bytes queued for this process's sockets and not sent yet ([`SEND_BUFFER`] is per socket); for tests.
+    #[doc(hidden)]
     #[must_use]
     pub fn queued_bytes(&self) -> usize {
         let registry = self.registry();

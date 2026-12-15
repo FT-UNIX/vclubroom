@@ -637,7 +637,8 @@ async fn a_send_that_waits_10_seconds_closes_the_socket() {
     let stuck = stuck.expect("the buffers fill");
     assert!(w.gateway.queued_bytes() < 128 * 1024, "far under the budget: only the time limit can close it");
     while w.gateway.open_connections() > 0 {
-        assert!(stuck.elapsed() < Duration::from_millis(11_500), "closed by the 10 s send limit");
+        // the send limit counts from the send's start (just before `stuck`), then the last close waits its full 1 s
+        assert!(stuck.elapsed() < Duration::from_millis(12_500), "closed by the 10 s send limit + 1 s close wait");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(stuck.elapsed() > Duration::from_secs(8), "not before the limit: {:?}", stuck.elapsed());
