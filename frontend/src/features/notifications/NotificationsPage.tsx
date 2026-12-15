@@ -47,7 +47,9 @@ export function NotificationsPage() {
                           options={[{ value: "all", label: "All" }, { value: "unread", label: unread > 0 ? `Unread (${unread})` : "Unread" }]} />
         {/* #712: only while something is unread; a live notification brings it back with the count */}
         {unread > 0 && (
-          <Button variant="outline" size="sm" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate(undefined, { onError: (e) => toastError(e, "mark them read") })}>
+          // NF-3 (PT-30): busy, not disabled, so focus stays on it; a press while it works does nothing
+          <Button variant="outline" size="sm" busy={markAllRead.isPending}
+                  onClick={() => { if (!markAllRead.isPending) markAllRead.mutate(undefined, { onError: (e) => toastError(e, "mark them read") }); }}>
             Mark all as read
           </Button>
         )}
@@ -57,8 +59,9 @@ export function NotificationsPage() {
       ) : isError && !data ? (
         <ErrorState what="your notifications" onRetry={refetch} retrying={isRefetching} />
       ) : notifications.length === 0 ? (
-        <EmptyState pose="nap" title={unreadOnly ? "All caught up" : "No notifications yet"}
-          description="Club decisions, new posts and comments, and events show up here." />
+        // NF-2 (first-run.md)
+        <EmptyState pose="nap" title={unreadOnly ? "All caught up." : "No notifications yet."}
+          description={unreadOnly ? undefined : "Messages, mentions, friend requests, club decisions, posts, comments and events show up here."} />
       ) : (
         <ul className="divide-y rounded-xl border">
           {notifications.map((notification) => (

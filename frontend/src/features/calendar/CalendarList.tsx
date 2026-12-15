@@ -79,7 +79,7 @@ function Row({ row, showClub }: { row: Row; showClub: boolean }) {
             className={cn("my-2 w-[3px] shrink-0 rounded-full", row.clubId ? "bg-(--club-hue-light) dark:bg-(--club-hue-dark)" : "bg-muted-foreground/50")} />
       <span className="min-w-0 flex-1 self-center py-2">
         <span className="block font-mono text-xs tabular-nums text-muted-foreground min-[25rem]:hidden">{row.time}</span>
-        <span className={cn("block truncate text-[0.9375rem] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
+        <span className={cn("line-clamp-2 break-words text-[0.9375rem] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
         {second && <span className="block truncate text-[0.8125rem] text-muted-foreground">{second}</span>}
       </span>
       {(row.cancelled || row.rsvp) && (

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE support.tracker_cursor SET read_until = $1, last_error = NULL WHERE id = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "57bfc5510fb8317eb1e1fc77722853766124e009589aae0e84b4eb437958bdeb"
+}

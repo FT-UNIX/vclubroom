@@ -149,12 +149,13 @@ fn preferences_change_by_type_and_by_area_and_security_alerts_are_not_offered() 
 
 #[test]
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
-fn emails_go_out_as_club_news_or_from_support() {
+fn emails_go_out_as_club_news_or_about_a_request() {
     run(async {
         if SETTINGS.mailpit.is_none() {
             return;
         }
-        // Support: an email-only notice about my own ticket, from support's address.
+        // Support: an email-only receipt for my own request, from Clubroom as every email, its subject the bare title
+        // (HR-8, #598 F2).
         let reporter = person("nsu").await;
         reporter
             .browser
@@ -164,14 +165,19 @@ fn emails_go_out_as_club_news_or_from_support() {
             )
             .await
             .status(201);
-        let mails = emails_to(&email_of(&reporter), |s| s.starts_with("[Clubroom Support] ")).await;
+        let receipt = |s: &str| s.starts_with("[Clubroom] We got your request T-"); // AO-5
+        let mails = emails_to(&email_of(&reporter), receipt).await;
         let support = mails
             .iter()
-            .find(|(subject, ..)| subject.starts_with("[Clubroom Support] "))
+            .find(|(subject, ..)| receipt(subject))
             .unwrap_or_else(|| panic!("a support email; got {mails:?}"));
-        assert!(support.0.ends_with("received: Harness question"), "{support:?}");
-        assert!(support.1.contains("support@"), "from support's address: {support:?}");
-        assert!(support.2.starts_with("Clubroom Support\n"), "{support:?}");
+        assert!(!support.1.contains("support@"), "from Clubroom's address: {support:?}");
+        assert!(
+            support.2.starts_with(
+                "We got your request \"Harness question\". We'll tell you here and in Clubroom when the team answers.\n"
+            ),
+            "{support:?}"
+        );
         assert!(
             support.2.contains("\n--\nReplies to this email aren't read. Answer on the request page: "),
             "{support:?}"

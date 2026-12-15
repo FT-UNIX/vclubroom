@@ -4,7 +4,7 @@ import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "./hitArea";
 import { Button } from "./button";
 import type { ReactionPicker as EagerPicker } from "./ReactionPicker";
-import { isStaleCodeError, noteStaleCode } from "@/shared/lib/appUpdate";
+import { noteStaleCode, whyLoadFailed } from "@/shared/lib/appUpdate";
 import { EmojiGlyph, isEmojiToken, useCustomEmoji, emojiToken } from "./customEmoji";
 import { announce, reactionLine } from "@/shared/lib/announce";
 
@@ -40,9 +40,12 @@ function LazyPicker({ open, ...props }: PickerProps & { open: boolean }) {
     if (!open || Picker) return;
     let live = true;
     loadPicker().then((loaded) => { if (live) setPicker(() => loaded); }, (error: unknown) => {
-      if (!live) return;
-      if (isStaleCodeError(error)) noteStaleCode();                  // the update bar offers the reload
-      setFailed(typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : "other");
+      // P1699-3: the update bar only when the server's version really changed; the picker's line says the rest
+      void whyLoadFailed(error).then((why) => {
+        if (!live) return;
+        if (why === "stale") noteStaleCode();
+        setFailed(why === "offline" ? "offline" : "other");
+      });
     });
     return () => { live = false; };
   }, [open, Picker, attempt]);

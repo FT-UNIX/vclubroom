@@ -1,8 +1,11 @@
-//! Admin (ARCHITECTURE.md §1): for now the audit log's writing, which moved areas need while Java keeps the console,
-//! support tickets and account merging.
+//! Admin (ARCHITECTURE.md §1): the audit log's writing, which moved areas need, and since #598 F1 its reading and
+//! pruning and Needs you's counts, while Java keeps the rest of the console, support tickets and account merging.
 
 pub mod audit;
+pub mod audit_log;
 pub mod campus_groups;
 pub mod club_owners;
+pub mod leaked_invites;
+pub mod needs_you;
 
 pub use campus_groups::routes;
