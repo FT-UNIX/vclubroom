@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isolate } from "@/shared/lib/bidi";
 import { toast } from "sonner";
 import { Link } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -60,7 +61,7 @@ export function CommunityTopicsPage() {
           e.preventDefault();
           const who = login.trim();
           // CO-7 (#1064): appointing and dismissing say they're done (the person's own notice comes with #1353)
-          moderatorAction.mutate({ appoint: who }, { onSuccess: () => { setLogin(""); toast.success(`@${who} is a Community moderator.`); }, onError });
+          moderatorAction.mutate({ appoint: who }, { onSuccess: () => { setLogin(""); toast.success(`${isolate(`@${who}`)} is a Community moderator.`); }, onError });
         }}>
           <Input aria-label="Login of the new moderator" placeholder="Their login" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={login} onChange={(e) => setLogin(e.target.value)} className="w-48" />
           <Button type="submit" disabled={!login.trim() || moderatorAction.isPending}>Appoint</Button>
@@ -76,7 +77,7 @@ export function CommunityTopicsPage() {
                         onClick={() => {
                           const name = m.person?.displayName ?? m.person?.login ?? "They";   // F1064-3: captured before the row goes
                           moderatorAction.mutate({ dismiss: m.person?.id ?? "" },
-                            { onSuccess: () => toast.success(`${name} ${name === "They" ? "are" : "is"} no longer a Community moderator.`), onError });
+                            { onSuccess: () => toast.success(`${isolate(name)} ${name === "They" ? "are" : "is"} no longer a Community moderator.`), onError });
                         }}>
                   Dismiss
                 </Button>

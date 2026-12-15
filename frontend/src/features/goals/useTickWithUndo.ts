@@ -15,7 +15,7 @@ export function useTickWithUndo() {
     onSuccess: () => {
       if (!done) return;
       celebrate();
-      const message = finish ? `You finished ${isolate(finish.goal ?? "the goal")}!` : title ? `Done: ${title}` : "Done";
+      const message = finish ? `You finished ${isolate(finish.goal ?? "the goal")}!` : title ? `Done: ${isolate(title)}` : "Done";
       toast.success(message, {
         duration: UNDO_MS,
         action: { label: "Undo", onClick: () => tick.mutate({ itemId, done: false }, { onError: (e) => toastError(e, "undo it") }) },

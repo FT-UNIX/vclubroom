@@ -4,13 +4,14 @@ import type { ReactNode } from "react";
 import { OutletProvider } from "@/shared/navigation";
 import { ClubLayout } from "../../../../client/club-layout";
 import { clubFrame, clubOf } from "../../../../server/club";
+import { isolate } from "@/shared/lib/bidi";
 
 type Props = { children: ReactNode; params: Promise<{ slug: string }> };
 
 /** Until the page names itself in the browser (usePageTitle: "Events · Chess Club · Clubroom"), the club's name. */
 export async function generateMetadata({ params }: Pick<Props, "params">): Promise<Metadata> {
   const club = await clubOf((await params).slug);
-  return { title: club?.name ? `${club.name} · Clubroom` : "Club · Clubroom" };
+  return { title: club?.name ? `${isolate(club.name)} · Clubroom` : "Club · Clubroom" };
 }
 
 /**
