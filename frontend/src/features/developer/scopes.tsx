@@ -69,6 +69,14 @@ export const EXPIRY_CHOICES = [
   { id: "date", label: "A date" },
 ] as const;
 
+/** DC-1 (developer-experience.md:42, P1140-1): what a new token's fields say when something's missing. One set. */
+export const TOKEN_FIELD_WORDS = {
+  name: "Give the token a name.",
+  scopes: "Tick at least one scope.",
+  dateTooSoon: "Pick a date from tomorrow on.",
+  dateTooLate: "Pick a date within a year.",
+} as const;
+
 /** The latest day a token can be made to last to (#1140): a year from today. */
 export function lastExpiryDay(now = new Date()): string {
   const day = new Date(now);

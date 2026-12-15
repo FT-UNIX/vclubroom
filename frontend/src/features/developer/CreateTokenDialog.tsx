@@ -6,7 +6,7 @@ import {
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { type CreatedToken, useCreateToken } from "./api";
-import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt, lastExpiryDay } from "./scopes";
+import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt, lastExpiryDay, TOKEN_FIELD_WORDS } from "./scopes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { toastError } from "@/shared/ui/toastError";
@@ -34,10 +34,10 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
   // #1702 (PT-30): Create token stays pressable; what's missing is said at its field once pressed
   const [tried, setTried] = useState(false);
   const problems = {
-    // DT-1 (#1140): the words at each field
-    name: !name.trim() ? "Give the token a name, like My Discord bot." : null,
-    scopes: scopes.size === 0 ? "Pick at least one scope." : null,
-    date: expiry !== "date" ? null : !(date >= tomorrow) ? "Pick a date from tomorrow." : date > latest ? "Pick a date within a year." : null,
+    // DT-1 (#1140), DC-1: the words at each field
+    name: !name.trim() ? TOKEN_FIELD_WORDS.name : null,
+    scopes: scopes.size === 0 ? TOKEN_FIELD_WORDS.scopes : null,
+    date: expiry !== "date" ? null : !(date >= tomorrow) ? TOKEN_FIELD_WORDS.dateTooSoon : date > latest ? TOKEN_FIELD_WORDS.dateTooLate : null,
   };
   // PT-33 (#1638): what was filled in isn't dropped without asking
   const [opened] = useState(() => ({ name, scopes: [...scopes].sort(), expiry, date }));
@@ -87,7 +87,7 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
           {resumed && <p role="status" className="text-sm">{resumed.note}</p>}
           <Field>
             <FieldLabel htmlFor="token-name">Name</FieldLabel>
-            <Input id="token-name" maxLength={80} value={name} placeholder="What uses it, e.g. My Discord bot"
+            <Input id="token-name" maxLength={80} value={name} placeholder="What uses it, like My Discord bot"
                    aria-invalid={(tried && !!problems.name) || undefined} aria-describedby={tried && problems.name ? "token-name-error" : undefined}
                    onChange={(e) => setName(e.target.value)} />
             {tried && problems.name && <p id="token-name-error" className="text-xs font-medium text-destructive-ink">{problems.name}</p>}

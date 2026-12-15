@@ -50,8 +50,9 @@ describe("TokensPanel", () => {
     const dialog = await screen.findByRole("dialog");
     const create = within(dialog).getByRole("button", { name: "Create token" }) as HTMLButtonElement;
     fireEvent.click(create);                                                          // #1702: says what's missing at the fields
-    expect(within(dialog).getByText("Give the token a name, like My Discord bot.")).toBeTruthy();   // DT-1
-    expect(within(dialog).getByText("Pick at least one scope.")).toBeTruthy();
+    expect(within(dialog).getByText("Give the token a name.")).toBeTruthy();                    // DC-1 (P1140-1)
+    expect(within(dialog).getByText("Tick at least one scope.")).toBeTruthy();
+    expect(within(dialog).getByPlaceholderText("What uses it, like My Discord bot")).toBeTruthy();
     expect(within(dialog).queryByRole("radio", { name: "Never" })).toBeNull();                  // #1140: tokens expire
     expect(within(dialog).getByRole("radio", { name: "30 days" }).getAttribute("aria-checked")).toBe("true");
 
