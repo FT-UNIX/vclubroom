@@ -165,7 +165,7 @@ async fn raise_probe(pool: &PgPool, probe: &crate::events::Probe) -> Result<(), 
 }
 
 async fn not_found(uri: Uri) -> ApiProblem {
-    ApiProblem::from(Problem::new(404, "NOT_FOUND", "No such resource.").with_instance(uri.path()))
+    ApiProblem::from(Problem::new(404, "NOT_FOUND", "This isn't available.").with_instance(uri.path()))
 }
 
 async fn method_not_allowed(uri: Uri) -> ApiProblem {

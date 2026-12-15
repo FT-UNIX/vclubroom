@@ -39,11 +39,13 @@ impl Refusal {
     #[must_use]
     pub fn problem(&self) -> Problem {
         let (status, code, detail): (u16, &str, String) = match self {
-            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found".into()),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available.".into()),
             Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", format!("This club is {status} and is read-only.")),
-            Self::PermissionDenied => (403, "PERMISSION_DENIED", "Missing club permission SPACE_MANAGE.".into()),
-            Self::SpaceNotFound => (404, "SPACE_NOT_FOUND", "Space not found".into()),
-            Self::ChannelNotFound => (404, "CHANNEL_NOT_FOUND", "Channel not found".into()),
+            Self::PermissionDenied => {
+                (403, "PERMISSION_DENIED", "You need the club's Manage spaces permission (SPACE_MANAGE).".into())
+            }
+            Self::SpaceNotFound => (404, "SPACE_NOT_FOUND", "This space isn't available.".into()),
+            Self::ChannelNotFound => (404, "CHANNEL_NOT_FOUND", "This channel isn't available.".into()),
             Self::SpaceReadDenied => {
                 (403, "SPACE_READ_DENIED", "You don't have access to this space. Ask an owner if you need it.".into())
             }

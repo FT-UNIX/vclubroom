@@ -2,7 +2,7 @@
 //! `TEST_DATABASE_URL`. The database is shared, so the queues are read for this test's own reports only.
 
 use clubs::Actor;
-use moderation::reports::{self, Error, Files, New, Refusal};
+use moderation::reports::{self, Error, Files, New, Refusal, words};
 use platform::db::PgPool;
 use platform::storage::PublicFiles;
 use serde_json::Value;
@@ -17,6 +17,8 @@ struct World {
     owner: Uuid,
     ana: Uuid,
     bob: Uuid,
+    carl: Uuid,
+    dan: Uuid,
     admin: Uuid,
 }
 
@@ -35,13 +37,15 @@ async fn world(tag: &str) -> Option<World> {
     let owner = identity::test_person(&pool, &format!("{tag}own"), None).await;
     let ana = identity::test_person(&pool, &format!("{tag}ana"), None).await;
     let bob = identity::test_person(&pool, &format!("{tag}bob"), None).await;
+    let carl = identity::test_person(&pool, &format!("{tag}carl"), None).await;
+    let dan = identity::test_person(&pool, &format!("{tag}dan"), None).await;
     let admin = identity::test_person(&pool, &format!("{tag}adm"), None).await;
     sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
         .bind(admin)
         .execute(&pool)
         .await
         .unwrap();
-    let club = clubs::testing::club(&pool, owner, &[ana, bob]).await;
+    let club = clubs::testing::club(&pool, owner, &[ana, bob, carl, dan]).await;
     let space = clubs::testing::space(&pool, club, "CLUB_MEMBERS", &[]).await;
     let channel = Uuid::now_v7();
     sqlx::query(
@@ -52,7 +56,18 @@ async fn world(tag: &str) -> Option<World> {
     .execute(&pool)
     .await
     .unwrap();
-    Some(World { pool, files: PublicFiles::new("https://club.invalid/"), club, channel, owner, ana, bob, admin })
+    Some(World {
+        pool,
+        files: PublicFiles::new("https://club.invalid/"),
+        club,
+        channel,
+        owner,
+        ana,
+        bob,
+        carl,
+        dan,
+        admin,
+    })
 }
 
 async fn post(w: &World, author: Uuid, title: &str, body: &str) -> Uuid {
@@ -94,15 +109,33 @@ fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
     }
 }
 
-/// The notices asked under this dedup key: each request's draft and recipients.
+/// The notices asked under this dedup key, oldest first: each request's draft and recipients (new or said again).
+/// Staff notices' keys end in their round (`:<oldest open report>`); this takes every round's.
 async fn notices(pool: &PgPool, key: &str) -> Vec<Value> {
     sqlx::query_scalar::<_, Value>(
-        "SELECT payload FROM outbox.messages WHERE kind = 'notify.requested' AND payload->'draft'->>'dedupKey' = $1",
+        "SELECT payload FROM outbox.messages WHERE kind IN ('notify.requested', 'notify.rewrite')
+           AND (payload->'draft'->>'dedupKey' = $1 OR payload->'draft'->>'dedupKey' LIKE $1 || ':%') ORDER BY id",
     )
     .bind(key)
     .fetch_all(pool)
     .await
     .unwrap()
+}
+
+/// A person as notices name them.
+async fn name(pool: &PgPool, person: Uuid) -> String {
+    words::who(identity::summaries(&mut *pool.acquire().await.unwrap(), &[person]).await.unwrap().get(&person))
+}
+
+fn late<T: std::fmt::Debug>(r: Result<T, Error>) -> (String, String) {
+    match r {
+        Err(Error::Late(p)) => (p.code, p.detail.unwrap_or_default()),
+        other => panic!("expected a worded refusal, got {other:?}"),
+    }
+}
+
+async fn slug(w: &World) -> String {
+    sqlx::query_scalar("SELECT slug FROM club.clubs WHERE id = $1").bind(w.club).fetch_one(&w.pool).await.unwrap()
 }
 
 fn recipients(notice: &Value) -> Vec<Uuid> {
@@ -140,10 +173,13 @@ async fn a_post_report_reaches_the_clubs_moderators_with_a_copy_of_the_post() {
     let report = file(&w, member(w.bob), &with_details).await.unwrap();
     assert_eq!(refused(file(&w, member(w.bob), &new("POST", &id, "OTHER")).await), Refusal::AlreadyReported);
 
-    let told = notices(&w.pool, &format!("REPORT_RECEIVED:{report}")).await;
+    // #1125: one notice per reported thing, opening the queue on this report (NM-3)
+    let told = notices(&w.pool, &format!("REPORT_RECEIVED:POST:{post}")).await;
     assert_eq!(told.len(), 1);
-    assert_eq!(told[0]["draft"]["title"], "New report in Space Club".replace("Space Club", &club_name(&w).await));
+    assert_eq!(told[0]["draft"]["title"], format!("New report in {}", club_name(&w).await));
     assert_eq!(told[0]["draft"]["type"], "REPORT_RECEIVED");
+    assert_eq!(told[0]["draft"]["body"], format!("Spam · post by {} · “ads”", name(&w.pool, w.ana).await));
+    assert_eq!(told[0]["draft"]["link"], format!("/c/{}/settings/reports?report={report}", slug(&w).await));
     assert_eq!(recipients(&told[0]), [w.owner], "the moderators, never the reported person");
 
     let mut conn = w.pool.acquire().await.unwrap();
@@ -176,10 +212,16 @@ async fn a_post_report_reaches_the_clubs_moderators_with_a_copy_of_the_post() {
     assert_eq!(refused(decide(&w, member(w.bob), report, "DISMISSED").await), Refusal::PermissionDenied);
     assert_eq!(refused(decide(&w, member(w.owner), report, "LATER").await), Refusal::OutcomeInvalid);
     decide(&w, member(w.owner), report, "ACTIONED").await.unwrap();
-    assert_eq!(refused(decide(&w, member(w.owner), report, "DISMISSED").await), Refusal::AlreadyHandled);
+    // #1125 (AM-1): who got there first, never "Someone"
+    assert_eq!(
+        late(decide(&w, member(w.owner), report, "DISMISSED").await),
+        ("REPORT_ALREADY_HANDLED".to_owned(), format!("{} already handled this.", name(&w.pool, w.owner).await))
+    );
     let told = notices(&w.pool, &format!("REPORT_HANDLED:{report}")).await;
     assert_eq!((told.len(), recipients(&told[0])), (1, vec![w.bob]));
-    assert_eq!(told[0]["draft"]["title"], "Your report was handled");
+    assert_eq!(told[0]["draft"]["title"], "We took action on your report");
+    assert_eq!(told[0]["draft"]["body"], format!("About a post in {}. Thanks for telling us.", club_name(&w).await));
+    assert_eq!(told[0]["draft"]["link"], Value::Null, "B1330-1: the post was removed, so no link");
 }
 
 async fn club_name(w: &World) -> String {
@@ -205,9 +247,12 @@ async fn moderators_send_a_report_on_to_the_admins_once() {
     };
     assert_eq!(refused(send(member(w.bob)).await), Refusal::PermissionDenied);
     send(member(w.owner)).await.unwrap();
-    assert_eq!(refused(send(member(w.owner)).await), Refusal::AlreadySent);
+    assert_eq!(
+        late(send(member(w.owner)).await),
+        ("REPORT_ALREADY_SENT".to_owned(), format!("{} already sent this to admins.", name(&w.pool, w.owner).await))
+    );
 
-    let told = notices(&w.pool, &format!("REPORT_SENT_TO_ADMINS:{report}")).await;
+    let told = notices(&w.pool, &format!("REPORT_SENT_TO_ADMINS:POST:{post}")).await;
     assert_eq!(told.len(), 1);
     assert_eq!(told[0]["draft"]["title"], format!("Report from {} needs an admin", club_name(&w).await));
     assert_eq!(told[0]["draft"]["body"], "A moderator sent it to admins.");
@@ -219,8 +264,14 @@ async fn moderators_send_a_report_on_to_the_admins_once() {
     assert!(item.report.sent_to_admins);
     assert_eq!(item.reporters, 1);
     drop(conn);
-    // admins decide club reports too
+    // admins decide club reports too; the club's moderators never see an admin's name (AC-9)
     decide(&w, Actor { user: w.admin, admin: true }, report, "DISMISSED").await.unwrap();
+    assert_eq!(
+        late(decide(&w, member(w.owner), report, "ACTIONED").await).1,
+        "A Clubroom admin already dismissed this."
+    );
+    let told = notices(&w.pool, &format!("REPORT_DISMISSED:{report}")).await;
+    assert_eq!((told.len(), told[0]["draft"]["title"].as_str()), (1, Some("We looked at your report")));
 }
 
 /// #1482: an admin's own reported post is for the other admins, never their own queue, as in every other queue.
@@ -260,13 +311,18 @@ async fn people_and_their_pictures_go_to_the_admins() {
     let report = file(&w, member(w.bob), &new("PROFILE_PICTURE", &ana, "INAPPROPRIATE")).await.unwrap();
     let other = file(&w, member(w.owner), &new("PROFILE_PICTURE", &ana, "OTHER")).await.unwrap();
     let person = file(&w, member(w.bob), &new("USER", &ana, "SPAM")).await.unwrap();
-    let told = notices(&w.pool, &format!("REPORT_RECEIVED:{person}")).await;
+    let told = notices(&w.pool, &format!("REPORT_RECEIVED:USER:{ana}")).await;
     assert_eq!(told[0]["draft"]["title"], "New report about a person");
+    assert_eq!(told[0]["draft"]["link"], format!("/admin/reports?report={person}"));
     assert!(recipients(&told[0]).contains(&w.admin) && !recipients(&told[0]).contains(&w.ana));
 
     let mut conn = w.pool.acquire().await.unwrap();
     let queue = reports::admin_queue(&mut conn, w.files(), admin).await.unwrap();
-    let view = queue.iter().find(|v| v.id == report).expect("in the admins' queue");
+    // grouped by thing (MOD-1): the row is the picture's newest report, with both in its group
+    let view = queue
+        .iter()
+        .find(|v| v.group.as_ref().is_some_and(|g| g.report_ids.contains(&report) && g.report_ids.contains(&other)))
+        .expect("in the admins' queue");
     assert_eq!(view.picture_url.as_deref(), Some("https://42.invalid/a.jpg"));
     let login: String = sqlx::query_scalar("SELECT login FROM identity.users WHERE id = $1")
         .bind(w.ana)
@@ -309,7 +365,8 @@ async fn people_and_their_pictures_go_to_the_admins() {
         .await
         .unwrap();
     assert_eq!(statuses, ["ACTIONED", "ACTIONED"], "every open report of that picture");
-    assert_eq!(notices(&w.pool, &format!("REPORT_HANDLED:{other}")).await.len(), 1);
+    let handled = notices(&w.pool, &format!("REPORT_HANDLED:{other}")).await;
+    assert_eq!(handled[0]["draft"]["body"], "About a profile. Thanks for telling us.");
     let picture: Vec<Value> = sqlx::query_scalar(
         "SELECT payload FROM outbox.messages WHERE kind = 'notify.requested'
            AND payload->'draft'->>'type' = 'PROFILE_PICTURE_REMOVED' AND payload->'recipients'->>0 = $1",
@@ -338,4 +395,328 @@ async fn people_and_their_pictures_go_to_the_admins() {
     .await
     .unwrap();
     assert_eq!(logged, 1);
+}
+
+#[tokio::test]
+async fn reports_of_one_thing_are_one_row_decided_together() {
+    let Some(w) = world("rgroup").await else { return };
+    let post = post(&w, w.ana, "Deals", "buy now").await;
+    let id = post.to_string();
+    let mut first = new("POST", &id, "HARASSMENT");
+    first.details = Some("rude".into());
+    let r1 = file(&w, member(w.bob), &first).await.unwrap();
+    let mut second = new("POST", &id, "SPAM");
+    second.details = Some("links".into());
+    let r2 = file(&w, member(w.carl), &second).await.unwrap();
+    let r3 = file(&w, member(w.dan), &new("POST", &id, "SPAM")).await.unwrap();
+
+    // #1125: the moderators' one notice, said again as reports add up
+    let told = notices(&w.pool, &format!("REPORT_RECEIVED:POST:{post}")).await;
+    assert_eq!(told.len(), 3);
+    assert!(told.iter().all(|t| t["draft"]["type"] == "REPORT_RECEIVED"));
+    let club = club_name(&w).await;
+    let last = &told[2]["draft"];
+    assert_eq!(last["title"], format!("3 new reports in {club}"));
+    assert_eq!(
+        last["body"],
+        format!("3 reports · Spam (2), Harassment (1) · post by {}", name(&w.pool, w.ana).await),
+        "grouped, without notes"
+    );
+    assert_eq!(last["link"], format!("/c/{}/settings/reports?report={r3}", slug(&w).await));
+
+    // #1333 (MOD-1): one row, the newest report, with every report of it
+    let mut conn = w.pool.acquire().await.unwrap();
+    let queue = reports::club_queue(&mut conn, w.files(), member(w.owner), w.club).await.unwrap();
+    let rows: Vec<_> = queue.iter().filter(|v| v.target_id == id).collect();
+    assert_eq!(rows.len(), 1, "one row per reported thing");
+    assert_eq!(rows[0].id, r3);
+    let group = rows[0].group.as_ref().expect("its group");
+    assert_eq!(group.report_ids, [r3, r2, r1]);
+    assert_eq!(group.reporters, 3);
+    let reasons: Vec<(&str, usize)> = group.reasons.iter().map(|r| (r.reason.as_str(), r.count)).collect();
+    assert_eq!(reasons, [("SPAM", 2), ("HARASSMENT", 1)]);
+    assert_eq!(group.notes, ["links", "rude"], "newest first");
+    drop(conn);
+
+    // one decision closes them all, and each reporter hears of it, with a link to the post while they can read it
+    // (B1330-1): Dan left the club, so not his
+    let mut conn = w.pool.acquire().await.unwrap();
+    let link = reports::targets::resolve(&mut conn, "POST", &id).await.unwrap().and_then(|t| t.link);
+    drop(conn);
+    assert!(link.is_some(), "a post has its own link");
+    clubs::testing::leave(&w.pool, w.club, w.dan).await;
+    decide(&w, member(w.owner), r1, "DISMISSED").await.unwrap();
+    let statuses: Vec<String> = sqlx::query_scalar("SELECT status FROM report.reports WHERE id = ANY($1)")
+        .bind([r1, r2, r3])
+        .fetch_all(&w.pool)
+        .await
+        .unwrap();
+    assert_eq!(statuses, ["DISMISSED"; 3]);
+    for (report, reporter, sees) in [(r1, w.bob, true), (r2, w.carl, true), (r3, w.dan, false)] {
+        let told = notices(&w.pool, &format!("REPORT_DISMISSED:{report}")).await;
+        assert_eq!((told.len(), recipients(&told[0])), (1, vec![reporter]));
+        let expected = if sees { link.clone().map_or(Value::Null, Value::from) } else { Value::Null };
+        assert_eq!(told[0]["draft"]["link"], expected);
+        assert_eq!(told[0]["draft"]["title"], "We looked at your report");
+        assert_eq!(
+            told[0]["draft"]["body"],
+            format!(
+                "About a post in {club}. We didn't find a rule broken. If it still bothers you, you can block the \
+                 person from their profile."
+            )
+        );
+    }
+    assert_eq!(
+        late(decide(&w, member(w.owner), r3, "ACTIONED").await).1,
+        format!("{} already dismissed this.", name(&w.pool, w.owner).await)
+    );
+
+    // #1333 (MOD-3): reported again within 24 hours, closed on arrival; nobody is asked to look again
+    let again = file(&w, member(w.owner), &new("POST", &id, "SPAM")).await.unwrap();
+    let status: String = sqlx::query_scalar("SELECT status FROM report.reports WHERE id = $1")
+        .bind(again)
+        .fetch_one(&w.pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "DISMISSED");
+    // review SHOULD 4: told the earlier decision, a dismissal
+    assert_eq!(notices(&w.pool, &format!("REPORT_DISMISSED:{again}")).await.len(), 1);
+    assert_eq!(notices(&w.pool, &format!("REPORT_HANDLED:{again}")).await.len(), 0);
+    assert_eq!(notices(&w.pool, &format!("REPORT_RECEIVED:POST:{post}")).await.len(), 3, "no new staff notice");
+}
+
+#[tokio::test]
+async fn a_report_nobody_acts_on_for_2_hours_goes_before_the_admins_once() {
+    let Some(w) = world("rwait").await else { return };
+    let post = post(&w, w.ana, "Old", "news").await;
+    let report = file(&w, member(w.bob), &new("POST", &post.to_string(), "SPAM")).await.unwrap();
+    let now = OffsetDateTime::now_utc();
+    // not yet
+    reports::escalation::escalate_due(&w.pool, now).await.unwrap();
+    let key = format!("REPORT_WAITING:POST:{post}");
+    assert_eq!(notices(&w.pool, &key).await, Vec::<Value>::new(), "not yet");
+
+    sqlx::query("UPDATE report.reports SET created_at = now() - interval '3 hours' WHERE id = $1")
+        .bind(report)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    reports::escalation::escalate_due(&w.pool, now).await.unwrap();
+    reports::escalation::escalate_due(&w.pool, now).await.unwrap();
+    let told = notices(&w.pool, &key).await;
+    assert_eq!(told.len(), 1, "once per thing");
+    let club = club_name(&w).await;
+    assert_eq!(told[0]["draft"]["type"], "REPORT_WAITING");
+    assert_eq!(told[0]["draft"]["title"], format!("A report in {club} is waiting"));
+    assert_eq!(
+        told[0]["draft"]["body"],
+        format!("Spam · post by {}. No one in {club} has acted on it for 2 hours.", name(&w.pool, w.ana).await)
+    );
+    assert_eq!(told[0]["draft"]["link"], format!("/admin/reports?report={report}"));
+    assert!(recipients(&told[0]).contains(&w.admin) && !recipients(&told[0]).contains(&w.ana));
+}
+
+#[tokio::test]
+async fn a_club_with_nobody_to_handle_reports_sends_them_to_the_admins_at_once() {
+    let Some(w) = world("rnone").await else { return };
+    // the owner is the reported author, so nobody else in the club can handle it
+    let post = post(&w, w.owner, "Mine", "post").await;
+    file(&w, member(w.bob), &new("POST", &post.to_string(), "HARASSMENT")).await.unwrap();
+    let told = notices(&w.pool, &format!("REPORT_RECEIVED:POST:{post}")).await;
+    assert_eq!(told.len(), 1);
+    let club = club_name(&w).await;
+    assert_eq!(told[0]["draft"]["title"], format!("New report in {club} for admins"));
+    assert_eq!(
+        told[0]["draft"]["body"],
+        format!(
+            "Harassment · post by {}. {club} has nobody who can handle reports right now.",
+            name(&w.pool, w.owner).await
+        )
+    );
+    assert!(recipients(&told[0]).contains(&w.admin) && !recipients(&told[0]).contains(&w.owner));
+    let escalated: bool = sqlx::query_scalar(
+        "SELECT bool_and(escalated_at IS NOT NULL) FROM report.reports WHERE target_type = 'POST' AND target_id = $1",
+    )
+    .bind(post.to_string())
+    .fetch_one(&w.pool)
+    .await
+    .unwrap();
+    assert!(escalated, "the 2 h escalation has nothing left to do");
+}
+
+/// The outbox's notice requests under this exact key, handed to notify as the worker does: into the inbox.
+async fn deliver(pool: &PgPool, key: &str) {
+    let rows: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT kind, payload FROM outbox.messages WHERE kind IN ('notify.requested', 'notify.rewrite')
+           AND payload->'draft'->>'dedupKey' = $1 ORDER BY id",
+    )
+    .bind(key)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert!(!rows.is_empty(), "something to deliver under {key}");
+    for (kind, payload) in rows {
+        let request: notify::Request = serde_json::from_value(payload).unwrap();
+        let now = OffsetDateTime::now_utc();
+        if kind == "notify.rewrite" {
+            notify::dispatch::handle_rewrite(pool, &request, now).await.unwrap();
+        } else {
+            notify::dispatch::handle(pool, &request, now).await.unwrap();
+        }
+    }
+}
+
+/// (unread, body) of someone's notice under this exact key.
+async fn inbox(pool: &PgPool, who: Uuid, key: &str) -> Option<(bool, Option<String>)> {
+    sqlx::query_as(
+        "SELECT read_at IS NULL, body FROM notification.notifications WHERE recipient_id = $1 AND dedup_key = $2",
+    )
+    .bind(who)
+    .bind(key)
+    .fetch_optional(pool)
+    .await
+    .unwrap()
+}
+
+/// Moves a report's filing (`created`) or its decision back by some hours.
+async fn backdate(w: &World, report: Uuid, created: bool, hours: i32) {
+    let sql = if created {
+        "UPDATE report.reports SET created_at = now() - make_interval(hours => $2) WHERE id = $1"
+    } else {
+        "UPDATE report.reports SET decided_at = now() - make_interval(hours => $2) WHERE id = $1"
+    };
+    sqlx::query(sql).bind(report).bind(hours).execute(&w.pool).await.unwrap();
+}
+
+/// Review MUST 1 and SHOULD 3: once a thing's reports are decided, its next report is a new round, told afresh (the
+/// 2 h escalation reaches the admins unread again); and a request about the settled round that comes late (an outbox
+/// retry) never makes its notice unread again.
+#[tokio::test]
+async fn a_new_round_on_a_settled_thing_is_told_afresh_and_a_late_request_never_reopens_the_old_one() {
+    let Some(w) = world("rround").await else { return };
+    let post = post(&w, w.ana, "Again", "and again").await;
+    let id = post.to_string();
+    let first = file(&w, member(w.bob), &new("POST", &id, "SPAM")).await.unwrap();
+    let received = format!("REPORT_RECEIVED:POST:{id}:{first}");
+    deliver(&w.pool, &received).await;
+    assert_eq!(inbox(&w.pool, w.owner, &received).await.map(|n| n.0), Some(true), "the moderator's, unread");
+    backdate(&w, first, true, 3).await;
+    reports::escalation::escalate_due(&w.pool, OffsetDateTime::now_utc()).await.unwrap();
+    let waiting = format!("REPORT_WAITING:POST:{id}:{first}");
+    deliver(&w.pool, &waiting).await;
+    assert_eq!(inbox(&w.pool, w.admin, &waiting).await.map(|n| n.0), Some(true), "the admins', unread");
+
+    decide(&w, member(w.owner), first, "DISMISSED").await.unwrap();
+    let line = format!("{} already dismissed this.", name(&w.pool, w.owner).await);
+    assert_eq!(inbox(&w.pool, w.admin, &waiting).await, Some((false, Some(line.clone()))), "settled: read");
+    // the filing's request, delivered again late (a retry), leaves the settled notice as it is
+    deliver(&w.pool, &received).await;
+    assert_eq!(inbox(&w.pool, w.owner, &received).await, Some((false, Some(line))), "never unread again");
+
+    // more than a day later it's reported again, and nobody acts on it for 2 hours
+    backdate(&w, first, false, 30).await;
+    let second = file(&w, member(w.carl), &new("POST", &id, "HARASSMENT")).await.unwrap();
+    let status: String = sqlx::query_scalar("SELECT status FROM report.reports WHERE id = $1")
+        .bind(second)
+        .fetch_one(&w.pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "OPEN", "past the 24 h rule");
+    deliver(&w.pool, &format!("REPORT_RECEIVED:POST:{id}:{second}")).await;
+    assert_eq!(
+        inbox(&w.pool, w.owner, &format!("REPORT_RECEIVED:POST:{id}:{second}")).await.map(|n| n.0),
+        Some(true),
+        "the moderator hears of the new round"
+    );
+    backdate(&w, second, true, 3).await;
+    reports::escalation::escalate_due(&w.pool, OffsetDateTime::now_utc()).await.unwrap();
+    let again = format!("REPORT_WAITING:POST:{id}:{second}");
+    deliver(&w.pool, &again).await;
+    assert_eq!(inbox(&w.pool, w.admin, &again).await.map(|n| n.0), Some(true), "the admins, unread, afresh");
+}
+
+/// Review (LOW 6 follow-up): removing a picture closes that picture's reports only. A report about the person's earlier
+/// picture stays open, and so does the admins' notice: it isn't settled while something is still waiting.
+#[tokio::test]
+async fn removing_a_picture_settles_its_notice_only_when_no_report_about_the_person_stays_open() {
+    let Some(w) = world("rpic2").await else { return };
+    let admin = Actor { user: w.admin, admin: true };
+    let ana = w.ana.to_string();
+    sqlx::query("UPDATE identity.users SET ft_avatar_url = 'https://42.invalid/b.jpg', avatar_url = 'https://42.invalid/b.jpg' WHERE id = $1")
+        .bind(w.ana)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let earlier = file(&w, member(w.carl), &new("PROFILE_PICTURE", &ana, "OTHER")).await.unwrap();
+    // it was about the picture before this one
+    sqlx::query(
+        "UPDATE report.reports SET picture_ref = 'earlier', picture_url = 'https://42.invalid/a.jpg' WHERE id = $1",
+    )
+    .bind(earlier)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    let current = file(&w, member(w.bob), &new("PROFILE_PICTURE", &ana, "INAPPROPRIATE")).await.unwrap();
+    let key = format!("REPORT_RECEIVED:PROFILE_PICTURE:{ana}:{earlier}");
+    deliver(&w.pool, &key).await;
+    assert_eq!(inbox(&w.pool, w.admin, &key).await.map(|n| n.0), Some(true));
+
+    let mut tx = w.pool.begin().await.unwrap();
+    reports::remove_picture(&mut tx, admin, current, Some("nudity"), "https://club.invalid", OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let statuses: Vec<String> = sqlx::query_scalar("SELECT status FROM report.reports WHERE id = ANY($1) ORDER BY id")
+        .bind([earlier, current])
+        .fetch_all(&w.pool)
+        .await
+        .unwrap();
+    assert_eq!(statuses, ["OPEN", "ACTIONED"], "only the removed picture's report");
+    assert_eq!(inbox(&w.pool, w.admin, &key).await.map(|n| n.0), Some(true), "still waiting: unread");
+    let settled: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM notification.settled_keys WHERE dedup_key = $1)")
+            .bind(&key)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert!(!settled, "not settled");
+}
+
+/// #1755: a round is named by its oldest open report by filing time, not by id: a Java-era report (a random v4 id,
+/// here past every v7) keeps its round when a Rust report is filed after it, so what was said under it (Send to admins)
+/// is settled when the thing is decided.
+#[tokio::test]
+async fn a_java_era_report_keeps_its_round_when_a_rust_one_follows() {
+    let Some(w) = world("rv4").await else { return };
+    let post = post(&w, w.ana, "Old", "from java").await;
+    let id = post.to_string();
+    let filed = file(&w, member(w.bob), &new("POST", &id, "SPAM")).await.unwrap();
+    let java = Uuid::parse_str("ffffffff-ffff-4fff-bfff-ffffffffffff").unwrap();
+    sqlx::query("UPDATE report.reports SET id = $2, created_at = now() - interval '1 day' WHERE id = $1")
+        .bind(filed)
+        .bind(java)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let mut tx = w.pool.begin().await.unwrap();
+    reports::send_to_admins(&mut tx, member(w.owner), java, OffsetDateTime::now_utc()).await.unwrap();
+    tx.commit().await.unwrap();
+    let sent = format!("REPORT_SENT_TO_ADMINS:POST:{id}:{java}");
+    assert_eq!(notices(&w.pool, &sent).await.len(), 1);
+
+    let rust = file(&w, member(w.carl), &new("POST", &id, "HARASSMENT")).await.unwrap();
+    assert!(rust < java, "a v7 id sorts before this v4 one");
+    let same = notices(&w.pool, &format!("REPORT_RECEIVED:POST:{id}:{java}")).await;
+    let body = format!("2 reports · Spam (1), Harassment (1) · post by {}", name(&w.pool, w.ana).await);
+    assert_eq!(same.last().map(|n| n["draft"]["body"].clone()), Some(Value::String(body)), "said in the same round");
+    assert!(notices(&w.pool, &format!("REPORT_RECEIVED:POST:{id}:{rust}")).await.is_empty(), "no new round");
+
+    decide(&w, Actor { user: w.admin, admin: true }, rust, "DISMISSED").await.unwrap();
+    let settled: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM notification.settled_keys WHERE dedup_key = $1)")
+            .bind(&sent)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert!(settled, "deciding settles what was said under the Java report's round");
 }

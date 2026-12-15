@@ -98,7 +98,7 @@ public class InviteLinkService {
     public void revoke(Actor actor, UUID clubId, UUID linkId) {
         authorization.require(clubId, actor, ClubPermission.MEMBER_APPROVE);
         links.findById(linkId).filter(l -> l.clubId().equals(clubId))
-            .orElseThrow(() -> new NotFoundException("INVITE_LINK_NOT_FOUND", "No such invite link."))
+            .orElseThrow(() -> new NotFoundException("INVITE_LINK_NOT_FOUND", "This invite link isn't available."))
             .revoke(clock.instant());
     }
 

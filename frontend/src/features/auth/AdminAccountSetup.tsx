@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { MISMATCH } from "./newPassword";
+import { FILL_IN, MISMATCH } from "./newPassword";
 import { type FormEvent, useState } from "react";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -84,7 +84,7 @@ export function AdminAccountSetup({ me }: { me: Me }) {
     if (!values.displayName.trim()) found.displayName = WORDS.NAME_BLANK![1];
     if (!looksLikeEmail(values.email.trim())) found.email = WORDS.EMAIL_INVALID![1];
     if (values.newPassword.length < MIN) found.newPassword = WORDS.PASSWORD_TOO_SHORT![1];
-    else if (values.again !== values.newPassword) found.again = MISMATCH;
+    else if (values.again !== values.newPassword) found.again = values.again === "" ? FILL_IN : MISMATCH;
     setErrors(found);
     if (Object.keys(found).length) { focusFirst(found); return; }
     save.mutate();

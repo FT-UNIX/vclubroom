@@ -49,7 +49,7 @@ public class AdminSetupService {
     /** Saves the three at once, then sends the confirm link: whether mail goes out on this install. */
     @Transactional
     public boolean saveAccount(UUID userId, String displayName, String email, String newPassword) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         if (!"ACCOUNT".equals(user.adminSetup())) {
             throw new ConflictException("SETUP_DONE", "This step is done.");
         }

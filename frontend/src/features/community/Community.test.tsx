@@ -72,7 +72,9 @@ describe("CommunityTab (E32-S01)", () => {
     // CF2-1 (#1209): the composer keeps the rules in reach
     expect(screen.getAllByRole("link", { name: "Community rules" })[0]!.getAttribute("href")).toBe("/rules");
     fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "Hello everyone" } });
-    expect((screen.getByRole("button", { name: "Post" }) as HTMLButtonElement).disabled).toBe(true);    // no topic yet
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));                  // IV6-1 (#1384): pressable, says what's missing
+    expect(screen.getByText("Choose a topic.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
     await choose(screen.getByRole("combobox", { name: "Topic" }), "General");
     fireEvent.click(screen.getByRole("button", { name: "Post" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts",
@@ -113,7 +115,8 @@ describe("CommunityTab (E32-S01)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Help" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "x".repeat(501) } });
     expect(screen.getByText("-1")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Post" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    expect(screen.getByText("Use 500 characters or fewer.")).toBeTruthy();
   });
 });
 

@@ -542,10 +542,10 @@ public class ConversationService {
      */
     @Transactional
     public DirectMessageView react(UUID me, long messageId, String emoji, boolean add) {
-        Message message = byId(messageId).orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "Message not found"));
+        Message message = byId(messageId).orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "This message isn't available."));
         requireParticipant(me, message.conversationId());
         if (!readersOf(message).contains(me)) {
-            throw new NotFoundException("MESSAGE_NOT_FOUND", "Message not found");           // from before I joined
+            throw new NotFoundException("MESSAGE_NOT_FOUND", "This message isn't available.");           // from before I joined
         }
         if (message.system() || message.deletedAt() != null) {
             throw new InvalidRequestException("CANNOT_REACT", "You can't react to this message.");
@@ -673,7 +673,7 @@ public class ConversationService {
             select exists (select 1 from conversation.participants where conversation_id = ? and user_id = ? and left_at is null)""",
             Boolean.class, conversationId, me);
         if (!Boolean.TRUE.equals(in)) {
-            throw new NotFoundException("CONVERSATION_NOT_FOUND", "Conversation not found");
+            throw new NotFoundException("CONVERSATION_NOT_FOUND", "This conversation isn't available.");
         }
     }
 
@@ -691,7 +691,7 @@ public class ConversationService {
     }
 
     private Message ownMessage(UUID me, long messageId) {
-        Message message = byId(messageId).orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "Message not found"));
+        Message message = byId(messageId).orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "This message isn't available."));
         requireParticipant(me, message.conversationId());
         if (!message.authorId().equals(me) || message.deletedAt() != null || message.system()) {
             throw new ForbiddenException("NOT_YOUR_MESSAGE", "You can only change your own messages.");

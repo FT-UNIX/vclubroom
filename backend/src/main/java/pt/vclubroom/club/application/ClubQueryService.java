@@ -41,7 +41,7 @@ public class ClubQueryService {
             .orElseGet(() -> clubs.findWithErasBySlug(idOrSlug)
                 .or(() -> clubs.findIdByAlias(idOrSlug).flatMap(clubs::findWithErasById)))      // an old address (E04-S05)
             .filter(c -> c.isVisibleTo(actor.userId(), actor.admin()))
-            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
         return assembler.toDetails(club).withBlocked(guard.isBlocked(club.id(), actor.userId()));
     }
 

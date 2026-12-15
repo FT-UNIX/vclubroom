@@ -50,7 +50,7 @@ pub struct Entry {
 }
 
 fn user_not_found() -> Error {
-    Error::refused(Problem::new(404, "USER_NOT_FOUND", "User not found"))
+    Error::refused(Problem::new(404, "USER_NOT_FOUND", "We couldn't find that person."))
 }
 
 /// As Java stores an instant: whole microseconds.
@@ -311,7 +311,7 @@ pub async fn choose_visibility(conn: &mut PgConnection, me: Uuid, wanted: Option
         return Err(Error::refused(Problem::new(
             400,
             "FOLLOW_VISIBILITY_INVALID",
-            "Choose EVERYONE, FOLLOWED or ONLY_ME.",
+            "Choose who can see who you follow: EVERYONE, FOLLOWED or ONLY_ME.",
         )));
     };
     sqlx::query!(

@@ -1,21 +1,10 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT reporter_id, target_type, target_id, club_id, target_author_id, reason, status, picture_ref,\n                  picture_url, sent_to_admins_at IS NOT NULL AS \"sent_to_admins!\"\n           FROM report.reports WHERE id = $1 FOR UPDATE",
+  "query": "SELECT target_type, target_id, club_id, target_author_id, status, picture_ref, picture_url, decided_by,\n                  sent_to_admins_by\n           FROM report.reports WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "reporter_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "report.reports",
-            "name": "reporter_id"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
         "name": "target_type",
         "type_info": "Varchar",
         "origin": {
@@ -26,7 +15,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 1,
         "name": "target_id",
         "type_info": "Varchar",
         "origin": {
@@ -37,7 +26,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 2,
         "name": "club_id",
         "type_info": "Uuid",
         "origin": {
@@ -48,7 +37,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "target_author_id",
         "type_info": "Uuid",
         "origin": {
@@ -59,18 +48,7 @@
         }
       },
       {
-        "ordinal": 5,
-        "name": "reason",
-        "type_info": "Varchar",
-        "origin": {
-          "Table": {
-            "table": "report.reports",
-            "name": "reason"
-          }
-        }
-      },
-      {
-        "ordinal": 6,
+        "ordinal": 4,
         "name": "status",
         "type_info": "Varchar",
         "origin": {
@@ -81,7 +59,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 5,
         "name": "picture_ref",
         "type_info": "Varchar",
         "origin": {
@@ -92,7 +70,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 6,
         "name": "picture_url",
         "type_info": "Text",
         "origin": {
@@ -103,10 +81,26 @@
         }
       },
       {
-        "ordinal": 9,
-        "name": "sent_to_admins!",
-        "type_info": "Bool",
-        "origin": "Expression"
+        "ordinal": 7,
+        "name": "decided_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "decided_by"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "sent_to_admins_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "sent_to_admins_by"
+          }
+        }
       }
     ],
     "parameters": {
@@ -117,15 +111,14 @@
     "nullable": [
       false,
       false,
-      false,
       true,
-      false,
       false,
       false,
       true,
       true,
-      null
+      true,
+      true
     ]
   },
-  "hash": "44fe535327ad160fa4fe188a04f5761ae4697a1978179f69df556554b49309c0"
+  "hash": "6c5c0676e98d9a5f89daf47a06742497f022768ca8ca2338ab3f5e26fdbcbabd"
 }

@@ -97,7 +97,7 @@ public class TwoFactorService {
      */
     @Transactional
     public TwoFactorSetup startWithProof(UUID userId, String password, Instant signedInAt) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         if (user.passwordHash() != null) {
             passwordCheck.check(user, password);                    // #1331: counts toward the throttle
         } else if (signedInAt == null || signedInAt.isBefore(clock.instant().minus(FRESH_SIGN_IN))) {
@@ -109,7 +109,7 @@ public class TwoFactorService {
     /** A new secret, not on until confirm() gets a code from the app. Starting again replaces an unconfirmed one. */
     @Transactional
     public TwoFactorSetup start(UUID userId) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         Instant now = clock.instant();
         byte[] secret = Totp.newSecret();
         byte[] sealed = cipher.encrypt(userId, secret);                         // TWO_FACTOR_UNAVAILABLE without a key

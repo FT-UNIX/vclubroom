@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useChatAttachments } from "@/features/media";
-import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, type Mentionable, MentionOptions, messageKeys, readDraft, useMentionPicker, writeDraft } from "@/shared/chat";
+import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, type Mentionable, MentionOptions, messageKeys, draftBoxProps, useDraftText, useMentionPicker } from "@/shared/chat";
 import { Textarea } from "@/shared/ui/textarea";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
@@ -32,8 +32,8 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
   /** KA-3: lets the page put focus back in the field. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
-  const [body, setBody] = useState(() => readDraft(draftKey));
-  useEffect(() => writeDraft(draftKey, body), [draftKey, body]);
+  // HY-2 (#1380): the draft is read once hydrated (the server can't read it), not in the first render
+  const [body, setBody, read] = useDraftText(draftKey);
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const mentions = useMentionPicker(people);
   const field = emoji.fieldProps.ref;
@@ -73,6 +73,7 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
         {...emoji.fieldProps}
         aria-label="Write a message"
         data-composer=""
+        {...draftBoxProps(read)}
         aria-describedby={describedBy}
         autoFocus={autoFocus}
         placeholder={placeholder}

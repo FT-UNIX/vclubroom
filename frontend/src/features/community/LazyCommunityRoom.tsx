@@ -56,5 +56,11 @@ export function CommunityRoom(props: Props) {
       </div>
     );
   }
-  return <Loading label="Loading the chat…"><Skeleton className="h-64" /></Loading>;
+  // NS-1 (#1728): while the room's code comes, its frame already has the chat's shape and height (data-chat-frame:
+  // theme.css gives the page the chat layout), so the room arriving, or the server's HTML, moves nothing
+  return (
+    <div data-chat-frame="" className="-ml-[max(1rem,var(--sa-left))] -mr-[max(1rem,var(--sa-right))] flex min-h-0 flex-1 flex-col overflow-hidden bg-card sm:mx-0 sm:rounded-xl sm:border">
+      <Loading label="Loading the chat…"><Skeleton className="m-3 min-h-64 flex-1" /></Loading>
+    </div>
+  );
 }

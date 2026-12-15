@@ -152,7 +152,7 @@ function BasicsStep({ form }: { form: WizardForm }) {
         <FieldError errors={[errors.name]} />
       </Field>
       <Field data-invalid={!!errors.tagline}>
-        <FieldLabel htmlFor="tagline">Tagline</FieldLabel>
+        <FieldLabel htmlFor="tagline">Tagline (optional)</FieldLabel>
         <Input id="tagline" placeholder="Blitz every Friday at 18:00" aria-invalid={!!errors.tagline} {...form.register("tagline")} />
         <FieldDescription>One sentence shown on the club card. Optional.</FieldDescription>
         <FieldError errors={[errors.tagline]} />
@@ -189,14 +189,14 @@ function DescriptionStep({ form }: { form: WizardForm }) {
   return (
     <FieldGroup>
       <Field data-invalid={!!errors.description}>
-        <FieldLabel htmlFor="description">Description</FieldLabel>
+        <FieldLabel htmlFor="description">Description (optional)</FieldLabel>
         <Textarea id="description" rows={8} placeholder="What do you do, when do you meet, who is it for?"
           aria-invalid={!!errors.description} {...form.register("description")} />
         <FieldDescription>Markdown works: **bold**, lists, [links](https://…). Optional.</FieldDescription>
         <FieldError errors={[errors.description]} />
       </Field>
       <Field data-invalid={!!errors.tags}>
-        <FieldLabel htmlFor="tags">Tags</FieldLabel>
+        <FieldLabel htmlFor="tags">Tags (optional)</FieldLabel>
         <Input id="tags" placeholder="chess, board-games, beginners" aria-invalid={!!errors.tags} {...form.register("tags")} />
         <FieldDescription>Up to 10, separated by commas or spaces. They help people find the club.</FieldDescription>
         {tags.length > 0 && <div className="flex flex-wrap gap-1">{tags.map((tag) => <Badge key={tag} variant="secondary">#{tag}</Badge>)}</div>}

@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT target_type, target_id, club_id, (array_agg(target_author_id))[1] AS \"author!\"\n           FROM report.reports\n           WHERE status = 'OPEN' AND (club_id IS NOT NULL OR target_type IN ('COMMUNITY_POST', 'ROOM_MESSAGE'))\n           GROUP BY target_type, target_id, club_id\n           HAVING min(created_at) <= $1 AND bool_and(escalated_at IS NULL) AND bool_and(sent_to_admins_at IS NULL)\n           ORDER BY min(created_at) LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "target_type",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "target_type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "target_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "club_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "club_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "author!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "ce9bc95865fefa764924795c9e73bd51291415740716a2f53f7d7bc6c1607bc4"
+}

@@ -6,7 +6,8 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/figtree";
 @import "@fontsource-variable/martian-mono";
-@import "@fontsource/jersey-10";
+/* Jersey 10 (--font-display) comes with each app: the SPA from @fontsource (main.tsx), the Next app through next/font
+   (web/app/fonts.ts, NS-3), so neither downloads it twice */
 
 /* Night shift design system (E34). Source of truth for values and usage:
    the "Clubroom Night shift" design system, tokens.json. Change values there first. */
@@ -521,4 +522,74 @@ html[data-short]:not([data-keyboard="open"]) {
   border-right-color: transparent;
   border-radius: 9999px;
   animation: busy-spin 0.8s linear infinite;
+}
+
+/*
+ * NS-1 (#1728): a chat in the server's HTML (and the first paint, before React runs its effects) already gets the
+ * full-height frame: the composer at the bottom from the start, not under the header and then jumping down. These
+ * mirror the classes AppLayout and ClubLayout give a chat (useInChatLayout), which take over once React runs; keep
+ * them together.
+ */
+[data-app-frame]:has([data-chat-frame]) {
+  height: var(--vv-height, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+}
+@media (max-height: 32.5rem) {
+  [data-app-frame]:has([data-chat-frame]) { height: auto; min-height: var(--vv-height, 100dvh); overflow: visible; }
+}
+html[data-short] [data-app-frame]:has([data-chat-frame]) {
+  height: auto;
+  min-height: var(--vv-height, 100dvh);
+  overflow: visible;
+}
+[data-app-frame]:has([data-chat-frame]) [data-app-main] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-block: 0;
+}
+@media (min-width: 40rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-app-main] { padding-block: 0.75rem; }
+}
+/* P1728-1: on a short screen the page scrolls and the chat grows with it; at least a screen tall from the start, the same
+   before React runs and after, so the messages don't grow (412 px to 682 at 200% text) under the reader */
+@media (max-height: 32.5rem) {
+  [data-app-frame] [data-chat-frame] { min-height: var(--vv-height, 100dvh); }
+}
+html[data-short] [data-app-frame] [data-chat-frame] {
+  min-height: var(--vv-height, 100dvh);
+}
+[data-app-frame]:has([data-chat-frame]) :is([data-site-footer], [data-chat-hide]) {
+  display: none;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill] {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill="gap"] {
+  gap: 0.5rem;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill="gap"] > * {
+  margin-block: 0;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill="room"] {
+  width: 100%;
+}
+/* Community's title gives a room its height on phones and short screens (screen readers keep it) */
+@media (max-width: 39.99rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-chat-sr] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0; }
+}
+@media (max-height: 32.5rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-chat-sr] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0; }
+}
+html[data-short] [data-app-frame]:has([data-chat-frame]) [data-chat-sr] {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-grid] {
+  flex: 1 1 0%;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
 }

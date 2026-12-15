@@ -9,7 +9,7 @@ import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { toastError } from "@/shared/ui/toastError";
 import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
-import { useDraftText } from "@/shared/chat/placeDrafts";
+import { draftBoxProps, useDraftText } from "@/shared/chat/placeDrafts";
 
 /** FUB-1: where Community's composer keeps its text: per reply, quote or topic. */
 export const communityDraft = ({ replyTo, quoteOf, topicId }: { replyTo?: string; quoteOf?: string; topicId?: string }) =>
@@ -33,7 +33,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   const publish = usePublish();
   // FUB-1: kept across a reload, per person, for this reply, quote or topic
   const place = communityDraft({ replyTo, quoteOf, topicId });
-  const [body, setBody] = useDraftText(place);
+  const [body, setBody, read] = useDraftText(place);
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [chosenTopic, setChosenTopic] = useState("");
   const [mediaIds, setMediaIds] = useState<string[]>([]);
@@ -55,9 +55,21 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
     },
     ids: { body: fieldId, topicId: `${fieldId}-topic` },
   });
-  const problem = failures.errors.body ?? failures.errors.mediaIds ?? failures.errors.topicId;
+  // IV6-1 (#1384): Post stays pressable; pressed with something missing, it says what, under the composer
+  const [tried, setTried] = useState(false);
+  const empty = !body.trim() && mediaIds.length === 0;
+  const bodyError = tried && empty ? "Write something or add a picture."
+    : tried && length > MAX_LENGTH ? `Use ${MAX_LENGTH.toLocaleString("en")} characters or fewer.` : failures.errors.body;
+  const topicError = tried && !(replyTo || topic || quoteOf) ? "Choose a topic." : failures.errors.topicId;
+  const problem = bodyError ?? failures.errors.mediaIds ?? topicError;
 
   function send() {
+    if (publish.isPending || uploading) return;
+    if (!ready) {
+      setTried(true);
+      document.getElementById(empty || length > MAX_LENGTH ? fieldId : `${fieldId}-topic`)?.focus();
+      return;
+    }
     // the hook clears the draft, even if the box or the page is gone by then (#1359 review)
     publish.mutate({ body, mediaIds, ...(replyTo ? { replyTo } : quoteOf ? { quoteOf } : { topicId: topic }), draft: place }, {
       onSuccess: () => {
@@ -73,9 +85,9 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   return (
     <div className="space-y-2 rounded-xl border p-3">
       <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
-                aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
+                {...draftBoxProps(read)} aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
                 value={body} onChange={(e) => { setBody(e.target.value); failures.clear("body"); }} id={fieldId}
-                aria-invalid={!!failures.errors.body || undefined} aria-describedby={problem ? `${fieldId}-error` : undefined} />
+                aria-invalid={!!bodyError || undefined} aria-describedby={problem ? `${fieldId}-error` : undefined} />
       {emoji.list}
       {/* E57-S07: one row on phones too: the paperclip, the topic taking what's left, the count and Post */}
       <div className="flex items-start justify-between gap-2">
@@ -85,7 +97,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
           {!replyTo && !topicId && !quoteOf && (
             <ChoiceSelect id={`${fieldId}-topic`} aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic}
                           onValueChange={(next) => { setChosenTopic(next); failures.clear("topicId"); }}
-                          aria-invalid={!!failures.errors.topicId || undefined} aria-describedby={failures.errors.topicId ? `${fieldId}-error` : undefined}
+                          aria-invalid={!!topicError || undefined} aria-describedby={topicError ? `${fieldId}-error` : undefined}
                           className="min-w-0 flex-1 sm:max-w-48 sm:flex-none" options={(topics ?? []).map((t) => ({ value: t.id ?? "", label: t.name ?? "" }))} />
           )}
         </div>
@@ -94,7 +106,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
             {length > MAX_LENGTH - 50 ? `${MAX_LENGTH - length}` : ""}
           </span>
           {onCancel && <Button type="button" variant="ghost" size="sm" onClick={() => onCancel(body)}>Cancel</Button>}
-          <Button size="sm" onClick={send} disabled={!ready || publish.isPending}>
+          <Button size="sm" onClick={send} busy={uploading || publish.isPending}>
             {uploading ? "Uploading…" : replyTo ? "Reply" : quoteOf ? "Quote" : "Post"}
           </Button>
         </div>

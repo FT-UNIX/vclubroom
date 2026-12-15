@@ -93,7 +93,7 @@ public class AccessTokenService implements BearerTokens {
     public void revoke(UUID userId, UUID tokenId) {
         PersonalAccessToken token = tokens.findById(tokenId)
             .filter(t -> t.userId().equals(userId) && t.revokedAt() == null)
-            .orElseThrow(() -> new NotFoundException("TOKEN_NOT_FOUND", "No such token."));
+            .orElseThrow(() -> new NotFoundException("TOKEN_NOT_FOUND", "This token isn't available."));
         token.revoke(clock.instant());
     }
 

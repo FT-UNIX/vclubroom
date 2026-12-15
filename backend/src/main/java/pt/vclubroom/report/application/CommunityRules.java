@@ -84,7 +84,7 @@ public class CommunityRules {
                     return new Version(version, rs.getString(1), rs.getString(2), rs.getTimestamp(3).toInstant(),
                         by == null ? null : directory.findById(by).orElse(null));
                 }, version)
-            .stream().findFirst().orElseThrow(() -> new NotFoundException("RULES_VERSION_NOT_FOUND", "There's no such version."));
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("RULES_VERSION_NOT_FOUND", "This version of the rules isn't available."));
     }
 
     /**

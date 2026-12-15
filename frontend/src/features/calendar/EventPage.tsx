@@ -57,6 +57,7 @@ export function EventPage() {
   }
 
   const cancelled = event.status === "CANCELLED";
+  const ended = !!event.endsAt && new Date(event.endsAt) <= new Date();
   return (
     <article className="mx-auto max-w-2xl space-y-6">
       <BackTo to="/calendar" label="Calendar" className="-mb-4" />
@@ -109,10 +110,11 @@ export function EventPage() {
       {event.canManage && event.status !== "CANCELLED" && startsWithinADay(event.startsAt) && (
         <p className="text-sm text-muted-foreground">Need to tell people something? Post in the club's chat, so people coming see it.</p>
       )}
-      {event.canManage && (
+      {/* #1432: a cancelled event has nothing left to manage; an ended one can still be corrected, not cancelled */}
+      {event.canManage && !cancelled && (
         <div className="flex gap-2">
           <Button variant="outline" busy={formLoading} onPointerEnter={preloadEventDialog} onFocus={preloadEventDialog} onClick={() => setEditing(true)}>Edit</Button>
-          <Button variant="destructive" onClick={() => setCancelling(true)}>Cancel event</Button>
+          {!ended && <Button variant="destructive" onClick={() => setCancelling(true)}>Cancel event</Button>}
         </div>
       )}
       <LazyEventDialog clubId={event.clubId ?? ""} event={event} open={editing} onOpenChange={setEditing} />

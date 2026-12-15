@@ -1,4 +1,5 @@
 import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/shared/api/errors";
 import { confirmed } from "@/shared/lib/confirmIdentity";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
@@ -119,6 +120,13 @@ export function useCancelEvent(eventId: string) {
     mutationFn: async (reason: string) =>
       (await api.POST("/api/events/{eventId}/cancel", { params: { path: { eventId } }, body: { reason: reason || undefined } })).data as ClubEvent,
     onSuccess: (event) => eventChanged(queryClient, event),
+    // P1432-1 (#1432): someone else cancelled it first: the page catches up, so it shows what's true
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "EVENT_CANCELLED") {
+        void queryClient.invalidateQueries({ queryKey: calendarKeys.event(eventId) });
+        void queryClient.invalidateQueries({ queryKey: calendarKeys.all });
+      }
+    },
   });
 }
 

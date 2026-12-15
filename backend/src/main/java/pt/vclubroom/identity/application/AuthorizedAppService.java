@@ -72,7 +72,7 @@ public class AuthorizedAppService {
                 hosts(rs.getString("redirect_uris"))),
                 userId.toString(), userId.toString(), clientId)
             .stream().findFirst()
-            .orElseThrow(() -> new NotFoundException("APP_NOT_FOUND", "No such app."));
+            .orElseThrow(() -> new NotFoundException("APP_NOT_FOUND", "This app isn't available."));
     }
 
     @Transactional(readOnly = true)
