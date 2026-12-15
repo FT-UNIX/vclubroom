@@ -142,7 +142,7 @@ async fn views(
                 club_id: p.club_id,
                 era: p.era,
                 author: people.get(&p.author_id).cloned(),
-                title: p.title.clone(),
+                title: if deleted { None } else { p.title.clone() }, // E1482-1: a tombstone keeps no words
                 media: if deleted { Vec::new() } else { media_of.remove(&p.id).unwrap_or_default() },
                 pinned: p.pinned,
                 comment_count: p.comment_count,
@@ -391,15 +391,17 @@ pub async fn edit(
         .fetch_one(&mut *conn)
         .await?;
     let body = text_of(change.body.as_deref(), usize::try_from(media).unwrap_or(0))?;
+    let title = title_of(change.title.as_deref());
     sqlx::query!(
         "UPDATE forum.posts SET title = $2, body = $3, edited_at = $4, version = version + 1 WHERE id = $1",
         id,
-        title_of(change.title.as_deref()),
+        title,
         body,
         micros(now)
     )
     .execute(&mut *conn)
     .await?;
+    crate::echoes::post_edited(conn, id, title.as_deref(), &body).await?;
     push(conn, post.channel_id, id, "post.updated").await?;
     let post = load(conn, id).await?;
     view_one(conn, state, post, access, actor.user).await
@@ -430,6 +432,7 @@ pub async fn delete(conn: &mut PgConnection, actor: Actor, id: Uuid, now: Offset
     )
     .execute(&mut *conn)
     .await?;
+    crate::echoes::posts_deleted(conn, &[(id, post.club_id)]).await?;
     push(conn, post.channel_id, id, "post.deleted").await
 }
 

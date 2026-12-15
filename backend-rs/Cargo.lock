@@ -1965,6 +1965,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
  "jiff 0.2.46",
@@ -2242,6 +2243,7 @@ dependencies = [
  "platform",
  "serde",
  "serde_json",
+ "social",
  "sqlx",
  "time",
  "tokio",

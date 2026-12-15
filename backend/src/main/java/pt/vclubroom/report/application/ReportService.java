@@ -150,22 +150,24 @@ public class ReportService {
 
     /**
      * E34-S06: open reports about club content across all clubs, for platform admins, one row per reported item, the
-     * longest-waiting first. Admins oversee every club, so content in restricted spaces is shown too.
+     * longest-waiting first. Admins oversee every club, so content in restricted spaces is shown too. Never their own
+     * (#1215, #1482), as in every other queue.
      */
     @Transactional(readOnly = true)
-    public pt.vclubroom.shared.web.PageResponse<AdminClubReport> adminClubQueue(int page, int size) {
+    public pt.vclubroom.shared.web.PageResponse<AdminClubReport> adminClubQueue(Actor actor, int page, int size) {
         int pageSize = Math.clamp(size, 1, 100);
         int pageNo = Math.max(page, 0);
         List<Map<String, Object>> rows = jdbc.queryForList("""
             select * from (
                 select distinct on (target_type, target_id) r.*, count(*) over w as reporters, min(created_at) over w as first_reported,
                        array_agg(id) over w as report_ids, bool_or(sent_to_admins_at is not null) over w as sent_any
-                from report.reports r where club_id is not null and status = 'OPEN'
+                from report.reports r where club_id is not null and status = 'OPEN' and target_author_id is distinct from ?
                 window w as (partition by target_type, target_id)
                 order by target_type, target_id, created_at desc) items
-            order by sent_any desc, first_reported, target_id limit ? offset ?""", pageSize, pageNo * pageSize);   // #1215: sent first
+            order by sent_any desc, first_reported, target_id limit ? offset ?""", actor.userId(), pageSize, pageNo * pageSize);   // #1215: sent first
         Long total = jdbc.queryForObject(
-            "select count(distinct (target_type, target_id)) from report.reports where club_id is not null and status = 'OPEN'", Long.class);
+            "select count(distinct (target_type, target_id)) from report.reports where club_id is not null and status = 'OPEN'"
+                + " and target_author_id is distinct from ?", Long.class, actor.userId());
         List<ReportView> views = views(rows, null);
         Map<UUID, pt.vclubroom.club.api.ClubSnapshot> clubById = clubs.findByIds(
             rows.stream().map(r -> (UUID) r.get("club_id")).collect(java.util.stream.Collectors.toSet()));

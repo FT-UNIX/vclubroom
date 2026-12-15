@@ -636,7 +636,7 @@ async fn send_one(
         return (Outcome::Failed, Some("the subscription isn't valid".to_owned()), None);
     };
     if let Some(notification) = row.notification_id {
-        match still_there(pool, notification).await {
+        match still_there(pool, notification, row.user_id).await {
             Ok(false) => return (Outcome::Dropped, None, None),
             Ok(true) => {}
             Err(_) => return (Outcome::Retry, Some("checking the notice".to_owned()), None),
@@ -675,7 +675,9 @@ async fn send_one(
 }
 
 /// The code review on #541: what the notice is about is looked at again just before sending, since a push can wait.
-async fn still_there(pool: &PgPool, notification: Uuid) -> Result<bool, sqlx::Error> {
+/// #1482: and whether its person may still read where it happened (a reminder for an event they can no longer see
+/// isn't sent).
+async fn still_there(pool: &PgPool, notification: Uuid, person: Uuid) -> Result<bool, sqlx::Error> {
     let Some(n) =
         sqlx::query!("SELECT type, data, dedup_key FROM notification.notifications WHERE id = $1", notification)
             .fetch_optional(pool)
@@ -687,7 +689,33 @@ async fn still_there(pool: &PgPool, notification: Uuid) -> Result<bool, sqlx::Er
         return Ok(true);
     };
     let mut conn = pool.acquire().await?;
-    Ok(!crate::hidden::gone(&mut conn, kind, &n.data, &n.dedup_key).await?)
+    if crate::hidden::gone(&mut conn, kind, &n.data, &n.dedup_key).await? {
+        return Ok(false);
+    }
+    // the id the notice names, when it's one (a test's or an old row's may not be)
+    let id = |key: &str| n.data.get(key).and_then(Value::as_str).and_then(|s| Uuid::parse_str(s).ok());
+    let space = match n.r#type.as_str() {
+        "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" => match id("postId") {
+            Some(post) => {
+                sqlx::query_scalar!("SELECT space_id FROM forum.posts WHERE id = $1", post)
+                    .fetch_optional(&mut *conn)
+                    .await?
+            }
+            None => None,
+        },
+        kind if kind.starts_with("EVENT_") => match id("eventId") {
+            Some(event) => {
+                sqlx::query_scalar!("SELECT space_id FROM calendar.events WHERE id = $1", event)
+                    .fetch_optional(&mut *conn)
+                    .await?
+            }
+            None => None,
+        },
+        _ => None,
+    };
+    let Some(space) = space else { return Ok(true) };
+    let readable = clubs::spaces::readable(&mut conn, &[space], clubs::Actor { user: person, admin: false }).await?;
+    Ok(readable.contains(&space))
 }
 
 async fn mark(

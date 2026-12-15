@@ -13,6 +13,7 @@ pub mod bridge;
 pub mod comments;
 pub mod community;
 pub mod cursor;
+mod echoes;
 pub mod http;
 pub mod lookups;
 pub mod posts;
@@ -191,15 +192,10 @@ impl Can {
     }
 }
 
-/// A forum excerpt (Java's `excerpt()`): the text up to 140 characters, else its first 139 and "…" (PT-12).
+/// A forum excerpt (Java's `excerpt()`): `domain::text::excerpt` (PT-12), the one definition the feed shares.
 #[must_use]
 pub fn excerpt(text: &str) -> String {
-    // Characters (code points), as Java's offsetByCodePoints: never half an emoji
-    if text.chars().count() <= 140 {
-        text.to_owned()
-    } else {
-        format!("{}…", text.chars().take(139).collect::<String>())
-    }
+    domain::text::excerpt(text)
 }
 
 /// This area's routes for the `api` role: the forum area for tokens (Java's `ApiScopes`).
