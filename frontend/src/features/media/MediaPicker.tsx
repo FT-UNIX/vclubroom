@@ -1,6 +1,6 @@
 import { CircleAlertIcon, FileAudioIcon, FileVideoIcon, PaperclipIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { failureLine } from "@/shared/api/errors";
+import { ApiError, failureLine } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { ANY_ACCEPT, ANY_HINT, IMAGE_ACCEPT, kindOf, PICTURE_HINT, problemWith, tooBig, wrongType } from "./limits";
 import { isAborted, type MediaPurpose, uploadMedia, UploadTooLarge } from "./uploadMedia";
@@ -88,7 +88,9 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
       .then((mediaId) => patch(item.key, { status: "ready", progress: 100, mediaId }))
       .catch((error: unknown) => {
         if (isAborted(error)) return;                              // removed or closed: nothing to say
-        patch(item.key, { status: "error", error: uploadFailure(error, item.file, picturesOnly), retry: !(error instanceof UploadTooLarge) });
+        // the file itself can't be used: no Try again (UP-3; #1512's too many pixels too)
+        const unusable = error instanceof UploadTooLarge || (error instanceof ApiError && error.code === "MEDIA_TOO_MANY_PIXELS");
+        patch(item.key, { status: "error", error: uploadFailure(error, item.file, picturesOnly), retry: !unusable });
       })
       .finally(() => { if (running.current.get(item.key) === controller) running.current.delete(item.key); });
   }
