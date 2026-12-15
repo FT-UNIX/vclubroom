@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Markdown } from "./Markdown";
 
 // LZ-4 (#1697): the renderer's file is gone (a deploy) or the network dropped
-vi.mock("./MarkdownRenderer", () => { throw new TypeError("Failed to fetch dynamically imported module: /assets/MarkdownRenderer.js"); });
-// vitest wraps a mock factory's throw in its own error, so here that wrapper stands for the failed load (onDemand's own
-// tests use the browser's real message)
-vi.mock("@/shared/lib/loadFailure", () => ({ isLoadFailure: (error: unknown) => /error when mocking a module/.test(String(error)) }));
+// (the exports throw the browser's own error when read, so the import rejects with it, as in a browser)
+vi.mock("./MarkdownRenderer", () => {
+  const gone = () => { throw new TypeError("Failed to fetch dynamically imported module: /assets/MarkdownRenderer.js"); };
+  return { get Markdown() { return gone(); }, get MarkdownWords() { return gone(); } };
+});
 vi.mock("@/shared/lib/appUpdate", async (actual) => ({ ...(await actual<object>()), whyLoadFailed: vi.fn(async () => "other") }));
 
 afterEach(cleanup);

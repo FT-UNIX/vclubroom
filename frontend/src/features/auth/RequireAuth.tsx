@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { ErrorState } from "@/shared/ui/ErrorState";
+import { ErrorView } from "@/app/ErrorView";
 import { onDemand } from "@/shared/ui/onDemand";
 import { Navigate, useLocation } from "@/shared/navigation";
 import { focusWasInMainAtEnd, useMembersPage, useSessionEnded } from "@/shared/lib/sessionEnded";
@@ -10,12 +10,13 @@ import { useWhoAmI } from "./useMe";
 import { endedByUpdateOnArrival } from "@/shared/lib/sessionEnded";
 
 // E21-S02: shown once or never (a first login, a reset password, an admin's two-factor setup), so they load when needed.
-// LZ-3 (#1697): a gate that can't load says so in place, with Try again; a welcome that can't load waits for next time.
+// LZ-3 (#1697): a gate that can't load says so in place of the page, as a page would (P1697-1, PT-9: offline, a deploy,
+// or "Couldn't load this page"); a welcome that can't load waits for next time.
 const AdminSetupGate = onDemand(() => import("./AdminSetupGate").then((m) => m.AdminSetupGate));
 const WelcomeDialog = onDemand(() => import("./WelcomeDialog").then((m) => m.WelcomeDialog));
 const ChooseNewPasswordGate = onDemand(() => import("./ChooseNewPasswordGate").then((m) => m.ChooseNewPasswordGate));
 const AdminAccountSetup = onDemand(() => import("./AdminAccountSetup").then((m) => m.AdminAccountSetup));
-const gateFailed = (retry: () => void) => <ErrorState what="this" onRetry={retry} />;
+const gateFailed = (retry: () => void, error: unknown) => <ErrorView error={error} onRetry={retry} />;
 
 /**
  * Logged-out visitors go to /login?returnTo=<this page> and come back here after logging in. An administrator

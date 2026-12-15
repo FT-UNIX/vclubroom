@@ -7,7 +7,7 @@ import { isLoadFailure } from "@/shared/lib/loadFailure";
  * page or the app down. After a deploy (a stale file) the update bar offers the reload. Anything else thrown (a bug
  * while rendering) goes on to the page's error boundary, as before.
  */
-class LoadFailed extends Component<{ failed: ReactNode; children: ReactNode }, { error: unknown }> {
+class LoadFailed extends Component<{ failed: (error: unknown) => ReactNode; children: ReactNode }, { error: unknown }> {
   state: { error: unknown } = { error: null };
   static getDerivedStateFromError(error: unknown) { return { error }; }
   componentDidCatch(error: unknown) {
@@ -17,7 +17,7 @@ class LoadFailed extends Component<{ failed: ReactNode; children: ReactNode }, {
   render() {
     if (this.state.error === null) return this.props.children;
     if (!isLoadFailure(this.state.error)) throw this.state.error;
-    return this.props.failed;
+    return this.props.failed(this.state.error);
   }
 }
 
@@ -25,8 +25,8 @@ class LoadFailed extends Component<{ failed: ReactNode; children: ReactNode }, {
 export type OnDemandProps = {
   /** While it loads. */
   loading?: ReactNode;
-  /** When it couldn't load; `retry` loads it again. Nothing, if left out. */
-  failed?: (retry: () => void) => ReactNode;
+  /** When it couldn't load; `retry` loads it again; `error` says why (offline, a deploy). Nothing, if left out. */
+  failed?: (retry: () => void, error: unknown) => ReactNode;
 };
 
 /**
@@ -49,7 +49,7 @@ export function onDemand<P extends object>(load: () => Promise<ComponentType<P>>
     const [seen, setSeen] = useState(generation);
     const Lazy = current;
     return (
-      <LoadFailed key={seen} failed={failed?.(() => setSeen(generation)) ?? null}>
+      <LoadFailed key={seen} failed={(error) => failed?.(() => setSeen(generation), error) ?? null}>
         <Suspense fallback={loading}><Lazy {...(props as unknown as P)} /></Suspense>
       </LoadFailed>
     );
