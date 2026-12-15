@@ -162,9 +162,9 @@ function PersonAvatar({ person, presence, size = 40, withLine = false }: { perso
 function Who({ person, line, wrap = false }: { person?: Person; line: ReactNode; wrap?: boolean }) {
   const name = personName(person);
   return (
-    <span className="min-w-0 flex-1">
-      <span className="flex min-w-0 items-baseline gap-1.5">
-        <Link to={`/u/${person?.login}`} className="line-clamp-2 break-words font-semibold hover:underline">{name}</Link>
+    <span className="min-w-0 flex-1 max-lg:large-text:basis-[calc(100%-40px-0.75rem)]">
+      <span className="flex min-w-0 items-baseline gap-1.5 max-lg:large-text:flex-wrap">
+        <Link to={`/u/${person?.login}`} className="line-clamp-2 break-words font-semibold hover:underline large-text:line-clamp-3">{name}</Link>
         <AccountLabel label={person?.label} />
         {person?.login && <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">@{person.login}</span>}
       </span>
@@ -228,7 +228,7 @@ function ReceivedRow({ request: r, undo, compact = false }: { request: Request; 
     message: `Request from ${isolate(name)} declined.`, commit: () => act.mutateAsync({ kind: "decline", requestId: r.id ?? "" }),
   });
   return (
-    <li className={cn("flex items-start gap-3", !compact && "px-3 py-3 sm:px-4")}>
+    <li className={cn("flex items-start gap-3 max-lg:large-text:flex-wrap", !compact && "px-3 py-3 sm:px-4")}>   {/* LT-8 (PT-8b) */}
       <PersonAvatar person={r.person} size={compact ? 36 : 44} />
       <span className="min-w-0 flex-1">
         <Who person={r.person} line={<SharedClubs login={r.person?.login} />} wrap />
