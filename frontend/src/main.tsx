@@ -8,12 +8,14 @@ import { bootstrapCsrf } from "./shared/api/client";
 import { noteStaleCode } from "./shared/lib/appUpdate";
 import { listenForInstallPrompt } from "./shared/lib/installPrompt";
 import { trackVisualViewport } from "./shared/lib/visualViewport";
+import { trackTextSize } from "./shared/lib/textSize";
 import { watchSideways } from "./shared/lib/sidewaysGuard";
 listenForInstallPrompt(); // E42-S05: the event can come before the first render
 void bootstrapCsrf(); // ensures the XSRF-TOKEN cookie exists before the first POST
 // UP-1 (EF-4): a page's file is gone after a deploy; the update bar goes up and the route's error page says Reload
 window.addEventListener("vite:preloadError", noteStaleCode);
 trackVisualViewport(); // E57-S10: the chat and sheets stay above the iOS keyboard
+trackTextSize(); // UXM-177: the tab bar at 150% text and more
 watchSideways(import.meta.env.DEV); // PT-25: development runs unclipped and says what's too wide
 
 createRoot(document.getElementById("root")!).render(

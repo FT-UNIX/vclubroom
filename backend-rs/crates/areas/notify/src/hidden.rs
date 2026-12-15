@@ -249,6 +249,8 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::EmailConfirmationLink // #1338: by email only, never pushed
         | Type::EmailAddressInUse
         | Type::ClubMembershipRemoved // #1142: told in the bell and by email, never pushed
+        | Type::ClubRolesChanged // #1070: Clubroom's own words
+        | Type::AccountDisabled
         | Type::AdminRightsChanged => Said::Keep, // R9A-10/11: for admins; its title names no message
     })
 }
