@@ -58,6 +58,7 @@ public enum NotificationType {
     GROUP_REMOVED(true, false),                 // #1203: whoever started a group removed you (never says who)
     CLUB_MEMBERSHIP_REMOVED(true, true),                 // #1142, #1185: you were removed from a club (locked; bell and email, no push)
     FORTY_TWO_APP_REJECTED(true, true),         // #1363, admins: 42 refuses Clubroom's app (its secret); locked, never pushed
+    CALENDAR_LINK_CHANGED(true, false),         // R9V-6: a calendar link an app might have made was replaced (#1246)
     EMAIL_CONFIRMATION_LINK(false, true),       // #1338 (AE-1): the link to confirm an address, by email only
     EMAIL_ADDRESS_IN_USE(false, true),          // #1338 (AE-2): someone tried to use your address, by email only
     INVITE_LINK_TURNED_OFF(true, true),         // #1486 (PT-29): Clubroom turned a club's invite link off to be safe (sent by Rust)

@@ -89,6 +89,7 @@ types! {
     GroupRemoved = (true, false),
     ClubMembershipRemoved = (true, true),
     FortyTwoAppRejected = (true, true),
+    CalendarLinkChanged = (true, false), // R9V-6 (#1246): a calendar link an app might have made was replaced
     // #1338 (AE-1, AE-2): an address's confirmation link, and someone trying to use your address: by email only
     EmailConfirmationLink = (false, true),
     EmailAddressInUse = (false, true),
@@ -194,6 +195,7 @@ impl Type {
             | Self::FtLoginHiddenByAdmin
             | Self::FtLoginShownByAdmin
             | Self::ProfilePictureRemoved
+            | Self::CalendarLinkChanged
             | Self::EmailConfirmationLink
             | Self::EmailAddressInUse
             | Self::AccountDisabled => Group::Account,
@@ -379,7 +381,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 61);
+        assert_eq!(Type::ALL.len(), 62);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -404,6 +406,7 @@ mod tests {
         assert!(Type::AccessRemoved.locked() && Type::AccessRemoved.security() && Type::AccessRemoved.push_default());
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
+        assert_eq!(Type::CalendarLinkChanged.group(), Group::Account);
         assert_eq!(Type::CommunityContentRemoved.group(), Group::Moderation);
         assert!(Type::CommunityContentRemoved.shown_to(false, false), "everyone can have content removed");
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
