@@ -9,6 +9,7 @@
 # and ships a release after the code that stopped using what it removes (CONTRIBUTING). Dropping a constraint, an
 # index, a default or NOT NULL only widens what's allowed, so it needs no marker.
 set -euo pipefail
+trap 'status=$?; [ $status -eq 0 ] || echo "check-migrations: exit $status. The ::error lines above say why; if there are none, a command in the script failed (its own message is above)." >&2' EXIT
 main=$1 head=$2
 dir=backend/src/main/resources/db/migration
 list() { git ls-tree -r --name-only "$1" -- "$dir" | grep -E '/V[0-9][0-9_.]*__[^/]*\.sql$' || true; }
@@ -50,7 +51,16 @@ for f in $(comm -13 <(list "$main" | sort) <(list "$head" | sort)); do
     fi
 done
 # #598: expand-only while a rollback to a release with Java is possible (check-expand-only.py says what that rules out).
-until_date=$(git show "$head:.github/java-rollback-until" 2>/dev/null | grep -Ev '^\s*(#|$)' | head -1 | tr -d '[:space:]')
+# The window is main's policy: read from main (the base), never from the branch, which may predate the file. A file
+# that's missing or says nothing keeps the window open. Under `set -euo pipefail` every step must be allowed to find
+# nothing, or a missing file ends the whole check with a bare exit 1.
+window_file=$(git show "$main:.github/java-rollback-until" 2>/dev/null || true)
+until_date=$(printf '%s\n' "$window_file" | { grep -Ev '^[[:space:]]*(#|$)' || true; } | head -1 | tr -d '[:space:]')
+[ -n "$until_date" ] || until_date=open
+if [ "$until_date" != open ] && ! [[ "$until_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+    echo "::error file=.github/java-rollback-until::\"$until_date\" is neither open nor a YYYY-MM-DD date."
+    exit 1
+fi
 if [ "$until_date" = open ] || [[ "$until_date" > "$(date -u +%F)" ]] || [ "$until_date" = "$(date -u +%F)" ]; then
     new=$(comm -13 <(list "$main" | sort) <(list "$head" | sort))
     if [ -n "$new" ]; then

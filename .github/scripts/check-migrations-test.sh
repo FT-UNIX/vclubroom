@@ -7,30 +7,37 @@ main=$1
 here=$(dirname "$0")
 dir=backend/src/main/resources/db/migration/club
 bad=0
-commit() {   # <window: open|closed> <sql>: a commit on HEAD with one new migration and that window
-    local window=$1 sql=$2 idx blob until
+ident() { GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@invalid GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@invalid "$@"; }
+# A throwaway "main" (HEAD with the window: open, closed, or no file at all) and a head on it with one new migration;
+# prints both. The window is read from main, as check-migrations.sh reads it. No branch or work tree changes.
+commits() {   # <window: open|closed|none> <sql>
+    local window=$1 sql=$2 idx blob until base head
     idx=$(mktemp)
     GIT_INDEX_FILE=$idx git read-tree HEAD
+    if [ "$window" = none ]; then
+        GIT_INDEX_FILE=$idx git update-index --force-remove .github/java-rollback-until
+    else
+        until=$(printf '%s\n' "$([ "$window" = open ] && echo open || echo 2000-01-01)" | git hash-object -w --stdin)
+        GIT_INDEX_FILE=$idx git update-index --add --cacheinfo "100644,$until,.github/java-rollback-until"
+    fi
+    base=$(ident git commit-tree "$(GIT_INDEX_FILE=$idx git write-tree)" -p HEAD -m base) || { rm -f "$idx"; return 1; }
     blob=$(printf '%b' "$sql" | git hash-object -w --stdin)
-    until=$(printf '%s\n' "$([ "$window" = open ] && echo open || echo 2000-01-01)" | git hash-object -w --stdin)
-    GIT_INDEX_FILE=$idx git update-index --add --cacheinfo "100644,$blob,$dir/V209901010000__case.sql" \
-        --cacheinfo "100644,$until,.github/java-rollback-until"
-    # its own identity: a CI runner has none, and without one commit-tree fails and leaves nothing to check
-    GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@invalid GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@invalid \
-        git commit-tree "$(GIT_INDEX_FILE=$idx git write-tree)" -p HEAD -m case
+    GIT_INDEX_FILE=$idx git update-index --add --cacheinfo "100644,$blob,$dir/V209901010000__case.sql"
+    head=$(ident git commit-tree "$(GIT_INDEX_FILE=$idx git write-tree)" -p "$base" -m case) || { rm -f "$idx"; return 1; }
     rm -f "$idx"
+    echo "$base $head"
 }
-case_() {   # <name> <exit when open> <exit when closed> <sql>
-    local name=$1 want_open=$2 want_closed=$3 sql=$4 window want got
-    for window in open closed; do
-        want=$([ "$window" = open ] && echo "$want_open" || echo "$want_closed")
-        local head
-        if ! head=$(commit "$window" "$sql") || [ -z "$head" ]; then
-            echo "FAIL: $name, window $window: the throwaway commit wasn't made"
+case_() {   # <name> <exit when open> <exit when closed> <sql> [exit with no window file at all]
+    local name=$1 want_open=$2 want_closed=$3 sql=$4 want_none=${5:-} window want got pair
+    for window in open closed none; do
+        case $window in open) want=$want_open ;; closed) want=$want_closed ;; none) want=$want_none ;; esac
+        [ -n "$want" ] || continue
+        if ! pair=$(commits "$window" "$sql") || [ -z "$pair" ]; then
+            echo "FAIL: $name, window $window: the throwaway commits weren't made"
             bad=1
             continue
         fi
-        "$here/check-migrations.sh" "$main" "$head" > /dev/null 2>&1
+        "$here/check-migrations.sh" ${pair% *} ${pair#* } > /dev/null 2>&1
         got=$?
         if [ "$got" != "$want" ]; then
             echo "FAIL: $name, window $window: exit $got, wanted $want"
@@ -38,10 +45,10 @@ case_() {   # <name> <exit when open> <exit when closed> <sql>
         fi
     done
 }
-case_ "adding a column" 0 0 'ALTER TABLE club.clubs ADD COLUMN x text;\n'
+case_ "adding a column" 0 0 'ALTER TABLE club.clubs ADD COLUMN x text;\n' 0
 case_ "a drop with only java-rollback-safe" 1 1 '-- java-rollback-safe: says so\nALTER TABLE club.clubs DROP COLUMN x;\n'
 case_ "a rename with only java-rollback-safe" 1 1 '-- java-rollback-safe: says so\nALTER TABLE club.clubs RENAME COLUMN a TO b;\n'
-case_ "a drop marked contract" 1 0 '-- contract: #1\nALTER TABLE club.clubs DROP COLUMN x;\n'
+case_ "a drop marked contract" 1 0 '-- contract: #1\nALTER TABLE club.clubs DROP COLUMN x;\n' 1
 case_ "a type marked not-a-contraction" 0 0 '-- not-a-contraction: same length, another collation\nALTER TABLE club.clubs ALTER COLUMN name TYPE varchar(80) COLLATE "C";\n'
 case_ "a type with only java-rollback-safe" 1 1 '-- java-rollback-safe: says so\nALTER TABLE club.clubs ALTER COLUMN name TYPE varchar(80) COLLATE "C";\n'
 case_ "a type marked contract" 1 0 '-- contract: #1\nALTER TABLE club.clubs ALTER COLUMN name TYPE text;\n'
