@@ -60,6 +60,8 @@
     --color-on-spot: var(--on-spot);
     --color-live: var(--live);
     --color-live-ink: var(--live-ink);
+    --color-warning: var(--warning);
+    --color-warning-ink: var(--warning-ink);
     --color-on-destructive: var(--on-destructive);
     --color-destructive-ink: var(--destructive-ink);
     --color-toast: var(--toast);
@@ -138,8 +140,10 @@
     --on-duck-soft: #5a4300;
     --spot: #12152a;
     --on-spot: #ffd23f;
-    --live: #14a862;
+    --live: #11975a;                /* IV19-2: 3.48:1 on the background, 3.30:1 on muted, as a dot or bar */
     --live-ink: #0b7a45;
+    --warning: #a86b0f;             /* IV19-1: Away, 3:1 or more as a graphic */
+    --warning-ink: #8f5a00;         /* the same, as text: 5.36:1 on the background, 5.08:1 on muted */
     --on-destructive: #ffffff;
     --destructive-ink: #b3123f;
     --toast: #12152a;
@@ -213,6 +217,8 @@
     --on-spot: #12152a;
     --live: #3ddc97;
     --live-ink: #3ddc97;
+    --warning: #fbbf24;
+    --warning-ink: #fbbf24;
     --on-destructive: #12152a;
     --destructive-ink: #ff8fad;
     --toast: #2a3055;
