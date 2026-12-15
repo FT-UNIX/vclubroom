@@ -11,7 +11,6 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   CLUB_ARCHIVED_CLOSED: { label: "My request or invitation closes because a club is archived" },
   INVITE_LINK_TURNED_OFF: { label: "Clubroom turns off one of my club's invite links" },   // U-323 (#650): a leaked link
   CLUB_SETTINGS_CHANGED: { label: "Someone else changes the settings of a club I manage" },
-  INVITE_LINK_TURNED_OFF: { label: "Clubroom turns off one of my club's invite links" },   // #1486
   CLUB_CREATION_SUBMITTED: { label: "Someone asks for a new club", adminOnly: true },
   CLUB_REVIVAL_REQUESTED: { label: "Someone asks to revive a club", adminOnly: true },
   JOIN_REQUEST_RECEIVED: { label: "Someone asks to join a club I approve requests for" },
