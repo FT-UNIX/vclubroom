@@ -31,7 +31,7 @@ export const clubOf = cache(async (slug: string): Promise<Club | undefined> => {
  * What every /c/:slug page's frame needs (ClubLayout, E43-S05): the club, my membership, its member count, its
  * spaces (the sidebar) and its custom emoji. An old address goes to the club's current one with a 308, keeping the rest of the path, as
  * ClubLayout did in the browser (E04-S05). A club the API refuses (404, not approved yet) seeds nothing: ClubLayout
- * shows its "This club isn't available.".
+ * shows its "This page isn't available.".
  */
 export async function clubFrame(slug: string) {
   const club = await clubOf(slug);
