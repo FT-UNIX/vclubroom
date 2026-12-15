@@ -106,3 +106,38 @@ describe("a bug inside an on-demand part (the code review of af076755)", () => {
     expect(appUpdateState().behind).toBe(false);
   });
 });
+
+describe("a controlled dialog whose code failed once (the code review of 221ee5a9)", () => {
+  it("loads afresh when its owner opens it again, instead of failing at once for the rest of the visit", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    toastError();
+    const { useState } = await import("react");
+    const { Dialog, DialogContent, DialogTitle, setDialogImportForTests } = await import("./dialog");
+    let tries = 0;
+    setDialogImportForTests(async () => {
+      tries++;
+      if (tries === 1) throw new TypeError("Failed to fetch");
+      return import("./dialog-real");
+    });
+    function Owner() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>Report</button>
+          <Dialog open={open} onOpenChange={setOpen}><DialogContent><DialogTitle>Report this post</DialogTitle></DialogContent></Dialog>
+        </>
+      );
+    }
+    try {
+      render(<Owner />);
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Report" })); });
+      await waitFor(() => expect(tries).toBe(1));
+      expect(screen.queryByRole("dialog")).toBeNull();                     // failed, and handed back closed
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Report" })); });
+      expect(await screen.findByRole("dialog", { name: "Report this post" })).toBeTruthy();
+      expect(tries).toBe(2);
+    } finally {
+      setDialogImportForTests(() => import("./dialog-real"));
+    }
+  });
+});
