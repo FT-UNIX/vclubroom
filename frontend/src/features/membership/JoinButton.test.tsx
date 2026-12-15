@@ -52,6 +52,13 @@ afterEach(() => {
 });
 
 describe("JoinButton", () => {
+  it("tells someone blocked from the club they can't join, with no Join (AM-8, #1142)", async () => {
+    backend({ ...visitor, blocked: true });
+    renderButton(open);
+    expect(await screen.findByText("You can't join Chess Club.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Join/ })).toBeNull();
+  });
+
   it("offers a visitor Log in to join only on a club that can be joined (#1616)", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/me"
       ? Promise.reject(new ApiError(401, { status: 401, code: "UNAUTHENTICATED" })) : Promise.reject(new Error(`unexpected GET ${path}`))) as never);

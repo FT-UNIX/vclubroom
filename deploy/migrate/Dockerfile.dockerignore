@@ -1,0 +1,5 @@
+# For deploy/migrate/Dockerfile only (BuildKit reads <Dockerfile>.dockerignore over the root's): the migrations and the
+# Flyway settings, nothing else.
+*
+!backend/src/main/resources/db/migration/
+!deploy/flyway.toml
