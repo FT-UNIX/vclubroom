@@ -40,7 +40,7 @@ export function RevivalForm({ club, open, onClose }: { club: Club; open: boolean
     if (textLength(motivation.trim()) > 2000) { setLong(true); document.getElementById("revival-motivation")?.focus(); return; }   // FM-1
     request.mutate(motivation.trim(), {
       onSuccess: () => {
-        toast.success("Request sent. You will be notified when an admin decides.");
+        toast.success("Request sent. You'll get a notice when an admin decides.");   // TO-3 (#1586)
         onOpenChange(false);
       },
       onError: (error) => (error instanceof ApiError && error.code === "REVIVAL_ALREADY_REQUESTED"

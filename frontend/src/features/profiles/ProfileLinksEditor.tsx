@@ -52,7 +52,8 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
     const before = links;
     const label = links[i]?.label || hostOf(links[i]?.url);
     store(links.filter((_, j) => j !== i), style, () =>
-      toast(`Removed ${isolate(label)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => store(before) } }));
+      toast(`${isolate(label)} removed.`,   // TO-5 (#1586)
+            { duration: UNDO_MS, action: { label: "Undo", onClick: () => store(before) } }));
   }
 
   return (
