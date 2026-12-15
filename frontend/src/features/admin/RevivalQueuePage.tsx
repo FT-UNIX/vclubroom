@@ -1,4 +1,5 @@
 import { HistoryIcon } from "lucide-react";
+import { useJumpToHash } from "@/shared/lib/useJumpToHash";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -22,6 +23,7 @@ export function RevivalQueuePage() {
   const { data, isPending, isError, refetch, isRefetching } = useRevivalRequests();
   const [rejecting, setRejecting] = useState<RevivalRequest | null>(null);
 
+  useJumpToHash(!!data);                                          // #1649: "/admin/revivals#request-{requestId}"
   return (
     <>
       <PageHeader title="Revival requests" description="Requests are listed oldest first." />
@@ -54,7 +56,7 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
   }
 
   return (
-    <Card>
+    <Card id={`request-${request.id}`}>
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">

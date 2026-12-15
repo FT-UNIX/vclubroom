@@ -1,4 +1,5 @@
 import { InboxIcon } from "lucide-react";
+import { useJumpToHash } from "@/shared/lib/useJumpToHash";
 import { toastError } from "@/shared/ui/toastError";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ import { isolate } from "@/shared/lib/bidi";
 export function ApprovalQueuePage() {
   const { data, isPending, isError, refetch, isRefetching } = useAdminClubs("PENDING_APPROVAL");
   const [rejecting, setRejecting] = useState<AdminClub | null>(null);
+  useJumpToHash(!!data);                                          // #1649: "/admin/approvals#club-{clubId}" from a notice
 
   return (
     <>
@@ -52,7 +54,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
   }
 
   return (
-    <Card>
+    <Card id={`club-${club.id}`}>
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
