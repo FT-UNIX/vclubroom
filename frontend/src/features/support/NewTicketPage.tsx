@@ -85,7 +85,7 @@ export function NewTicketPage() {
   // EF-1c (#1582): a help request being written survives logging back in
   useUnsaved("new-request", !!(title.trim() || description.trim()), {
     snapshot: () => ({ title, description }),
-    restore: (value) => { const kept = value as { title?: string; description?: string }; setTitle(kept.title ?? ""); setDescription(kept.description ?? ""); },
+    restore: (value) => { const kept = value as { title?: string; description?: string }; setTitle(kept.title ?? ""); setDescription(kept.description ?? ""); },   // rtl-ok: a type
   });
   const chosen = TICKET_TYPES.find((t) => t.type === type);
 

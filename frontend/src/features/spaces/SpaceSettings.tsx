@@ -276,7 +276,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   function commit() {
     save.mutate({ spaceId: space?.id, name: name.trim(), description: description.trim(), readRule: read, writeRule: write }, {
       onSuccess: () => {
-        toast.success(space ? `${name.trim()} saved.` : `${name.trim()} created.`);
+        toast.success(space ? `${isolate(name.trim())} saved.` : `${isolate(name.trim())} created.`);
         onClose();
       },
       onError: (error) => toastError(error, "save the space"),
@@ -287,7 +287,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{space ? `Edit ${space.name}` : "New space"}</DialogTitle>
+          <DialogTitle>{space ? `Edit ${isolate(space.name)}` : "New space"}</DialogTitle>
           <DialogDescription>{space ? "Its address stays the same." : "Add channels to it once it is created."}</DialogDescription>
         </DialogHeader>
         <Field>
@@ -326,7 +326,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Rename #{channel.name}</DialogTitle>
+          <DialogTitle>Rename #{isolate(channel.name)}</DialogTitle>
           <DialogDescription>Its address stays the same.</DialogDescription>
         </DialogHeader>
         <Field>

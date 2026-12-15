@@ -10,5 +10,5 @@ export function untilText(at: Date, now: Date = new Date()): string {
   const [y, m, d] = lisbonDay(now).split("-").map(Number);
   if (day === new Date(Date.UTC(y!, m! - 1, d! + 1)).toISOString().slice(0, 10)) return "Until tomorrow";
   const label = formatDayLabel(at, now);
-  return `Until ${label === "Today" ? "today" : label}`;
+  return `Until ${label === "Today" ? "today" : label}`;   // rtl-ok: a fixed date label, never a name
 }
