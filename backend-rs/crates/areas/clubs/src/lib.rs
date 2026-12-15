@@ -10,7 +10,6 @@ pub mod spaces;
 pub mod spaces_http;
 
 /// The clubs area's routes: spaces and channels (#596 slice A), roles and groups (slice C).
-#[must_use]
 pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
     http::routes().merge(spaces_http::routes())
 }
