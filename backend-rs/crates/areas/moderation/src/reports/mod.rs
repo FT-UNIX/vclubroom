@@ -752,7 +752,7 @@ pub async fn decide(
         return Err(already_decided(conn, &row).await?);
     }
     let ids: Vec<Uuid> = open.iter().map(|m| m.id).collect();
-    let round = ids.iter().min().copied(); // the round these close (`notices::round`), asked while they're open
+    let round = notices::round(conn, row.item()).await?; // the round these close, asked while they're open
     sqlx::query!(
         "UPDATE report.reports SET status = $2, decided_by = $3, decided_at = $4 WHERE id = ANY($1)",
         &ids,

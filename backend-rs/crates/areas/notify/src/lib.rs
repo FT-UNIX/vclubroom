@@ -80,7 +80,7 @@ fn session_id(headers: &HeaderMap) -> Option<String> {
 }
 
 fn device_not_found() -> ApiProblem {
-    Problem::new(404, "PUSH_SUBSCRIPTION_NOT_FOUND", "No such device.").into()
+    Problem::new(404, "PUSH_SUBSCRIPTION_NOT_FOUND", "This device isn't available.").into()
 }
 
 #[derive(Debug, Default, Deserialize)]

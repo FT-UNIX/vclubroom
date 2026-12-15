@@ -38,7 +38,7 @@ export const AUDIT_REASON: ConfirmReason = {
  */
 export function ConfirmDialog({
   changed = false, open, title, description, confirmLabel, action, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
-  onConfirm, onClose, reason, withReason = false, children, validate, known, blocked,
+  onConfirm, onClose, reason, withReason = false, children, validate, known, blocked, finalFocus,
 }: {
   open: boolean;
   title: ReactNode;
@@ -61,6 +61,8 @@ export function ConfirmDialog({
    * button stays focusable but does nothing (aria-disabled, PT-30).
    */
   blocked?: string;
+  /** Where focus goes when it closes, when not back to what opened it (P1736-1: that's gone); null keeps the default. */
+  finalFocus?: () => HTMLElement | null;
   /** Error codes said in this confirm's own words (failureText's `known`), as LAST_ADMIN's "Rui is Clubroom's only admin…". */
   known?: Record<string, string>;
   /** More content between the description and the buttons. */
@@ -126,7 +128,7 @@ export function ConfirmDialog({
       if (details?.reason === "outside-press" && typed) return;                     // a typed reason: like a form
       guard.requestClose();
     }}>
-      <DialogContent>
+      <DialogContent finalFocus={finalFocus && (() => finalFocus() ?? true)}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{blocked ?? description}</DialogDescription>

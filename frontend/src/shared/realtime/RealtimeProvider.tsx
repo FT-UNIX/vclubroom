@@ -1,4 +1,5 @@
 import type { Client, IMessage, StompSubscription } from "@stomp/stompjs";
+import { workerTicks } from "./workerTicks";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { afterPageSettles } from "@/shared/lib/afterPageSettles";
@@ -21,6 +22,11 @@ const RealtimeContext = createContext<RealtimeState>({ client: null, connected: 
 const RETRY_DELAYS = [2_000, 8_000, 30_000];
 
 /** How long a subscription waits for the server's RECEIPT before resyncing anyway (E43-S06, #753). */
+/** PD-1 (#1358): whether the live connection is up, for the reconnecting strip. `client` is null while it's off. */
+export function useRealtimeConnection(): RealtimeState {
+  return useContext(RealtimeContext);
+}
+
 export const RECEIPT_WAIT_MS = 3_000;
 let receipts = 0;
 
@@ -29,6 +35,9 @@ export function backoff(failures: number, random = Math.random): number {
   if (failures <= 0) return 0;
   return Math.round(Math.min(30_000, 1000 * 2 ** (failures - 1)) * (0.5 + random()));
 }
+
+/** RT-2 (#1358): hidden longer than this (a laptop asleep, a phone in a pocket), the socket is likely dead. */
+export const LONG_HIDDEN_MS = 30_000;
 
 /**
  * One STOMP connection per tab, opened only for logged-in users (08-frontend §7). The STOMP client loads on demand
@@ -45,10 +54,15 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
     let client: Client | null = null;
     let gone = false;                                             // logged out (or unmounted) before the client loaded
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let wake: (() => void) | undefined;                           // RT-2: cuts the wait before the next connect short
+    let hiddenAt: number | null = null;
+    let forced = false;                                           // RT-2: the next close is ours, not a failure
+    let refetchOnView = false;                                    // RT-1: reconnected while hidden; refetch once seen
     // The chunk can fail to load (a flaky network, or a deploy that replaced it): try again a few times, then give up
     // until the next login rather than leave realtime off without a word.
     const load = (attempt: number) => {
-      import("@stomp/stompjs").then(open, (error: unknown) => {
+      // #1740: the heartbeat's Worker is tried first; without it the client keeps the interval heartbeat
+      Promise.all([import("@stomp/stompjs"), workerTicks()]).then(([stompjs, worker]) => open(stompjs, worker), (error: unknown) => {
         if (gone) return;
         if (attempt >= RETRY_DELAYS.length) {
           console.warn("Live updates are off: the realtime client didn't load.", error);
@@ -57,7 +71,7 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
         retry = setTimeout(() => load(attempt + 1), RETRY_DELAYS[attempt]);
       });
     };
-    const open = ({ Client: StompClient }: typeof import("@stomp/stompjs")) => {
+    const open = ({ Client: StompClient, TickerStrategy }: typeof import("@stomp/stompjs"), worker: boolean) => {
       if (gone) return;
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
       let failures = 0;                                         // closes since the last connect
@@ -66,26 +80,59 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
         // EF-4 (#1136, EO-47): the client reconnects at once; beforeConnect waits 1 s doubling to 30 s, ±50 %, so a deploy
         // doesn't have every tab retrying every 3 s and all coming back in the same second
         reconnectDelay: 1,
-        beforeConnect: () => new Promise<void>((resolve) => { setTimeout(resolve, backoff(failures)); }),
+        beforeConnect: () => new Promise<void>((resolve) => {
+          const done = () => { clearTimeout(timer); wake = undefined; resolve(); };
+          const timer = setTimeout(done, backoff(failures));
+          wake = done;
+        }),
         heartbeatIncoming: 10_000,
         heartbeatOutgoing: 10_000,
+        // RT-1 (#1358): Chrome runs a hidden tab's timers once a minute after 5 minutes, so a timer heartbeat came late
+        // and the server dropped the socket again and again (measured: a hidden tab reconnected, the Worker one never).
+        // A Worker's ticks aren't throttled like that. #1740: only where the page may start one (workerTicks)
+        heartbeatStrategy: worker ? TickerStrategy.Worker : TickerStrategy.Interval,
       });
       opened.onConnect = () => {
         failures = 0;
         setState({ client: opened, connected: true });
-        void queryClient.invalidateQueries();                  // #1556: the first connect too, which now comes later
+        // #1556: every connect refetches, the first too (it now comes later); RT-1 (#1358): while the tab is hidden, only
+        // once it's seen
+        if (document.visibilityState === "hidden") refetchOnView = true;
+        else void queryClient.invalidateQueries();
       };
       opened.onWebSocketClose = () => {
-        failures += 1;
+        failures = forced ? 0 : failures + 1;                   // RT-2: a close we asked for reconnects without waiting
+        forced = false;
         setState({ client: opened, connected: false });
       };
       opened.activate();
       client = opened;
     };
+    // RT-2 (#1358): back online, or back in view after a long while, reconnect now rather than after the heartbeat's
+    // ~20 s timeout or the backoff's wait: a socket from before a sleep or a network change is usually dead already
+    const reconnectNow = () => {
+      if (!client || gone) return;
+      if (wake) { wake(); return; }                               // waiting to try again: try now
+      if (client.connected) {
+        forced = true;
+        client.forceDisconnect();                                 // closes; the client reconnects by itself
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+      if (refetchOnView) { refetchOnView = false; void queryClient.invalidateQueries(); }
+      const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (away > LONG_HIDDEN_MS) reconnectNow();
+    };
+    window.addEventListener("online", reconnectNow);
+    document.addEventListener("visibilitychange", onVisibility);
     const cancelWait = afterPageSettles(() => load(0));
     return () => {
       gone = true;
       cancelWait();
+      window.removeEventListener("online", reconnectNow);
+      document.removeEventListener("visibilitychange", onVisibility);
       clearTimeout(retry);
       setState({ client: null, connected: false });
       if (client) void client.deactivate();

@@ -25,7 +25,7 @@ export function UserMenu({ me }: { me: Me }) {
   return (
     <DeferredMenu
       load={load}
-      menu={(m) => <m.UserMenuContent me={me} defaultOpen />}
+      menu={(m, open) => <m.UserMenuContent me={me} defaultOpen={open} />}
       trigger={(props) => (
         <button {...props} data-account-menu="" aria-label={`Account menu, ${"name" in presence ? presence.name : presence.label}`} className={ACCOUNT_TRIGGER_CLASS}>
           <AccountAvatar me={me} />

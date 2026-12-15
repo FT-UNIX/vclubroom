@@ -33,11 +33,11 @@ impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         let (status, code, detail) = match self {
-            Self::ChannelNotFound => (404, "CHANNEL_NOT_FOUND", "Channel not found"),
+            Self::ChannelNotFound => (404, "CHANNEL_NOT_FOUND", "This channel isn't available."),
             Self::WrongChannelType => (422, "WRONG_CHANNEL_TYPE", "This channel is a FORUM channel."),
             Self::ReadDenied => (403, "CHANNEL_READ_DENIED", "You cannot read this channel."),
             Self::WriteDenied => (403, "CHANNEL_WRITE_DENIED", "You cannot write in this channel."),
-            Self::MessageNotFound => (404, "MESSAGE_NOT_FOUND", "Message not found"),
+            Self::MessageNotFound => (404, "MESSAGE_NOT_FOUND", "This message isn't available."),
             Self::HistoryReadOnly => (422, "HISTORY_READ_ONLY", "Messages from previous eras are read-only."),
             Self::CannotEdit => (422, "CANNOT_EDIT", "You cannot edit this message."),
             Self::CannotDelete => (403, "CANNOT_DELETE", "You cannot delete this message."),
@@ -46,7 +46,7 @@ impl Refusal {
             Self::EmptyMessage => (400, "EMPTY_MESSAGE", "A message needs text or an attachment."),
             Self::EmptyEdit => (400, "EMPTY_MESSAGE", "A message needs text."),
             Self::ReplyNotFound => (400, "REPLY_NOT_FOUND", "The message you're replying to isn't in this channel."),
-            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found"),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available."),
         };
         Problem::new(status, code, detail)
     }

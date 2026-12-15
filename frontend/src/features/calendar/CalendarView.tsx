@@ -71,6 +71,7 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
       scrollTime="08:00"
       slotHeaderFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
       dayCellTopInnerClass={(info) => (info.isToday ? "today-number" : "")}
+      dayCellClass={(info) => (info.isOther ? "day-other" : "")}          // EV2-1 (#1515): told apart by fill
       dayCellDidMount={(info) => { if (info.isToday) info.el.setAttribute("aria-current", "date"); }}
       blockEventClass="club-block"
       eventContent={(arg) => (week && !arg.event.allDay ? (

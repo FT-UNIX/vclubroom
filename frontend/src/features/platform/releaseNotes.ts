@@ -20,9 +20,10 @@ export type ReleaseNotesText = {
  * fails the test instead of quietly hiding or showing a line.
  */
 export const GUARDS: readonly string[] = [
-  "#375", "#1128", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1338", "#1378",
-  "#1393", "#1405", "#1436", "#1468", "#1512", "#1519", "#1541", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593",
-  "#1614", "#1628", "#1630", "#1639", "#1646", "#1684", "#1702", "#1722", "#1405-server", "U-242", "U-243",
+  "#375", "#1128", "#1140", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1338",
+  "#1358", "#1378", "#1393", "#1405", "#1436", "#1468", "#1512", "#1519", "#1541", "#1549", "#1556", "#1565", "#1582",
+  "#1591", "#1593", "#1614", "#1628", "#1630", "#1639", "#1646", "#1669", "#1684", "#1702", "#1722", "#1140-server",
+  "#1405-server", "U-242", "U-243",
 ];
 
 /**
@@ -30,9 +31,9 @@ export const GUARDS: readonly string[] = [
  * push to main; the release lead runs it with --strict at the tag.
  */
 export const SHIPPED: readonly string[] = [
-  "#375", "#1128", "#1142", "#1190", "#1251", "#1338", "#1378", "#1393", "#1405", "#1436", "#1468", "#1512", "#1519",
-  "#1541", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628", "#1639", "#1646", "#1684", "#1722",
-  "#1405-server", "U-242", "U-243",
+  "#375", "#1128", "#1140", "#1142", "#1190", "#1251", "#1338", "#1358", "#1378", "#1393", "#1405", "#1436", "#1468",
+  "#1512", "#1519", "#1541", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628", "#1639", "#1646",
+  "#1669", "#1684", "#1702", "#1722", "#1405-server", "U-242", "U-243",
 ];
 
 /** JS-3: the session end (cut + 7 days); "Logged out once?" shows from then for 14 days. Set at the tag. */
@@ -103,6 +104,8 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Club links work logged out.** A link to a club opened without logging in shows the club's public page, and Log in brings you back to where the link pointed.", needs: ["#1541"] },
         { md: "**Large text, all the way.** With a bigger text size, names wrap instead of being cut, list rows make room for them, and the top bar keeps the bell and your account on screen.", needs: ["#1684", "#1722"] },
         { md: "**Buttons say what's missing.** Instead of greying out, a button you press tells you what to fill in, and shows when it's working.", needs: ["#1702"] },
+        { md: "**Live updates come back by themselves.** After a lost connection or a tab left in the background, Clubroom reconnects at once, and says \"Reconnecting…\" if it takes a while.", needs: ["#1358"] },
+        { md: "**Personal tokens expire.** At most a year, 30 days unless you choose.", needs: ["#1140", "#1140-server"] },
       ],
     },
     {
@@ -122,6 +125,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
     },
     {
       audience: "admins", title: "For admins", lines: [
+        { md: "**Pin an announcement.** Admins can pin one Community post to the top for 7 days, marked \"From the Clubroom team\".", needs: ["#1669"] },
         { md: "**Every report reaches someone.** Reports a club can't handle go to admins, and reports keep a copy of what was reported." },
         { md: "**Needs you never guesses.** If counts can't load, Overview says so instead of “All caught up”." },
         { md: "**Disabling follows through.** A disabled account's invite links stop and its hosted events pass to an owner, and you can also remove their recent posts." },

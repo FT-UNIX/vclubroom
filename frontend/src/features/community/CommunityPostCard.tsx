@@ -3,7 +3,7 @@ import { TeamPinLabel, TeamPinMenu } from "./TeamPin";
 import { useRef, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
-import { MediaGallery } from "@/features/media";
+import { LazyMediaGallery as MediaGallery } from "@/features/media";
 import { RemoveWithReasonDialog, ReportButton } from "@/features/reports";
 import { useMe } from "@/features/auth";
 import { UNDO_MS } from "@/shared/ui/useUndoable";

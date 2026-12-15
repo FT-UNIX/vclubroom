@@ -35,7 +35,7 @@ describe("PasswordForm", () => {
     expect(screen.getByText("Use at least 10 characters.")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByLabelText("New password"));
     fill("New password", "my-own-secret");
-    expect(screen.getByText("The two passwords don't match.")).toBeTruthy();
+    expect(screen.getByText("The passwords don't match.")).toBeTruthy();
     fireEvent.click(submit());
     expect(document.activeElement).toBe(screen.getByLabelText("New password, again"));
     expect(api.PUT).not.toHaveBeenCalled();

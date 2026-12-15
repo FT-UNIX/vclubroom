@@ -6,7 +6,7 @@ import {
 } from "react"
 import { deferredModule } from "./deferred"
 import { DeferredBoundary } from "./deferredBoundary"
-import { askToOpen, isRefocusing, lightChildren, notePress } from "./lightTrigger"
+import { askToOpen, isRefocusing, lightChildren, notePress, useDoneOnMount, useLightPress } from "./lightTrigger"
 import type * as Real from "./select-real"
 import { selectTriggerClass } from "./select-styles"
 
@@ -21,7 +21,7 @@ const real = deferredModule(() => import("./select-real"))
 
 type Items = SelectPrimitive.Root.Props<unknown>["items"]
 
-const SelectState = createContext<{ live: boolean; open: () => void; label?: ReactNode; empty: boolean; disabled?: boolean }>({
+const SelectState = createContext<{ live: boolean; open: () => void; label?: ReactNode; empty: boolean; disabled?: boolean; attrs?: Record<string, unknown> }>({
   live: true, open: () => {}, empty: false,
 })
 
@@ -35,6 +35,7 @@ function labelOf(items: Items, value: unknown): ReactNode | undefined {
 
 function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
   const [used, setUsed] = useState(false)
+  const press = useLightPress()                                // SM-2, SM-3 (#1697)
   // the headroom review: a load that fails shows the closed, light form again and says so (DeferredBoundary); a
   // controlled one is handed back closed, and isn't reopened by itself until its owner opens it again
   const [attempt, setAttempt] = useState(0)
@@ -53,25 +54,29 @@ function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
   if (!used && !failedOpen && (props.open || props.defaultOpen)) setUsed(true)
   const value = props.value !== undefined ? props.value : props.defaultValue
   const label = labelOf(props.items as Items, value)
-  const open = () => startTransition(() => {
-    real.forget()
-    setFailedOpen(false)
-    setUsed(true)
-    if (props.open !== undefined) askToOpen(props.onOpenChange)
-  })
+  const open = () => {
+    press.press()
+    startTransition(() => {
+      real.forget()
+      setFailedOpen(false)
+      setUsed(true)
+      if (props.open !== undefined) askToOpen(props.onOpenChange)
+    })
+  }
   const light = (
-    <SelectState value={{ live: false, open, label, empty: label === undefined, disabled: props.disabled }}>
+    <SelectState value={{ live: false, open, label, empty: label === undefined, disabled: props.disabled, attrs: press.attrs }}>
       {lightChildren(props.children)}
     </SelectState>
   )
-  return <DeferredBoundary key={attempt} fallback={light} onFailed={failed}><Suspense fallback={light}>{used ? <LiveSelect {...(props as SelectPrimitive.Root.Props<unknown>)} /> : light}</Suspense></DeferredBoundary>
+  return <DeferredBoundary key={attempt} fallback={light} onFailed={failed}><Suspense fallback={light}>{used ? <LiveSelect {...(props as SelectPrimitive.Root.Props<unknown>)} left={press.left} done={press.done} /> : light}</Suspense></DeferredBoundary>
 }
 
-function LiveSelect(props: SelectPrimitive.Root.Props<unknown>) {
+function LiveSelect({ left, done, ...props }: SelectPrimitive.Root.Props<unknown> & { left: boolean; done: () => void }) {
   const { Select: Root } = real.use()
+  useDoneOnMount(done)
   return (
     <SelectState value={{ live: true, open: () => {}, empty: false }}>
-      <Root {...props} defaultOpen={props.defaultOpen ?? (props.open === undefined ? true : undefined)} />
+      <Root {...props} defaultOpen={props.defaultOpen ?? (props.open === undefined ? !left : undefined)} />
     </SelectState>
   )
 }
@@ -93,7 +98,7 @@ function SelectTrigger({ className, size = "default", children, ...props }: Comp
   }
   return (
     <button type="button" role="combobox" aria-expanded={false} aria-haspopup="listbox" data-slot="select-trigger" data-size={size}
-            data-placeholder={state.empty ? "" : undefined} disabled={state.disabled} {...own}
+            data-placeholder={state.empty ? "" : undefined} disabled={state.disabled} {...state.attrs} {...own}
             className={cn(selectTriggerClass, typeof className === "string" ? className : undefined)}
             onPointerEnter={(event) => { own.onPointerEnter?.(event); real.preload() }}
             onFocus={(event) => { own.onFocus?.(event); if (!isRefocusing()) real.preload() }}

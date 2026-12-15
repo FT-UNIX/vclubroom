@@ -3,9 +3,15 @@
  * something merges carries `needs`; it shows only when every one of those is in SHIPPED, or else its `otherwise` wording
  * shows (or nothing). Nothing here promises what Clubroom doesn't do yet.
  *
- * At the tag: add what merged to SHIPPED, and set LAST_UPDATED to the release's date.
+ * At the tag: set LAST_UPDATED to the release's date.
  */
-export const SHIPPED: readonly string[] = [];
+/**
+ * #1737 (SU-3): what has shipped, set from main by scripts/check-shipped.mjs (--write) with What's new's, never by hand.
+ * CI checks it on every push to main; the release lead runs it with --strict at the tag.
+ */
+export const SHIPPED: readonly string[] = [
+  "#1468", "#1436", "#1080", "#1531", "PV-2", "#1422",
+];
 
 /** "Last updated" under the text; the release's date at the tag. */
 export const LAST_UPDATED = "2026-12-14";
