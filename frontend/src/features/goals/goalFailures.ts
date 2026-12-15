@@ -12,7 +12,8 @@ export function goalFailure(client: QueryClient, action: string, { goal, club }:
     refresh: { client, keys: [goalKeys.all] },
     known: {
       GOAL_ENDED: `${goal ? isolate(goal) : "This goal"} has ended, so it can't be ticked.`,
-      NOT_A_MEMBER: `Join ${club ? isolate(club) : "the club"} to take part.`,
+      // the goals area's own answer to someone not in the club (backend-rs goals GOALS_MEMBERS_ONLY)
+      GOALS_MEMBERS_ONLY: `Join ${club ? isolate(club) : "the club"} to take part.`,
     },
   });
 }

@@ -76,6 +76,16 @@ describe("Club goals (E36-S01)", () => {
     await waitFor(() => expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("Read Dune has ended, so it can't be ticked."));
   });
 
+  it("asks someone no longer in the club to join it (GM-3, GOALS_MEMBERS_ONLY)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: dune } as never);
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never));
+    render(<QueryClientProvider client={new QueryClient()}>
+      <TestRouter url="/c/chess/goals/g1" path="/c/:slug/goals/:goalId" outletContext={{ id: "c1", slug: "chess", name: "Chess Club", status: "ACTIVE" }}><GoalPage /></TestRouter>
+    </QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: 'Mark "Chapters 6-10" done' }));
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("Join Chess Club to take part."));
+  });
+
   it("says the goals couldn't load, with Try again, never the error's own text (RE-2, #1586)", async () => {
     let failing = true;
     vi.mocked(api.GET).mockImplementation((() => Promise.resolve(failing
