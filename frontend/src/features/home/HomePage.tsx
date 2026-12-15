@@ -159,7 +159,7 @@ function WaitingTile({ name, slug, avatarUrl }: { name: string; slug: string; av
     <li className="w-20 shrink-0">
       <Link to={`/c/${slug}`} className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={`${name}, waiting for review`}>
-        <span className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
+        <span /* opacity-ok: a club picture, not text */ className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
         <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
         <span className="text-xs leading-3 text-muted-foreground">Waiting for review</span>
       </Link>
@@ -187,7 +187,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
                     <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold group-hover:underline">{event.title}</span>
+                    <span className="line-clamp-2 break-words font-semibold group-hover:underline">{event.title}</span>
                     <span className="block truncate font-mono text-xs text-muted-foreground">
                       {event.clubName} · {timeOf(event.start!)}{placeOf(event) ? ` · ${placeOf(event)}` : ""}{event.going ? ` · ${event.going} going` : ""}
                     </span>

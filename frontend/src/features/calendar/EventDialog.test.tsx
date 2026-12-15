@@ -112,6 +112,20 @@ describe("EventDialog", () => {
     expect(screen.queryByText("You can't schedule events in this space any more.")).toBeNull();
   }, SLOW);
 
+  it("keeps Schedule event focusable and busy while it saves; another press sends nothing (EV-a, #1702)", async () => {
+    renderDialog();
+    vi.mocked(api.POST).mockImplementation((() => new Promise(() => {})) as never);
+    await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
+    type("Title", "Blitz night");
+    type("Starts", "2026-10-23T18:00");
+    type("Ends", "2026-10-23T21:00");
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Schedule event" }).getAttribute("aria-busy")).toBe("true"));
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    expect(screen.getByRole("button", { name: "Schedule event" }).hasAttribute("disabled")).toBe(false);
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  }, SLOW);
+
   it("edits every field but the space", async () => {
     renderDialog({
       id: "e1", spaceId: "s2", title: "Blitz night", location: "Cluster 2",

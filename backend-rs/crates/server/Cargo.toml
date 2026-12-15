@@ -12,9 +12,10 @@ name = "backend-rs"
 path = "src/main.rs"
 
 [dependencies]
+admin.workspace = true
+identity.workspace = true
 axum = { workspace = true, features = ["json", "tokio", "http1"] }
 calendar.workspace = true
-admin.workspace = true
 clubs.workspace = true
 posts.workspace = true
 messages.workspace = true
@@ -33,6 +34,7 @@ platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 social.workspace = true
+support.workspace = true
 sqlx.workspace = true
 time.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
@@ -40,6 +42,7 @@ tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt", "env-filter", "ansi"] }
 
 [dev-dependencies]
+identity = { workspace = true, features = ["testing"] }
 platform = { workspace = true, features = ["testing"] }
 uuid = { workspace = true, features = ["v7"] }
 http-body-util.workspace = true

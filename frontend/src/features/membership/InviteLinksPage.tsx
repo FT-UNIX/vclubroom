@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { CopyIcon, LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
-import { formatDateTime } from "@/shared/lib/dates";
+import { formatDateTime, formatDayMonth } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
@@ -114,7 +114,10 @@ export function InviteLinksPage() {
                     <span>{link.uses ?? 0}{link.maxUses ? ` of ${link.maxUses}` : ""} {(link.uses ?? 0) === 1 && !link.maxUses ? "use" : "uses"}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    By <bdi>{personName(link.createdBy)}</bdi> · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}
+                    {/* #1486: a link Clubroom turned off for safety says so, never why it may have leaked */}
+                    {link.turnedOffByClubroomAt ? `Turned off by Clubroom on ${formatDayMonth(link.turnedOffByClubroomAt)}, to be safe.` : (
+                      <>By <bdi>{personName(link.createdBy)}</bdi> · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}</>
+                    )}
                   </p>
                 </div>
                 {link.state === "ACTIVE" && (

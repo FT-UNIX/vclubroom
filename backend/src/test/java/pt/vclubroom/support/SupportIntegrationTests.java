@@ -139,7 +139,8 @@ class SupportIntegrationTests {
 
         mvc.perform(get("/api/support/tickets/{n}", ticket).with(user(ada, false))).andExpect(jsonPath("$.canReply").value(false));
         reply(ada, ticket, "One more thing").andExpect(status().isUnprocessableEntity())
-            .andExpect(jsonPath("$.code").value("TICKET_CLOSED"));
+            .andExpect(jsonPath("$.code").value("TICKET_CLOSED"))
+            .andExpect(jsonPath("$.detail").value("This request is closed. If you still need help, send a new one."));
     }
 
     @Test
@@ -169,6 +170,8 @@ class SupportIntegrationTests {
         }
         submit(busy, "{\"type\":\"OTHER\",\"title\":\"One more\",\"description\":\"Again\"}")
             .andExpect(status().isUnprocessableEntity())
-            .andExpect(jsonPath("$.code").value("TICKET_LIMIT_REACHED"));
+            .andExpect(jsonPath("$.code").value("TICKET_LIMIT_REACHED"))
+            .andExpect(jsonPath("$.limit").value("10"))                 // #598 F2: its own member, a string as in Rust
+            .andExpect(jsonPath("$.detail").value("You have sent 10 tickets in the last 24 hours. Try again tomorrow."));
     }
 }

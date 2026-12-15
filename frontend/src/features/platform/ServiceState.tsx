@@ -11,7 +11,7 @@ export const STATE_WORD: Record<ServiceState, string> = {
 export const STATE_TONE: Record<ServiceState, string> = {
   OPERATIONAL: "text-live-ink",
   UPDATING: "text-link",
-  DEGRADED: "text-amber-700 dark:text-amber-400",
+  DEGRADED: "text-warning-ink",
   DOWN: "text-destructive",
 };
 

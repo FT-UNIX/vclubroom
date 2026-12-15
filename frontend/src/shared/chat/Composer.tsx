@@ -148,9 +148,10 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
       )}
       <div className="rounded-xl border border-input bg-background p-1.5 transition-colors focus-within:border-ring">
         {tray}
-        <div className="flex items-end gap-1">
+        {/* LT-2 (#1684): the field keeps room for words (rem, so it grows with the text size); the buttons wrap first */}
+        <div className="flex flex-wrap items-end justify-end gap-1">
           {attach}
-          <div ref={fieldBox} className="min-w-0 flex-1">{children}</div>
+          <div ref={fieldBox} className="min-w-[min(8rem,100%)] flex-1">{children}</div>
           {onEmoji && (
             <button ref={button} type="button" aria-label="Add an emoji" aria-keyshortcuts={EMOJI_SHORTCUT} aria-expanded={!!picker}
                     onClick={() => (picker ? close("outside") : open())} className={cn(HIT_AREA_44, iconButton)}>

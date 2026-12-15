@@ -54,6 +54,15 @@ async function lookUp(slug: string, visitor: Record<string, string>): Promise<En
 }
 
 /**
+ * UXW-68 (#1541): the address of the public club at this one, only when the public API said there is one. No such club
+ * and no answer are both undefined, so a member's link opened logged out goes to Log in then, never to "no club".
+ */
+export async function publicClubAt(slug: string, visitor: Record<string, string> = {}): Promise<string | undefined> {
+  const entry = await lookUp(slug, visitor);
+  return entry?.exists ? (entry.slug ?? slug) : undefined;
+}
+
+/**
  * Whether /clubs/:slug/about has a public club. When the API doesn't answer: true, and the page decides. `visitor`:
  * the visiting person's address headers (server/visitor.ts), for the API's per-address limit (#1467).
  */

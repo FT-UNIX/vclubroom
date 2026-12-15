@@ -93,7 +93,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger
         data-account-menu=""                    // F378-5: where focus goes back when a dialog opened from the menu closes
-        aria-label={`Account menu, ${presence.label}`}
+        aria-label={`Account menu, ${"name" in presence ? presence.name : presence.label}`}
         // the avatar is the visible target; on touch its hit area is 44 px (E57-S04), centred on it
         className={ACCOUNT_TRIGGER_CLASS}
       >

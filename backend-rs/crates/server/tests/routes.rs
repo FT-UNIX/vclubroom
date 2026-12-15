@@ -43,6 +43,7 @@ fn state(pool: platform::db::PgPool) -> AppState {
                 .unwrap(),
         ),
         public_url: "https://club.invalid".into(),
+        tickets_public_url: String::new(),
     }
 }
 
@@ -306,6 +307,31 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/presence", session),
             ("GET", "/api/presence/active", session),
             ("GET", "/api/link-icons/{host}", session),
+            // #1320: friends, follows, blocks, looks, sharing and the feed, from the app only (Java's ApiScopes)
+            ("GET", "/api/me/friend-requests", session),
+            ("POST", "/api/me/friend-requests", session),
+            ("DELETE", "/api/me/friend-requests/{requestId}", session),
+            ("POST", "/api/me/friend-requests/{requestId}/accept", session),
+            ("POST", "/api/me/friend-requests/{requestId}/decline", session),
+            ("GET", "/api/me/friends", session),
+            ("DELETE", "/api/me/friends/{userId}", session),
+            ("GET", "/api/users/{userId}/friendship", session),
+            ("GET", "/api/users/{userId}/follow", session),
+            ("PUT", "/api/users/{userId}/follow", session),
+            ("DELETE", "/api/users/{userId}/follow", session),
+            ("GET", "/api/users/{userId}/followers", session),
+            ("GET", "/api/users/{userId}/following", session),
+            ("DELETE", "/api/me/followers/{userId}", session),
+            ("GET", "/api/me/follow-privacy", session),
+            ("PUT", "/api/me/follow-privacy", session),
+            ("GET", "/api/me/activity-sharing", session),
+            ("PUT", "/api/me/activity-sharing", session),
+            ("GET", "/api/me/feed", session),
+            ("GET", "/api/users/{userId}/look", session),
+            ("PUT", "/api/me/look", session),
+            ("GET", "/api/me/blocks", session),
+            ("PUT", "/api/me/blocks/{userId}", session),
+            ("DELETE", "/api/me/blocks/{userId}", session),
             // goals (E61-S06): the clubs area for tokens; someone's badges in the profile area (Java's first match)
             ("GET", "/api/clubs/{clubId}/goals", read),
             ("POST", "/api/clubs/{clubId}/goals", write),
@@ -342,6 +368,11 @@ async fn every_api_route_declares_its_access() {
             ("PUT", "/api/admin/community/moderators/{login}", Access::Admin),
             ("DELETE", "/api/admin/community/moderators/{login}", Access::Admin), // Java's {userId}
             ("GET", "/api/admin/platform/health", Access::Admin),                 // ops (E61-S14)
+            ("GET", "/api/admin/ops", Access::Admin),                             // #598 F1: ops, audit, Needs you
+            ("GET", "/api/admin/audit", Access::Admin),
+            ("GET", "/api/admin/audit/actors", Access::Admin),
+            ("GET", "/api/admin/audit/actions", Access::Admin),
+            ("GET", "/api/admin/needs-you", Access::Admin),
             // calendar (E61-S07): the events area for tokens
             ("GET", "/api/calendar", events_read),
             ("GET", "/api/clubs/{clubId}/events", events_read),
@@ -428,6 +459,18 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/messages/{messageId}", chat_write),
             ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
             ("DELETE", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
+            // #596 slice A: spaces and channels, the clubs area for tokens
+            ("GET", "/api/clubs/{clubId}/spaces", read),
+            ("POST", "/api/clubs/{clubId}/spaces", write),
+            ("GET", "/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}", read),
+            ("GET", "/api/clubs/{clubId}/busy", read),
+            ("GET", "/api/spaces/{spaceId}", read),
+            ("PATCH", "/api/spaces/{spaceId}", write),
+            ("POST", "/api/spaces/{spaceId}/archive", write),
+            ("POST", "/api/spaces/{spaceId}/channels", write),
+            ("GET", "/api/channels/{channelId}", read),
+            ("PATCH", "/api/channels/{channelId}", write),
+            ("POST", "/api/channels/{channelId}/archive", write),
             // #596 slice C: roles and groups (the clubs area for tokens), campus groups (admins)
             ("GET", "/api/permissions", read),
             ("GET", "/api/clubs/{clubId}/roles", read),
@@ -450,6 +493,12 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/campus-groups/{groupId}/members", Access::Admin),
             ("PUT", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
             ("DELETE", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
+            // support (#598 F2): Java's /api/support/** scopes, and "Can't log in" with no session
+            ("POST", "/api/support/tickets", Access::Scope(Scope::SupportWrite)),
+            ("GET", "/api/support/tickets", Access::Scope(Scope::SupportRead)),
+            ("GET", "/api/support/tickets/{number}", Access::Scope(Scope::SupportRead)),
+            ("POST", "/api/support/tickets/{number}/messages", Access::Scope(Scope::SupportWrite)),
+            ("POST", "/api/public/support/cant-log-in", Access::Public),
         ]
     );
 }

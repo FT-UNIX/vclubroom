@@ -17,8 +17,8 @@ import pt.vclubroom.shared.web.AppLinks;
 /**
  * Email outbox worker. Safe with N instances (FOR UPDATE SKIP LOCKED); at most 5 attempts with exponential backoff
  * (R-27), so a provider limit (e.g. Resend's 100/day) or an outage doesn't burn all retries at once. A failure is
- * recorded on the row and never reaches the event listeners that created it. Support emails (E17-S03) look different on
- * purpose: their own sender (MAIL_SUPPORT_FROM), subject prefix and wording, so nobody mistakes them for club news.
+ * recorded on the row and never reaches the event listeners that created it. A request's email (E17-S03) comes from
+ * Clubroom as every other, with the same subject prefix (HR-8, AO-5, #598 F2), and ends with where to answer.
  */
 @Component
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "app.mail.dispatch", havingValue = "true", matchIfMissing = true)   // E61-S08: Rust's mail role sends
@@ -33,16 +33,14 @@ class EmailDispatchJob {
     private final EmailSender emailSender;
     private final Clock clock;
     private final String publicUrl;
-    private final String supportFrom;
 
     EmailDispatchJob(NotificationRepository notifications, UserDirectory users, EmailSender emailSender, Clock clock,
-                     @Value("${app.public-url}") String publicUrl, @Value("${app.mail.support-from}") String supportFrom) {
+                     @Value("${app.public-url}") String publicUrl) {
         this.notifications = notifications;
         this.users = users;
         this.emailSender = emailSender;
         this.clock = clock;
         this.publicUrl = publicUrl.replaceAll("/+$", "");
-        this.supportFrom = supportFrom;
     }
 
     @Scheduled(fixedDelayString = "${app.mail.poll-interval:PT30S}", initialDelayString = "${app.mail.poll-interval:PT30S}")
@@ -59,7 +57,7 @@ class EmailDispatchJob {
             }
             try {
                 emailSender.send(n.type().support()
-                    ? new OutgoingEmail(contact.email(), "[Clubroom Support] " + n.title(), supportText(n), supportFrom)
+                    ? new OutgoingEmail(contact.email(), "[Clubroom] " + n.title().replaceFirst("^The Clubroom team ", "The team "), supportText(n))   // AO-5
                     : new OutgoingEmail(contact.email(), "[Clubroom] " + subject(n), n.type().admin() ? adminText(n) : text(n)));
                 n.emailSent(now);
             } catch (EmailDeliveryException e) {
@@ -92,9 +90,9 @@ class EmailDispatchJob {
     }
 
     private String supportText(Notification n) {
-        StringBuilder text = new StringBuilder("Clubroom Support\n================\n\n");
+        StringBuilder text = new StringBuilder();
         if (n.body() != null && !n.body().isBlank()) text.append(n.body()).append("\n\n");
-        if (n.link() != null) text.append("Your request: ").append(publicUrl).append(n.link()).append("\n\n");
+        if (n.link() != null) text.append("See the request: ").append(publicUrl).append(n.link()).append("\n\n");
         text.append("--\nReplies to this email aren't read.");                      // #1352 (RC-1): as the Rust mail role
         text.append(n.link() != null ? " Answer on the request page: " + publicUrl + n.link()
             : " To reach us, use Help & feedback in Clubroom.");

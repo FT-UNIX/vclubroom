@@ -8,8 +8,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+jiff.workspace = true
 serde.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid"] }
+time = { workspace = true, features = ["macros"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
 
 [features]

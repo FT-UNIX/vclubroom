@@ -45,6 +45,8 @@ x-backend-rs: &backend-rs
     APP_PUBLIC_URL: ${APP_PUBLIC_URL}
     RUST_LOG: ${BACKEND_RS_LOG:-info}
     RELEASE_NOTES_FILE: /release-notes/changelog.json
+    # Where the team opens the ticket tracker, for the admins' ops report's link (#598 F1), as Java's.
+    TICKETS_PUBLIC_URL: ${TICKETS_PUBLIC_URL:-}
   volumes:
     - ./deploy/release-notes:/release-notes:ro    # changelog.json, written by deploy/deploy.sh (E61-S05: the changelog)
   networks: [internal]                       # no way out (see the top)
@@ -83,6 +85,10 @@ x-storage-keys: &storage-keys
 
 networks:
   internal:
+    internal: true
+  # #598 F2: the support sync's way to the tracker. Only the forgejo service and backend-rs-worker join it, so the
+  # worker reaches the tracker and nothing else outside, and no other Rust role reaches the tracker.
+  tickets:
     internal: true
 
 services:
@@ -199,6 +205,8 @@ services:
     command: ["serve", "--role", "api"]
     environment:
       <<: [*backend-rs-env, *storage-keys, *push]
+      # #597 B1: the second factor's key, Java's (deploy/deploy.sh makes it); empty: two-factor sign-in unavailable
+      APP_TWO_FACTOR_KEY: ${APP_TWO_FACTOR_KEY:-}
     deploy:
       resources:
         limits:
@@ -217,6 +225,13 @@ services:
   backend-rs-worker:                         # the outbox consumer and the periodic jobs
     <<: *backend-rs
     command: ["serve", "--role", "worker"]
+    environment:
+      <<: *backend-rs-env
+      # #598 F2: the support sync, as Java's (TrackerSyncJob): its token reaches this service only
+      TICKETS_TRACKER: forgejo
+      TICKETS_FORGEJO_URL: http://forgejo:3000
+      TICKETS_FORGEJO_TOKEN: ${TICKETS_FORGEJO_TOKEN:-}
+    networks: [internal, tickets]
     deploy:
       resources:
         limits:
@@ -308,6 +323,7 @@ services:
       FORGEJO__mailer__ENABLED: "false"
     volumes:
       - forgejo:/var/lib/gitea                # database, config with its generated secrets, attachments
+    networks: [default, tickets]               # #598 F2: tickets, the Rust worker's way in
     ports:
       # Private interface only, like the proxy: the tunnel and SSH port forwarding reach it, the internet doesn't.
       - "${HTTP_BIND:-127.0.0.1}:${TICKETS_PORT:-3000}:3000"
