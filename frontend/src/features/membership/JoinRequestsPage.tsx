@@ -74,7 +74,9 @@ export function JoinRequestsPage() {
           <ul className="space-y-3">
             {waiting.map((request) => (
               <li key={request.id} id={requestRowId(request.id ?? "")}>
-                <RequestCard request={request} busy={decide.isPending} onDecide={(approve) => onDecide(request, approve)} />
+                {/* RM-2 (#1702): only the card being decided waits; the others stay as they are */}
+                <RequestCard request={request} onDecide={(approve) => onDecide(request, approve)}
+                             deciding={decide.isPending && decide.variables?.requestId === request.id ? decide.variables.approve : null} />
               </li>
             ))}
           </ul>
@@ -83,7 +85,8 @@ export function JoinRequestsPage() {
   );
 }
 
-function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: boolean; onDecide: (approve: boolean) => void }) {
+function RequestCard({ request, deciding, onDecide }: { request: JoinRequest; deciding: boolean | null; onDecide: (approve: boolean) => void }) {
+  const waiting = deciding !== null;
   const name = personName(request.requester);
   return (
     <Card size="sm">
@@ -104,8 +107,10 @@ function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: 
           {request.message && <blockquote className="border-l-2 pl-3 text-sm text-muted-foreground">{request.message}</blockquote>}
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => onDecide(false)}>Decline</Button>
-          <Button disabled={busy} onClick={() => onDecide(true)}>Approve</Button>
+          <Button variant="outline" busy={deciding === false} aria-disabled={deciding === true || undefined}
+                  onClick={() => { if (!waiting) onDecide(false); }}>Decline</Button>
+          <Button busy={deciding === true} aria-disabled={deciding === false || undefined}
+                  onClick={() => { if (!waiting) onDecide(true); }}>Approve</Button>
         </div>
       </CardContent>
     </Card>

@@ -80,7 +80,10 @@ describe("SpaceSettings", () => {
     const archived = await card("Old news");
     expect(within(archived).getByText("Archived")).toBeTruthy();
     expect(within(archived).queryByRole("button", { name: "Edit" })).toBeNull();
-    expect((within(await card("General")).getByRole("button", { name: "Move General up" }) as HTMLButtonElement).disabled).toBe(true);
+    const up = within(await card("General")).getByRole("button", { name: "Move General up" });   // CS-4: focusable at the top
+    expect(up.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(up);
+    expect(api.PATCH).not.toHaveBeenCalled();
   });
 
   it("creates a space restricted to a group", async () => {
@@ -108,6 +111,7 @@ describe("SpaceSettings", () => {
 
     fireEvent.click(within(await card("Board room")).getByRole("button", { name: "Move Board room up" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/spaces/{spaceId}", { params: { path: { spaceId: "s2" } }, body: { position: 0 } }));
+    await waitFor(() => expect(document.body.textContent).toMatch(/Board room moved to position 1 of \d+\./));   // CS-4, politely
     fireEvent.click(within(await card("General")).getByRole("button", { name: "Move Lounge up" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/channels/{channelId}", { params: { path: { channelId: "ch2" } }, body: { position: 0 } }));
 
