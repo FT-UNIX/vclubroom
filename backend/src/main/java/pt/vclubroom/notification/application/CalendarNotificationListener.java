@@ -41,6 +41,8 @@ class CalendarNotificationListener {
 
     /** When, as an email or a notification says it: "Saturday 14 Dec, 18:00", in the campus's time. */
     private final DateTimeFormatter when;
+    /** NT-1's titles: "Fri 18 Dec, 18:00". */
+    private final DateTimeFormatter shortWhen;
     private final String zoneName;
 
     private final ClubCatalog clubs;
@@ -49,6 +51,7 @@ class CalendarNotificationListener {
                                  ClubCatalog clubs, @Value("${app.calendar.display-zone:Europe/Lisbon}") ZoneId zone) {
         this.clubs = clubs;
         this.when = DateTimeFormatter.ofPattern("EEEE d MMM, HH:mm", Locale.ENGLISH).withZone(zone);
+        this.shortWhen = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH).withZone(zone);
         this.zoneName = "Europe/Lisbon".equals(zone.getId()) ? "Lisbon time" : zone.getId();
         this.audience = audience;
         this.spaceAccess = spaceAccess;
@@ -60,7 +63,9 @@ class CalendarNotificationListener {
     void on(EventScheduled e) {
         Set<UUID> recipients = new HashSet<>(audience.clubMembersWithReadAccess(e.spaceId()));
         recipients.remove(e.createdBy());
-        dispatcher.dispatch(new NotificationDraft(NotificationType.EVENT_SCHEDULED, "New event: " + e.title(), null,
+        // NT-1 (NT-T4): "Robot Lab: Robot Night, Fri 18 Dec, 18:00"
+        String club = clubs.findById(e.clubId()).map(c -> c.name() + ": ").orElse("");
+        dispatcher.dispatch(new NotificationDraft(NotificationType.EVENT_SCHEDULED, club + e.title() + ", " + shortWhen.format(e.startsAt()), null,
             AppLinks.event(e.eventId()), Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
             "EVENT_SCHEDULED:" + e.eventId()), recipients);
     }
@@ -89,7 +94,10 @@ class CalendarNotificationListener {
 
     @ApplicationModuleListener
     void on(EventCancelled e) {
-        NotificationDraft draft = new NotificationDraft(NotificationType.EVENT_CANCELLED, e.title() + " is cancelled",
+        // NT-1 (NT-T5): "Cancelled: Robot Night (Fri 18 Dec, 18:00) · Robot Lab"
+        String in = clubs.findById(e.clubId()).map(c -> " · " + c.name()).orElse("");
+        NotificationDraft draft = new NotificationDraft(NotificationType.EVENT_CANCELLED,
+            "Cancelled: " + e.title() + " (" + shortWhen.format(e.startsAt()) + ")" + in,
             cancellation(e), AppLinks.event(e.eventId()), Map.of("eventId", e.eventId()), "EVENT_CANCELLED:" + e.eventId());
         Set<UUID> answered = e.spaceId() == null ? rsvps.attendees(e.eventId(), ANSWERED) : answeredReaders(e.eventId(), e.spaceId());
         Set<UUID> going = rsvps.attendees(e.eventId(), Set.of(RsvpStatus.GOING)).stream().filter(answered::contains).collect(Collectors.toSet());

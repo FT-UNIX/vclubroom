@@ -2,16 +2,25 @@ import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 import { COMMON_QUESTIONS } from "./commonQuestions";
+import { useJustAfterTheSwitch } from "@/features/platform";
 
 /** HR-2 section 1, HR-10: disclosure buttons, one answer open at a time, all closed at first; static, so offline too. */
+/** SW-7 (#1611 SWW-5): while it applies, the first question. */
+const RELOG_QUESTION = {
+  question: "Why did I have to log in again?",
+  answer: ["We moved Clubroom to a new engine, and logging in again was needed once. Your messages, clubs and settings are as you left them."],
+};
+
 export function CommonQuestions() {
+  const justAfter = useJustAfterTheSwitch();
+  const questions = justAfter ? [RELOG_QUESTION, ...COMMON_QUESTIONS] : COMMON_QUESTIONS;
   const [open, setOpen] = useState<number | null>(null);
   const id = useId();
   return (
     <section aria-labelledby={`${id}-h`} className="space-y-2">
       <h2 id={`${id}-h`} className="text-lg font-semibold">Common questions</h2>
       <ul className="divide-y rounded-lg border">
-        {COMMON_QUESTIONS.map(({ question, answer }, i) => (
+        {questions.map(({ question, answer }, i) => (
           <li key={question}>
             <h3>
               <button type="button" aria-expanded={open === i} aria-controls={`${id}-${i}`} onClick={() => setOpen(open === i ? null : i)}

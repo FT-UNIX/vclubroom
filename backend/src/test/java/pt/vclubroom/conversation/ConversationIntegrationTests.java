@@ -423,7 +423,7 @@ class ConversationIntegrationTests {
         as(bob, get("/api/conversations/{id}", id)).andExpect(status().isNotFound());        // not back until he says so
         org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() ->
             as(bob, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'GROUP_INVITED')].title")
-                .value(org.hamcrest.Matchers.contains("Ada wants to add you back to Trip."))));
+                .value(org.hamcrest.Matchers.contains("Ada wants to add you back to Trip"))));   // NT-T8
         String invite = json.readTree(as(bob, get("/api/conversations/invites")).andExpect(jsonPath("$", hasSize(1)))
             .andExpect(jsonPath("$[0].title").value("Trip")).andExpect(jsonPath("$[0].invitedBy.id").value(ada.id().toString()))
             .andReturn().getResponse().getContentAsString()).get(0).get("id").asText();

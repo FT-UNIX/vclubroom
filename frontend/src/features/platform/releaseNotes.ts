@@ -20,8 +20,9 @@ export type ReleaseNotesText = {
  * fails the test instead of quietly hiding or showing a line.
  */
 export const GUARDS: readonly string[] = [
-  "#375", "#1128", "#1142", "#1194", "#1226", "#1246", "#1251", "#1309", "#1315", "#1393", "#1468", "#1512", "#1519",
-  "#1549", "#1565", "#1591", "#1593", "#1614", "U-242", "U-243",
+  "#375", "#1128", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1378", "#1393",
+  "#1405", "#1468", "#1512", "#1519", "#1549", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628", "#1630",
+  "#1639", "U-242", "U-243",
 ];
 
 /** Merged on main when this was written (2026-12-14); the release lead updates it at the tag. */
@@ -81,6 +82,14 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Uploads.** If you have a lot of files waiting to send, Clubroom asks you to send or remove some before adding more.", needs: ["#1512"] },
         { md: "**A privacy page.** /privacy says what Clubroom keeps, why, for how long, and how to ask for a copy or for deletion.", needs: ["#1593"] },
         { md: "**Archived and private places stay private.** Posts and unread counts from archived channels, and spaces you can't enter, no longer show." },
+        { md: "**Nothing from before you joined.** A reply to an older message in a group you just joined says \"Original message from before you joined\", without showing it.", needs: ["#1405"] },
+        { md: "**Profiles that are gone say so plainly.** A profile that was deleted or merged reads 'This profile isn't available.', never 'User not found'.", needs: ["#1630"] },
+        { md: "**One message bar at a time.** When you're offline and an update is waiting, you see the most important one first, and the next when it clears.", needs: ["#1628"] },
+        { md: "**Typing survives a login ending.** If your login ends while you're writing an event or a help request, you log in again and what you typed is still there.", needs: ["#1582"] },
+        { md: "**Notifications clear themselves.** Reading a message, post or event removes its notifications from your phone, and Mark all as read clears them all.", needs: ["#1378"] },
+        { md: "**Friends see how long you're Busy.** Your friends see \"Busy until 18:00\", and someone writing to you is told their message waits until then.", needs: ["#1190"] },
+        { md: "**Dates read the same everywhere.** \"Mon 19 Oct, 18:00\", in Lisbon time and 24-hour, with the year only when it isn't this year.", needs: ["#1233"] },
+        { md: "**Names in any alphabet.** Names written right to left, like Arabic or Hebrew, no longer scramble the sentence around them.", needs: ["#1639"] },
       ],
     },
     {
@@ -132,6 +141,11 @@ export function notesFor(version: string | undefined, shipped: readonly string[]
   const shows = (line: Line) => (line.needs ?? []).every((n) => shipped.includes(n))
     && !(line.unless?.length && line.unless.every((n) => shipped.includes(n)));
   return { ...notes, sections: notes.sections.map((s) => ({ ...s, lines: s.lines.filter(shows) })) };
+}
+
+/** SWW-4 (#1611): the session end, from the server's public changelog when it says, else the constant set at the tag. */
+export function sessionsEndAt(changelog?: { sessionsEndAt?: string | null } | null): string | null {
+  return changelog?.sessionsEndAt ?? LOGGED_OUT_ONCE_FROM;
 }
 
 /** JS-3: whether "Logged out once?" shows now: from the session end, for 14 days. */
