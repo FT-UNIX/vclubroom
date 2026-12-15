@@ -81,8 +81,9 @@ impl Settings {
             base: Url::parse(&base).expect("HARNESS_BASE_URL is a URL"),
             mode: match var("HARNESS_MODE").as_deref() {
                 Some("java") => Mode::Java,
-                Some("routed") | None => Mode::Routed,
-                Some(other) => panic!("HARNESS_MODE is java or routed, not {other:?}"),
+                // whoami and login (#597 C1, C2): routed, with the sign-in switch on; the scenarios answer the same
+                Some("routed" | "whoami" | "login") | None => Mode::Routed,
+                Some(other) => panic!("HARNESS_MODE is java, routed, whoami or login, not {other:?}"),
             },
             admin_username: var("HARNESS_ADMIN_USERNAME").unwrap_or_else(|| "admin".to_owned()),
             admin_password: var("HARNESS_ADMIN_PASSWORD").expect("HARNESS_ADMIN_PASSWORD (the bootstrap admin's)"),
