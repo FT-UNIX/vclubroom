@@ -415,7 +415,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
         </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={expect.isPending} onClick={() => expect.mutate({ userId: user.id ?? "", login: login.trim() }, {
+          <Button busy={expect.isPending} onClick={() => expect.mutate({ userId: user.id ?? "", login: login.trim() }, {
             onSuccess: () => { toast.success(login.trim() ? `Waiting for ${isolate(login.trim())} to log in with 42.` : "No longer waiting for a 42 login."); onClose(); },
             onError: (e) => toastError(e, "save the 42 login"),
           })}>Save</Button>
