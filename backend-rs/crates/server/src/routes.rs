@@ -45,8 +45,9 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(notify::routes())
         .merge(posts::routes())
         .merge(messages::routes())
-        .merge(clubs::routes()) // #596 slices A and C: spaces and channels, roles and groups
+        .merge(clubs::routes()) // #596 slices A, C and D: spaces and channels, roles and groups, ownership
         .merge(admin::routes()) // #596 slice C: campus groups (admins)
+        .merge(admin::club_owners::routes()) // #596 slice D: owners (admins)
         .merge(support::routes())
 }
 
