@@ -211,8 +211,9 @@ export type Restored = { method?: string; sentTo?: string; temporaryPassword?: s
 /** E37-S06: restore someone's access (never an admin's): a sign-in link by email, or a temporary password. */
 export function useRestoreAccess() {
   return useMutation({
-    mutationFn: async ({ userId, method, ticket }: { userId: string; method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD"; ticket?: string }) =>
-      (await api.POST("/api/admin/users/{userId}/restore-access", { params: { path: { userId } }, body: { method, ticket } })).data as Restored,
+    // #1525 (AF-10): the audit log's reason, required (hand-written in the body until the backend's snapshot)
+    mutationFn: async ({ userId, method, ticket, reason }: { userId: string; method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD"; ticket?: string; reason: string }) =>
+      (await api.POST("/api/admin/users/{userId}/restore-access", { params: { path: { userId } }, body: { method, ticket, reason } as never })).data as Restored,
   });
 }
 
@@ -437,6 +438,22 @@ export function useFortyTwoLoginsSetting() {
   return useQuery({
     queryKey: [...adminKeys.all(), "forty-two-logins"],
     queryFn: async () => (await api.GET("/api/admin/settings/forty-two-logins")).data as { mode: "SHOWN" | "HIDDEN"; toRename: number },
+  });
+}
+
+/**
+ * How many people a switch would email (NT-7, #1178): admins see the reach before Save. Null while it loads or when the
+ * server can't tell; the dialog then just leaves the line out.
+ */
+export function useFortyTwoLoginsReach(mode: "SHOWN" | "HIDDEN") {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "forty-two-logins", "reach", mode],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/admin/settings/forty-two-logins/reach", { params: { query: { mode } } });
+      if (error) throw new Error("Couldn't count who gets an email.");
+      return data.emails;
+    },
+    retry: false,
   });
 }
 

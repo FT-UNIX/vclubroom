@@ -11,10 +11,16 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { useUndoable } from "@/shared/ui/useUndoable";
-import { type ClubGroup, useClubGroups, useDeleteGroup, useGroupMembers, useGroupMembership, useSaveGroup } from "./api";
+import { type ClubGroup, useSpacesOnlyFor, useClubGroups, useDeleteGroup, useGroupMembers, useGroupMembership, useSaveGroup } from "./api";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { isolate } from "@/shared/lib/bidi";
+import { focusAfterRowRemoval } from "@/shared/lib/focusAfterRowRemoval";
+
+/** #1519: a group that opens spaces I can't see is someone else's to change (GROUP_GIVES_MORE_THAN_YOU_HAVE). */
+const beyondMe = (group?: ClubGroup | null) =>
+  `${isolate(group?.name ?? "This group")} opens spaces you can't see, so only an owner or someone who can see every space it opens can change it.`;
+const refusals = (group?: ClubGroup | null) => ({ GROUP_GIVES_MORE_THAN_YOU_HAVE: beyondMe(group) });
 
 /**
  * Club settings › Groups (E13-S03, GROUP_MANAGE): named sets of members, like "Board". Groups grant no permissions:
@@ -30,6 +36,7 @@ export function GroupsSettings() {
   const groups = groupsQuery.data;
   const save = useSaveGroup(clubId);
   const [name, setName] = useState("");
+  const [noName, setNoName] = useState(false);
   const [deleting, setDeleting] = useState<ClubGroup | null>(null);
 
   // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
@@ -43,6 +50,12 @@ export function GroupsSettings() {
 
   function onCreate(event: React.FormEvent) {
     event.preventDefault();
+    if (save.isPending) return;
+    if (!name.trim()) {                                            // SR-2 (PT-30): say what's missing, at the field
+      setNoName(true);
+      document.getElementById("new-group-name")?.focus();
+      return;
+    }
     save.mutate({ name: name.trim() }, {
       onSuccess: (group) => {
         toast.success(`${isolate(group.name)} created.`);
@@ -58,20 +71,23 @@ export function GroupsSettings() {
         Groups open spaces to some members only (Settings › Spaces). They grant no permissions.
       </p>
       <form onSubmit={onCreate} className="flex flex-wrap gap-2">
-        <Input aria-label="New group name" placeholder="Board, Robotics team…" maxLength={80} className="max-w-xs"
-               value={name} onChange={(event) => setName(event.target.value)} />
-        <Button type="submit" disabled={!name.trim() || save.isPending}>Create group</Button>
+        <Input id="new-group-name" aria-label="New group name" placeholder="Board, Robotics team…" maxLength={80} className="max-w-xs"
+               value={name} onChange={(event) => { setName(event.target.value); setNoName(false); }} aria-invalid={noName || undefined} aria-describedby={noName ? "new-group-name-error" : undefined} />
+        <Button type="submit" aria-disabled={save.isPending || undefined}>Create group</Button>
+        {noName && <p id="new-group-name-error" className="basis-full text-xs font-medium text-destructive-ink">Give the group a name.</p>}
       </form>
       {groups.length === 0
         ? <EmptyState icon={UsersIcon} title="No groups yet" description="Create one, then add members to it." />
         : (
-          <ul aria-label="Groups" className="space-y-3">
+          <ul id="groups-list" aria-label="Groups" className="space-y-3">
             {groups.map((group) => (
-              <li key={group.id}><GroupCard clubId={clubId} group={group} onDelete={() => setDeleting(group)} /></li>
+              <li key={group.id} data-row-key={group.id}><GroupCard clubId={clubId} group={group} onDelete={() => setDeleting(group)} /></li>
             ))}
           </ul>
         )}
-      <DeleteGroupDialog clubId={clubId} group={deleting} onClose={() => setDeleting(null)} />
+      <DeleteGroupDialog clubId={clubId} group={deleting} onClose={() => setDeleting(null)}
+                         // PT-2: the next group's first action, else the new group's name
+                         onDeleted={(id) => focusAfterRowRemoval(document.getElementById("groups-list"), id, () => document.querySelector<HTMLElement>('input[aria-label="New group name"]'))} />
     </div>
   );
 }
@@ -79,27 +95,29 @@ export function GroupsSettings() {
 function GroupCard({ clubId, group, onDelete }: { clubId: string; group: ClubGroup; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
   const count = group.memberCount ?? 0;
+  const readOnly = group.canEdit === false;                        // #1519: the server says so per group
   return (
     <Card size="sm">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <div>
           <CardTitle>{group.name}</CardTitle>
           <CardDescription>{count} {count === 1 ? "member" : "members"}{group.description && ` · ${group.description}`}</CardDescription>
+          {readOnly && <p className="mt-1 text-xs text-muted-foreground">{beyondMe(group)}</p>}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? "Hide members" : "Members"}
           </Button>
-          <Button variant="outline" size="sm" onClick={onDelete}>Delete…</Button>
+          {!readOnly && <Button variant="outline" size="sm" onClick={onDelete}>Delete…</Button>}
         </div>
       </CardHeader>
-      {open && <CardContent><GroupMembers clubId={clubId} group={group} /></CardContent>}
+      {open && <CardContent><GroupMembers clubId={clubId} group={group} readOnly={readOnly} /></CardContent>}
     </Card>
   );
 }
 
 /** The group's members, each removable, and a member search to add more (owners included). */
-function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
+function GroupMembers({ clubId, group, readOnly }: { clubId: string; group: ClubGroup; readOnly: boolean }) {
   const groupId = group.id ?? "";
   const { data: members } = useGroupMembers(clubId, groupId);
   const membership = useGroupMembership(clubId, groupId);
@@ -108,14 +126,14 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
   function add(userId: string, name?: string) {
     membership.mutate({ userId, add: true }, {
       onSuccess: () => toast.success(`${name} added to ${isolate(group.name)}.`),
-      onError: (error) => toastError(error, "add them to the group"),
+      onError: (error) => toastError(error, "add them to the group", { known: refusals(group) }),
     });
   }
 
   function remove(userId: string, name?: string) {
     undo.run(userId, { action: "remove them from the group",
       message: `${name} removed from ${isolate(group.name)}.`,
-      commit: () => membership.mutateAsync({ userId, add: false }),
+      commit: () => membership.mutateAsync({ userId, add: false }), known: refusals(group),
     });
   }
   const shown = (members ?? []).filter(({ user }) => !undo.isHidden(user?.id ?? ""));
@@ -128,25 +146,30 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
             <li key={user?.id} className="flex items-center gap-3 p-2 text-sm">
               <ClubAvatar name={user?.displayName ?? ""} url={user?.avatarUrl} size="sm" />
               <span className="min-w-0 flex-1 truncate">{user?.displayName} <span className="text-muted-foreground">@{user?.login}</span></span>
-              <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(user?.displayName)} from the group`}
-                      onClick={() => remove(user?.id ?? "", user?.displayName)}>Remove from group</Button>
+              {!readOnly && <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(user?.displayName)} from the group`}
+                      onClick={() => remove(user?.id ?? "", user?.displayName)}>Remove from group</Button>}
             </li>
           ))}
         </ul>
       )}
-      <UserPicker clubId={clubId} includeOwners label={`Add a member to ${isolate(group.name)}`} value={null}
-                  onChange={(picked) => { if (picked?.id) add(picked.id, picked.displayName); }} />
+      {!readOnly && <UserPicker clubId={clubId} includeOwners label={`Add a member to ${isolate(group.name)}`} value={null}
+                  onChange={(picked) => { if (picked?.id) add(picked.id, picked.displayName); }} />}
     </div>
   );
 }
 
-function DeleteGroupDialog({ clubId, group, onClose }: { clubId: string; group: ClubGroup | null; onClose: () => void }) {
+function DeleteGroupDialog({ clubId, group, onClose, onDeleted }: { clubId: string; group: ClubGroup | null; onClose: () => void; onDeleted?: (id: string) => void }) {
   const remove = useDeleteGroup(clubId);
   const shown = useLastNonNull(group);                         // keeps its name while the dialog fades out
+  // CM2-4 (#1079): it names what it closes, or says nothing does
+  const { data: closes } = useSpacesOnlyFor(clubId, group?.id);
+  const named = (closes ?? []).map((name) => isolate(name));
+  const what = named.length <= 1 ? named.join("") : `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`;
   return (
     <ConfirmDialog action="delete the group" open={group !== null} onClose={onClose} title={`Delete ${isolate(shown?.name)}?`}
-                   description="Spaces open only to this group close for its members, until you choose another audience in Settings › Spaces."
-                   confirmLabel="Delete group" busyLabel="Deleting…"
-                   onConfirm={() => remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); })} />
+                   description={!closes ? "Checking which spaces it opens…" : named.length
+                     ? `${what} will be readable only by owners and space managers.` : "No space is open only to this group, so nothing closes."}
+                   confirmLabel="Delete group" busyLabel="Deleting…" known={refusals(shown)}
+                   onConfirm={() => remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); onDeleted?.(group?.id ?? ""); })} />
   );
 }

@@ -66,11 +66,11 @@ function ReplyForm({ label, send, pending, focus, onSent }: {
   );
 }
 
-/** Closed (HR-7): Reopen once within 14 days of Done, else Ask a new question, which says it follows this one. */
+/** Closed (HR-7): Reopen once within 14 days of Done, else New request where the reply box was, which says it follows this one. */
 function Closed({ request }: { request: TicketDetails }) {
   const reopen = useReopen(request.number ?? 0);
   const [reopening, setReopening] = useState(false);
-  const askNew = <Link to={`/support/new?follows=${request.number}`} className={buttonVariants({ variant: "outline" })}>Ask a new question</Link>;
+  const askNew = <Link to={`/support/new?follows=${request.number}`} className={buttonVariants({ variant: "outline" })}>New request</Link>;
   if (reopening) {
     return (
       <ReplyForm label="What's still wrong?" focus pending={reopen.isPending}
@@ -117,7 +117,11 @@ export function TicketPage() {
   const waiting = ticket.status === "WAITING_ON_REPORTER";
   const send = (body: string, done: () => void) => reply.mutate(body, {
     onSuccess: done,
-    onError: (error) => toastError(error, "send your reply"),
+    onError: (error) => {
+      toastError(error, "send your reply");
+      // closed meanwhile: the page shows it closed, with New request where the reply box was
+      if (error instanceof ApiError && error.code === "TICKET_CLOSED") void query.refetch();
+    },
   });
 
   return (

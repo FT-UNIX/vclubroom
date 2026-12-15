@@ -4,6 +4,7 @@
 # A query string or #anchor on a link isn't part of its pattern.
 /
 /login
+/cant-log-in
 /login/two-factor
 /sign-in-link
 /reset-password
@@ -15,6 +16,7 @@
 /c/:slug/settings/requests
 /c/:slug/settings/reports
 /c/:slug/settings/invites
+/c/:slug/settings/ownership
 /c/:slug/goals/:goalId
 /clubs
 /clubs/new
@@ -39,4 +41,5 @@
 /rules
 /settings/security
 /settings/developer
+/settings/apps
 /settings/calendar

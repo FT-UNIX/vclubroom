@@ -1,4 +1,5 @@
 import { PlusIcon, RefreshCwIcon, UsersIcon, XIcon } from "lucide-react";
+import { toastError } from "@/shared/ui/toastError";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserPicker } from "@/features/membership";
@@ -103,7 +104,7 @@ export function CampusGroupsPage() {
         function add(userId: string, name?: string) {
           membership.mutate({ userId, member: true }, {
             onSuccess: () => toast.success(`${name ?? "They"} joined ${isolate(group.name)}.`),
-            onError: (error) => toast.error(error.message),
+            onError: (error) => toastError(error, "add them to the group"),
           });
         }
 
@@ -147,7 +148,7 @@ export function CampusGroupsPage() {
         function onSave() {
           save.mutate({ groupId: group?.id, name: name.trim(), description: description.trim() }, {
             onSuccess: () => onClose(),
-            onError: (error) => toast.error(error.message),
+            onError: (error) => toastError(error, "save the group"),
           });
         }
 

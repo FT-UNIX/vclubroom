@@ -8,6 +8,8 @@ public enum NotificationType {
     CLUB_ARCHIVED(true, true),
     CLUB_REVIVAL_REQUESTED(true, false),
     CLUB_REVIVED(true, true),
+    CLUB_RESTORED(true, true),                  // #1206 (CM2-7): an archived club you're in is open again
+    CLUB_ARCHIVED_CLOSED(true, true),           // #1206 (R6D-7): an archival closed your join request or co-owner invitation
     JOIN_REQUEST_RECEIVED(true, false),
     JOIN_REQUEST_DECIDED(true, true),
     OWNERSHIP_INVITATION_RECEIVED(true, true),
@@ -52,7 +54,9 @@ public enum NotificationType {
     GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
     GROUP_REMOVED(true, false),                 // #1203: whoever started a group removed you (never says who)
     CLUB_MEMBERSHIP_REMOVED(true, true),                 // #1142, #1185: you were removed from a club (locked; bell and email, no push)
-    FORTY_TWO_APP_REJECTED(true, true);         // #1363, admins: 42 refuses Clubroom's app (its secret); locked, never pushed
+    FORTY_TWO_APP_REJECTED(true, true),         // #1363, admins: 42 refuses Clubroom's app (its secret); locked, never pushed
+    CLUB_ROLES_CHANGED(true, false),            // #1070 (LM-4): roles given or taken in a club; bell and push, not locked
+    ACCOUNT_DISABLED(false, true);              // #1070 (LM-5): your account was disabled: by email only, they can't log in; locked
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;
@@ -72,7 +76,8 @@ public enum NotificationType {
     public Group group() {
         return switch (this) {
             case NEW_POST, NEW_COMMENT, NEW_REPLY, JOIN_REQUEST_RECEIVED, JOIN_REQUEST_DECIDED, OWNERSHIP_INVITATION_RECEIVED,
-                 OWNERSHIP_CHANGED, CLUB_APPROVED, CLUB_REJECTED, CLUB_ARCHIVED, CLUB_REVIVED, CLUB_MEMBERSHIP_REMOVED -> Group.CLUBS;
+                 OWNERSHIP_CHANGED, CLUB_APPROVED, CLUB_REJECTED, CLUB_ARCHIVED, CLUB_REVIVED, CLUB_MEMBERSHIP_REMOVED, CLUB_RESTORED,
+                 CLUB_ARCHIVED_CLOSED, CLUB_ROLES_CHANGED -> Group.CLUBS;
             case EVENT_SCHEDULED, EVENT_UPDATED, EVENT_CANCELLED, EVENT_REMINDER, EVENT_HOST_CHANGED -> Group.EVENTS;
             case NEW_DIRECT_MESSAGE, DIRECT_MESSAGE_MENTION, GROUP_INVITED, GROUP_REMOVED -> Group.MESSAGES;
             case GOAL_DUE_SOON -> Group.GOALS;
@@ -90,6 +95,7 @@ public enum NotificationType {
      */
     public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == SIGN_IN_PAUSED || this == PASSWORD_RESET_LINK
         || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCESS_REMOVED || this == ACCOUNT_MERGED || this == CLUB_MEMBERSHIP_REMOVED
+        || this == ACCOUNT_DISABLED
         || this == OWNERSHIP_INVITATION_RECEIVED || this == PROFILE_PICTURE_REMOVED || this == FT_LOGIN_HIDDEN_BY_ADMIN
         || this == FT_LOGIN_SHOWN_BY_ADMIN || this == CLUBROOM_NAME_ASSIGNED || admin(); }
 

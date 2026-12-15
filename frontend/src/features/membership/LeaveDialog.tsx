@@ -6,8 +6,16 @@ import { holdSend } from "@/shared/lib/heldSends";
 import { Link, useLocation, useNavigate } from "@/shared/navigation";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useLeaveClub, useLeavingCounts } from "./api";
-import { isolate } from "@/shared/lib/bidi";
+import { useLeaveClub, useLeavingCounts, useMemberSummary } from "./api";
+import { isolate, personName } from "@/shared/lib/bidi";
+import { useMe } from "@/features/auth";
+
+/** LC-3 (F424-1, #1079): who stays in charge when a co-owner leaves. */
+export function staysAsOwner(others: { displayName?: string | null; login?: string | null }[]): string {
+  const first = personName(others[0]);
+  const more = others.length - 1;
+  return more === 0 ? `${first} stays as owner.` : `${first} and ${more} ${more === 1 ? "other" : "others"} stay as owners.`;
+}
 
 type Named = { title: string };
 
@@ -21,7 +29,8 @@ export function listed(first: Named[], count: number): string {
 
 /**
  * #985 (JR-7, LC-1, LC-2, U-125 A): leaving says what goes and what stays, with live counts. Upcoming RSVPs are
- * removed (the hosts see the person isn't going), goal progress is kept for 30 days (#986), roles end, and messages,
+ * removed (the hosts see the person isn't going), goal progress is removed (LM-1, #1549: until #986's soft leave ships,
+ * leaving deletes it; badges stay), roles end, and messages,
  * posts and DMs stay, and events I host pass to an owner (LD-1). An owner is pointed to Ownership, where a sole owner
  * hands the club on first. Leaving lands on the club's home, or Clubs for a hidden club (#1288, F392-2), and waits
  * 10 s behind "You left {club}." with Undo.
@@ -35,6 +44,9 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   onClose: () => void;
 }) {
   const leave = useLeaveClub(club.id);
+  const { data: me } = useMe();
+  const { data: summary } = useMemberSummary(owner && open ? club.id : "");
+  const coOwners = (summary?.owners ?? []).filter((o) => o.id !== me?.id);
   const { rsvps, goals } = useLeavingCounts(club.id, open);
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -47,7 +59,7 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   const lines = (() => {
     if (rsvps.isPending || goals.isPending) return <Skeleton className="h-10" aria-label="Checking what leaving removes" />;
     if (rsvps.isError || goals.isError) {
-      return <li>Your upcoming RSVPs are removed. Goal progress is kept for 30 days. Events you host pass to an owner.</li>;   // LD-5
+      return <li>Your upcoming RSVPs are removed. Your messages, posts and badges stay.</li>;   // LD-5, LM-1: only what's true
     }
     const r = rsvps.data;
     const g = goals.data;
@@ -66,15 +78,16 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
         )}
         {answeredCount === 1 && <li>Your RSVP to {listed(answered, 1)} is removed (the host sees you're not going).</li>}
         {answeredCount > 1 && <li>Your {answeredCount} upcoming RSVPs are removed (the hosts see you're not going): {listed(answered, answeredCount)}.</li>}
-        {g.count === 1 && <li>Your progress on {listed(g.first, 1)} is kept for 30 days in case you come back. Badges you earned stay.</li>}
-        {g.count > 1 && <li>Your progress on {g.count} goals is kept for 30 days in case you come back. Badges you earned stay.</li>}
+        {/* LM-1 (#1549): leaving deletes goal progress today; "kept for 30 days" returns with #986's soft leave */}
+        {g.count === 1 && <li>Your progress on {listed(g.first, 1)} is removed. Badges you earned stay.</li>}
+        {g.count > 1 && <li>Your progress on {g.count} goals is removed. Badges you earned stay.</li>}
       </>
     );
   })();
 
   return (
     <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${isolate(club.name)}?`}
-                   description={owner ? (
+                   description={owner && coOwners.length > 0 ? `You'll stop being an owner. ${staysAsOwner(coOwners)}` : owner ? (
                      <>You own <bdi>{club.name}</bdi>. If you're its only owner, invite a co-owner or transfer ownership in{" "}
                        {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Settings › Ownership</Link> : "Settings › Ownership"} first.</>
                    ) : comeBack}

@@ -12,6 +12,7 @@ import { toastError } from "@/shared/ui/toastError";
 import { ConfirmResumeNote } from "./confirmResume";
 import { MIN_PASSWORD, useNewPassword } from "./newPassword";
 import { aboutThePassword, PasswordLine } from "./PasswordPaused";
+import { Checkbox } from "@/shared/ui/checkbox";
 
 const KEY = ["sign-in-methods"] as const;
 
@@ -23,12 +24,12 @@ export function useSignInMethods(enabled = true) {
 type Methods = { fortyTwoLinked?: boolean; fortyTwoLogin?: string; passwordSet?: boolean; canUnlinkFortyTwo?: boolean; canRemovePassword?: boolean };
 type Action = "link" | "unlink" | "remove" | "set";
 
-async function call(action: Action, password: string | undefined, newPassword?: string): Promise<Methods | { redirect: string }> {
+async function call(action: Action, password: string | undefined, newPassword?: string, logOutOtherDevices?: boolean): Promise<Methods | { redirect: string }> {
   const proof = { body: { password } };
   const r = action === "link" ? await api.POST("/api/me/sign-in-methods/forty-two", proof)
     : action === "unlink" ? await api.DELETE("/api/me/sign-in-methods/forty-two", proof)
     : action === "remove" ? await api.DELETE("/api/me/sign-in-methods/password", proof)
-    : await api.PUT("/api/me/sign-in-methods/password", { body: { newPassword } });
+    : await api.PUT("/api/me/sign-in-methods/password", { body: { newPassword, logOutOtherDevices } });
   return r.data as Methods | { redirect: string };
 }
 
@@ -45,6 +46,7 @@ export function SignInMethodsCard() {
   const [empty, setEmpty] = useState(false);                             // #404: an empty password is stopped here
   const pw = useNewPassword({ next: "new-sign-in-password", again: "new-sign-in-password-again" });
   const next = pw.next;
+  const [logOutOthers, setLogOutOthers] = useState(true);              // SD-1: a first password offers it, on by default
 
   useEffect(() => {                                                      // back from 42
     if (params.get("linked") === "forty-two") toast.success("42 is linked. You can log in with it from now on.");
@@ -62,7 +64,7 @@ export function SignInMethodsCard() {
 
   const run = useMutation({
     // SD-2: SIGN_IN_AGAIN opens "Confirm it's you", then tries again
-    mutationFn: ({ action, proof }: { action: Action; proof?: string }) => confirmed(() => call(action, proof, next), { form: "login-methods", action: "Make the change", section: "sign-in-methods" }),
+    mutationFn: ({ action, proof }: { action: Action; proof?: string }) => confirmed(() => call(action, proof, next, logOutOthers), { form: "login-methods", action: "Make the change", section: "sign-in-methods" }),
     onSuccess: (result, { action }) => {
       if ("redirect" in result) {
         window.location.assign(result.redirect);                         // to 42, and back here
@@ -150,15 +152,20 @@ export function SignInMethodsCard() {
           {/* UXM-118: the same fields as Change password, with visible names and the length rule */}
           <Field>
             <FieldLabel htmlFor="new-sign-in-password">New password</FieldLabel>
-            <Input {...pw.nextInput} aria-describedby={[pw.nextInput["aria-describedby"], "new-sign-in-password-hint"].filter(Boolean).join(" ")} />
-            <p id="new-sign-in-password-hint" className="text-xs text-muted-foreground">At least {MIN_PASSWORD} characters.</p>
-            {pw.nextError}
+            {/* #1384: the error takes the hint's place (the same words), never beside it */}
+            <Input {...pw.nextInput} aria-describedby={pw.nextError ? pw.nextInput["aria-describedby"] : "new-sign-in-password-hint"} />
+            {pw.nextError || <p id="new-sign-in-password-hint" className="text-xs text-muted-foreground">Use at least {MIN_PASSWORD} characters.</p>}
           </Field>
           <Field>
             <FieldLabel htmlFor="new-sign-in-password-again">New password, again</FieldLabel>
             <Input {...pw.againInput} />
             {pw.againError}
           </Field>
+          {/* SD-1 (#1188): a first password is a good moment to end sessions someone else may have */}
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={logOutOthers} onCheckedChange={(checked) => setLogOutOthers(checked)} />
+            Log out other devices too
+          </label>
           <Button type="submit" size="sm" busy={run.isPending}>Set password</Button>
         </form>
       )}
