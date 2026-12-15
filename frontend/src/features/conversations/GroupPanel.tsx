@@ -18,7 +18,7 @@ import { toastError } from "@/shared/ui/toastError";
 /** The most people a group holds (failure-copy.md GROUP_FULL). */
 const GROUP_MAX = 20;
 import { useUndoable } from "@/shared/ui/useUndoable";
-import { isolate } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
 
 /**
  * A group's people (E27-S03): anyone adds a friend, whoever started it removes people, anyone renames it or leaves.
@@ -146,7 +146,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                   <li key={f.person?.id} className="flex items-center justify-between gap-3 p-2 pl-3 text-sm">
                     <span>{f.person?.displayName ?? f.person?.login}<AccountLabel label={f.person?.label} /></span>
                     <Button variant="ghost" size="sm" busy={running("add", f.person?.id)} aria-disabled={(act.isPending && !running("add", f.person?.id)) || undefined}
-                            onClick={() => { if (!act.isPending) add(f.person?.id ?? "", f.person?.displayName ?? "They"); }}>Add</Button>
+                            onClick={() => { if (!act.isPending) add(f.person?.id ?? "", personName(f.person)); }}>Add</Button>
                   </li>
                 ))}
               </ul>

@@ -1397,6 +1397,7 @@ dependencies = [
 name = "identity"
 version = "0.1.0"
 dependencies = [
+ "domain",
  "jiff 0.2.46",
  "platform",
  "serde",
@@ -1923,9 +1924,13 @@ dependencies = [
  "axum",
  "clubs",
  "domain",
+ "emoji",
  "identity",
+ "media",
+ "messages",
  "notify",
  "platform",
+ "posts",
  "serde",
  "serde_json",
  "sqlx",

@@ -46,7 +46,9 @@ describe("Goals slice 3 (E36-S03)", () => {
     expect(onFill).toHaveBeenCalledWith(expect.objectContaining({ kind: "CHALLENGE", cadence: "DAILY" }));
     fireEvent.click(screen.getByRole("button", { name: /Reading plan/ }));
     const spread = screen.getByRole("button", { name: "Spread the chapters" });
-    expect((spread as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(spread);                                                          // #1702: says what's missing
+    expect(screen.getByText(/Book: fill this in\./)).toBeTruthy();
+    expect(onFill).toHaveBeenCalledTimes(1);
     fireEvent.change(screen.getByLabelText("Book"), { target: { value: "Dune" } });
     fireEvent.change(screen.getByLabelText("Chapters"), { target: { value: "10" } });
     fireEvent.change(screen.getByLabelText("Finish by"), { target: { value: "2099-01-31" } });

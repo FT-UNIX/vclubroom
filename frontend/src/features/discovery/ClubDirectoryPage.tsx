@@ -1,4 +1,5 @@
 import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { NoResults } from "@/shared/ui/NoResults";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
@@ -102,7 +103,7 @@ export function ClubDirectoryPage() {
             </Chip>
           ))}
           {filters.tag && (
-            <Chip pressed onClick={() => update({ tag: undefined })} label={`Remove the tag filter ${filters.tag}`}>
+            <Chip pressed onClick={() => update({ tag: undefined })} label={`Remove filter: #${isolate(filters.tag)}`}>   {/* DS-1: starts with what it shows */}
               #{filters.tag} <XIcon className="size-3.5" aria-hidden="true" />
             </Chip>
           )}
@@ -156,7 +157,8 @@ export function ClubDirectoryPage() {
 
 /** Previous / Next: links to the page's URL (they work without JavaScript, NX-4), the other filters kept. */
 function PageLink({ page, disabled, params, children }: { page: number; disabled: boolean; params: URLSearchParams; children: ReactNode }) {
-  if (disabled) return <Button variant="outline" disabled>{children}</Button>;
+  // DS-2 (PT-30): at the ends it stays focusable (aria-disabled), so focus doesn't drop to the page
+  if (disabled) return <Button variant="outline" aria-disabled>{children}</Button>;
   const next = new URLSearchParams(params);
   if (page > 0) next.set("page", String(page));
   else next.delete("page");

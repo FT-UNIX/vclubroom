@@ -81,6 +81,9 @@ describe("StatusMenuItems", () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { mode: "AUTO" } } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: { mode: "AUTO" } } as never);
     render(<QueryClientProvider client={new QueryClient()}><CustomStatusDialog open onClose={() => {}} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));                     // #1702: empty, said under the field
+    expect(screen.getByText("Write a status or pick an emoji.")).toBeTruthy();
+    expect(api.PUT).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "📚" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Status text" }), { target: { value: "Exams" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Clear after" }), { target: { value: "1h" } });

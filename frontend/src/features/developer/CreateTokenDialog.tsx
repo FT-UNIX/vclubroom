@@ -29,7 +29,13 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
   const [expiry, setExpiry] = useState<ExpiryChoice>(kept?.expiry ?? "30");
   const [date, setDate] = useState(kept?.date ?? "");
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const valid = name.trim() !== "" && scopes.size > 0 && (expiry !== "date" || date >= tomorrow);
+  // #1702 (PT-30): Create token stays pressable; what's missing is said at its field once pressed
+  const [tried, setTried] = useState(false);
+  const problems = {
+    name: !name.trim() ? "Give the token a name." : null,
+    scopes: scopes.size === 0 ? "Choose at least one scope." : null,
+    date: expiry === "date" && !(date >= tomorrow) ? "Choose a date after today." : null,
+  };
   // PT-33 (#1638): what was filled in isn't dropped without asking
   const [opened] = useState(() => ({ name, scopes: [...scopes].sort(), expiry, date }));
   const guard = useDiscardGuard({ changed: differs({ name, scopes: [...scopes].sort(), expiry, date }, opened),
@@ -50,6 +56,14 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (create.isPending) return;
+    if (problems.name || problems.scopes || problems.date) {
+      setTried(true);
+      const first = problems.name ? "token-name" : problems.scopes ? "token-scopes" : "token-date";
+      document.getElementById(first)?.querySelector<HTMLElement>("button, input")?.focus();
+      document.getElementById(first)?.focus();
+      return;
+    }
     try {
       const form: TokenForm = { name, scopes: [...scopes], expiry, date };
       onCreated(await create.mutateAsync({ name: name.trim(), scopes: [...scopes], expiresAt: expiresAt(expiry, date), form }));
@@ -71,10 +85,13 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
           <Field>
             <FieldLabel htmlFor="token-name">Name</FieldLabel>
             <Input id="token-name" maxLength={80} value={name} placeholder="What uses it, e.g. My Discord bot"
+                   aria-invalid={(tried && !!problems.name) || undefined} aria-describedby={tried && problems.name ? "token-name-error" : undefined}
                    onChange={(e) => setName(e.target.value)} />
+            {tried && problems.name && <p id="token-name-error" className="text-xs font-medium text-destructive-ink">{problems.name}</p>}
           </Field>
-          <fieldset className="space-y-2">
+          <fieldset id="token-scopes" className="space-y-2" aria-describedby={tried && problems.scopes ? "token-scopes-error" : undefined}>
             <legend className="text-sm font-medium">Scopes</legend>
+            {tried && problems.scopes && <p id="token-scopes-error" className="text-xs font-medium text-destructive-ink">{problems.scopes}</p>}
             <table className="w-full text-sm">
               <thead className="sr-only"><tr><th>Area</th><th>Read</th><th>Write</th></tr></thead>
               <tbody>
@@ -106,8 +123,12 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
               {EXPIRY_CHOICES.map((choice) => <RadioOption key={choice.id} value={choice.id} label={choice.label} />)}
             </RadioFieldset>
             {expiry === "date" && (
-              <Input type="date" aria-label="Expiry date" min={tomorrow} value={date} className="w-auto"
-                     onChange={(e) => setDate(e.target.value)} />
+              <>
+                <Input id="token-date" type="date" aria-label="Expiry date" min={tomorrow} value={date} className="w-auto"
+                       aria-invalid={(tried && !!problems.date) || undefined} aria-describedby={tried && problems.date ? "token-date-error" : undefined}
+                       onChange={(e) => setDate(e.target.value)} />
+                {tried && problems.date && <p id="token-date-error" className="text-xs font-medium text-destructive-ink">{problems.date}</p>}
+              </>
             )}
             {expiry === "never" && (
               <p role="note" className="text-sm text-warning-ink">
@@ -118,7 +139,7 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={guard.requestClose}>Cancel</Button>
-            <Button type="submit" disabled={!valid || create.isPending}>Create token</Button>
+            <Button type="submit" busy={create.isPending}>Create token</Button>
           </DialogFooter>
         </form>
       </DialogContent>

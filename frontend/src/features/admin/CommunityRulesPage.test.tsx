@@ -55,11 +55,13 @@ describe("CommunityRulesPage (E42-S10)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const publish = screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement;
-    expect(publish.disabled).toBe(true);                                               // nothing changed yet
+    expect(publish.disabled).toBe(false);                                              // #1702: pressable, says why
+    expect(screen.getByText("Nothing to publish: edit the rules first.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Rules, in Markdown"), { target: { value: "## 1. Be kind\n\nAlways, also in emoji." } });
-    expect(publish.disabled).toBe(false);
     fireEvent.click(screen.getByRole("checkbox", { name: /Tell everyone/ }));
-    expect(publish.disabled).toBe(true);                                               // a notice needs a note
+    fireEvent.click(publish);                                                          // a notice needs a note
+    expect(screen.getByText("Say what changed, so the notice tells people something.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText(/What changed/));
     fireEvent.change(screen.getByLabelText(/What changed/), { target: { value: "Emoji count too." } });
     fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
     expect(screen.getByRole("tabpanel", { name: "Preview" }).textContent).toContain("Always, also in emoji.");
