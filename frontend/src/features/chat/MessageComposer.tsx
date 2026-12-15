@@ -46,10 +46,18 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
   useHoldsUnsentFiles(mediaIds.length > 0);                         // UP-1: the update bar warns
   const [uploading, setUploading] = useState(false);
   const files = useChatAttachments({ max: MAX_ATTACHMENTS, onChange: (ids, busy) => { setMediaIds(ids); setUploading(busy); } });
-  const ready = (!!body.trim() || mediaIds.length > 0) && !uploading;
+  const ready = (!!body.trim() || mediaIds.length > 0 || files.failed > 0) && !uploading;
+  const [unsent, setUnsent] = useState<string | null>(null);
+  useEffect(() => { if (files.failed === 0) setUnsent(null); }, [files.failed]);
 
   function send() {
     if (!ready) return;
+    // #963: never send without a file that didn't upload; say so above the composer and go to its Try again
+    if (files.failed > 0) {
+      setUnsent(files.failed === 1 ? "1 file didn't upload. Try again or remove it." : `${files.failed} files didn't upload. Try again or remove them.`);
+      requestAnimationFrame(files.focusFailed);
+      return;
+    }
     onSend(mentions.toTokens(body.trim()), mediaIds);
     mentions.reset();
     setBody("");
@@ -59,7 +67,7 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
   const listed = people.length > 0;
   return (
     <ComposerFrame onSubmit={send} ready={ready} waiting={uploading} attach={attachments && files.button} tray={attachments && files.tray}
-                   above={<>{above}{emoji.list}{mentions.open && <MentionOptions options={mentions.options} active={mentions.active} onPick={(who) => apply(mentions.pick(body, who))} />}</>}
+                   above={<>{above}{unsent && <p role="alert" className="px-1 pb-1 text-xs text-destructive-ink">{unsent}</p>}{emoji.list}{mentions.open && <MentionOptions options={mentions.options} active={mentions.active} onPick={(who) => apply(mentions.pick(body, who))} />}</>}
                    onEmoji={(e, o) => insertAtCaret(field.current, body, e, setBody, o)}>
       <Textarea
         {...emoji.fieldProps}

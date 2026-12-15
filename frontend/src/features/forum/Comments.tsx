@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { toast } from "sonner";
 import { BlockedContent } from "@/features/profiles";
 import { RemoveWithReasonDialog, ReportButton } from "@/features/reports";
@@ -36,6 +37,7 @@ const commentDraft = (postId: string, parentId?: string) => (parentId ? `comment
  */
 export function Comments({ post, target, onTargetGone }: { post: Post; target?: string; onTargetGone?: () => void }) {
   const postId = post.id ?? "";
+  useClearPushTag(postId ? `post:${postId}` : undefined);    // PE-3b: where a forum post is read, its pushes go
   const commentsQuery = useComments(postId);
   const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = commentsQuery;
   const reached = useRef(false);

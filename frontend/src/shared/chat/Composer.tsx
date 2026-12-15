@@ -3,7 +3,7 @@ import { type FormEvent, type KeyboardEvent, type ReactNode, useRef, useState } 
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
-import { ReactionPicker } from "@/shared/ui/ReactionBar";
+import { ReactionPicker } from "@/shared/ui/ReactionPicker";
 
 /** Apple devices, where the shortcut is ⌘E and Ctrl+E means end of line. */
 export const appleKeys = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);

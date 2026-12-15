@@ -34,6 +34,13 @@ function expiry(choice: (typeof CLEAR_AFTER)[number]["id"]): string | undefined 
  */
 export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data: status, isError, refetch } = useMyStatus(open);
+  // #963: the fields start from the current status every time it opens, not from the last time's
+  const [opening, setOpening] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpening((n) => n + 1);
+  }
   // PT-33 (#1638): a new status isn't dropped without asking
   const [changed, setChanged] = useState(false);
   const close = () => { setChanged(false); onClose(); };
@@ -46,7 +53,7 @@ export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: 
           <DialogTitle>Custom status</DialogTitle>
           <DialogDescription>Tell people what you're up to. It shows on your profile and next to your name.</DialogDescription>
         </DialogHeader>
-        {status ? <StatusForm status={status} onClose={close} onChanged={setChanged} />
+        {status ? <StatusForm key={opening} status={status} onClose={close} onChanged={setChanged} />
           : isError ? <p role="alert" className="text-sm">Couldn't load your status. <Button variant="link" className="h-auto p-0" onClick={() => void refetch()}>Try again</Button></p>
           : <div aria-busy="true" className="h-32 animate-pulse rounded-md bg-muted" />}
       </DialogContent>
