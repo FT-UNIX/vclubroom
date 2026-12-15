@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/api/admin/community/posts/{postId}/team-pin": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get?: never;
+        put: {
+            /** @description #1669: hand-written until the backend's snapshot. */
+            parameters: { query?: never; header?: never; path: { postId: string }; cookie?: never };
+            requestBody?: { content: { "application/json": { until?: string } } };
+            responses: { 200: { headers: { [name: string]: unknown }; content: { "application/json": { postId: string; pinnedUntil: string } & { replaced?: { postId: string; pinnedUntil: string } | null } } } };
+        };
+        post?: never;
+        delete: {
+            /** @description #1669: hand-written until the backend's snapshot. */
+            parameters: { query?: never; header?: never; path: { postId: string }; cookie?: never };
+            requestBody?: never;
+            responses: { 200: { headers: { [name: string]: unknown }; content: { "application/json": unknown } } };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community/team-pin": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get: {
+            /** @description #1669: hand-written until the backend's snapshot. */
+            parameters: { query?: never; header?: never; path?: never; cookie?: never };
+            requestBody?: never;
+            responses: { 200: { headers: { [name: string]: unknown }; content: { "application/json": ({ postId: string; pinnedUntil: string } & { author?: components["schemas"]["UserSummary"] | null; excerpt?: string | null }) | null } } };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/community-rules": {
         parameters: {
             query?: never;

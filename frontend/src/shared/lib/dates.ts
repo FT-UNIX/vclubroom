@@ -89,6 +89,11 @@ export function lisbonDay(value: DateInput): string {
   return dayKeyFormat.format(toDate(value));
 }
 
+/** A day with its weekday, for "until" lines: "Tue 19 Jan" (the year only when it isn't this year). */
+export function formatWeekdayDay(value: DateInput, now: Date = new Date()): string {
+  return (lisbonDay(value).slice(0, 4) === lisbonDay(now).slice(0, 4) ? dayLabelFormat : dayLabelYearFormat).format(toDate(value)).replace(",", "");
+}
+
 /** E58-S01, a chat's day separator: "Today", "Yesterday", "Thu 3 Dec", and the year only when it isn't this year. */
 export function formatDayLabel(value: DateInput, now: Date = new Date()): string {
   const day = lisbonDay(value);
