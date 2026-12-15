@@ -232,7 +232,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pass: [java, routed]
+        # java: every API path on Java; routed: as in production; whoami and login: routed with the sign-in switch at
+        # rust (the Rust sign-in check, #597 C1) and rust-login (signing in itself too, C2), so the switched paths stay
+        # green before and after the owner flips it
+        pass: [java, routed, whoami, login]
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: always
@@ -336,7 +339,7 @@ jobs:
           IMAGE_REPO=vclubroom APP_VERSION=ci scripts/contract-harness.sh up
           printf '### Contract harness\n\n| Step | Time |\n|---|---|\n| The stack up | %s s |\n' "$((SECONDS - s))" >> "$GITHUB_STEP_SUMMARY"
           wait $build
-      - name: The contract harness (java = every API path on Java; routed = as in production)
+      - name: The contract harness (java = every API path on Java; routed = as in production; whoami, login = routed with the sign-in switch on)
         env:
           PASS: ${{ matrix.pass }}
         run: |
