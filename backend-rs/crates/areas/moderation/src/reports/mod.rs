@@ -787,6 +787,46 @@ pub async fn decide(
     Ok(())
 }
 
+/// #1531, #1762: a thing removed by a moderator (or deleted by its author first) decides its open reports ACTIONED as a
+/// decision does: each reporter hears "We took action on your report", and the staff notices of the round are settled
+/// ("… already removed this."). Under the thing's lock, so a report filed meanwhile waits and sees it gone. No link: the
+/// thing isn't there to open. Nothing open: nothing to do.
+///
+/// # Errors
+/// The database's.
+pub(crate) async fn close_for_removal(
+    conn: &mut PgConnection,
+    actor: Actor,
+    target_type: &str,
+    target_id: &str,
+    what: Done,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    lock_thing(conn, target_type, target_id).await?;
+    let item = Item { target_type, target_id };
+    let round = notices::round(conn, item).await?;
+    let closed = sqlx::query!(
+        "UPDATE report.reports SET status = 'ACTIONED', decided_by = $1, decided_at = $2
+         WHERE target_type = $3 AND target_id = $4 AND status = 'OPEN'
+         RETURNING id, reporter_id",
+        actor.user,
+        now,
+        target_type,
+        target_id
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    if closed.is_empty() {
+        return Ok(());
+    }
+    let place = notices::place(conn, target_type, None).await?;
+    for c in closed {
+        notices::told(conn, c.id, c.reporter_id, target_type, place.as_deref(), what, None).await?;
+    }
+    let by = notices::decider(conn, actor.user, None).await?;
+    notices::settled(conn, item, round, &words::done(by.as_deref(), what), now).await
+}
+
 /// #1215 (MO-1): a club moderator who can't or won't decide a report sends it to the platform admins. It stays in the
 /// club's queue (either side may decide it); admins are told, and the club's log has it.
 ///
