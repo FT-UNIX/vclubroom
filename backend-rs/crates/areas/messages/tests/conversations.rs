@@ -294,6 +294,54 @@ async fn reading_clears_the_notices_of_what_was_read() {
     assert_eq!(w.pushes(bob, "notifications.read").await.len(), 1);
 }
 
+/// #1405 (the review): leaving and coming back starts what you may read again. A quote of a message from your first
+/// stay, or from while you were away, shows nothing, not even that it was deleted.
+#[tokio::test]
+async fn after_leaving_and_rejoining_a_reply_shows_nothing_from_before() {
+    let Some(w) = world().await else { return };
+    let f = files(&w.public);
+    let (ada, bob, cat) = (w.person("lrada").await, w.person("lrbob").await, w.person("lrcat").await);
+    for o in [bob, cat] {
+        w.friends(ada, o).await;
+    }
+    let mut conn = w.pool.acquire().await.unwrap();
+    let t = now();
+    let at = |s: i64| t + time::Duration::seconds(s);
+    let g = c::start(&mut conn, f, ada, Some(vec![Some(bob), Some(cat)]), Some("Rejoin"), t).await.unwrap();
+    let seen_then = m::send(&mut conn, f, ada, g.id, says("Cat saw this one"), at(1)).await.unwrap();
+    c::remove(&mut conn, f, cat, g.id, cat, at(2)).await.unwrap(); // Cat leaves
+    let while_away = m::send(&mut conn, f, ada, g.id, says("Said while Cat was away"), at(3)).await.unwrap();
+    m::delete(&mut conn, f, ada, while_away.id, at(4)).await.unwrap();
+    c::add(&mut conn, f, ada, g.id, Some(cat), at(5)).await.unwrap(); // invited back
+    let invite = invites::mine(&mut conn, cat).await.unwrap().remove(0).id;
+    invites::join(&mut conn, f, cat, invite, at(6)).await.unwrap();
+    let mut replies = Vec::new();
+    for quoted in [seen_then.id, while_away.id] {
+        let reply = NewMessage { reply_to_id: Some(quoted), ..says("About that") };
+        replies.push(m::send(&mut conn, f, bob, g.id, reply, at(7)).await.unwrap().id);
+    }
+
+    let page = m::page(&mut conn, f, cat, g.id, None, at(8)).await.unwrap();
+    for id in &replies {
+        let quoted = page.iter().find(|x| x.id == *id).unwrap().reply_to.clone().unwrap();
+        assert!(quoted.before_you_joined, "{quoted:?}");
+        assert!(quoted.body.is_none() && quoted.author.is_none() && !quoted.deleted, "{quoted:?}");
+    }
+    let live = w.pushes(cat, "message.created").await;
+    for id in &replies {
+        let pushed = live.iter().find(|p| p["payload"]["id"] == *id).expect("pushed to Cat");
+        assert_eq!(pushed["payload"]["replyTo"]["beforeYouJoined"], true);
+        assert_eq!(pushed["payload"]["replyTo"]["deleted"], false);
+        assert!(pushed["payload"]["replyTo"]["body"].is_null());
+    }
+    // Bob, there all along, sees the first one and that the second was deleted
+    let page = m::page(&mut conn, f, bob, g.id, None, at(8)).await.unwrap();
+    let quotes: Vec<_> =
+        replies.iter().map(|id| page.iter().find(|x| x.id == *id).unwrap().reply_to.clone().unwrap()).collect();
+    assert_eq!(quotes[0].body.as_deref(), Some("Cat saw this one"));
+    assert!(quotes[1].deleted && !quotes[1].before_you_joined);
+}
+
 /// #1405: someone added later doesn't read an earlier message through a reply to it, on the page or live.
 #[tokio::test]
 async fn a_reply_doesn_t_show_what_came_before_you_joined() {

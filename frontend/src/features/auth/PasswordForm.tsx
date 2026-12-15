@@ -72,10 +72,11 @@ export function PasswordForm() {
         <FieldLabel htmlFor="new-password">New password</FieldLabel>
         <Input ref={nextRef} id="new-password" type="password" autoComplete="new-password" value={next}
                aria-invalid={!!newPasswordError || undefined}
-               aria-describedby={newPasswordError ? "new-password-hint new-password-error" : "new-password-hint"}
+               aria-describedby={newPasswordError ? "new-password-error" : "new-password-hint"}
                onChange={(e) => { setNext(e.target.value); setNewPasswordError(undefined); }} />
-        <p id="new-password-hint" className="text-xs text-muted-foreground">At least {MIN} characters.</p>
-        {newPasswordError && <p id="new-password-error" className="text-xs font-medium text-destructive-ink">{newPasswordError}</p>}
+        {/* #1384: the rule and its error are the same words, so the error takes the hint's place, never beside it */}
+        {newPasswordError ? <p id="new-password-error" className="text-xs font-medium text-destructive-ink">{newPasswordError}</p>
+          : <p id="new-password-hint" className="text-xs text-muted-foreground">Use at least {MIN} characters.</p>}
       </Field>
       <Field>
         <FieldLabel htmlFor="new-password-again">New password, again</FieldLabel>

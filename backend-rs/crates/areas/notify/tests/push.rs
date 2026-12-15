@@ -244,6 +244,35 @@ async fn busy_holds_pushes_back_unless_they_must_get_through() {
     assert_eq!(queued(&pool, phone).await.len(), 1);
 }
 
+/// HR-8 (#1422): support notices push Clubroom's own words with the ticket's number, whatever the switch says; the
+/// request's own title never reaches a lock screen.
+#[tokio::test]
+async fn support_pushes_say_their_own_words_whatever_the_switch() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-hr8-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let mut c = pool.acquire().await.unwrap();
+    assert!(push::settings(&mut c, ana).await.unwrap().show_message_text, "on: the switch would let any title through");
+    let on = |kind| Choice { kind, in_app: true, email: false, push: Some(true) };
+    preferences::save(&mut c, ana, &[on(Type::SupportTicketReceived), on(Type::SupportTicketReplied)]).await.unwrap();
+    let key = format!("push-hr8-{}", Uuid::now_v7());
+    for (i, (kind, title)) in [
+        (Type::SupportTicketReceived, "T-7 received: My private trouble"),
+        (Type::SupportTicketReplied, "Re: My private trouble"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut request = tell(kind, &format!("{key}-{i}"), &[ana]);
+        request.draft.title = title.to_owned();
+        request.draft.data = json!({"ticket": "T-7"});
+        dispatch::handle(&pool, &request, NOW).await.unwrap();
+    }
+    // SUPPORT_TICKET_RECEIVED is never pushed (Type::pushable: the bell and email only); the reply is, in our words
+    let titles: Vec<Value> = queued(&pool, phone).await.iter().map(|p| p["title"].clone()).collect();
+    assert_eq!(titles, [json!("The Clubroom team answered your request T-7")]);
+}
+
 #[tokio::test]
 async fn message_text_can_stay_off_the_lock_screen() {
     let Some(pool) = db().await else { return };

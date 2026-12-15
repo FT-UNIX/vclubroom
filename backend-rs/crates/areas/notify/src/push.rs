@@ -386,7 +386,7 @@ pub async fn queue(
             draft.body.as_deref().map(first_chars)
         };
         let title = match &neutral_title {
-            Some(neutral) if hide => neutral.as_str(),
+            Some(neutral) if hide || crate::hidden::always_quiet(draft.kind) => neutral.as_str(), // HR-8
             _ => draft.title.as_str(),
         };
         let payload = json!({
