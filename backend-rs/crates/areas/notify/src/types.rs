@@ -330,7 +330,9 @@ impl Type {
     pub const fn push_default(self) -> bool {
         matches!(
             self,
-            Self::NewDirectMessage
+            // NT-7 (#1125): reports are grouped per thing and round, so their push turns on with the grouping
+            Self::ReportReceived
+                | Self::NewDirectMessage
                 | Self::DirectMessageMention
                 | Self::GroupInvited
                 | Self::GroupRemoved
@@ -458,7 +460,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (30, 9)); // #1096 replies, #1080 restores, #1165 sign-in paused, #1399 access
+        assert_eq!((on, never.len()), (31, 9)); // NT-7 grouped reports, #1096 replies, #1080 restores, #1165 sign-in paused, #1399 access
         // removed, R9A-10/11 admin changes and #1070 role changes push; #1142 club removal, #1363 42 app, #1070 a disabled
         // account, #1338 two address notices, #1486 an invite link turned off: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");

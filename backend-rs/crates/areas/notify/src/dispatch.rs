@@ -198,6 +198,9 @@ pub async fn handle_rewrite(pool: &PgPool, request: &Request, now: OffsetDateTim
     handle_as(pool, request, now, true).await
 }
 
+/// NT-7: a grouped notice, said again in place, sounds on devices at most this often (sent pushes are kept an hour).
+const GROUP_SOUND_EVERY: time::Duration = time::Duration::minutes(10);
+
 #[allow(clippy::too_many_lines)] // one transaction, read top to bottom
 async fn handle_as(pool: &PgPool, request: &Request, now: OffsetDateTime, rewrite: bool) -> Result<Told, sqlx::Error> {
     // The database keeps microseconds: the push says what the inbox will.
@@ -269,8 +272,29 @@ async fn handle_as(pool: &PgPool, request: &Request, now: OffsetDateTime, rewrit
     )
     .fetch_all(&mut *tx)
     .await?;
-    // #1125: a rewritten row is said again live, and nothing else: no email or device push of its own.
+    // #1125: a rewritten row is said again live, never emailed again; NT-7: its devices sound again at most once per
+    // group (the row) per 10 minutes, with the newest words. A new round is a new row: it pushes at once.
     let (rows, rewritten): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| r.inserted);
+    let may_sound: Vec<Uuid> = rewritten.iter().filter(|r| pushes.contains(&r.recipient_id)).map(|r| r.id).collect();
+    let sounded_lately: HashSet<Uuid> = if may_sound.is_empty() {
+        HashSet::new()
+    } else {
+        sqlx::query_scalar!(
+            r#"SELECT DISTINCT notification_id AS "id!" FROM notification.push_deliveries
+               WHERE notification_id = ANY($1) AND created_at > $2"#,
+            &may_sound,
+            now - GROUP_SOUND_EVERY
+        )
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .collect()
+    };
+    let again: Vec<(Uuid, Uuid)> = rewritten
+        .iter()
+        .filter(|r| pushes.contains(&r.recipient_id) && !sounded_lately.contains(&r.id))
+        .map(|r| (r.id, r.recipient_id))
+        .collect();
     for row in rewritten.iter().filter(|r| r.in_app) {
         let view = View {
             id: row.id,
@@ -304,8 +328,9 @@ async fn handle_as(pool: &PgPool, request: &Request, now: OffsetDateTime, rewrit
     }
     told.emails = rows.iter().filter(|r| r.email_requested).count();
     // Device pushes only for rows really inserted: a redelivery pushes nothing again.
-    let for_devices: Vec<(Uuid, Uuid)> =
+    let mut for_devices: Vec<(Uuid, Uuid)> =
         rows.iter().filter(|r| pushes.contains(&r.recipient_id)).map(|r| (r.id, r.recipient_id)).collect();
+    for_devices.extend(again);
     told.device_pushes = push::queue(&mut tx, &for_devices, draft, request.actor_id, now).await?;
     if told.emails > 0 {
         sqlx::query!("SELECT pg_notify($1, '')", EMAIL_CHANNEL).execute(&mut *tx).await?;
