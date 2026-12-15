@@ -230,6 +230,8 @@ services:
       BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
       # CI only: 1 sends the Rust backend's routes to Java, for the contract harness's Java-only run (E61-S04).
       BACKEND_RS_ROUTE_ALL_TO_JAVA: ${BACKEND_RS_ROUTE_ALL_TO_JAVA:-}
+      # #597 C1: who answers the sign-in check, java (empty: the default) or rust (docs/09-deployment.md)
+      BACKEND_RS_WHOAMI: ${BACKEND_RS_WHOAMI:-}
       # E43: 1 sends pages and /_next to the Next.js app (the frontend service, "next" profile) instead of the SPA
       # built into this image (frontend/nginx/entrypoint/16-pages.envsh). Empty in production until E43-S08.
       NEXT_PAGES: ${NEXT_PAGES:-}
