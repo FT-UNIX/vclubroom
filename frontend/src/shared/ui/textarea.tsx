@@ -1,7 +1,9 @@
 import * as React from "react"
 import { cn } from "cn"
+import { useFieldError, withFieldError } from "@/shared/ui/field"
 
-function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
+function Textarea({ className, ...rest }: React.ComponentProps<"textarea">) {
+  const props = withFieldError(rest, useFieldError())          // #1111: its Field's error, if one shows
   return (
     <textarea
       dir="auto"                                         // PT-8 (#1233): what people write keeps its own direction

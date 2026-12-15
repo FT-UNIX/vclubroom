@@ -407,7 +407,7 @@ describe("groups (E27-S03)", () => {
     const box = screen.getByRole("combobox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "@c", selectionStart: 2 } });
     expect((await screen.findByRole("option", { name: /Cy/ })).textContent).toContain("Cy, Staff");
-    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     expect(within(await screen.findByRole("list", { name: "People" })).getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Cy, Staff")).toBeTruthy();
     expect(within(screen.getByRole("list", { name: "Friends to add" })).getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Dan, Guest")).toBeTruthy();
   });
@@ -417,7 +417,7 @@ describe("groups (E27-S03)", () => {
       "/api/me/friends": [{ person: bob }, { person: dan }] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText("Ada added Cy")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     const people = await screen.findByRole("list", { name: "People" });
     fireEvent.click(within(people).getAllByRole("button", { name: "Remove" })[1]);
     const removed = lastUndoToast(toast);                                                            // DC-1: Undo first
@@ -451,7 +451,7 @@ describe("groups (E27-S03)", () => {
       "/api/me/friends": [{ person: dan }] });
     vi.mocked(api.POST).mockResolvedValue({ data: { ...group, invited: [dan] } } as never);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
-    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(await screen.findByRole("button", { description: /Opens the group.s people/ }));
     fireEvent.click(within(await screen.findByRole("list", { name: "Friends to add" })).getByRole("button", { name: "Add" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dan was invited."));          // F357-6
   });
@@ -460,7 +460,7 @@ describe("groups (E27-S03)", () => {
     backend({ "/api/conversations/{conversationId}": group, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
       "/api/me/friends": [{ person: dan }] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
-    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(await screen.findByRole("button", { description: /Opens the group.s people/ }));
     const add = async () => fireEvent.click(within(await screen.findByRole("list", { name: "Friends to add" })).getByRole("button", { name: "Add" }));
     for (const [code, words] of [
       ["GROUP_ADD_NOT_ALLOWED", "Dan can't be added to this group."],
@@ -490,7 +490,7 @@ describe("groups (E27-S03)", () => {
       "/api/me/friends": [] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText(/Sunday walks/)).toBeTruthy();                                   // under the name, after "3 people"
-    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     const box = await screen.findByRole("textbox", { name: "Description" });
     fireEvent.change(box, { target: { value: "Sunday hikes" } });
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
@@ -508,7 +508,7 @@ describe("groups (E27-S03)", () => {
     backend({ "/api/conversations/{conversationId}": { ...group, createdBy: "u-bob" }, "/api/conversations/{conversationId}/messages": lines,
       "/api/me": me, "/api/me/friends": [] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }, { path: "/messages", element: <p>all messages</p> }]);
-    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(await screen.findByRole("button", { description: /Opens the group.s people/ }));
     expect(within(await screen.findByRole("list", { name: "People" })).queryByRole("button", { name: "Remove" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Leave group" }));
     fireEvent.click(await screen.findByRole("button", { name: "Leave" }));

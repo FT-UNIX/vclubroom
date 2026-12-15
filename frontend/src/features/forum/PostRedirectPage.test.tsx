@@ -37,8 +37,12 @@ describe("PostRedirectPage", () => {
     await waitFor(() => expect(router.location().search).toBe("?post=p1&comment=k9"));
   });
 
-  it("says when the post is out of reach", async () => {
+  it("says the same for a post out of reach and one that isn't there, never that it exists (#1111, NX-3)", async () => {
     renderAt(() => Promise.reject(new ApiError(403, { status: 403, code: "CHANNEL_READ_DENIED" })));
-    expect(await screen.findByText("You can't see this post.")).toBeTruthy();
+    expect(await screen.findByText("This post isn't available.")).toBeTruthy();
+    expect(screen.queryByText(/space you can't read/)).toBeNull();
+    cleanup();
+    renderAt(() => Promise.reject(new ApiError(404, { status: 404, code: "NOT_FOUND" })));
+    expect(await screen.findByText("This post isn't available.")).toBeTruthy();
   });
 });

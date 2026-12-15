@@ -34,7 +34,7 @@ export function SessionEndedBanner() {
     logInAgain(location);                                            // #1436: unsent messages kept as drafts too
   };
   return (
-    <div role="alert" className="sticky top-[var(--header-offset)] z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b bg-amber-100 px-4 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50">
+    <div role="alert" className="sticky top-[var(--header-offset)] z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b bg-duck-soft px-4 py-2 text-sm text-on-duck-soft">
       {/* SWW-3 (#1611): the same words the Log in page will say; EF-1c (#1582): Log in opened in a new tab */}
       <p className="font-medium">
         {inNewTab ? "Log in in the new tab, then come back. What you typed stays here."

@@ -329,7 +329,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
               {custom.map((role) => {
                 const allowed = within(role) || holds.has(role.id);
                 return (
-                  <label key={role.id} className={`flex items-center gap-3 rounded-lg border p-2 text-sm ${allowed ? "" : "opacity-60"}`}>
+                  <label key={role.id} className={`flex items-center gap-3 rounded-lg border p-2 text-sm ${allowed ? "" : "text-muted-foreground"}`}>
                     <Checkbox checked={chosen.has(role.id)} disabled={!allowed}
  onCheckedChange={(checked) => toggle(role.id, checked)} />
                     <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: role.color ?? "#64748b" }} />
