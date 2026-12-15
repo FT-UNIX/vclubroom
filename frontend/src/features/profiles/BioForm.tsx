@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
@@ -19,6 +20,8 @@ export function BioForm({ login }: { login: string }) {
   useEffect(() => setBio(saved), [saved]);
   const tooLong = textLength(bio.trim()) > MAX;
   const [long, setLong] = useState(false);                 // PP-1: tried to save over the limit
+  // EF-1c (#1582): what's typed survives logging back in
+  useUnsaved("bio", bio !== saved, { snapshot: () => bio, restore: (value) => setBio(String(value)) });
 
   return (
     <form className="max-w-lg space-y-3" onSubmit={(event) => {

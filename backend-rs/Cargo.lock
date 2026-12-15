@@ -20,6 +20,8 @@ dependencies = [
  "serde_json",
  "sqlx",
  "time",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -2058,6 +2060,7 @@ dependencies = [
  "axum",
  "notify",
  "platform",
+ "redis",
  "serde",
  "serde_json",
  "sqlx",

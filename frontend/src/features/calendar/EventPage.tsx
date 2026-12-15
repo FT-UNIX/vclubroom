@@ -16,7 +16,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Markdown } from "@/shared/ui/Markdown";
 import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
-import { LazyEventDialog } from "./LazyEventDialog";
+import { LazyEventDialog, preloadEventDialog, useEventDialogLoading } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
 import { BackTo } from "@/shared/ui/BackLink";
 import { ErrorState } from "@/shared/ui/ErrorState";
@@ -38,6 +38,7 @@ export function EventPage() {
   const unavailable = error instanceof ApiError && (error.status === 403 || error.status === 404);
   usePageTitle(unavailable ? "Event isn't available" : event?.title);
   const [editing, setEditing] = useState(false);
+  const formLoading = useEventDialogLoading(editing);   // LD-1 (PT-30)
   const [cancelling, setCancelling] = useState(false);
 
   // F370-3: a load waiting offline, or a failure other than not-there, couldn't load (with Try again), never the crash page
@@ -108,7 +109,7 @@ export function EventPage() {
       )}
       {event.canManage && (
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setEditing(true)}>Edit</Button>
+          <Button variant="outline" busy={formLoading} onPointerEnter={preloadEventDialog} onFocus={preloadEventDialog} onClick={() => setEditing(true)}>Edit</Button>
           <Button variant="destructive" onClick={() => setCancelling(true)}>Cancel event</Button>
         </div>
       )}

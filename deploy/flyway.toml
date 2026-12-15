@@ -16,6 +16,6 @@ cleanDisabled = true
 # The database's own settings (Flyway 10+ keeps them per environment); the URL, user and password come from FLYWAY_URL,
 # FLYWAY_USER and FLYWAY_PASSWORD, which set this default environment.
 [environments.default]
-schemas = ["identity", "club", "membership", "groups", "space", "forum", "media", "chat", "calendar", "notification", "discovery", "history", "support", "report", "social", "conversation", "community", "audit", "goals", "emoji"]
+schemas = ["identity", "club", "membership", "groups", "space", "forum", "media", "chat", "calendar", "notification", "discovery", "history", "support", "report", "social", "conversation", "community", "audit", "goals", "emoji", "ops"]
 # PostgreSQL is healthy before this runs (compose's depends_on); a few retries cover a restart in between.
 connectRetries = 10

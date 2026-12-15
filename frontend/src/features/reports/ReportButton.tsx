@@ -1,10 +1,20 @@
 import { FlagIcon } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
+import { lazyDialog } from "@/shared/ui/lazyDialog";
 import { Button } from "@/shared/ui/button";
 import type { ReportTarget } from "./api";
 
-// The form (dialog, radios, field) loads when it first opens: a feed shows a Report button on every item (E43-S03b)
-const Dialog = lazy(() => import("./ReportDialog").then((m) => ({ default: m.ReportDialog })));
+type FormProps = { targetType: ReportTarget; targetId: string; toAdmins?: boolean; open: boolean; onOpenChange: (open: boolean) => void };
+
+// The form (dialog, radios, field) loads when it first opens: a feed shows a Report button on every item (E43-S03b).
+// LZ-5 (#1697): through lazyDialog, so a form that doesn't load never takes the page down (the update bar after a
+// deploy, else a toast); the button warms it and shows busy while it loads.
+const Form = lazyDialog<FormProps & { onClose: () => void }>(() => import("./ReportDialog").then((m) =>
+  function ReportForm({ onClose, ...props }: FormProps & { onClose: () => void }) {
+    void onClose;                                                  // lazyDialog's: a failed load closes through onOpenChange
+    return <m.ReportDialog {...props} />;
+  }));
+const warm = { onPointerEnter: () => void Form.preload().catch(() => undefined), onFocus: () => void Form.preload().catch(() => undefined) };
 /** What each kind of target is called in the button and the form. */
 export const WHAT: Record<ReportTarget, string> = { POST: "post", COMMENT: "comment", MESSAGE: "message", USER: "person", DIRECT_MESSAGE: "message",
   COMMUNITY_POST: "post", ROOM_MESSAGE: "message", EMOJI: "emoji", PROFILE_PICTURE: "picture" };
@@ -19,11 +29,12 @@ export function ReportButton({ targetType, targetId, variant = "link", toAdmins 
 }) {
   const [open, setOpen] = useState(false);
   const what = WHAT[targetType];
+  const loading = Form.useLoading(open);
   return (
     <>
       {variant === "icon"
-        ? <Button variant="ghost" size="icon-sm" aria-label={`Report ${what}`} onClick={() => setOpen(true)}><FlagIcon /></Button>
-        : <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => setOpen(true)}>{toAdmins ? "Report to admins" : "Report"}</Button>}
+        ? <Button variant="ghost" size="icon-sm" aria-label={`Report ${what}`} busy={loading} {...warm} onClick={() => setOpen(true)}><FlagIcon /></Button>
+        : <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" busy={loading} {...warm} onClick={() => setOpen(true)}>{toAdmins ? "Report to admins" : "Report"}</Button>}
       <ReportDialog targetType={targetType} targetId={targetId} toAdmins={toAdmins} open={open} onOpenChange={setOpen} />
     </>
   );
@@ -33,11 +44,6 @@ export function ReportButton({ targetType, targetId, variant = "link", toAdmins 
  * The report form on its own, for menus that open it (E42-S02: the profile's "…" menu). It loads when it first opens
  * and then stays mounted, so closing still animates.
  */
-export function ReportDialog(props: {
-  targetType: ReportTarget; targetId: string; toAdmins?: boolean; open: boolean; onOpenChange: (open: boolean) => void;
-}) {
-  const [opened, setOpened] = useState(props.open);
-  if (props.open && !opened) setOpened(true);
-  if (!opened) return null;
-  return <Suspense fallback={null}><Dialog {...props} /></Suspense>;
+export function ReportDialog(props: FormProps) {
+  return <Form.Dialog {...props} onClose={() => props.onOpenChange(false)} />;
 }

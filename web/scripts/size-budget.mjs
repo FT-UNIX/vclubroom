@@ -109,7 +109,7 @@ try {
       console.error("  Load the new code with its route or on demand (next/dynamic), or raise BUDGET_KB in web/scripts/size-budget.mjs on purpose, with the reason in the PR (never past 330, D5).");
       process.exitCode = 1;
     } else {
-      console.log(`✓ ${label}: ${total.toFixed(1)} KB of JavaScript gzipped, within the ${BUDGET_KB[kind]} KB budget.\n`);
+      console.log(`✓ ${label}: ${total.toFixed(1)} KB of JavaScript gzipped, within the ${BUDGET_KB[kind]} KB budget (${(BUDGET_KB[kind] - total).toFixed(1)} KB to spare).\n`);
     }
   }
   if (!process.env.SIZE_PATH) {
@@ -120,7 +120,8 @@ try {
         console.error(`✖ ${path} downloads ${total.toFixed(1)} KB of JavaScript gzipped, ${(total - BUDGET_KB.member).toFixed(1)} KB over the ${BUDGET_KB.member} KB budget.`);
         process.exitCode = 1;
       } else {
-        console.log(`✓ ${total.toFixed(1).padStart(7)} KB  ${path}`);
+        // #1556: the room left on each page, so a page near its budget shows before a change tips it over
+        console.log(`✓ ${total.toFixed(1).padStart(7)} KB  ${path.padEnd(32)} ${(BUDGET_KB.member - total).toFixed(1).padStart(5)} KB to spare`);
       }
     }
   }

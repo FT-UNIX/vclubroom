@@ -1,5 +1,6 @@
 "use client";
 import NextLink from "next/link";
+import { registerDirtyCheck } from "@/shared/lib/unsaved";
 import { useParams as useNextParams, usePathname, useRouter, useSearchParams as useNextSearchParams } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, SetSearchParams } from "@/shared/navigation/contract";
@@ -178,7 +179,8 @@ export function useLeaveGuard(when: When): LeaveGuard {
     guards.add(guard);
     const warn = (event: BeforeUnloadEvent) => { if (latest.current()) event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
-    return () => { guards.delete(guard); window.removeEventListener("beforeunload", warn); };
+    const unregister = registerDirtyCheck(() => !!latest.current());   // EF-1c: the session-ended banner knows too
+    return () => { guards.delete(guard); window.removeEventListener("beforeunload", warn); unregister(); };
   }, []);
   return {
     blocked: held !== null,
