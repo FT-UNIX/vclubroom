@@ -14,7 +14,7 @@ public interface ForumContent {
 
     Optional<ContentRef> post(UUID postId);
 
-    /** Each existing post's channel (#1088: the activity feed asks whether the viewer can open it). */
+    /** Each published post's channel (#1088: the activity feed asks whether the viewer can open it; a deleted one is none). */
     Map<UUID, UUID> channelsOf(Collection<UUID> postIds);
 
     Optional<ContentRef> comment(UUID commentId);

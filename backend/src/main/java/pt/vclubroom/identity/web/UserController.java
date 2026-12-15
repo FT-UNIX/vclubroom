@@ -17,11 +17,12 @@ import pt.vclubroom.shared.error.NotFoundException;
 class UserController {
 
     private final UserDirectoryService directory;
-    private final pt.vclubroom.identity.api.Blocks blocks;
 
-    UserController(UserDirectoryService directory, pt.vclubroom.identity.api.Blocks blocks) {
+    private final pt.vclubroom.identity.api.ProfileAccess profiles;
+
+    UserController(UserDirectoryService directory, pt.vclubroom.identity.api.ProfileAccess profiles) {
+        this.profiles = profiles;
         this.directory = directory;
-        this.blocks = blocks;
     }
 
     @GetMapping
@@ -29,15 +30,17 @@ class UserController {
                              pt.vclubroom.shared.security.AuthenticatedUser me,
                              @RequestParam(name = "query", defaultValue = "") String query,
                              @RequestParam(name = "limit", defaultValue = "10") int limit) {
-        // #1334: nobody blocked either way shows up, so a block can't be found out (or got around) by searching.
-        java.util.Set<UUID> hidden = new java.util.HashSet<>(blocks.blockedBy(me.userId()));
-        hidden.addAll(blocks.blockersOf(me.userId()));
-        int wanted = Math.clamp(limit, 1, 20);
-        return directory.search(query, 20).stream().filter(u -> !hidden.contains(u.id())).limit(wanted).toList();
+        // #1334, #1629: nobody blocked either way shows up (so a block can't be found out or got around by searching),
+        // left out in the query itself, before the limit
+        return directory.search(me.userId(), query, limit);
     }
 
     @GetMapping("/{userId}")
-    UserSummary user(@PathVariable("userId") UUID userId) {
-        return directory.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+    UserSummary user(@org.springframework.security.core.annotation.AuthenticationPrincipal
+                     pt.vclubroom.shared.security.AuthenticatedUser me, @PathVariable("userId") UUID userId) {
+        // #1630 (PF-1, NX-3): merged into another account (by id: an old notice, DM row or report) or blocked by them
+        // answers exactly as a missing one; by name, E37-S04's old names still lead on
+        profiles.require(me.userId(), userId);
+        return directory.findUnmergedById(userId).orElseThrow(pt.vclubroom.identity.api.ProfileAccess::notAvailable);
     }
 }

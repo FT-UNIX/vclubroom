@@ -126,4 +126,23 @@ class ProfileIntegrationTests {
             .andExpect(jsonPath("$.clubs", empty()));
         mvc.perform(get("/api/users/by-login/{login}/profile", ada.login())).andExpect(status().isUnauthorized());
     }
+
+    /**
+     * #1630 (PF-1, NX-3): a profile that doesn't exist answers 404 USER_NOT_FOUND, "This profile isn't available.". A block
+     * doesn't (U-152 A): both still see the other's profile, and nothing says blocked.
+     */
+    @Test
+    void aMissingProfileIsTheOne404AndABlockIsNot() throws Exception {
+        User ana = person("Ana");
+        User rui = person("Rui");
+        send(put("/api/me/blocks/{id}", rui.id()), ana, "").andExpect(status().isNoContent());   // Ana blocks Rui
+        send(get("/api/users/by-login/{login}/profile", ana.login()), rui, "").andExpect(status().isOk());   // blocked by her
+        send(get("/api/users/by-login/{login}/profile", rui.login()), ana, "").andExpect(status().isOk());   // her own block
+        String missing = send(get("/api/users/by-login/{login}/profile", "prof-nobody-" + TestRequests.suffix()), rui, "")
+            .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        var json = new tools.jackson.databind.ObjectMapper();
+        var answer = (tools.jackson.databind.node.ObjectNode) json.readTree(missing);
+        org.assertj.core.api.Assertions.assertThat(answer.get("code").asString()).isEqualTo("USER_NOT_FOUND");
+        org.assertj.core.api.Assertions.assertThat(answer.get("detail").asString()).isEqualTo("This profile isn't available.");
+    }
 }

@@ -3,6 +3,8 @@
 //! Each area's scenarios are written before the area moves to Rust, pass against Java first, and must keep passing
 //! in both CI runs (Java only, and routed) when it moves.
 
+#[path = "scenarios/admin.rs"]
+mod admin;
 #[path = "scenarios/calendar.rs"]
 mod calendar;
 #[path = "scenarios/chat.rs"]
@@ -35,6 +37,8 @@ mod oidc;
 mod ops;
 #[path = "scenarios/outbox.rs"]
 mod outbox;
+#[path = "scenarios/people.rs"]
+mod people;
 #[path = "scenarios/presence.rs"]
 mod presence;
 #[path = "scenarios/probes.rs"]

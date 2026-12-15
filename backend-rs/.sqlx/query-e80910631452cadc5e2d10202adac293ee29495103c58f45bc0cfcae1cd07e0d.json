@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT follower_id FROM social.follows WHERE followee_id = $1 AND follower_id = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "follower_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "social.follows",
+            "name": "follower_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e80910631452cadc5e2d10202adac293ee29495103c58f45bc0cfcae1cd07e0d"
+}
