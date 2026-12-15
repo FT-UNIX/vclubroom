@@ -8,7 +8,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useState } from "react";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
-import { type Report, useDecideReport, useRemoveReported, useRemoveReportedPicture } from "./api";
+import { type Report, useDecideReport, useRemoveReported, useRemoveReportedPicture, useSendToAdmins } from "./api";
 import { RemoveWithReasonDialog } from "./RemoveWithReasonDialog";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad, type LoadedQuery } from "@/shared/ui/failedLoad";
@@ -30,9 +30,14 @@ const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE
   COMMUNITY_POST: "Community post", ROOM_MESSAGE: "Community chat message", EMOJI: "Custom emoji", PROFILE_PICTURE: "Profile picture" };
 
 /** Open reports, newest first: what, by whom it was written, why, and Dismiss / Handled (E25-S02). */
-export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] | undefined; isPending: boolean } }) {
+export function ReportQueue({ query, readOnly = false }: {
+  query: LoadedQuery & { data: Report[] | undefined; isPending: boolean };
+  /** An archived club's queue (CM2-4): read only, nothing to decide. */
+  readOnly?: boolean;
+}) {
   const reports = query.data;
   const decide = useDecideReport();
+  const toAdmins = useSendToAdmins();
   const queryClient = useQueryClient();
   const deciding = decide.isPending;
   const [removing, setRemoving] = useState<Report | null>(null);
@@ -65,19 +70,32 @@ export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] |
             <img src={r.pictureUrl} alt={`Reported picture of ${personName(r.targetAuthor)}`}
                  className="size-24 rounded-full border object-cover" />
           )}
-          {r.deleted ? <p className="italic text-muted-foreground">Already deleted.</p>
+          {/* CM2-5 (#1079): from a space I can't read, nothing of it shows; Dismiss and Send to admins stay */}
+          {r.readable === false ? <p className="text-muted-foreground">You can't read this space. An owner can act on it.</p>
+            : r.deleted ? <p className="italic text-muted-foreground">Already deleted.</p>
             : r.excerpt && <blockquote dir="auto" className="border-l-2 pl-3 break-words">{r.excerpt}</blockquote>}
           {r.details && <p className="text-muted-foreground">“<bdi>{r.details}</bdi>”</p>}
+          {r.sentToAdmins && <p className="text-xs text-muted-foreground">Sent to Clubroom admins.</p>}
           <div className="flex flex-wrap gap-2">
             {r.link && <Link to={r.link} className="text-link self-center underline underline-offset-4">Open</Link>}
+            {!readOnly && <>
             <Button size="sm" variant="outline" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", false); }}>Dismiss</Button>
-            {r.targetType === "PROFILE_PICTURE"
+            {/* MO-1 (#1215): a club's moderators can hand a report to the platform admins */}
+            {r.clubId && !r.sentToAdmins && (
+              <Button size="sm" variant="outline" aria-disabled={toAdmins.isPending || undefined}
+                      onClick={() => { if (!toAdmins.isPending) toAdmins.mutate(r.id ?? "", {
+                        onSuccess: () => toast.success("Sent to Clubroom admins. It stays here too."),
+                        onError: (error) => toastError(error, "send it to the admins", { known: DECIDED_ELSEWHERE }),
+                      }); }}>Send to admins</Button>
+            )}
+            {r.readable === false ? null : r.targetType === "PROFILE_PICTURE"
               ? <Button size="sm" variant="destructive" onClick={() => setRemoving(r)}>Remove picture</Button>
               : <Button size="sm" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", true); }}>Mark handled</Button>}
             {/* OM-4 (#1185): one step from the queue, no trip to the post */}
             {(r.targetType === "POST" || r.targetType === "COMMENT") && !r.deleted && r.clubId && (
               <Button size="sm" variant="destructive" onClick={() => setRemovingContent(r)}>Remove…</Button>
             )}
+            </>}
           </div>
         </li>
       ))}

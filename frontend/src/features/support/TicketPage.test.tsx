@@ -1,5 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
+import { toast } from "sonner";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -107,7 +108,20 @@ describe("TicketPage", () => {
 
     expect((await screen.findByRole("status")).textContent).toBe("Not planned: It's outside what Clubroom does.");
     expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Ask a new question" }).getAttribute("href")).toBe("/support/new?follows=17");
+    expect(screen.getByRole("link", { name: "New request" }).getAttribute("href")).toBe("/support/new?follows=17");
+  });
+
+  it("a reply to a request closed meanwhile says so, and New request takes the reply box's place", async () => {
+    vi.mocked(api.GET).mockResolvedValueOnce({ data: { ...ticket, status: "OPEN" } } as never)
+      .mockResolvedValue({ data: { ...ticket, status: "RESOLVED", canReply: false, canReopen: false } } as never);
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "TICKET_CLOSED", detail: "Ticket is closed" }));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Your reply"), { target: { value: "One more thing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This request is closed. If you still need help, send a new one.", expect.anything()));
+    expect((await screen.findByRole("link", { name: "New request" })).getAttribute("href")).toBe("/support/new?follows=17");
+    expect(screen.queryByLabelText("Your reply")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/ticket/i);
   });
 
   it("says when the ticket isn't there", async () => {

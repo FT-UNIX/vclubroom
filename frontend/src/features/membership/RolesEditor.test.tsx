@@ -22,10 +22,11 @@ const roles = [
   { id: "r2", name: "Member", color: "#64748b", system: true, owner: false, permissions: [], memberCount: 5 },
 ];
 
-function renderEditor(permissions: string[], list: object[] = roles) {
+function renderEditor(permissions: string[], list: object[] = roles, myRoles: object[] = []) {
   vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
     data: path === "/api/permissions" ? catalogue : path === "/api/clubs/{clubId}/roles" ? list
-      : { member: true, owner: false, roles: [], permissions },
+      : path === "/api/clubs/{clubId}/members" ? { items: [{ userId: "u7", displayName: "Mia Costa" }, { userId: "u8", displayName: "Rui Silva" }], page: 0, size: 50, totalElements: 2 }
+      : { member: true, owner: false, roles: myRoles, permissions },
   })) as never);
   vi.mocked(api.POST).mockResolvedValue({ data: { id: "r3", name: "Board" } } as never);
   vi.mocked(api.DELETE).mockResolvedValue({} as never);
@@ -49,10 +50,35 @@ describe("RolesEditor", () => {
     expect(within(member!).queryByRole("button", { name: "Delete…" })).toBeNull();
 
     fireEvent.click(within(lead!).getByRole("button", { name: "Delete…" }));
-    expect(await screen.findByText("2 members lose it, and what it allowed.")).toBeTruthy();
+    // CM2-2 (UXM-203): who loses it, and that they're told
+    expect(await screen.findByRole("heading", { name: "Mia and Rui lose Event lead." })).toBeTruthy();
+    expect(screen.getByText("They're told.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete role" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/roles/{roleId}",
       { params: { path: { clubId: "c1", roleId: "r1" } } }));
+  });
+
+  it("asks before giving every member a power, naming how many and that newcomers get it too (CM2-2)", async () => {
+    renderEditor(["EVENT_MANAGE", "ROLE_MANAGE"]);
+    const member = (await screen.findByText("Member", {}, { timeout: 3000 })).closest("li")!;
+    fireEvent.click(within(member as HTMLElement).getByRole("button", { name: "Edit permissions" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getAllByRole("checkbox")[0]!);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("All 5 members will be able to manage events, and so will everyone who joins.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Change what every member can do?" })).toBeTruthy();
+  });
+
+  it("warns before taking a power off a role I hold, when no other role of mine gives it (CM2-2)", async () => {
+    renderEditor(["EVENT_MANAGE", "ROLE_MANAGE"], roles, [{ id: "r1", name: "Event lead" }]);
+    const lead = (await screen.findByText("Event lead", {}, { timeout: 3000 })).closest("li")!;
+    fireEvent.click(within(lead as HTMLElement).getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getAllByRole("checkbox")[0]!);                          // Manage events off
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("You'll lose Manage events and won't be able to undo this yourself.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Keep it" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove it" })).toBeTruthy();
   });
 
   it("creates a role with only the permissions you hold", async () => {

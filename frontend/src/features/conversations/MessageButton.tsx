@@ -4,17 +4,31 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { useCanMessage, useStartConversation } from "./api";
 import { toastError } from "@/shared/ui/toastError";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * On a profile (E27-S02): shown only when this person would accept a message from me. E59-S01: a friend always would
  * (direct messages are friends-only by default), so `friend` skips asking; `name` makes an icon-only button's label.
  */
-export function MessageButton({ userId, friend = false, iconOnly = false, name, className }: {
+export function MessageButton({ userId, friend = false, iconOnly = false, name, className, explain = false }: {
   userId: string; friend?: boolean; iconOnly?: boolean; name?: string; className?: string;
+  /** PB-1 (#1093): when they can't get my messages, show the button aria-disabled, saying why, instead of nothing. */
+  explain?: boolean;
 }) {
   const { data: allowed } = useCanMessage(friend ? undefined : userId);
   const start = useStartConversation();
   const navigate = useNavigate();
+  if (!friend && allowed === false && explain) {
+    const why = `${name ? isolate(name) : "They"} can't get messages from you.`;
+    return (
+      <span className="inline-flex flex-col items-start gap-1">
+        <Button variant="outline" size="sm" aria-disabled="true" aria-describedby={`no-message-${userId}`} className={cn("opacity-60", className)}>
+          <MessageCircleIcon aria-hidden="true" /> Message
+        </Button>
+        <span id={`no-message-${userId}`} className="text-xs text-muted-foreground">{why}</span>
+      </span>
+    );
+  }
   if (!friend && allowed !== true) return null;
   // R7F-21: busy while starting (Button ignores presses then and keeps focus), until the conversation opens on its composer
   const go = () => start.mutate({ userIds: [userId] }, { onSuccess: (c) => navigate(`/messages/${c.id}`), onError: (e) => toastError(e, "start the conversation") });

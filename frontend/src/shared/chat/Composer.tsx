@@ -3,7 +3,7 @@ import { type FormEvent, type KeyboardEvent, type ReactNode, useRef, useState } 
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
-import { ReactionPicker } from "@/shared/ui/ReactionBar";
+import { ReactionPicker } from "@/shared/ui/ReactionPicker";
 
 /** Apple devices, where the shortcut is ⌘E and Ctrl+E means end of line. */
 export const appleKeys = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -178,4 +178,5 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
 }
 
 /** The text field inside ComposerFrame: no border of its own, grows with its text up to a few lines. */
-export const COMPOSER_FIELD = "min-h-9 max-h-40 resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:border-0 focus-visible:outline-hidden dark:bg-transparent";
+// UXM-178: at most 10rem or 30% of what's visible (the keyboard counts), then it scrolls inside
+export const COMPOSER_FIELD = "min-h-9 max-h-[min(10rem,calc(var(--vv-height,100dvh)*0.3))] resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:border-0 focus-visible:outline-hidden dark:bg-transparent";

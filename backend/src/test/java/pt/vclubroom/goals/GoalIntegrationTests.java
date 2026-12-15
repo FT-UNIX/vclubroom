@@ -222,7 +222,9 @@ class GoalIntegrationTests {
 
         goalCalendar.remind(tomorrow);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
-            .andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(1))));
+            .andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(1)))
+            .andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')].title",                // NT-T6, as Rust's
+                org.hamcrest.Matchers.contains(org.hamcrest.Matchers.endsWith(": check in today")))));
         goalCalendar.remind(tomorrow);                                                       // again: still once
         Thread.sleep(1500);
         mvc.perform(get("/api/notifications").with(user(ana.id(), false))).andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(1)));
