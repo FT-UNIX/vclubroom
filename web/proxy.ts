@@ -3,7 +3,7 @@ import { refusedAdmin } from "./server/admin-check";
 import { clubExists, knownSlug, movedTo, publicClubAt } from "./server/club-exists";
 import { visitorHeaders } from "./server/visitor";
 import { headFirst } from "./server/head-first";
-import { isMemberPath, SESSION_COOKIE } from "./server/member-areas";
+import { hasSessionCookie, isMemberPath } from "./server/member-areas";
 
 /*
  * D1: a content security policy with a fresh nonce on every page. Next puts the nonce on its own inline scripts when
@@ -38,7 +38,7 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const document = !request.headers.has("rsc") && !request.headers.has("next-router-prefetch");
   // Logged out on a page for members: the login page, with a real redirect status (release-1-5-gaps.md NX-3)
-  if (isMemberPath(pathname) && !request.cookies.has(SESSION_COOKIE)) {
+  if (isMemberPath(pathname) && !hasSessionCookie(request.cookies)) {
     // UXW-68 (#1541): a club's page goes to its public page when it has one, which offers Log in back here (the
     // browser keeps the #place across the redirect); a club with none, or no answer, gets Log in as before
     const club = document ? clubAddress(pathname) : undefined;
@@ -46,7 +46,9 @@ export async function proxy(request: NextRequest) {
     if (open) {
       const about = request.nextUrl.clone();
       about.pathname = `/clubs/${encodeURIComponent(open)}/about`;
-      about.search = `?returnTo=${encodeURIComponent(pathname + search)}`;
+      // an old address comes back under the club's address now, so the public page keeps only its own (P1541-3)
+      const back = pathname.replace(/^\/c\/[^/]+/, `/c/${encodeURIComponent(open)}`) + search;
+      about.search = `?returnTo=${encodeURIComponent(back)}`;
       return NextResponse.redirect(about, 307);
     }
     const login = request.nextUrl.clone();

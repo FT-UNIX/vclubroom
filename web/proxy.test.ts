@@ -29,6 +29,17 @@ describe("proxy", () => {
       expect(response.headers.get("location")).toMatch(/\/clubs\/robot-lab\/about\?returnTo=%2Fc%2Frobot-lab%2Fevents%3Fview%3Dlist$/);
     });
 
+    it("brings an old address back under the club's address now", async () => {
+      api(200, { clubId: "5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b", slug: "robot-lab", name: "Robot Lab" });
+      const response = await proxy(new NextRequest("http://localhost/c/robots/events"));
+      expect(response.headers.get("location")).toMatch(/\/clubs\/robot-lab\/about\?returnTo=%2Fc%2Frobot-lab%2Fevents$/);
+    });
+
+    it("lets a converted login's only cookie through to the page (#597 C1)", async () => {
+      const request = new NextRequest("http://localhost/messages", { headers: { cookie: "__Host-vc_session=abc" } });
+      expect((await proxy(request)).headers.get("location")).toBeNull();
+    });
+
     it("sends a club with no public page to Log in, and so does a server that doesn't answer", async () => {
       api(404);
       expect((await proxy(new NextRequest("http://localhost/c/hidden-club"))).headers.get("location")).toMatch(/\/login\?returnTo=%2Fc%2Fhidden-club$/);

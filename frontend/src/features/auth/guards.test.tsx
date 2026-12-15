@@ -56,6 +56,12 @@ describe("RequireAuth", () => {
     expect(await screen.findByText("public page /clubs/robot-lab/about ?returnTo=%2Fc%2Frobot-lab%2Fevents%23e1")).toBeTruthy();
   });
 
+  it("brings an old club address back under the club's address now (P1541-3)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { slug: "robot-lab", name: "Robot Lab" } } as never);
+    renderAt("/c/robots/events", null, <RequireAuth>secret</RequireAuth>);
+    expect(await screen.findByText("public page /clubs/robot-lab/about ?returnTo=%2Fc%2Frobot-lab%2Fevents")).toBeTruthy();
+  });
+
   it("sends it to Log in when the club has no public page, or the server doesn't answer (UXW-68)", async () => {
     vi.mocked(api.GET).mockRejectedValue(new ApiError(404, { status: 404 }));
     renderAt("/c/hidden-club/events", null, <RequireAuth>secret</RequireAuth>);

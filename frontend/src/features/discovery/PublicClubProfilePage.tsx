@@ -18,6 +18,7 @@ import { type PublicClub, usePublicClub } from "./api";
 import { CLUB_NOT_FOUND_TITLE, ClubNotFoundPage } from "./ClubNotFoundPage";
 import { rememberJoinIntent } from "@/shared/lib/joinIntent";
 import { safeReturnTo } from "@/shared/lib/safeReturnTo";
+import { isolate } from "@/shared/lib/bidi";
 
 /** /clubs/:slug/about, public (R-24): what a visitor may know about a club, and the way in. */
 export function PublicClubProfilePage() {
@@ -37,7 +38,6 @@ export function PublicClubProfilePage() {
   const members = club.memberCount ?? 0;
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <MemberLinkNotice club={club} />
       <header className="overflow-hidden rounded-xl border bg-card">
         {club.bannerUrl
           ? <img src={club.bannerUrl} alt="" className="h-32 w-full object-cover sm:h-44" />
@@ -59,6 +59,8 @@ export function PublicClubProfilePage() {
           </div>
         </div>
       </header>
+      {/* P1541-1: under the header, so a screen reader arriving on the h1 reads it next */}
+      <MemberLinkNotice club={club} />
 
       <Card>
         <CardHeader>
@@ -129,11 +131,19 @@ function JoinCta({ club }: { club: PublicClub }) {
   );
 }
 
-/** A members' address this page stands in for (UXW-68): only a club page's, so nothing else rides on the link. */
-function openedClubPage(value: string | null): string | null {
-  if (!value || !/^\/c\/[^/?#]+/.test(value)) return null;
+/**
+ * A members' address this page stands in for (UXW-68): only this club's own pages (an old address was turned into the
+ * one it has now on the way here), tested on the normalised value, so "/c/x/../../settings" or another club's page
+ * never rides on it.
+ */
+function openedClubPage(value: string | null, own: string): string | null {
+  if (!value) return null;
   const safe = safeReturnTo(value);
-  return safe === "/" ? null : safe;
+  const slug = /^\/c\/([^/?#]+)(?:[/?#]|$)/.exec(safe)?.[1];
+  if (!slug) return null;
+  let asked: string;
+  try { asked = decodeURIComponent(slug); } catch { return null; }
+  return own && asked === own ? safe : null;
 }
 
 /**
@@ -143,7 +153,7 @@ function openedClubPage(value: string | null): string | null {
 function MemberLinkNotice({ club }: { club: PublicClub }) {
   const { data: me, isPending } = useMe();
   const [params] = useSearchParams();
-  const opened = openedClubPage(params.get("returnTo"));
+  const opened = openedClubPage(params.get("returnTo"), club.slug ?? "");
   if (!opened || isPending || me) return null;
   const logIn = () => {
     // a server redirect carries the #place over to this page's address; the SPA put it in returnTo already
@@ -152,7 +162,7 @@ function MemberLinkNotice({ club }: { club: PublicClub }) {
   };
   return (
     <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm">Log in to see {club.name}'s events and channels.</p>
+      <p className="text-sm">Log in to see {isolate(club.name ?? "")}'s events and channels.</p>
       <Button onClick={logIn} className="max-sm:w-full">Log in with 42</Button>
     </div>
   );

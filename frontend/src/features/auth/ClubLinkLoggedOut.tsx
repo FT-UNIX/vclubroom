@@ -28,5 +28,7 @@ export function ClubLinkLoggedOut({ slug, opened, login }: { slug: string; opene
   if (isPending) return <FullPageSpinner />;
   const now = data?.slug;
   if (!now) return <Navigate to={login} replace />;
-  return <Navigate to={`/clubs/${encodeURIComponent(now)}/about?returnTo=${encodeURIComponent(opened)}`} replace />;
+  // an old address comes back under the club's address now, so the public page keeps only its own (P1541-3)
+  const back = opened.replace(/^\/c\/[^/?#]+/, `/c/${encodeURIComponent(now)}`);
+  return <Navigate to={`/clubs/${encodeURIComponent(now)}/about?returnTo=${encodeURIComponent(back)}`} replace />;
 }

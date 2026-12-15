@@ -99,7 +99,11 @@ describe("PublicClubProfilePage", () => {
   it("stands in for a member's link opened logged out, with Log in with 42 (UXW-68, #1541)", async () => {
     backend(null);
     renderProfile("/clubs/chess-club/about?returnTo=%2Fc%2Fchess-club%2Fevents");
+    // P1541-2: the name goes through isolate(), which leaves a left-to-right name as it is
     expect(await screen.findByText("Log in to see Chess Club's events and channels.")).toBeTruthy();
+    // P1541-1: right under the header, after the h1, so it's read next
+    const heading = screen.getByRole("heading", { name: "Chess Club" });
+    expect(heading.compareDocumentPosition(screen.getByText(/Log in to see/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("button", { name: "Log in with 42" })).toBeTruthy();
   });
 
@@ -113,5 +117,11 @@ describe("PublicClubProfilePage", () => {
     renderProfile("/clubs/chess-club/about?returnTo=%2Fsettings");
     expect(await screen.findByRole("heading", { name: "Chess Club" })).toBeTruthy();
     expect(screen.queryByText(/Log in to see/)).toBeNull();
+    for (const elsewhere of ["/c/robot-lab/events", "/c/chess-club/../../settings/security"]) {      // P1541-3
+      cleanup();
+      renderProfile(`/clubs/chess-club/about?returnTo=${encodeURIComponent(elsewhere)}`);
+      expect(await screen.findByRole("heading", { name: "Chess Club" })).toBeTruthy();
+      expect(screen.queryByText(/Log in to see/), elsewhere).toBeNull();
+    }
   });
 });
