@@ -14,6 +14,13 @@ export function arriveThenSay(say: () => void, { target = "[data-club-title], #m
   const start = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let cancelled = false;
+  let acted = false;
+  const onAct = () => { acted = true; };
+  const stopListening = () => {
+    if (typeof document === "undefined") return;
+    document.removeEventListener("keydown", onAct, true);
+    document.removeEventListener("pointerdown", onAct, true);
+  };
   const step = () => {
     if (cancelled || typeof document === "undefined") return;
     const heading = document.querySelector<HTMLElement>(target);
@@ -22,13 +29,18 @@ export function arriveThenSay(say: () => void, { target = "[data-club-title], #m
       if (heading) {
         if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
         heading.focus();
+        // from arrival on, a key or a pointer press means the person moved on: their focus is theirs
+        document.addEventListener("keydown", onAct, true);
+        document.addEventListener("pointerdown", onAct, true);
       }
       timer = setTimeout(() => {
+        stopListening();
         if (cancelled) return;
         // #1654: the closed dialog or menu hands focus back to what opened it (its trigger), and under load that can
-        // come after the focus above. Take it back to the heading; focus the person moved elsewhere stays where it is.
+        // come after the focus above. Take it back to the heading,
+        // unless the person pressed a key or a pointer since arriving: then focus stays where they put it.
         const now = document.activeElement;
-        if (heading && now !== heading && (now === document.body || (now instanceof HTMLElement && now.matches(OPENER)))) heading.focus();
+        if (heading && !acted && now !== heading && (now === document.body || (now instanceof HTMLElement && now.matches(OPENER)))) heading.focus();
         say();
       }, 700);
     } else {
@@ -39,5 +51,6 @@ export function arriveThenSay(say: () => void, { target = "[data-club-title], #m
   return () => {
     cancelled = true;
     clearTimeout(timer);
+    stopListening();
   };
 }
