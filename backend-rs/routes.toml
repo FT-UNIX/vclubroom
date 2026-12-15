@@ -143,6 +143,7 @@ route = [
   { method = "DELETE", path = "/api/community/messages/{messageId}/reactions/{emoji}",   served = "java", crate = "messages", role = "api", java = "community/RoomController" },
   { method = "PUT", path = "/api/community/messages/{messageId}/reactions/{emoji}",      served = "java", crate = "messages", role = "api", java = "community/RoomController" },
   { method = "POST", path = "/api/community/messages/{messageId}/remove",                served = "java", crate = "moderation", role = "api", java = "community/ModerationController" },
+  { method = "POST", path = "/api/community/messages/{messageId}/restore",               served = "java", crate = "moderation", role = "api", java = "community/ModerationController" },
   { method = "GET", path = "/api/community/moderation",                                  served = "rust", crate = "moderation", role = "api", java = "community/ModerationController" },
   { method = "GET", path = "/api/community/posts",                                       served = "rust", crate = "posts", role = "api", java = "community/CommunityController" },
   { method = "POST", path = "/api/community/posts",                                      served = "rust", crate = "posts", role = "api", java = "community/CommunityController" },
@@ -390,4 +391,5 @@ rust_only = [
   { method = "GET", path = "/api/calendar/next", served = "rust", crate = "calendar", role = "api", note = "quiet clubs (#1180): Home's Next up, however far ahead" },
   { method = "GET", path = "/api/clubs/{clubId}/events/next", served = "rust", crate = "calendar", role = "api", note = "quiet clubs (#1180): a club's next events, however far ahead" },
   { method = "GET", path = "/api/clubs/{clubId}/my-goal-progress", served = "rust", crate = "goals", role = "api", note = "leaving a club (E81-S15): the goals I have something in" },
+  { method = "POST", path = "/api/community/posts/{postId}/restore", served = "rust", crate = "moderation", role = "api", note = "#1080 (MO-14): the remover's 10 s Undo, or an admin's restore with a reason" },
 ]
