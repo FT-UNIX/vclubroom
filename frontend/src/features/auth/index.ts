@@ -22,3 +22,4 @@ export { ConfirmIdentityDialog } from "./LazyConfirmIdentityDialog";
 export { ConfirmResumeNote, useConfirmResume } from "./confirmResume";
 export { SessionEndedBanner } from "./SessionEndedBanner";
 export { SessionEndBanner } from "./SessionEndBanner";
+export { SettleKeptForms } from "./SettleKeptForms";
