@@ -1,4 +1,5 @@
 import { cn } from "@/shared/lib/utils";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { useBlockedIds } from "./blocks";
@@ -22,7 +23,7 @@ export function BlockedContent({ authorId, blocked: flagged = false, kind, listI
   return (
     <Line className={cn("flex items-center gap-2 text-sm text-muted-foreground italic", listItem && "mt-2 px-2 py-1")}>
       A {kind} from someone you blocked.
-      <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setShown(true)}>Show</Button>
+      <Button variant="link" size="sm" className={`h-auto p-0 ${HIT_AREA_44}`} onClick={() => setShown(true)}>Show</Button>
     </Line>
   );
 }

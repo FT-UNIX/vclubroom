@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { DownloadIcon, LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserIcon } from "lucide-react";
 import { useState } from "react";
-import { useLocation, useNavigate } from "@/shared/navigation";
+import { Link, useLocation } from "@/shared/navigation";
 import { BusyDateDialog, CustomStatusDialog, StatusMenuItems, useMyPresence } from "@/features/presence";
 import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
 import {
@@ -27,7 +27,6 @@ import { hasPushHere } from "@/shared/lib/forgetPushDevice";
  * Loaded on first use (UserMenu.tsx, E43-S03b); `defaultOpen` opens it at once when that use was a click.
  */
 export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boolean }) {
-  const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
   const name = me.displayName || me.login || "Me";
@@ -110,18 +109,19 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
         <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} onChooseBusyDate={() => setChoosingBusyDate(true)} admin={!!me.admin} />
         <DropdownMenuSeparator />
         {me.login && (
-          <DropdownMenuItem onClick={() => navigate(`/u/${encodeURIComponent(me.login ?? "")}`)}>
+          // IV10-1 (#1386): the items that go somewhere are links
+          <DropdownMenuItem render={<Link to={`/u/${encodeURIComponent(me.login ?? "")}`} />}>
             <UserIcon /> My profile
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onClick={() => navigate("/settings")}>
+        <DropdownMenuItem render={<Link to="/settings" />}>
           <SettingsIcon /> Settings
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => navigate(`/support/new?from=${encodeURIComponent(pageForReport(location.pathname, location.search))}`)}>
+        <DropdownMenuItem render={<Link to={`/support/new?from=${encodeURIComponent(pageForReport(location.pathname, location.search))}`} />}>
           <LifeBuoyIcon /> Help & feedback
         </DropdownMenuItem>
         {me.admin && (
-          <DropdownMenuItem onClick={() => navigate("/admin")}>
+          <DropdownMenuItem render={<Link to="/admin" />}>
             <ShieldIcon /> Admin
           </DropdownMenuItem>
         )}
