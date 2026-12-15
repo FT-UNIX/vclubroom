@@ -16,7 +16,7 @@ import { plainPersonName } from "@/shared/lib/bidi";
  * own scroll area (anchored to the bottom while they're fewer than a screen), and the composer pinned below. While it's
  * mounted the app switches to its full-height layout (`useChatLayout`), so nothing else scrolls.
  */
-export function ChatView({ label, header, footer, overlay, children, scrollRef, scrollProps, className, ...layout }: ChatLayoutOptions & {
+export function ChatView({ label, header, footer, overlay, children, scrollRef, scrollProps, className, waiting = false, ...layout }: ChatLayoutOptions & {
   /** Names the chat for screen readers: "Conversation with Carol Silva". */
   label: string;
   header?: ReactNode;
@@ -28,6 +28,8 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
   scrollRef?: Ref<HTMLDivElement>;
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children">;
   className?: string;
+  /** NS-2 (#1728): the first messages are still on their way; a short screen follows the newest until they're in. */
+  waiting?: boolean;
 }) {
   useChatLayout(layout);
   const scroller = useRef<HTMLDivElement>(null);
@@ -39,24 +41,42 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
   }, [inLayout]);
   // M-5 (#1725): a short screen scrolls the page, not the messages: open it at the newest ones, with the composer in view
   const short = useShortScreen();
+  // NS-2 (#1728): on a slow load the first messages come long after the page (13 s on Slow 3G), so it follows the newest
+  // until they're in, with one more layout after that, never on a timer; only the person's own scroll stops it
+  const following = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const content = scroller.current?.firstElementChild;
     if (!short || !content) return;
     const toNewest = () => window.scrollTo({ top: document.documentElement.scrollHeight });
     toNewest();
-    // messages arrive after the first paint: keep to the newest until they settle, or until the person scrolls
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(toNewest);
     observer?.observe(content);
-    const stop = () => { observer?.disconnect(); window.removeEventListener("wheel", stop); window.removeEventListener("touchstart", stop); };
-    window.addEventListener("wheel", stop, { passive: true });
-    window.addEventListener("touchstart", stop, { passive: true });
-    const timer = setTimeout(stop, 3000);
-    return () => { clearTimeout(timer); stop(); };
+    const own = (event: Event) => {
+      if (event instanceof KeyboardEvent && !SCROLL_KEYS.has(event.key)) return;
+      stop();
+    };
+    const stop = () => {
+      observer?.disconnect();
+      PERSON_SCROLLS.forEach((type) => window.removeEventListener(type, own));
+      following.current = null;
+    };
+    PERSON_SCROLLS.forEach((type) => window.addEventListener(type, own, { passive: true }));
+    following.current = stop;
+    return stop;
   }, [short]);
+  useEffect(() => {
+    if (waiting || !following.current) return;
+    // the first messages are in: one more frame for them to lay out, then the person's
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight });
+      following.current?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [waiting]);
   const composer = useToastsAbove(!!layout.hideTabsOnPhone && !!footer);
   return (
     // Phones: edge to edge under the top bar, as in the mockup; from sm up, a card.
-    <section aria-label={label}
+    <section aria-label={label} data-chat-frame=""
              // TL-07/09 (#1089): on a short screen the page scrolls; the messages keep a usable height, the composer sticks
              className={cn("-ml-[max(1rem,var(--sa-left))] -mr-[max(1rem,var(--sa-right))] flex min-h-0 flex-1 flex-col overflow-hidden bg-card short:overflow-visible",
                            "sm:mx-0 sm:rounded-xl sm:border", className)}>
@@ -75,6 +95,10 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
     </section>
   );
 }
+
+/** NS-2: what counts as the person scrolling (a press: the scrollbar, or tapping into the page). */
+const PERSON_SCROLLS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
 /** The API client's message when the server gave no reason: a status code, which means nothing to people. */
 

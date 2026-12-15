@@ -1,0 +1,4 @@
+/* NS-3 (#1728): the Next app's display font is next/font's (app/fonts.ts), with its size-adjusted fallback */
+:root:root {
+  --font-display: var(--font-jersey), ui-monospace, monospace;
+}
