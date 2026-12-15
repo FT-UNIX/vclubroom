@@ -18,12 +18,14 @@ import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
 import { recordPath } from "@/shared/lib/previousPath";
 import { UpdateBar } from "@/shared/ui/UpdateBar";
+import { useChatSkips } from "@/shared/chat/chatSkips";
 
 /**
  * Top bar, page area and footer for every route; logged-in users also get the live connection. While a chat is on screen
  * (E58-S01) the frame is exactly the screen's height, without the footer: only the chat's messages scroll.
  */
 export function AppLayout() {
+  const skips = useChatSkips();
   const { me, state } = useWhoAmI();             // EF-1 (#1136): a deploy keeps the last known person
   const location = useLocation();
   recordPath(location.pathname);                    // PM-5: People's back knows whether it came from Messages
@@ -43,7 +45,10 @@ export function AppLayout() {
         ? "h-[var(--vv-height,100dvh)] overflow-hidden short:h-auto short:min-h-[var(--vv-height,100dvh)] short:overflow-visible" : "min-h-svh",
                          tabs && "pb-[calc(var(--bottom-tabs-height)+var(--sa-bottom))] lg:pb-0")}>
         {/* E57-S08: the first thing Tab reaches, past the top bar to the page */}
-        <a href="#main" className="fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-hidden transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none">
+        {/* KB-1 (#1646): on a chat page, its own skips come first, in the same place and look */}
+        {skips?.composer && <a href="#main" className={SKIP_LINK} onClick={(event) => { event.preventDefault(); skips.composer?.(); }}>Skip to the message box</a>}
+        {skips && <a href="#main" className={SKIP_LINK} onClick={(event) => { event.preventDefault(); skips.newest(); }}>Skip to the newest message</a>}
+        <a href="#main" className={SKIP_LINK}>
           Skip to content
         </a>
         <PostLoginRedirect />
@@ -130,3 +135,6 @@ function useRouteAnnouncement(pathname: string) {
   }, [pathname]);
   return announcement;
 }
+
+/** E57-S08: hidden above the screen until focused, then just below the notch. */
+const SKIP_LINK = "fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-hidden transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none";

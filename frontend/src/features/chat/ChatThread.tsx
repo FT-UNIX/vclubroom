@@ -22,6 +22,7 @@ import { MessageComposer } from "./MessageComposer";
 import { announce as say } from "@/shared/lib/announce";
 import { copyText } from "@/shared/lib/copyText";
 import { personName } from "@/shared/lib/bidi";
+import { useRegisterChatSkips } from "@/shared/chat/chatSkips";
 
 type Person = Mentionable & { avatarUrl?: string };
 
@@ -213,6 +214,18 @@ export function ChatThread<M extends ThreadMessage>({
 
   // KA-2, KA-3: cancelling a reply (Escape in the field, or the ×) keeps the text, puts focus in the field and says so
   const composerField = useRef<HTMLTextAreaElement | null>(null);
+  // KB-1 (#1646): the page's first Tabs skip to the message box (when there is one) and to the newest message
+  useRegisterChatSkips({
+    composer: !failed && writing ? () => composerField.current?.focus() : null,
+    newest: () => {
+      scroll.jumpToBottom();
+      const rows = scroll.scrollRef.current?.querySelectorAll<HTMLElement>("li:not([data-divider])");
+      const last = rows?.[rows.length - 1];
+      if (!last) return;
+      if (!last.hasAttribute("tabindex")) last.tabIndex = -1;
+      last.focus({ preventScroll: true });
+    },
+  });
   function cancelReply() {
     setReplyingTo(null);
     composerField.current?.focus();
