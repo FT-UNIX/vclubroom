@@ -22,6 +22,8 @@ use crate::types::Type;
 
 /// The outbox kind: [`Request`]'s JSON.
 pub const REQUESTED: &str = "notify.requested";
+/// #1125: the same JSON, for a notice that says something new under the same key ([`request_rewrite`]).
+pub const REWRITE: &str = "notify.rewrite";
 /// What the mail role listens on for new emails (it also looks every 30 seconds, for retries).
 pub const EMAIL_CHANNEL: &str = "notify_email";
 /// At most this many recipients per outbox row, so a club-wide notice isn't one giant payload. Each chunk is
@@ -73,6 +75,21 @@ pub async fn request(conn: &mut PgConnection, request: &Request) -> Result<(), s
     Ok(())
 }
 
+/// #1125: like [`request`], but a recipient who already has a notice under the draft's key (of the same type) gets it
+/// said again: its title, body, link and data replaced, and unread again. No new email or device push for them; an
+/// email still waiting goes out with the new words. Whoever has none gets it as new.
+///
+/// # Errors
+/// The outbox insert failed.
+pub async fn request_rewrite(conn: &mut PgConnection, request: &Request) -> Result<(), sqlx::Error> {
+    for recipients in request.recipients.chunks(CHUNK) {
+        let chunk = Request { recipients: recipients.to_vec(), ..request.clone() };
+        let payload = serde_json::to_value(&chunk).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        outbox::append(conn, Target::Rust, REWRITE, &payload).await?;
+    }
+    Ok(())
+}
+
 /// A notification in the inbox, and the payload of its live push (Java's `NotificationView`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +109,8 @@ pub struct View {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Told {
     pub inserted: usize,
+    /// #1125: notices said again under the same key ([`handle_rewrite`]).
+    pub rewritten: usize,
     /// Live pushes to open apps (the inbox's), not device pushes.
     pub pushed: usize,
     pub emails: usize,
@@ -168,6 +187,19 @@ async fn not_told(
 /// # Errors
 /// A database error: the outbox tries again later, and what was inserted before stays (the dedup key).
 pub async fn handle(pool: &PgPool, request: &Request, now: OffsetDateTime) -> Result<Told, sqlx::Error> {
+    handle_as(pool, request, now, false).await
+}
+
+/// The worker's handler for [`REWRITE`] (#1125): as [`handle`], saying again what a notice under the same key said.
+///
+/// # Errors
+/// A database error: the outbox tries again later.
+pub async fn handle_rewrite(pool: &PgPool, request: &Request, now: OffsetDateTime) -> Result<Told, sqlx::Error> {
+    handle_as(pool, request, now, true).await
+}
+
+#[allow(clippy::too_many_lines)] // one transaction, read top to bottom
+async fn handle_as(pool: &PgPool, request: &Request, now: OffsetDateTime, rewrite: bool) -> Result<Told, sqlx::Error> {
     // The database keeps microseconds: the push says what the inbox will.
     let now = now.replace_nanosecond(now.nanosecond() / 1000 * 1000).unwrap_or(now);
     let mut recipients: Vec<Uuid> = request.recipients.clone();
@@ -214,8 +246,10 @@ pub async fn handle(pool: &PgPool, request: &Request, now: OffsetDateTime) -> Re
                (id, recipient_id, type, title, body, link, data, dedup_key, in_app, email_requested, created_at)
            SELECT u.id, u.recipient, $5, $6, $7, $8, $9, $10, u.in_app, u.email, $11
            FROM UNNEST($1::uuid[], $2::uuid[], $3::bool[], $4::bool[]) AS u(id, recipient, in_app, email)
-           ON CONFLICT (recipient_id, dedup_key) DO NOTHING
-           RETURNING id, recipient_id, in_app, email_requested"#,
+           ON CONFLICT (recipient_id, dedup_key) DO UPDATE
+               SET title = EXCLUDED.title, body = EXCLUDED.body, link = EXCLUDED.link, data = EXCLUDED.data, read_at = NULL
+               WHERE $12 AND notification.notifications.type = EXCLUDED.type
+           RETURNING id, recipient_id, in_app, email_requested, created_at, (xmax = 0) AS "inserted!""#,
         &ids,
         &who,
         &in_app,
@@ -226,11 +260,26 @@ pub async fn handle(pool: &PgPool, request: &Request, now: OffsetDateTime) -> Re
         draft.link,
         draft.data,
         draft.dedup_key,
-        now
+        now,
+        rewrite
     )
     .fetch_all(&mut *tx)
     .await?;
-    let mut told = Told { inserted: rows.len(), ..Told::default() };
+    // #1125: a rewritten row is said again live, and nothing else: no email or device push of its own.
+    let (rows, rewritten): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| r.inserted);
+    for row in rewritten.iter().filter(|r| r.in_app) {
+        let view = View {
+            id: row.id,
+            kind: kind.name(),
+            title: draft.title.clone(),
+            body: draft.body.clone(),
+            link: draft.link.clone(),
+            read: false,
+            created_at: row.created_at,
+        };
+        crate::settle::updated(&mut tx, row.recipient_id, &view).await?;
+    }
+    let mut told = Told { inserted: rows.len(), rewritten: rewritten.len(), ..Told::default() };
     for row in rows.iter().filter(|r| r.in_app) {
         let view = View {
             id: row.id,

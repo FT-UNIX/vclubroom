@@ -251,6 +251,8 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::TwoFactorLockouts
         | Type::ReportReceived
         | Type::ReportHandled
+        | Type::ReportDismissed
+        | Type::ReportWaiting
         | Type::FriendRequestReceived
         | Type::FriendRequestAccepted
         | Type::NewDirectMessage

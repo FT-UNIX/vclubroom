@@ -72,6 +72,10 @@ types! {
     AdminRightsChanged = (true, true),
     ReportReceived = (true, false),
     ReportHandled = (true, false),
+    // #1330 (AC-9): a report you made was closed with no rule broken (REPORT_HANDLED: action was taken).
+    ReportDismissed = (true, false),
+    // #1125 (NT-6): admins: a club's or the Community's report nobody acted on for 2 hours (bell and email).
+    ReportWaiting = (true, true),
     FriendRequestReceived = (true, false),
     FriendRequestAccepted = (true, false),
     NewDirectMessage = (true, false),
@@ -170,7 +174,9 @@ impl Type {
             | Self::CommunityReply
             | Self::CommunityRepost => Group::People, // UXW-90: Community kinds sit under People
             // NS-1: what moderators did to my content is Moderation's.
-            Self::ReportReceived | Self::ReportHandled | Self::CommunityContentRemoved => Group::Moderation,
+            Self::ReportReceived | Self::ReportHandled | Self::CommunityContentRemoved | Self::ReportDismissed => {
+                Group::Moderation
+            }
             Self::SupportTicketReceived
             | Self::SupportTicketReplied
             | Self::SupportTicketUpdated
@@ -197,7 +203,8 @@ impl Type {
             | Self::ClubRevivalRequested
             | Self::TwoFactorLockouts
             | Self::FortyTwoAppRejected
-            | Self::AdminRightsChanged => Group::Admin,
+            | Self::AdminRightsChanged
+            | Self::ReportWaiting => Group::Admin,
         }
     }
 
@@ -373,7 +380,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 60);
+        assert_eq!(Type::ALL.len(), 62);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -400,6 +407,10 @@ mod tests {
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
         assert_eq!(Type::CommunityContentRemoved.group(), Group::Moderation);
         assert!(Type::CommunityContentRemoved.shown_to(false, false), "everyone can have content removed");
+        assert_eq!(Type::ReportDismissed.group(), Group::Moderation);
+        assert_eq!(Type::ReportWaiting.group(), Group::Admin);
+        assert!(Type::ReportWaiting.shown_to(true, false) && !Type::ReportWaiting.shown_to(false, true));
+        assert!(!Type::ReportWaiting.locked() && !Type::ReportWaiting.push_default());
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
         assert_eq!(Type::AdminRightsChanged.name(), "ADMIN_RIGHTS_CHANGED");
         assert!(Type::AdminRightsChanged.shown_to(true, false) && !Type::AdminRightsChanged.shown_to(false, true));

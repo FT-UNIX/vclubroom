@@ -241,8 +241,9 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(support::sync::sync_periodically(pool.clone(), sync, stopped(stopping.clone())));
         tasks.spawn(admin::audit_log::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #598 F1
         tasks.spawn(social::activity::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #1634
+        tasks.spawn(moderation::reports::escalation::escalate_periodically(pool.clone(), stopped(stopping.clone()))); // #1125
         tracing::info!(
-            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune, the support sync"
+            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune, the support sync, reports' escalation"
         );
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).

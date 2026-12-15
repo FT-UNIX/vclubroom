@@ -504,3 +504,74 @@ async fn a_secret_link_is_cleared_once_its_email_went() {
     assert_eq!(link(reset).await, None, "the stored row doesn't");
     assert!(link(other).await.is_some(), "other links stay");
 }
+
+/// (id, title, body, read, `email_requested`) of someone's row for a key.
+async fn said(pool: &PgPool, who: Uuid, key: &str) -> (Uuid, String, Option<String>, bool, bool) {
+    sqlx::query_as(
+        "SELECT id, title, body, read_at IS NOT NULL, email_requested FROM notification.notifications
+         WHERE recipient_id = $1 AND dedup_key = $2",
+    )
+    .bind(who)
+    .bind(key)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn updates(pushed: &[Value]) -> usize {
+    pushed.iter().filter(|p| p.to_string().contains("notification.updated")).count()
+}
+
+#[tokio::test]
+async fn a_notice_is_said_again_under_its_key_and_settled_once_done() {
+    let Some(pool) = db().await else { return };
+    let (ana, rui) = (someone(&pool, "rwana").await, someone(&pool, "rwrui").await);
+    let key = format!("REPORT_RECEIVED:POST:{}", Uuid::now_v7());
+    // a type with email on by default, so an email is waiting
+    let first = tell(Type::EventHostChanged, &key, &[ana]);
+    dispatch::handle(&pool, &first, NOW).await.unwrap();
+    let (id, title, ..) = said(&pool, ana, &key).await;
+    assert_eq!(title, "EventHostChanged");
+    sqlx::query("UPDATE notification.notifications SET read_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // the plain path never says it again
+    let mut other = tell(Type::EventHostChanged, &key, &[ana]);
+    other.draft.title = "Not this".into();
+    assert_eq!(dispatch::handle(&pool, &other, NOW).await.unwrap().inserted, 0);
+    assert_eq!(said(&pool, ana, &key).await.1, "EventHostChanged");
+
+    // #1125: said again, unread again, same notice; whoever has none gets it new
+    let mut again = tell(Type::EventHostChanged, &key, &[ana, rui]);
+    again.draft.title = "3 new reports in Robot Lab".into();
+    again.draft.body = Some("3 reports · Spam (2), Harassment (1) · post by Ana Silva".into());
+    let told = dispatch::handle_rewrite(&pool, &again, NOW).await.unwrap();
+    assert_eq!((told.inserted, told.rewritten), (1, 1));
+    let (same, title, body, read, email) = said(&pool, ana, &key).await;
+    assert_eq!((same, title.as_str(), read), (id, "3 new reports in Robot Lab", false));
+    assert_eq!(body.as_deref(), Some("3 reports · Spam (2), Harassment (1) · post by Ana Silva"));
+    assert!(email, "the waiting email goes out with the new words");
+    assert_eq!(updates(&pushes(&pool, ana).await), 1);
+    assert_eq!(said(&pool, rui, &key).await.1, "3 new reports in Robot Lab");
+
+    // a key shared with another type is never said again
+    let mut wrong = tell(Type::NewPost, &key, &[ana]);
+    wrong.draft.title = "Wrong type".into();
+    assert_eq!(dispatch::handle_rewrite(&pool, &wrong, NOW).await.unwrap().rewritten, 0);
+    assert_eq!(said(&pool, ana, &key).await.1, "3 new reports in Robot Lab");
+
+    // settled: read, its own line, and the email that was waiting doesn't go
+    let mut conn = pool.acquire().await.unwrap();
+    let settled =
+        notify::settle::settle(&mut conn, std::slice::from_ref(&key), "Marta Costa already removed this.", NOW)
+            .await
+            .unwrap();
+    drop(conn);
+    assert_eq!(settled, 2);
+    let (_, _, body, read, email) = said(&pool, ana, &key).await;
+    assert_eq!((body.as_deref(), read, email), (Some("Marta Costa already removed this."), true, false));
+    assert_eq!(updates(&pushes(&pool, ana).await), 2);
+}
