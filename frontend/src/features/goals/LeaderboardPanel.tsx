@@ -2,6 +2,8 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { StreakCount } from "./StreakCount";
 import { type Goal, type Leaderboard, useHideFromLeaderboard, useLeaderboard } from "./api";
 import { toastError } from "@/shared/ui/toastError";
+import { ErrorState } from "@/shared/ui/ErrorState";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 type Entry = NonNullable<Leaderboard["top"]>[number];
 
@@ -27,9 +29,21 @@ function Row({ entry, tied }: { entry: Entry; tied: boolean }) {
  * challenge come from the server (#1097).
  */
 export function LeaderboardPanel({ goal }: { goal: Goal }) {
-  const { data: board } = useLeaderboard(goal.id ?? "", !!goal.leaderboard && !!goal.challenge);
+  const boardQuery = useLeaderboard(goal.id ?? "", !!goal.leaderboard && !!goal.challenge);
+  const board = boardQuery.data;
   const hide = useHideFromLeaderboard(goal.id ?? "");
-  if (!goal.leaderboard || !board) return null;
+  if (!goal.leaderboard || !goal.challenge) return null;
+  // GB-1 (#1702): never nothing while it loads or after a failure: the heading, then rows or why there are none
+  if (!board) {
+    return (
+      <section aria-labelledby="leaderboard-heading" className="space-y-2 rounded-xl border p-3">
+        <h3 id="leaderboard-heading" className="text-sm font-semibold">Leaderboard</h3>
+        {boardQuery.isError
+          ? <ErrorState compact what="the leaderboard" onRetry={() => void boardQuery.refetch()} retrying={boardQuery.isRefetching} />
+          : <div aria-hidden="true" className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-6" />)}</div>}
+      </section>
+    );
+  }
   const empty = !board.top?.length && !board.me;
   const rows = [...(board.top ?? []), ...(board.me ? [board.me] : [])];
   const tied = (entry: Entry) => entry.rank != null && rows.filter((other) => other.rank === entry.rank).length > 1;
@@ -38,8 +52,9 @@ export function LeaderboardPanel({ goal }: { goal: Goal }) {
       <div className="flex items-center justify-between gap-2">
         <h3 id="leaderboard-heading" className="text-sm font-semibold">Leaderboard</h3>
         {goal.joined && (
-          <button type="button" className="text-link text-xs underline underline-offset-4" disabled={hide.isPending}
-                  onClick={() => hide.mutate(!board.hidden, { onError: (e) => toastError(e, "change the leaderboard") })}>
+          // GB-2 (PT-30): busy, not disabled, so focus stays; a press while it works does nothing
+          <button type="button" className="text-link text-xs underline underline-offset-4 aria-busy:opacity-70" aria-disabled={hide.isPending || undefined} aria-busy={hide.isPending || undefined}
+                  onClick={() => { if (!hide.isPending) hide.mutate(!board.hidden, { onError: (e) => toastError(e, "change the leaderboard") }); }}>
             {board.hidden ? "Show me on the leaderboard" : "Hide me from the leaderboard"}
           </button>
         )}
