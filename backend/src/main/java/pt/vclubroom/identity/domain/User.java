@@ -322,6 +322,9 @@ public class User {
 
     public void changeRole(PlatformRole role, Instant now) {
         this.platformRole = role;
+        if (role != PlatformRole.ADMIN) {
+            this.adminSetup = null;                          // #1720: setting up admin rights ends with the rights
+        }
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
