@@ -124,9 +124,9 @@ export function ProfilePage() {
               </DropdownMenuTrigger>
               {/* Wide enough for "Block <name>" on one line, never wider than the screen; it opens toward the centre (S06 review) */}
               <DropdownMenuContent align="end" className="w-auto min-w-[220px] max-w-[calc(100vw-32px)]">
-                {person.active && <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> <span className="line-clamp-2 break-words">Report {name}</span></DropdownMenuItem>}
+                {person.active && <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> <span className="line-clamp-2 break-words">Report {isolate(name)}</span></DropdownMenuItem>}
                 {person.active && person.avatarUrl && <DropdownMenuItem onClick={() => setReporting("PROFILE_PICTURE")}><ImageIcon /> <span className="truncate">Report picture</span></DropdownMenuItem>}
-                {!isBlocked && <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}><BanIcon /> <span className="truncate">Block {name}</span></DropdownMenuItem>}
+                {!isBlocked && <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}><BanIcon /> <span className="truncate">Block {isolate(name)}</span></DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -138,7 +138,7 @@ export function ProfilePage() {
       <ConfirmDialog action="block them" open={confirming} title={`Block ${isolate(name)}?`} tone="danger"
                      description={BLOCK_CONSEQUENCE}
                      confirmLabel="Block" onClose={() => setConfirming(false)}
-                     onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${name} is blocked.`); })} />
+                     onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${isolate(name)} is blocked.`); })} />
       {!isMe && isBlocked ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/40 p-4 text-sm">
           <p className="flex-1">You blocked {isolate(name)}.</p>

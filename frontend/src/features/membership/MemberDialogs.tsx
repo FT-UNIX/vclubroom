@@ -30,7 +30,7 @@ export function BlockMemberDialog({ clubId, clubName, member, onClose, onRemoved
   const club = clubName ?? "the club";
   return (
     <RemoveWithReasonDialog action={`remove and block ${isolate(shown?.displayName ?? "them")}`} open={member !== null} onClose={onClose} title={`Remove and block ${isolate(shown?.displayName)}?`}
-                   description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
+                   description={`They leave ${isolate(club)} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
                    confirmLabel="Remove and block"
                    onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal })
                      .then(() => { toast.success(`${isolate(shown?.displayName)} was removed and blocked.`); onRemoved?.(); }, refreshIfAbove(queryClient, clubId))} />

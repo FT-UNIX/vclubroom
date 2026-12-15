@@ -112,6 +112,19 @@ describe("EventDialog", () => {
     expect(screen.queryByText("You can't schedule events in this space any more.")).toBeNull();
   }, SLOW);
 
+  it("editing says the space no longer lets them change it, not schedule (EV-b, #1711)", async () => {
+    renderDialog({
+      id: "e1", spaceId: "s2", title: "Blitz night", location: "Cluster 2",
+      startsAt: "2026-10-23T17:00:00Z", endsAt: "2026-10-23T20:00:00Z",
+    });
+    vi.mocked(api.PATCH).mockRejectedValue(new ApiError(403, { status: 403, code: "SPACE_READ_DENIED" } as never));
+    await screen.findByText("Only club members can see this event.", {}, { timeout: 3000 });
+    type("Title", "Blitz night (moved)");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("You can't change events in this space any more.")).toBeTruthy();
+    expect(screen.queryByText("You can't schedule events in this space any more.")).toBeNull();
+  }, SLOW);
+
   it("keeps Schedule event focusable and busy while it saves; another press sends nothing (EV-a, #1702)", async () => {
     renderDialog();
     vi.mocked(api.POST).mockImplementation((() => new Promise(() => {})) as never);
