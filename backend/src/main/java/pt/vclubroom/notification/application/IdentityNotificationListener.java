@@ -215,6 +215,29 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
+    /**
+     * #1338 (AE-1): the link to confirm an address, by email only. In the publishing transaction (a plain listener), as
+     * the reset and sign-in links (#1543): the event carries the link's token, never kept in event_publication.
+     */
+    @EventListener
+    void on(pt.vclubroom.identity.events.EmailConfirmationRequested e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.EMAIL_CONFIRMATION_LINK, "Confirm your email",
+            "Open this link to confirm " + e.email() + " for your Clubroom account. It works once, for 24 hours. "
+                + "If you didn't ask for this, ignore this email: nothing changes.",
+            AppLinks.confirmEmail(e.token()), Map.of(), "EMAIL_CONFIRMATION_LINK:" + e.userId() + ":" + e.expiresAt().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
+    /** #1338 (AE-2): someone tried to use this account's address; never says who, and they never learn it's taken. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.EmailAddressInUse e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.EMAIL_ADDRESS_IN_USE, "Someone tried to use your email address",
+            "Someone tried to use this address for a Clubroom account, but it already belongs to one. If that was you, "
+                + "log in to that account, or ask an admin to merge them.",
+            AppLinks.login(), Map.of(), "EMAIL_ADDRESS_IN_USE:" + e.ownerId() + ":" + e.at().toEpochMilli()),
+            Set.of(e.ownerId()));
+    }
+
     /** E37-S01: any change to how someone signs in, so a stranger's change never goes unnoticed. */
     @ApplicationModuleListener
     void on(pt.vclubroom.identity.events.SignInMethodChanged e) {

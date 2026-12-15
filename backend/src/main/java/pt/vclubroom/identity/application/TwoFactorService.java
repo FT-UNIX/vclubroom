@@ -130,6 +130,7 @@ public class TwoFactorService {
             .orElseThrow(() -> new ConflictException("TWO_FACTOR_NOT_STARTED", "Start the setup again: scan the new QR code."));
         checkAppCode(t, code);
         log.info("Two-factor sign-in turned on for user {}", userId);
+        users.findById(userId).ifPresent(User::twoFactorSetUp);     // #1338: the first admin's setup is done
         return newRecoveryCodes(userId);
     }
 

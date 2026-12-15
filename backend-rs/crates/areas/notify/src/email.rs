@@ -299,7 +299,7 @@ async fn mark(
             sqlx::query!(
                 "UPDATE notification.notifications
                  SET email_sent_at = $2, email_last_error = NULL, email_claimed_until = NULL,
-                     link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK') THEN NULL ELSE link END
+                     link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK', 'EMAIL_CONFIRMATION_LINK') THEN NULL ELSE link END
                  WHERE id = $1",
                 due.id,
                 now
@@ -312,7 +312,7 @@ async fn mark(
             sqlx::query!(
                 "UPDATE notification.notifications
                  SET email_requested = false, email_refused_at = $2, email_last_error = $3, email_claimed_until = NULL,
-                     link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK') THEN NULL ELSE link END
+                     link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK', 'EMAIL_CONFIRMATION_LINK') THEN NULL ELSE link END
                  WHERE id = $1",
                 due.id,
                 now,
@@ -330,7 +330,7 @@ async fn mark(
                 "UPDATE notification.notifications
                  SET email_attempts = $2, email_failed_at = $3, email_last_error = $4, email_next_attempt_at = $5,
                      email_refused_at = coalesce($6, email_refused_at), email_claimed_until = NULL,
-                     link = CASE WHEN $7 AND type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK') THEN NULL ELSE link END
+                     link = CASE WHEN $7 AND type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK', 'EMAIL_CONFIRMATION_LINK') THEN NULL ELSE link END
                  WHERE id = $1",
                 due.id,
                 failed,
@@ -351,7 +351,7 @@ async fn mark(
 async fn stop(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "UPDATE notification.notifications SET email_requested = false, email_claimed_until = NULL,
-             link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK') THEN NULL ELSE link END
+             link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK', 'EMAIL_CONFIRMATION_LINK') THEN NULL ELSE link END
          WHERE id = $1",
         id
     )
