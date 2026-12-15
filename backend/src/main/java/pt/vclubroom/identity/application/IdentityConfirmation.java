@@ -80,7 +80,7 @@ public class IdentityConfirmation {
 
     /** Whether the account has a password; PROOF_REQUIRED (or the password check's refusal) when the proof falls short. */
     private boolean confirmFirstFactor(UUID userId, String password, Instant fortyTwoAt, boolean codeToo) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         if (user.passwordHash() != null) {
             if (password == null || password.isEmpty()) {
                 throw proofRequired(codeToo ? "Enter your password and a two-factor code." : "Enter your password.");

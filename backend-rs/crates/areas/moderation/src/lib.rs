@@ -53,7 +53,7 @@ impl Refusal {
         let (status, code, detail) = match self {
             Self::Why(too_long) => return too_long.problem(), // its own codes and words (notify::removal)
             Self::RulesNotFound => (404, "RULES_NOT_FOUND", "There are no rules yet."),
-            Self::VersionNotFound => (404, "RULES_VERSION_NOT_FOUND", "There's no such version."),
+            Self::VersionNotFound => (404, "RULES_VERSION_NOT_FOUND", "This version of the rules isn't available."),
             Self::RulesEmpty => (400, "RULES_EMPTY", "The rules can't be empty."),
             Self::RulesTooLong => (400, "RULES_TOO_LONG", "The rules can be up to 20000 characters."),
             Self::NoteTooLong => (400, "RULES_NOTE_TOO_LONG", "The note can be up to 300 characters."),

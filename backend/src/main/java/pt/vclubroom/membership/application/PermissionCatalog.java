@@ -12,6 +12,16 @@ public final class PermissionCatalog {
     private PermissionCatalog() {
     }
 
+    /**
+     * #1718: PERMISSION_DENIED's detail, in the role editor's words first and the code after, e.g. "You need the club's
+     * Approve members permission (MEMBER_APPROVE)." (Rust's clubs and calendar say the same).
+     */
+    public static String denied(ClubPermission permission) {
+        String label = entries().stream().filter(e -> e.code() == permission).map(PermissionInfo::label).findFirst()
+            .orElse(permission.name());
+        return "You need the club's " + label + " permission (" + permission.name() + ").";
+    }
+
     public static List<PermissionInfo> entries() {
         return Arrays.stream(ClubPermission.values()).map(p -> switch (p) {
             case CLUB_SETTINGS_MANAGE -> new PermissionInfo(p, "Edit the club", "Change the profile, the images and how people join.");

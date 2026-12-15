@@ -168,18 +168,18 @@ public class UserDirectoryService implements UserDirectory {
         if (bio != null && bio.strip().length() > 500) {
             throw new InvalidRequestException("BIO_TOO_LONG", "A bio can be up to 500 characters.");
         }
-        users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"))
+        users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."))
             .changeBio(bio, clock.instant());
     }
 
     public MeResponse requireMe(UUID userId) {
         return users.findById(userId).map(this::me)
-            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 
     public MeResponse requireMeByLogin(String login) {
         return users.findLocalByLogin(login).map(this::me)
-            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 
     /** #1236 RD-5 (AN-3): the "Clubroom has been updated" card was dismissed; again changes nothing. */

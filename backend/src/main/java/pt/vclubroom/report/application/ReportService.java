@@ -104,12 +104,12 @@ public class ReportService {
             .filter(t -> canRead(actor, t))                              // what you can't read, you can't report
             .filter(t -> !"EMOJI".equals(targetType) || t.clubId() == null || actor.admin()
                 || authorization.isActiveMember(t.clubId(), actor.userId()))   // a club's emoji: its members
-            .orElseThrow(() -> new NotFoundException("REPORT_TARGET_NOT_FOUND", "What you're reporting doesn't exist anymore."));
+            .orElseThrow(() -> new NotFoundException("REPORT_TARGET_NOT_FOUND", "What you're reporting doesn't exist any more."));
         if (target.authorId().equals(actor.userId())) {
             throw new InvalidRequestException("CANNOT_REPORT_YOURSELF", "You can't report yourself.");
         }
         var picture = "PROFILE_PICTURE".equals(targetType) ? pictures.current(target.authorId())       // E42-S02: as it is now
-            .orElseThrow(() -> new NotFoundException("REPORT_TARGET_NOT_FOUND", "They don't show a picture anymore.")) : null;
+            .orElseThrow(() -> new NotFoundException("REPORT_TARGET_NOT_FOUND", "They don't show a picture any more.")) : null;
         UUID id = UUID.randomUUID();
         Instant now = clock.instant();
         int inserted = jdbc.update("""
@@ -206,7 +206,7 @@ public class ReportService {
             throw new InvalidRequestException("REPORT_OUTCOME_INVALID", "Dismiss the report, or mark it handled.");
         }
         Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
-            .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
+            .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "This report isn't available."));
         UUID clubId = (UUID) row.get("club_id");
         boolean allowed = COMMUNITY_TYPES.contains((String) row.get("target_type")) ? community.isModerator(actor.userId(), actor.admin())
             : clubId == null || actor.admin() ? actor.admin()                              // E34-S06: admins decide club reports too
@@ -253,7 +253,7 @@ public class ReportService {
     @Transactional
     public void sendToAdmins(Actor actor, UUID reportId) {
         Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
-            .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
+            .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "This report isn't available."));
         UUID clubId = (UUID) row.get("club_id");
         boolean allowed = clubId != null && authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)
             && resolve((String) row.get("target_type"), (String) row.get("target_id"))
@@ -290,7 +290,7 @@ public class ReportService {
         }
         String why = pt.vclubroom.shared.error.AuditReasons.require(reason);         // F384-7: refused past 500, never cut
         Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
-            .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
+            .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "This report isn't available."));
         if (actor.userId().equals(row.get("target_author_id"))) {                  // #1215 (MO-9)
             throw new ForbiddenException("REPORT_ABOUT_YOU", "This report is about you, so someone else will decide it.");
         }

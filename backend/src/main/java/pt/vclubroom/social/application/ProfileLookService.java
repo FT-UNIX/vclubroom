@@ -60,7 +60,7 @@ public class ProfileLookService {
         }
         String linkStyle = look == null ? null : look.linkStyle();                // null: keep what's saved (E42-S03)
         if (linkStyle != null && !ProfileLook.LINK_STYLES.contains(linkStyle)) {
-            throw new InvalidRequestException("PROFILE_LINK_STYLE_INVALID", "Show links as ICON_AND_LABEL, ICONS or LABELS.");
+            throw new InvalidRequestException("PROFILE_LINK_STYLE_INVALID", "Choose how the profile shows its links: ICON_AND_LABEL, ICONS or LABELS.");
         }
         UUID banner = look == null ? null : look.bannerMediaId();
         List<UUID> saved = jdbc.query("select banner_media_id from social.profile_looks where user_id = :me", new MapSqlParameterSource("me", me),
