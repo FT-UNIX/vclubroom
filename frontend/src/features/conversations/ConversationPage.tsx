@@ -91,9 +91,10 @@ export function ConversationPage() {
           <Heading className="flex min-w-0 flex-1">
           <button type="button" onClick={open} aria-haspopup="dialog" aria-label={name} aria-describedby="group-head-people group-head-hint"
                   className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
-            <ConversationAvatar conversation={conversation} meId={me?.id} size={36} stack={28} ring="ring-card group-hover/head:ring-muted" />
+            {/* P1722-7 (PT-8b's exception): at large text on phones the header drops its avatar, so the chat keeps its height */}
+            <span className="contents max-lg:large-text:hidden"><ConversationAvatar conversation={conversation} meId={me?.id} size={36} stack={28} ring="ring-card group-hover/head:ring-muted" /></span>
             <span className="min-w-0 flex-1">
-              <span className="line-clamp-2 break-words text-base leading-tight font-semibold">{name}</span>
+              <span title={name} className="line-clamp-2 break-words text-base leading-tight font-semibold max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{name}</span>
               <span id="group-head-people" className="block truncate text-xs font-normal text-muted-foreground" title={conversation.description}>
                 {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${isolate(conversationName({ ...conversation, title: undefined }, me?.id))}` : ""}
                 {conversation.description ? ` · ${conversation.description}` : ""}
@@ -176,9 +177,9 @@ function PersonHeader({ person, conversation, meId, level }: { person?: NonNulla
   const name = personName(person);
   const body = (
     <>
-      <ConversationAvatar conversation={conversation} meId={meId} presence={presence} size={36} />
+      <span className="contents max-lg:large-text:hidden"><ConversationAvatar conversation={conversation} meId={meId} presence={presence} size={36} /></span>
       <span className="min-w-0 flex-1">
-        <span role="heading" aria-level={level} className="line-clamp-2 break-words text-base leading-tight font-semibold">{name}<AccountLabel label={person?.label} /></span>
+        <span role="heading" aria-level={level} title={name} className="line-clamp-2 break-words text-base leading-tight font-semibold max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{name}<AccountLabel label={person?.label} /></span>
         <span className="block truncate text-xs text-muted-foreground">
           {theirs?.text || theirs?.emoji ? <CustomStatus presence={theirs} className="text-xs" /> : presenceLabel(theirs)}
         </span>
