@@ -40,7 +40,7 @@ export function SessionEndedBanner() {
         {inNewTab ? "Log in in the new tab, then come back. What you typed stays here."
           : sessionEndReason() === "update" ? "We've updated Clubroom. Log in again to carry on." : "Your session ended. Log in again to carry on."}
       </p>
-      <Button size="sm" onClick={logIn}>Log in</Button>
+      <Button size="sm" data-session-login="" onClick={logIn}>Log in</Button>
     </div>
   );
 }

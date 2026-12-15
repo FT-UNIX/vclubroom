@@ -101,7 +101,7 @@ function BusyNow({ clubId, slug }: { clubId: string; slug: string }) {
             <li key={row.channelId}>
               <Link to={`/c/${slug}/s/${row.spaceSlug}/${row.channelSlug}`} className="flex min-h-12 items-center gap-3 py-1.5 hover:bg-muted/50">
                 <Icon aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate font-semibold">{row.name}</span>
+                <span className="min-w-0 flex-1 line-clamp-2 break-words font-semibold">{row.name}</span>
                 <span className="shrink-0 font-mono text-xs text-muted-foreground">
                   {people} {people === 1 ? "person" : "people"} · last hour
                 </span>

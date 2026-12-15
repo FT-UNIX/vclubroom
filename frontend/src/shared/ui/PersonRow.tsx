@@ -26,7 +26,7 @@ export function PersonRow({ avatar, name, login, tags, hint, line, wrapLine = fa
       {avatar}
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-1.5">
-          {login ? <Link to={`/u/${login}`} className="truncate font-semibold hover:underline">{name}</Link> : <span className="truncate font-semibold">{name}</span>}
+          {login ? <Link to={`/u/${login}`} className="line-clamp-2 break-words font-semibold hover:underline">{name}</Link> : <span className="line-clamp-2 break-words font-semibold">{name}</span>}
           {login && <span className="hidden shrink-0 truncate font-mono text-xs text-muted-foreground sm:inline">@{login}</span>}
           {hasTags && <span className="hidden shrink-0 items-baseline gap-1.5 empty:hidden sm:flex">{tags}</span>}
           {hint && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline"><span aria-hidden="true">· </span><span>{hint}</span></span>}
