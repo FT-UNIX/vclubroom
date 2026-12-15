@@ -392,6 +392,7 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -1965,6 +1966,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
  "jiff 0.2.46",
@@ -2231,6 +2233,7 @@ dependencies = [
 name = "posts"
 version = "0.1.0"
 dependencies = [
+ "admin",
  "axum",
  "base64 0.22.1",
  "clubs",
@@ -2242,6 +2245,7 @@ dependencies = [
  "platform",
  "serde",
  "serde_json",
+ "social",
  "sqlx",
  "time",
  "tokio",

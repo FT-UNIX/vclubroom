@@ -45,6 +45,8 @@ pub struct Purged {
     pub notifications: u64,
     pub cant_log_in_requests: u64,
     pub reports: u64,
+    /// #1482: notices about a post or comment deleted over [`KEEP_DELETED`] ago, made neutral (a backstop).
+    pub notices: u64,
     pub files: u64,
 }
 
@@ -60,6 +62,7 @@ impl Purged {
             + self.notifications
             + self.cant_log_in_requests
             + self.reports
+            + self.notices
     }
 }
 
@@ -77,6 +80,7 @@ pub async fn purge(pool: &PgPool, now: OffsetDateTime) -> Result<Purged, sqlx::E
         notifications: old_notifications(pool, now - KEEP_NOTIFICATIONS).await?,
         cant_log_in_requests: old_cant_log_in_requests(pool, now - KEEP_CANT_LOG_IN).await?,
         reports: decided_reports(pool, now - KEEP_REPORTED).await?,
+        notices: gone_content_notices(pool, cutoff).await?,
         files: 0,
     };
     files.sort_unstable();
@@ -311,6 +315,72 @@ async fn decided_reports(pool: &PgPool, cutoff: OffsetDateTime) -> Result<u64, s
                cleared AS (UPDATE report.reports r SET snapshot_text = NULL, snapshot_media = '{}', picture_url = NULL,
                                                        picture_ref = NULL
                            FROM old WHERE r.id = old.id RETURNING r.id)
+               SELECT count(*) AS "rows!" FROM cleared"#,
+            cutoff,
+            BATCH
+        )
+        .fetch_one(pool)
+        .await?;
+        count += rows.cast_unsigned();
+        if rows < BATCH {
+            break;
+        }
+    }
+    Ok(count)
+}
+
+/// #1482 (ii): a backstop for the rewrite on delete (posts' `echoes`): a notice about a forum post or comment deleted
+/// over [`KEEP_DELETED`] ago keeps no words of it (the design lead's words): a post's reads "A post in Chess Club"
+/// with "This post isn't available.", a comment on it "Tiago commented on a post in Chess Club" with the same, a
+/// deleted comment's "A comment in Chess Club" with "This comment isn't available."; a
+/// Community reply's or quote's (`COMMUNITY_REPLY:`/`COMMUNITY_QUOTE:` keys) says "This reply isn't available.".
+async fn gone_content_notices(pool: &PgPool, cutoff: OffsetDateTime) -> Result<u64, sqlx::Error> {
+    let mut count = 0;
+    loop {
+        let rows = sqlx::query_scalar!(
+            r#"WITH stale AS (
+                   SELECT n.id, n.type, c.name AS club, NULL AS who FROM notification.notifications n
+                   JOIN forum.posts p ON n.type = 'NEW_POST' AND n.dedup_key = 'NEW_POST:' || p.id::text
+                   LEFT JOIN club.clubs c ON c.id = p.club_id
+                   WHERE p.deleted_at < $1 AND n.body IS DISTINCT FROM 'This post isn''t available.'
+                   UNION ALL
+                   SELECT n.id, n.type, c.name, NULL FROM notification.notifications n
+                   JOIN forum.comments m ON n.type IN ('NEW_COMMENT', 'NEW_REPLY')
+                                        AND n.dedup_key = n.type || ':' || m.id::text
+                   JOIN forum.posts p ON p.id = m.post_id
+                   LEFT JOIN club.clubs c ON c.id = p.club_id
+                   WHERE m.deleted_at < $1 AND n.body IS DISTINCT FROM 'This comment isn''t available.'
+                   UNION ALL
+                   -- a comment that stays, on a post that went: its notice quoted the post (NT-1)
+                   SELECT n.id, 'COMMENTED_ON_GONE', c.name,
+                          coalesce(nullif(btrim(u.display_name), ''), u.handle, 'Someone')
+                   FROM notification.notifications n
+                   JOIN forum.comments m ON n.type = 'NEW_COMMENT' AND n.dedup_key = 'NEW_COMMENT:' || m.id::text
+                   JOIN forum.posts p ON p.id = m.post_id
+                   LEFT JOIN identity.users u ON u.id = m.author_id
+                   LEFT JOIN club.clubs c ON c.id = p.club_id
+                   WHERE m.deleted_at IS NULL AND p.deleted_at < $1
+                     AND n.body IS DISTINCT FROM 'This post isn''t available.'
+                   UNION ALL
+                   -- the code review on S09c: a Community reply's or quote's notices, once it's deleted or removed
+                   SELECT n.id, 'COMMUNITY', NULL, NULL FROM notification.notifications n
+                   JOIN community.posts cp
+                     ON n.dedup_key IN ('COMMUNITY_REPLY:' || cp.id::text, 'COMMUNITY_QUOTE:' || cp.id::text)
+                   WHERE coalesce(cp.deleted_at, cp.hidden_at) < $1
+                     AND n.body IS DISTINCT FROM 'This reply isn''t available.'
+                   LIMIT $2),
+               cleared AS (
+                   UPDATE notification.notifications n
+                   SET title = CASE WHEN stale.type = 'NEW_POST' THEN COALESCE('A post in ' || stale.club, 'A post')
+                                    WHEN stale.type = 'COMMENTED_ON_GONE'
+                                    THEN stale.who || COALESCE(' commented on a post in ' || stale.club, ' commented on a post')
+                                    WHEN stale.type IN ('NEW_COMMENT', 'NEW_REPLY')
+                                    THEN COALESCE('A comment in ' || stale.club, 'A comment')
+                                    ELSE n.title END,
+                       body = CASE WHEN stale.type IN ('NEW_POST', 'COMMENTED_ON_GONE') THEN 'This post isn''t available.'
+                                   WHEN stale.type = 'COMMUNITY' THEN 'This reply isn''t available.'
+                                   ELSE 'This comment isn''t available.' END
+                   FROM stale WHERE n.id = stale.id RETURNING n.id)
                SELECT count(*) AS "rows!" FROM cleared"#,
             cutoff,
             BATCH

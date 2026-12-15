@@ -13,11 +13,13 @@ pub mod bridge;
 pub mod comments;
 pub mod community;
 pub mod cursor;
+mod echoes;
 pub mod http;
 pub mod lookups;
 pub mod posts;
 pub mod reactions;
 pub mod reads;
+pub mod team_pin;
 
 use axum::Json;
 use axum::extract::State;
@@ -191,15 +193,10 @@ impl Can {
     }
 }
 
-/// A forum excerpt (Java's `excerpt()`): the text up to 140 characters, else its first 139 and "…" (PT-12).
+/// A forum excerpt (Java's `excerpt()`): `domain::text::excerpt` (PT-12), the one definition the feed shares.
 #[must_use]
 pub fn excerpt(text: &str) -> String {
-    // Characters (code points), as Java's offsetByCodePoints: never half an emoji
-    if text.chars().count() <= 140 {
-        text.to_owned()
-    } else {
-        format!("{}…", text.chars().take(139).collect::<String>())
-    }
+    domain::text::excerpt(text)
 }
 
 /// This area's routes for the `api` role: the forum area for tokens (Java's `ApiScopes`).
@@ -227,6 +224,7 @@ pub fn routes() -> ApiRoutes<AppState> {
         .put("/api/comments/{commentId}/reactions/{code}", ForumWrite, react_to_comment)
         .delete("/api/comments/{commentId}/reactions/{code}", ForumWrite, unreact_to_comment)
         .merge(community::routes())
+        .merge(team_pin::routes())
 }
 
 type Answer<T> = Result<Json<T>, ApiProblem>;

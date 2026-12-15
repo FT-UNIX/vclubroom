@@ -17,6 +17,7 @@ pub mod preferences;
 pub mod push;
 pub mod removal;
 pub mod settle;
+pub mod titles;
 pub mod types;
 pub mod webpush;
 pub mod withdrawn;

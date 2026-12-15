@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE membership.ownership_invitations SET status = $2, responded_at = $3, version = version + 1\n          WHERE id = $1 AND status = 'PENDING'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ebcc22f78068048469772a11fdab680c237d04850cf1f967bab380e0a6cfea8c"
+}

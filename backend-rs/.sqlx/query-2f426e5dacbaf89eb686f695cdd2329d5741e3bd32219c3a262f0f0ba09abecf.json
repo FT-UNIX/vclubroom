@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, coalesce(nullif(btrim(u.display_name), ''), u.handle, 'Someone') AS \"who!\"\n           FROM forum.comments m LEFT JOIN identity.users u ON u.id = m.author_id\n           WHERE m.post_id = $1 AND m.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "forum.comments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "who!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "2f426e5dacbaf89eb686f695cdd2329d5741e3bd32219c3a262f0f0ba09abecf"
+}

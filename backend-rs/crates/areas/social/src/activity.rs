@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use platform::activity::Activity;
 use platform::db::PgPool;
+use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -100,6 +101,41 @@ pub async fn prune_periodically(pool: PgPool, stop: impl std::future::Future<Out
     }
 }
 
+// #1482: a post's `POSTED` row follows the post, so nothing it no longer says lives on in anyone's feed (the feed
+// also reads the post live, #1320: both agree).
+
+/// The post's row shows its new title and excerpt (up to 200 and 300 UTF-16 units, as Java's `clip`).
+///
+/// # Errors
+/// The database's.
+pub async fn post_edited(
+    conn: &mut PgConnection,
+    post: Uuid,
+    title: Option<&str>,
+    excerpt: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE social.activities SET title = $2, excerpt = $3 WHERE kind = 'POSTED' AND target_id = $1",
+        post,
+        clip(title.map(str::to_owned), 200),
+        clip(Some(excerpt.to_owned()), 300)
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// A deleted post leaves the feed.
+///
+/// # Errors
+/// The database's.
+pub async fn post_deleted(conn: &mut PgConnection, posts: &[Uuid]) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM social.activities WHERE kind = 'POSTED' AND target_id = ANY($1)", posts)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::clip;
@@ -109,5 +145,7 @@ mod tests {
         assert_eq!(clip(None, 5), None);
         assert_eq!(clip(Some("short".into()), 5).as_deref(), Some("short"));
         assert_eq!(clip(Some("longer".into()), 5).as_deref(), Some("long…"));
+        // the emoji is two UTF-16 units: it doesn't fit before "…", and it's never split
+        assert_eq!(clip(Some("abc\u{1F600}x".into()), 5).as_deref(), Some("abc\u{2026}"));
     }
 }

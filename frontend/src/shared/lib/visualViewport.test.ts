@@ -2,10 +2,10 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { trackVisualViewport, useShortScreen } from "./visualViewport";
 
-function fakeWindow(vv: { height: number; offsetTop: number; scale: number; width?: number }, innerHeight = 844, coarse = true) {
+function fakeWindow(vv: { height: number; offsetTop: number; scale: number; width?: number }, innerHeight = 844, coarse = true, shortByText = false) {
   const listeners: Record<string, () => void> = {};
   const visualViewport = { width: 390, ...vv, addEventListener: (type: string, f: () => void) => { listeners[type] = f; }, removeEventListener: () => {} };
-  const matchMedia = (query: string) => ({ matches: query === "(pointer: coarse)" && coarse });
+  const matchMedia = (query: string) => ({ matches: (query === "(pointer: coarse)" && coarse) || (query === "(max-height: 32.5rem)" && shortByText) });
   return { win: { visualViewport, innerHeight, document, matchMedia } as unknown as Window, vv: visualViewport, fire: () => listeners.resize?.() };
 }
 
@@ -87,6 +87,16 @@ describe("the visual viewport variables (SA-1, iOS keyboard)", () => {
     expect(document.documentElement.dataset.short).toBe("");
     Object.assign(vv, { height: 600, scale: 1 });
     fire();
+    expect(document.documentElement.dataset.short).toBeUndefined();
+  });
+
+  it("mark a short screen when CSS's short: query matches too, as at 200% text on a tall phone (P1725-1)", () => {
+    const { win } = fakeWindow({ height: 760, offsetTop: 0, scale: 1 }, 844, true, true);
+    trackVisualViewport(win);
+    expect(document.documentElement.dataset.short).toBe("");
+    delete document.documentElement.dataset.short;
+    const { win: normal } = fakeWindow({ height: 760, offsetTop: 0, scale: 1 }, 844, true, false);
+    trackVisualViewport(normal);
     expect(document.documentElement.dataset.short).toBeUndefined();
   });
 

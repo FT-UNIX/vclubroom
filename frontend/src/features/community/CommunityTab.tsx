@@ -1,5 +1,5 @@
 import { CheckIcon, ChevronDownIcon, UsersRoundIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 // #1431: chat's code loads when Chat is picked, with its own loading and failure states, so a failed load never
 // breaks Community (LazyCommunityRoom)
 import { CommunityRoom } from "./LazyCommunityRoom";
@@ -47,7 +47,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
   const { data: topics } = useTopics();
   const { data: moderation } = useCommunityModeration();
   // #1080: /community?room=<slug>&message=<id> (a restored message's notice) opens that room at that message
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const linkedRoom = params.get("room") ?? "";
   const linkedMessage = Number(params.get("message")) || undefined;
   const [topic, setTopic] = useState(linkedRoom);                 // a slug; "" for every topic
@@ -60,6 +60,12 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
     setTopic("");
     setView("posts");
   }, [linkedRoom, linkedMessage, topics]);
+  // #1080 (L): once the link has done its work, it leaves the address, so Back, a reload or a copied address doesn't
+  // jump again
+  const clearLink = useCallback(() => setParams((p) => { p.delete("room"); p.delete("message"); return p; }, { replace: true }), [setParams]);
+  useEffect(() => {
+    if (linkedRoom && topics && (roomGone.current || !linkedMessage)) clearLink();
+  }, [linkedRoom, linkedMessage, topics, clearLink]);
   const [following, setFollowing] = useState(false);              // E32-S07: only people I follow
   const current = topics?.find((t) => t.slug === topic);
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
@@ -100,7 +106,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
         </div>
       )}
       {/* One room per topic (#951): its live messages and draft stay its own */}
-      {inRoom ? <CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} /> : (<>
+      {inRoom ? <CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} onArrived={clearLink} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${isolate(current.name)}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (

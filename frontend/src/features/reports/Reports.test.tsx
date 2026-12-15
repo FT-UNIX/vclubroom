@@ -102,6 +102,31 @@ describe("reports (E25-S02)", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["reports"] });
   });
 
+  it("opens at a notice's report: in view, marked and focused; one it can't show says so (NM-3, #1673)", async () => {
+    const two: Report[] = [{ id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } },
+      { id: "r2", targetType: "POST", reason: "HARASSMENT", excerpt: "Go away", targetAuthor: { displayName: "Zé" } }];
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/reports?report=r2"><ReportQueue query={loaded(two)} /></TestRouter></QueryClientProvider>);
+    const card = (await screen.findByText("Go away")).closest("li")!;
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    expect(card.hasAttribute("data-jump-target")).toBe(true);
+    expect(screen.queryByText("This report isn't available.")).toBeNull();
+    cleanup();
+
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/reports?report=gone"><ReportQueue query={loaded(two)} /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("This report isn't available.")).toBeTruthy();
+    cleanup();
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/reports?report=gone"><ReportQueue query={loaded([])} /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("This report isn't available.")).toBeTruthy();
+    expect(screen.getByText("No open reports")).toBeTruthy();
+  });
+
+  it("says who already sent a report to the admins, in the server's words (RQ-1, #1673)", async () => {
+    renderWith(<ReportQueue query={loaded([{ id: "r1", targetType: "POST", reason: "SPAM", clubId: "c1", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } }])} />);
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "REPORT_ALREADY_SENT", detail: "Marta already sent this to admins." }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send to admins" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Marta already sent this to admins.", expect.anything()));
+  });
+
   it("keeps the general words, with Try again, when the server fails, and Dismiss and Handled stay focusable while it works", async () => {
     let fail: (error: unknown) => void = () => {};
     renderWith(<ReportQueue query={loaded([{ id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } }])} />);

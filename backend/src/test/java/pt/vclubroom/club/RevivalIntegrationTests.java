@@ -4,7 +4,6 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -192,9 +191,11 @@ class RevivalIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
             read("/api/notifications", admin).andExpect(jsonPath("$.items[*].type", hasItem("CLUB_REVIVAL_REQUESTED")));
             read("/api/notifications", carol).andExpect(jsonPath("$.items[*].title", hasItem(endsWith(" is yours"))));
-            read("/api/notifications", founder).andExpect(jsonPath("$.items[*].title", hasItems(
-                endsWith(" is back"), startsWith("You are no longer an owner of"))));
+            read("/api/notifications", founder).andExpect(jsonPath("$.items[*].title", hasItem(endsWith(" is back"))));
         });
+        // NT-3 (the design lead): one notice per event: a revival's former owner gets the revival's, not a second one
+        read("/api/notifications", founder).andExpect(jsonPath("$.items[*].title",
+            org.hamcrest.Matchers.not(hasItem(startsWith("You're no longer an owner of")))));
     }
 
     @Test

@@ -1,21 +1,24 @@
 import { MessageCircleIcon, PinIcon, QuoteIcon, Repeat2Icon, ShieldXIcon, Trash2Icon } from "lucide-react";
+import { TeamPinLabel, TeamPinMenu } from "./TeamPin";
 import { useRef, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { MediaGallery } from "@/features/media";
-import { ReportButton } from "@/features/reports";
+import { RemoveWithReasonDialog, ReportButton } from "@/features/reports";
+import { useMe } from "@/features/auth";
+import { UNDO_MS } from "@/shared/ui/useUndoable";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
-import { type CommunityPost, useCommunityModeration, useDeletePost, useMyPinnedPostId, useReactToPost, useRemovePost, usePinToProfile, useRepost } from "./api";
+import { type CommunityPost, useCommunityModeration, useDeletePost, useMyPinnedPostId, useReactToPost, useRemovePost, useRestorePost, usePinToProfile, useRepost } from "./api";
 import { CommunityComposer, communityDraft } from "./CommunityComposer";
+import { RemovedPostNote } from "./RemovedPostNote";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { toastError } from "@/shared/ui/toastError";
 import { discardDraft } from "@/shared/chat/discardDraft";
 import { isolate, personName } from "@/shared/lib/bidi";
-import { useMe } from "@/features/auth";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
 function QuotedPost({ post }: { post: CommunityPost }) {
@@ -50,11 +53,13 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   const quoteButton = useRef<HTMLButtonElement>(null);                // PT-6: Cancel gives focus back to Quote
   const remove = useDeletePost();
   const moderate = useRemovePost();
+  const restore = useRestorePost();
   const react = useReactToPost();
   const { data: moderation } = useCommunityModeration();
+  const [removing, setRemoving] = useState(false);                 // MO-14: why, before it goes
   const undo = useUndoable();                                   // E57-S03: your own post goes at once, with Undo
   if (undo.isHidden(post.id ?? "")) return null;
-  if (post.deleted) {
+  if (post.deleted && !post.removal) {                          // MO-14: moderators still see a removed post, with why
     return <li className="p-4 text-sm text-muted-foreground italic">{post.hidden ? "Removed by a moderator." : "This was deleted."}</li>;
   }
   const name = personName(post.author);
@@ -66,6 +71,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           <PersonLink login={repostedBy.login} name={repostedBy.displayName ?? repostedBy.login} className="font-medium" /> reposted
         </p>
       )}
+      <TeamPinLabel post={post} />{/* #1669 TP-1: shows once the feed says the post is pinned */}
       <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
         <PersonLink login={post.author?.login} name={name} className="font-medium" />
         {post.author?.login && <span className="text-muted-foreground">@{post.author.login}</span>}
@@ -76,6 +82,10 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           <span className="rounded-full bg-muted px-2 text-xs text-muted-foreground">{post.topic.name}</span>
         )}
       </div>
+      {post.removal && (
+        <RemovedPostNote removal={post.removal} canRestore={!!me?.admin && !post.removal.purged} postId={post.id ?? ""}
+                         topicName={post.topic?.name} authorFirstName={name.split(" ")[0]} />
+      )}
       {post.body && <p dir="auto" className="text-sm break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></p>}
       {/* E62-S01: the gallery, each picture opening the viewer */}
       {!!post.media?.length && <MediaGallery media={post.media} />}
@@ -124,14 +134,26 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         ) : (
           <ReportButton targetType="COMMUNITY_POST" targetId={post.id ?? ""} variant="icon" />
         )}
-        {moderation?.moderator && !post.mine && (
-          <Button variant="ghost" size="sm" aria-label="Remove as moderator" disabled={moderate.isPending}
-                  onClick={() => moderate.mutate(post.id ?? "", {
-                    onSuccess: () => toast.success("Removed. The author is told."),
-                    onError: (e) => toastError(e, "remove the post"),
-                  })}>
+        <TeamPinMenu post={post} isPost={!item.repostOf && !post.rootId} />{/* #1669: admins only */}
+        {moderation?.moderator && !post.mine && !post.removal && (
+          <Button variant="ghost" size="sm" aria-label="Remove as moderator…" aria-disabled={moderate.isPending || undefined}
+                  onClick={() => { if (!moderate.isPending) setRemoving(true); }}>
             <ShieldXIcon aria-hidden="true" className="size-3.5" />
           </Button>
+        )}
+        {removing && (
+          <RemoveWithReasonDialog action="remove the post" open={removing} onClose={() => setRemoving(false)} confirmLabel="Remove post"
+                                  title={`Remove ${isolate(name)}'s post?`}
+                                  description="It disappears from Community. They're told the reason and your note, never who removed it."
+                                  onConfirm={(removal) => moderate.mutateAsync({ postId: post.id ?? "", removal }).then(() => {
+                                    // MO-14: the remover's Undo, for 10 s, puts it back without a reason
+                                    toast.success("Post removed. The author is told.", {
+                                      duration: UNDO_MS,
+                                      action: { label: "Undo", onClick: () => restore.mutate({ postId: post.id ?? "" }, {
+                                        onSuccess: () => toast.success("Post restored."), onError: (e) => toastError(e, "restore the post"),
+                                      }) },
+                                    });
+                                  })} />
         )}
       </div>
       {quoting && (
@@ -142,3 +164,4 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
     </li>
   );
 }
+

@@ -235,6 +235,7 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
         tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
         tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
+        tasks.spawn(clubs::ownership::expire_periodically(pool.clone(), stopped(stopping.clone()))); // #596 D (R-11)
         // #598 F2: the support sync, on the network the worker shares with the tracker only
         let tracker = support::tracker::Tracker::from_vars(var)?;
         let sync = support::sync::Sync::new(tracker, &platform::state::public_url(var));

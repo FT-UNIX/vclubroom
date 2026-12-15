@@ -159,4 +159,46 @@ class CalendarFeedIntegrationTests {
         tx.executeWithoutResult(s -> users.findById(member.id()).orElseThrow().disable(Instant.now()));
         mvc.perform(get(path(url))).andExpect(status().isNotFound());
     }
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** R9V-6: the one-off migration drops the feed of anyone who has had a token or app with events:write, and says so. */
+    @Test
+    void aFeedAnAppMightHaveMadeIsReplacedOnce() throws Exception {
+        String url = createFeed();
+        jdbc.update("""
+            insert into identity.personal_access_tokens (id, user_id, name, token_hash, last_four, scopes, created_at, revoked_at)
+            values (?, ?, 'Robot Planner', ?, 'abcd', 'events:read events:write', now(), now())""",
+            UUID.randomUUID(), member.id(), "hash-" + UUID.randomUUID());
+        String migration = new String(getClass().getResourceAsStream(
+            "/db/migration/calendar/V202612173250__calendar_rotate_app_made_feeds.sql").readAllBytes(),
+            java.nio.charset.StandardCharsets.UTF_8);
+        // Whole scopes only: someone whose token says "events:writes" keeps their feed
+        User other = users.save(User.createLocal("other-" + UUID.randomUUID().toString().substring(0, 8), "Olga", null,
+            "{noop}x", PlatformRole.USER, Instant.now()));
+        jdbc.update("insert into calendar.feed_tokens (user_id, token_hash, created_at) values (?, ?, now())", other.id(),
+            String.format("%064d", 7));
+        jdbc.update("""
+            insert into identity.personal_access_tokens (id, user_id, name, token_hash, last_four, scopes, created_at)
+            values (?, ?, 'Lookalike', ?, 'efgh', 'events:read events:writes', now())""",
+            UUID.randomUUID(), other.id(), "hash-" + UUID.randomUUID());
+        jdbc.execute(migration);
+        mvc.perform(get(path(url))).andExpect(status().isNotFound());
+        // NT-1 (the design lead): the title, then the body; bell only, never by email
+        assertThat(jdbc.queryForMap("""
+            select title, body, link, in_app, email_requested from notification.notifications
+            where recipient_id = ? and type = 'CALENDAR_LINK_CHANGED'""", member.id()))
+            .containsEntry("title", "Your calendar link changed")
+            .containsEntry("body", "Calendars using the old link stopped updating. Subscribe again from Settings › Calendar.")
+            .containsEntry("link", "/settings/calendar")
+            .containsEntry("in_app", true)
+            .containsEntry("email_requested", false);
+        assertThat(jdbc.queryForObject("select count(*) from calendar.feed_tokens where user_id = ?", Integer.class, other.id()))
+            .isEqualTo(1);
+        jdbc.execute(migration);   // once per person, however often it runs
+        assertThat(jdbc.queryForObject("""
+            select count(*) from notification.notifications where recipient_id = ? and type = 'CALENDAR_LINK_CHANGED'""",
+            Integer.class, member.id())).isEqualTo(1);
+    }
 }
