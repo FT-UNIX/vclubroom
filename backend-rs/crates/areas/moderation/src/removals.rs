@@ -180,7 +180,7 @@ async fn tell_author(
                 kind: notify::Type::CommunityContentRemoved,
                 title,
                 body: Some(body),
-                link: Some("/community".to_owned()),
+                link: None, // #1070 (NM-5): its notice page, as a club removal's
                 data: serde_json::json!({ "kind": kind.code(), "contentId": id }),
                 dedup_key: format!("COMMUNITY_CONTENT_REMOVED:{}:{id}", kind.code()),
             },

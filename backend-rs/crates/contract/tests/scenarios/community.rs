@@ -81,6 +81,11 @@ fn people_post_reply_react_repost_and_pin_in_the_community() {
 
         rui.browser.delete(&format!("/api/community/posts/{id}")).await.problem(403, "COMMUNITY_NOT_YOURS");
         ana.browser.delete(&format!("/api/community/posts/{id}")).await.status(204);
+        if SETTINGS.mode == Mode::Java {
+            // The old Java takes the whole thread with its first post; CG-1 below is the Rust port's (#1096)
+            rui.browser.get(&format!("/api/community/posts/{id}")).await.status(404);
+            return;
+        }
         // #1096 (CG-1, a deliberate difference from the old Java): a first post deleted while a reply lives keeps its
         // thread, itself blank ("This post isn't available."), and takes no new replies
         let kept = rui.browser.get(&format!("/api/community/posts/{id}")).await;
