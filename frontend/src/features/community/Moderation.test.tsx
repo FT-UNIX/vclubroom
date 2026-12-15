@@ -63,6 +63,7 @@ describe("Community moderation (E32-S03)", () => {
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/community/posts/{postId}/reactions/{emoji}",
       { params: { path: { postId: "p1", emoji: "🦆" } } }));
     fireEvent.click(screen.getByRole("button", { name: "Add a reaction" }));
+    await screen.findByRole("dialog", { name: "Pick a reaction" });   // the picker loads on first open (size budget)
     fireEvent.click(screen.getByRole("button", { name: "React with 🎉" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/community/posts/{postId}/reactions/{emoji}",
       { params: { path: { postId: "p1", emoji: "🎉" } } }));

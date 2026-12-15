@@ -185,10 +185,15 @@ describe("UsersPage", () => {
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Restore access" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Request (optional)"), { target: { value: "T-12" } });
+    // #1525: no reason, no next step; it says why at the field
+    fireEvent.click(within(dialog).getByRole("button", { name: "Set a temporary password" }));
+    expect(within(dialog).getByText("Add a reason. It goes in the audit log.")).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Set temporary password" })).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Checked on a call" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Set a temporary password" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Set temporary password" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users/{userId}/restore-access",
-      { params: { path: { userId: "u-sam" } }, body: { method: "TEMPORARY_PASSWORD", ticket: "T-12" } }));
+      { params: { path: { userId: "u-sam" } }, body: { method: "TEMPORARY_PASSWORD", ticket: "T-12", reason: "Checked on a call" } }));
     expect(await screen.findByText("temp-pass-1")).toBeTruthy();
   });
 

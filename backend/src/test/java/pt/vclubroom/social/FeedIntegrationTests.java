@@ -1,5 +1,6 @@
 package pt.vclubroom.social;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
@@ -69,6 +70,9 @@ class FeedIntegrationTests {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    pt.vclubroom.social.application.ActivityRecorder recorder;
 
     private User person(String name) {
         String login = "feed-" + TestRequests.suffix();
@@ -180,6 +184,49 @@ class FeedIntegrationTests {
         feed(me).andExpect(jsonPath("$.items[*].title", hasItem("Online jam " + tag)))
             .andExpect(jsonPath("$.items[*].title", not(hasItem("Jam " + tag))))
             .andExpect(jsonPath("$.items[*].title", not(hasItem("Picnic " + tag))));
+    }
+
+    /**
+     * #1246 (R9V-4): a post shows as it is now, and goes once deleted or removed; a friend's join goes once they leave.
+     * The daily prune drops those rows, so their old words aren't kept either.
+     */
+    @Test
+    void deletedEditedAndLeftThingsFollowInTheFeed() throws Exception {
+        User me = person("Me");
+        User friend = person("Fran Friend");
+        User writer = person("Walt Writer");
+        befriend(me, friend);
+        String[] mine = club(me, "Follow club");
+        String[] theirs = club(writer, "Their club");
+        join(writer, mine[0]);
+        join(friend, theirs[0]);
+        String tag = TestRequests.suffix();
+        publish(writer, mine[1], "Call me " + tag);
+        publish(writer, mine[1], "Gone " + tag);
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(me)
+            .andExpect(jsonPath("$.items[*].title", hasItem("Gone " + tag)))
+            .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.actor.id == '" + friend.id() + "')]", hasSize(1))));
+
+        jdbc.update("update forum.posts set title = ?, body = ?, edited_at = now() where title = ?", "Edited " + tag,
+            "x".repeat(150), "Call me " + tag);
+        jdbc.update("update forum.posts set status = 'DELETED', deleted_at = now() where title = ?", "Gone " + tag);
+        jdbc.update("update membership.memberships set status = 'LEFT' where user_id = ? and club_id = ?::uuid", friend.id(),
+            theirs[0]);
+        feed(me).andExpect(jsonPath("$.items[*].title", hasItem("Edited " + tag)))
+            .andExpect(jsonPath("$.items[?(@.title == 'Edited " + tag + "')].excerpt").value(
+                org.hamcrest.Matchers.contains("x".repeat(139) + "…")))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Call me " + tag))))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Gone " + tag))))
+            .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.actor.id == '" + friend.id() + "')]", hasSize(0)));
+
+        recorder.prune();
+        assertThat(jdbc.queryForObject("""
+            select count(*) from social.activities a where a.kind = 'POSTED' and a.title = ?""", Integer.class, "Gone " + tag))
+            .isZero();
+        assertThat(jdbc.queryForObject("select count(*) from social.activities where kind = 'JOINED_CLUB' and actor_id = ?",
+            Integer.class, friend.id())).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from social.activities where kind = 'POSTED' and title = ?",
+            Integer.class, "Call me " + tag)).as("an edited post stays").isOne();
     }
 
     /** An event and its "scheduled" activity, as the calendar and ActivityRecorder write them. */

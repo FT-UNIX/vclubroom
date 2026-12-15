@@ -140,8 +140,8 @@ async fn not_told(
     recipients: &[Uuid],
 ) -> Result<HashSet<Uuid>, sqlx::Error> {
     // #1178 (R4D-16): a disabled account collects nothing (it would face a stale pile, admin queues too), except that
-    // its accounts were merged: the one notice about the account itself.
-    let mut out: HashSet<Uuid> = if request.draft.kind == Type::AccountMerged {
+    // its accounts were merged, or (#1070, LM-5) that it was disabled: the notices about the account itself.
+    let mut out: HashSet<Uuid> = if matches!(request.draft.kind, Type::AccountMerged | Type::AccountDisabled) {
         HashSet::new()
     } else {
         sqlx::query_scalar!("SELECT id FROM identity.users WHERE id = ANY($1) AND status <> 'ACTIVE'", recipients)

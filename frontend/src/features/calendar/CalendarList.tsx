@@ -47,7 +47,7 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
       ) : shown.map(([day, rows]) => (
         <section key={day} aria-labelledby={`day-${day}`}>
           {/* Sticky under the top bar (h-14 plus the notch), so the day stays named while its events scroll by */}
-          <h3 id={`day-${day}`} className="sticky top-[var(--header-offset)] z-10 bg-background py-1.5 text-[13px] font-semibold text-muted-foreground">
+          <h3 id={`day-${day}`} className="sticky top-[var(--header-offset)] z-10 bg-background py-1.5 text-[0.8125rem] font-semibold text-muted-foreground">
             {day === today ? `Today · ${dayLabel(day)}` : dayLabel(day)}
           </h3>
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
@@ -79,8 +79,8 @@ function Row({ row, showClub }: { row: Row; showClub: boolean }) {
             className={cn("my-2 w-[3px] shrink-0 rounded-full", row.clubId ? "bg-(--club-hue-light) dark:bg-(--club-hue-dark)" : "bg-muted-foreground/50")} />
       <span className="min-w-0 flex-1 self-center py-2">
         <span className="block font-mono text-xs tabular-nums text-muted-foreground min-[25rem]:hidden">{row.time}</span>
-        <span className={cn("block truncate text-[15px] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
-        {second && <span className="block truncate text-[13px] text-muted-foreground">{second}</span>}
+        <span className={cn("block truncate text-[0.9375rem] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
+        {second && <span className="block truncate text-[0.8125rem] text-muted-foreground">{second}</span>}
       </span>
       {(row.cancelled || row.rsvp) && (
         <span className={cn("inline-flex shrink-0 items-center gap-1 self-center rounded-md bg-muted px-2 py-0.5 text-xs font-semibold", row.cancelled ? "text-destructive" : "text-foreground")}>

@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { clearPushTag } from "@/shared/lib/useClearPushTag";
+import { useJumpToParam } from "@/shared/lib/useJumpToParam";
+import { noticeLink } from "./noticeLink";
 import { useNavigate } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -24,11 +27,14 @@ export function NotificationsPage() {
   const markRead = useMarkRead();
   const markAllRead = useMarkAllRead();
   const notifications = data?.pages.flatMap((page) => page.items ?? []) ?? [];
+  // MS-14 (#1070): ?notice={id}, a notice with nowhere else to go, is brought into view with its body in full
+  useJumpToParam("notice", noticeRowId, !isPending);
 
   function open(notification: Notification) {
     // errors: opening still works; if marking fails it just stays unread
     if (!notification.read && notification.id) markRead.mutate(notification.id);
-    if (notification.link) void navigate(notification.link);
+    if (notification.id) clearPushTag(`n:${notification.id}`);   // PN-1: its own push, if it had no other tag
+    void navigate(noticeLink(notification));                    // MS-14: never a dead tap
   }
 
   return (
@@ -56,10 +62,10 @@ export function NotificationsPage() {
       ) : (
         <ul className="divide-y rounded-xl border">
           {notifications.map((notification) => (
-            <li key={notification.id}>
+            <li key={notification.id} id={noticeRowId(notification.id ?? "")}>
               <button type="button" onClick={() => open(notification)}
                 className="w-full p-3 outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
-                <NotificationItem notification={notification} />
+                <NotificationItem notification={notification} full />
               </button>
               {notification.type === "GROUP_INVITED" && <GroupInviteActions link={notification.link ?? ""} />}
             </li>
@@ -68,7 +74,7 @@ export function NotificationsPage() {
       )}
       {hasNextPage && (
         <div className="mt-4 flex justify-center">
-          <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+          <Button variant="outline" aria-disabled={isFetchingNextPage || undefined} onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }}>
             {isFetchingNextPage ? "Loading…" : "Older notifications"}
           </Button>
         </div>
@@ -76,3 +82,5 @@ export function NotificationsPage() {
     </>
   );
 }
+
+const noticeRowId = (id: string) => `notice-${id}`;

@@ -1,4 +1,5 @@
 import { CalendarClockIcon, LinkIcon, MapPinIcon, SearchXIcon } from "lucide-react";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -32,6 +33,7 @@ function when(event: ClubEvent): string {
 /** /events/:eventId (08-frontend §4): an event for whoever can read its space, with the answers and who is coming. */
 export function EventPage() {
   const { eventId = "" } = useParams();
+  useClearPushTag(eventId ? `event:${eventId}` : undefined);   // PN-1: its pushes (reminders, changes) go
   const { data: event, error, isPending, fetchStatus, refetch, isRefetching } = useEvent(eventId);
   const unavailable = error instanceof ApiError && (error.status === 403 || error.status === 404);
   usePageTitle(unavailable ? "Event isn't available" : event?.title);
@@ -100,6 +102,10 @@ export function EventPage() {
       <RsvpButtons event={event} />
       {event.description && <Markdown>{event.description}</Markdown>}
       <Attendees eventId={event.id ?? ""} />
+      {/* EV-3 (#1197, ED-12): from 24 h before, the people running it are pointed to where those coming will read */}
+      {event.canManage && event.status !== "CANCELLED" && startsWithinADay(event.startsAt) && (
+        <p className="text-sm text-muted-foreground">Need to tell people something? Post in the club's chat, so people coming see it.</p>
+      )}
       {event.canManage && (
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setEditing(true)}>Edit</Button>
@@ -171,4 +177,11 @@ export function told(event: ClubEvent): string {
   const who = [going ? `${going} going` : "", interested ? `${interested} who said Maybe` : ""].filter(Boolean).join(" and ");
   const tell = who ? `${who} ${going + interested === 1 ? "is" : "are"} told now by notification and email. ` : "";
   return `${tell}The event stays visible, marked as cancelled. This can't be undone.`;
+}
+
+/** EV-3: from 24 h before the start until it starts. */
+export function startsWithinADay(startsAt: string | undefined, now = Date.now()): boolean {
+  if (!startsAt) return false;
+  const start = Date.parse(startsAt);
+  return now >= start - 24 * 60 * 60 * 1000 && now < start;
 }

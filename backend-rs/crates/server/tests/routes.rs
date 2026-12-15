@@ -380,9 +380,9 @@ async fn every_api_route_declares_its_access() {
             ("PUT", "/api/events/{eventId}/rsvp", events_write),
             ("DELETE", "/api/events/{eventId}/rsvp", events_write),
             ("GET", "/api/clubs/{clubId}/my-upcoming-rsvps", events_read),
-            ("GET", "/api/me/calendar-feed", events_read),
-            ("POST", "/api/me/calendar-feed", events_write),
-            ("DELETE", "/api/me/calendar-feed", events_write),
+            ("GET", "/api/me/calendar-feed", session), // DE-2 (#1246 R9V-6): a lasting secret, never for apps
+            ("POST", "/api/me/calendar-feed", session),
+            ("DELETE", "/api/me/calendar-feed", session),
             ("GET", "/api/clubs/{clubId}/timeline", read), // history (E61-S07)
             // media (E61-S07): the media area for tokens
             ("POST", "/api/media/uploads", media_write),
@@ -453,6 +453,28 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/messages/{messageId}", chat_write),
             ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
             ("DELETE", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
+            // #596 slice C: roles and groups (the clubs area for tokens), campus groups (admins)
+            ("GET", "/api/permissions", read),
+            ("GET", "/api/clubs/{clubId}/roles", read),
+            ("POST", "/api/clubs/{clubId}/roles", write),
+            ("PATCH", "/api/clubs/{clubId}/roles/{roleId}", write),
+            ("DELETE", "/api/clubs/{clubId}/roles/{roleId}", write),
+            ("PUT", "/api/clubs/{clubId}/members/{userId}/roles", write),
+            ("GET", "/api/clubs/{clubId}/groups", read),
+            ("POST", "/api/clubs/{clubId}/groups", write),
+            ("PATCH", "/api/clubs/{clubId}/groups/{groupId}", write),
+            ("DELETE", "/api/clubs/{clubId}/groups/{groupId}", write),
+            ("GET", "/api/clubs/{clubId}/groups/{groupId}/members", read),
+            ("PUT", "/api/clubs/{clubId}/groups/{groupId}/members/{userId}", write),
+            ("DELETE", "/api/clubs/{clubId}/groups/{groupId}/members/{userId}", write),
+            ("GET", "/api/campus-groups", read),
+            // #596 slice C: its administrators' routes
+            ("POST", "/api/admin/campus-groups", Access::Admin),
+            ("PATCH", "/api/admin/campus-groups/{groupId}", Access::Admin),
+            ("DELETE", "/api/admin/campus-groups/{groupId}", Access::Admin),
+            ("GET", "/api/admin/campus-groups/{groupId}/members", Access::Admin),
+            ("PUT", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
+            ("DELETE", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
         ]
     );
 }

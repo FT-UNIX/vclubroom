@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM media.media_objects WHERE id = $1 AND status <> 'DELETED') AS \"still!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "still!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3f1b2a5d074646c5993799b63c9a2c21330da99a438fe84f5555771bc2f8f6f9"
+}

@@ -15,6 +15,8 @@ public final class AppLinks {
     public static String home() { return "/"; }
 
     public static String login() { return "/login"; }
+    /** #1070 (LM-5): Can't log in, with "Something else" picked (the disabled person's way to tell us). */
+    public static String cantLogIn() { return "/cant-log-in?reason=OTHER"; }
 
     public static String secondFactor() { return "/login/two-factor"; }
 
@@ -42,6 +44,17 @@ public final class AppLinks {
     public static String clubPublicPage(String slug) { return "/clubs/" + slug + "/about"; }
 
     public static String clubJoinRequests(String slug) { return "/c/" + slug + "/settings/requests"; }
+
+    /** #1070 (UXM-138): Join requests with this request's card in view and focused. */
+    public static String clubJoinRequest(String slug, java.util.UUID requestId) {
+        return clubJoinRequests(slug) + "?request=" + requestId;
+    }
+
+    /** #1070 (UXM-138): Club settings › Ownership. */
+    public static String clubOwnership(String slug) { return "/c/" + slug + "/settings/ownership"; }
+
+    /** #1070 (UXM-138): a club just approved, with "Set up your club" (notifications-cold.md:58). */
+    public static String clubSetup(String slug) { return "/c/" + slug + "?setup=1"; }
 
     public static String clubReports(String slug) { return "/c/" + slug + "/settings/reports"; }
 
@@ -100,4 +113,6 @@ public final class AppLinks {
     public static String tokenSettings() { return "/settings/developer#tokens"; }
 
     public static String calendarSettings() { return "/settings/calendar"; }
+    /** #1607 (IP-1): Settings › Connected apps. */
+    public static String connectedAppsSettings() { return "/settings/apps"; }
 }
