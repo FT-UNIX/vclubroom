@@ -25,7 +25,7 @@ import pt.vclubroom.TestcontainersConfiguration;
 class EveryEndpointHasAScopeIntegrationTests {
 
     /** The endpoints tokens must not reach. */
-    private static final Set<String> NOT_FOR_TOKENS_PREFIXES = Set.of("/api/admin/", "/api/auth/", "/api/me/password", "/api/me/sign-in-methods", "/api/me/welcome-seen", "/api/me/update-card/", "/api/me/clubroom-name",
+    private static final Set<String> NOT_FOR_TOKENS_PREFIXES = Set.of("/api/admin/", "/api/auth/", "/api/me/calendar-feed", "/api/me/password", "/api/me/sign-in-methods", "/api/me/welcome-seen", "/api/me/update-card/", "/api/me/clubroom-name",
         "/api/me/two-factor", "/api/me/blocks", "/api/me/friends", "/api/me/friend-requests", "/api/conversations",
         "/api/conversation-messages", "/api/me/messaging", "/api/users/{userId}/can-message", "/api/me/admin-setup", "/api/me/email/confirmation",
         "/api/users/{userId}/friendship", "/api/users/{userId}/follow", "/api/me/follow", "/api/users/{userId}/look", "/api/me/look", "/api/me/picture", "/api/link-icons/", "/api/users/{userId}/pinned-community-post", "/api/me/pinned-community-post", "/api/me/activity-sharing", "/api/me/feed", "/api/me/tokens", "/api/me/confirm-identity", "/api/me/sessions", "/api/me/apps", "/api/me/authorized-apps", "/api/oauth/", "/api/community/", "/api/me/presence", "/api/me/status", "/api/presence", "/api/me/typing", "/api/channels/{channelId}/typing",

@@ -28,6 +28,7 @@ function renderSettings(): TestRouterHandle {
                     "/c/:slug/settings/profile": tab("Profile"),
                     "/c/:slug/settings/requests": tab("Join requests"),
                     "/c/:slug/settings/ownership": tab("Ownership"),
+                    "/c/:slug/settings/roles": tab("Roles"),
                   }}
                   onReady={(handle) => { router = handle; }}>
         <ClubSettingsIndex />
@@ -43,6 +44,16 @@ afterEach(() => {
 });
 
 describe("club settings", () => {
+  it("says a page opened by its address without the permission can't be managed, with the way back (CM2-4, #1079)", async () => {
+    backend({ member: true, owner: false, permissions: ["MEMBER_APPROVE"] });
+    const router = renderSettings();
+    expect(await screen.findByRole("heading", { name: "Join requests tab" }, { timeout: 3000 })).toBeTruthy();
+    await router.navigate("/c/debate/settings/roles");
+    expect(await screen.findByText("You can't manage roles in Debate Club.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Roles tab" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Back to Debate Club" }).getAttribute("href")).toBe("/c/debate");
+  });
+
   it("shows an owner every tab they may use, with the pending requests count, and opens the first", async () => {
     backend({ member: true, owner: true, permissions: ["CLUB_SETTINGS_MANAGE", "MEMBER_APPROVE"] }, 2);
     const router = renderSettings();

@@ -54,11 +54,13 @@ public class GoalBadges {
             new MapSqlParameterSource("p", person));
         Map<UUID, ClubSnapshot> byId = clubs.findByIds(rows.stream().map(r -> (UUID) r.get("club_id")).collect(Collectors.toSet()));
         java.util.Set<UUID> known = me ? byId.keySet() : known(viewer, person, byId.keySet());
+        java.util.Set<UUID> member = me ? byId.keySet() : memberOf(viewer, known);   // #1246 R9V-5: goals are members-only
         List<Badge> badges = rows.stream().filter(r -> byId.containsKey((UUID) r.get("club_id"))).map(r -> {
             ClubSnapshot c = byId.get((UUID) r.get("club_id"));
             boolean named = known.contains(c.id());                    // #1092: else "A club badge", nothing named
             return new Badge((String) r.get("kind"), named ? c.id() : null, named ? c.slug() : null, named ? c.name() : null,
-                ((Timestamp) r.get("earned_at")).toInstant(), named ? (String) r.get("goal_title") : null, (String) r.get("cadence"));
+                ((Timestamp) r.get("earned_at")).toInstant(), member.contains(c.id()) ? (String) r.get("goal_title") : null,
+                (String) r.get("cadence"));
         }).toList();
         return new Badges(me ? shown : null, badges);
     }
@@ -85,6 +87,15 @@ public class GoalBadges {
                          join membership.club_roles r on r.id = mr.role_id
                          where m.club_id = c.id and m.user_id = :person and m.status = 'ACTIVE' and r.system_role = 'OWNER'))""",
             new MapSqlParameterSource("clubs", clubIds).addValue("viewer", viewer).addValue("person", person), UUID.class));
+    }
+
+    private java.util.Set<UUID> memberOf(UUID viewer, java.util.Set<UUID> clubIds) {
+        if (clubIds.isEmpty()) {
+            return java.util.Set.of();
+        }
+        return new java.util.HashSet<>(jdbc.queryForList("""
+            select m.club_id from membership.memberships m where m.club_id in (:clubs) and m.user_id = :viewer and m.status = 'ACTIVE'""",
+            new MapSqlParameterSource("clubs", clubIds).addValue("viewer", viewer), UUID.class));
     }
 
     private boolean shown(UUID person) {

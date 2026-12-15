@@ -1,4 +1,4 @@
-import { type ComponentProps, type CSSProperties, lazy, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, lazy, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/shared/lib/utils";
 import { ClubAvatar } from "./ClubAvatar";
@@ -190,11 +190,4 @@ function CustomEmojiPanel({ set, onPick, verb }: { set: CustomEmojiSet; onPick: 
       </div>
     </div>
   );
-}
-
-export type ReactionPickerWhenOpenProps = Omit<ComponentProps<typeof ReactionPicker>, "onClose"> & { open: boolean; onClose: () => void };
-
-/** ReactionBar's picker, loaded on demand (lazyDialog): shown while `open`; closing by Escape or a click elsewhere alike. */
-export function ReactionPickerWhenOpen({ open, onClose, ...props }: ReactionPickerWhenOpenProps) {
-  return open ? <ReactionPicker {...props} onClose={() => onClose()} /> : null;
 }

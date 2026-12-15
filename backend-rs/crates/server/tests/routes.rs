@@ -355,9 +355,9 @@ async fn every_api_route_declares_its_access() {
             ("PUT", "/api/events/{eventId}/rsvp", events_write),
             ("DELETE", "/api/events/{eventId}/rsvp", events_write),
             ("GET", "/api/clubs/{clubId}/my-upcoming-rsvps", events_read),
-            ("GET", "/api/me/calendar-feed", events_read),
-            ("POST", "/api/me/calendar-feed", events_write),
-            ("DELETE", "/api/me/calendar-feed", events_write),
+            ("GET", "/api/me/calendar-feed", session), // DE-2 (#1246 R9V-6): a lasting secret, never for apps
+            ("POST", "/api/me/calendar-feed", session),
+            ("DELETE", "/api/me/calendar-feed", session),
             ("GET", "/api/clubs/{clubId}/timeline", read), // history (E61-S07)
             // media (E61-S07): the media area for tokens
             ("POST", "/api/media/uploads", media_write),
