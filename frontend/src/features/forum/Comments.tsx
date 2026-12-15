@@ -22,7 +22,7 @@ import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { useDraftText } from "@/shared/chat/placeDrafts";
+import { draftBoxProps, useDraftText } from "@/shared/chat/placeDrafts";
 import { discardDraft } from "@/shared/chat/discardDraft";
 import { isolate, personName } from "@/shared/lib/bidi";
 
@@ -226,7 +226,7 @@ function CommentBox({ label, busy, autoFocus, initial = "", draft, submitLabel, 
   /** With the text in the box, for a draft to be discarded (or not) */
   onCancel?: (text: string) => void;
 }) {
-  const [drafted, setDrafted] = useDraftText(draft);
+  const [drafted, setDrafted, read] = useDraftText(draft);
   const [edited, setEdited] = useState(initial);
   const [body, setBody] = draft ? [drafted, setDrafted] : [edited, setEdited];
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
@@ -249,7 +249,7 @@ function CommentBox({ label, busy, autoFocus, initial = "", draft, submitLabel, 
     >
       <div className="min-w-0 flex-1 space-y-1">
         <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
-                  aria-label={label} placeholder={`${label}…`} rows={1} className="min-h-9" autoFocus={autoFocus}
+                  {...draftBoxProps(!draft || read)} aria-label={label} placeholder={`${label}…`} rows={1} className="min-h-9" autoFocus={autoFocus}
                   value={body} onChange={(event) => { setBody(event.target.value); setEmptyTried(false); onEdited?.(); }}
                   aria-invalid={!!shown || undefined} aria-describedby={shown ? errorId : undefined} />
         {emoji.list}

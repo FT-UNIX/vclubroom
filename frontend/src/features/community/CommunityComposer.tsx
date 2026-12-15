@@ -9,7 +9,7 @@ import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { toastError } from "@/shared/ui/toastError";
 import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
-import { useDraftText } from "@/shared/chat/placeDrafts";
+import { draftBoxProps, useDraftText } from "@/shared/chat/placeDrafts";
 
 /** FUB-1: where Community's composer keeps its text: per reply, quote or topic. */
 export const communityDraft = ({ replyTo, quoteOf, topicId }: { replyTo?: string; quoteOf?: string; topicId?: string }) =>
@@ -33,7 +33,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   const publish = usePublish();
   // FUB-1: kept across a reload, per person, for this reply, quote or topic
   const place = communityDraft({ replyTo, quoteOf, topicId });
-  const [body, setBody] = useDraftText(place);
+  const [body, setBody, read] = useDraftText(place);
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [chosenTopic, setChosenTopic] = useState("");
   const [mediaIds, setMediaIds] = useState<string[]>([]);
@@ -85,7 +85,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   return (
     <div className="space-y-2 rounded-xl border p-3">
       <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
-                aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
+                {...draftBoxProps(read)} aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
                 value={body} onChange={(e) => { setBody(e.target.value); failures.clear("body"); }} id={fieldId}
                 aria-invalid={!!bodyError || undefined} aria-describedby={problem ? `${fieldId}-error` : undefined} />
       {emoji.list}
