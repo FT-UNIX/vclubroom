@@ -139,7 +139,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
                                           ring={selected ? "ring-muted" : "ring-card group-hover/conv:ring-muted"} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={cn("line-clamp-2 break-words", unread > 0 ? "font-semibold text-foreground" : "font-medium")}>{name}</span>
+                      <span className={cn("line-clamp-2 break-words large-text:line-clamp-3", unread > 0 ? "font-semibold text-foreground" : "font-medium")}>{name}</span>
                       <span className={cn("block truncate text-sm", unread > 0 ? "text-foreground" : "text-muted-foreground")}>
                         {last && !last.deleted ? preview(last, me?.id, c.kind === "GROUP") : "No messages yet"}
                       </span>
