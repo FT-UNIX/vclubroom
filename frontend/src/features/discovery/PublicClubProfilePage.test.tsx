@@ -48,7 +48,7 @@ describe("PublicClubProfilePage", () => {
     expect((await screen.findByText("Welcome")).tagName).toBe("STRONG");
     expect(screen.getByText("3 members")).toBeTruthy();
     expect(href("#chess")).toBe("/clubs?tag=chess");
-    expect((await screen.findByRole("link", { name: "Join club" })).getAttribute("href"))
+    expect((await screen.findByRole("link", { name: "Log in to join" })).getAttribute("href"))
       .toBe("/login?returnTo=%2Fc%2Fchess-club%3Fintent%3Djoin");
   });
 
