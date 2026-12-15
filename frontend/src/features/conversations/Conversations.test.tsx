@@ -114,7 +114,11 @@ describe("MessagesPage (E27-S02)", () => {
     expect(screen.getByRole("link", { name: "Find people" }).getAttribute("href")).toBe("/people/discover");
     expect(screen.queryByText("Chats")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New message" }));
-    fireEvent.click(within(await screen.findByRole("list", { name: "Friends" })).getByRole("checkbox", { name: "Bob" }));
+    const friends = await screen.findByRole("list", { name: "Friends" });
+    fireEvent.click(screen.getByRole("button", { name: "Message" }));                              // #1702: nobody chosen yet
+    expect(screen.getByRole("alert").textContent).toBe("Choose someone first.");
+    fireEvent.click(within(friends).getByRole("checkbox", { name: "Bob" }));
+    expect(screen.queryByText("Choose someone first.")).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Group name (optional)" })).toBeNull();             // one person: direct
     fireEvent.click(screen.getByRole("button", { name: "Message" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations", { body: { userIds: ["u-bob"], title: undefined } }));
