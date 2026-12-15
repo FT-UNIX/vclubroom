@@ -24,7 +24,7 @@ export function EmptyState({ icon: Icon, pose, title, description, action, page 
     <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-10 text-center">
       {pose ? <Duck pose={pose} size={80} /> : Icon && <Icon className="size-8 text-muted-foreground" aria-hidden="true" />}
       <Heading id={titleId} tabIndex={titleId ? -1 : undefined}
-               className={cn(pose || page ? "font-display text-[28px] leading-none font-normal" : "text-lg font-semibold", titleId && "outline-hidden")}>{title}</Heading>
+               className={cn(pose || page ? "font-display text-[1.75rem] leading-none font-normal" : "text-lg font-semibold", titleId && "outline-hidden")}>{title}</Heading>
       {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}
       {action}
     </div>

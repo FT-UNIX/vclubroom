@@ -3,20 +3,18 @@ import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from "@/shared/ui/dialog";
-import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
-import { Field, FieldLabel } from "@/shared/ui/field";
-import { Input } from "@/shared/ui/input";
-import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
-import { Textarea } from "@/shared/ui/textarea";
 import { RemoveWithReasonDialog } from "@/features/reports";
-import { type Post, useDeletePost, useEditPost, usePinPost } from "./api";
+import { type Post, useDeletePost, usePinPost } from "./api";
 import { toastError } from "@/shared/ui/toastError";
 import { toast } from "sonner";
 import { isolate } from "@/shared/lib/bidi";
+import { lazyDialog } from "@/shared/ui/lazyDialog";
+
+// The size budget (E43-S15): the edit dialog (its fields and emoji autocomplete) loads when Edit is picked, not with
+// every feed; one that doesn't load says so in a toast (lazyDialog, F1556-1)
+const Edit = lazyDialog(() => import("./EditPostDialog").then((m) => m.EditPostDialog));
 
 /**
  * What the viewer may do with a post (E09-S04): the server says which actions apply (canEdit, canPin, canDelete),
@@ -40,7 +38,8 @@ export function PostActions({ post, onDeleteOwn }: {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Post actions" />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Post actions"
+                                             onPointerEnter={() => { if (post.canEdit) void Edit.preload().catch(() => undefined); }} />}>
           <EllipsisIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -58,7 +57,7 @@ export function PostActions({ post, onDeleteOwn }: {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {editing && <EditPostDialog post={post} onClose={() => setEditing(false)} />}
+      <Edit.Dialog post={post} open={editing} onClose={() => setEditing(false)} />
       {mine ? (
         <ConfirmDialog action="delete the post" open={deleting} onClose={() => setDeleting(false)} confirmLabel="Delete post" busyLabel="Deleting…"
                        title="Delete your post?"
@@ -72,48 +71,5 @@ export function PostActions({ post, onDeleteOwn }: {
                                 onConfirm={(removal) => remove.mutateAsync({ postId, removal }).then(() => { toast.success("Post removed. The author is told."); })} />
       )}
     </>
-  );
-}
-
-/** The title and text; attachments stay as they are. */
-function EditPostDialog({ post, onClose }: { post: Post; onClose: () => void }) {
-  const edit = useEditPost(post.channelId ?? "");
-  const [title, setTitle] = useState(post.title ?? "");
-  const [body, setBody] = useState(post.body ?? "");
-  const empty = !body.trim() && !post.media?.length;
-  const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // #488: as in the composer
-
-  function onSave() {
-    edit.mutate({ postId: post.id ?? "", title: title.trim() || undefined, body: body.trim() }, {
-      onSuccess: onClose,
-      onError: (error) => toastError(error, "delete the post"),
-    });
-  }
-
-  return (
-    <Dialog open onOpenChange={(open, details) => {
-      if (!open && !(details.reason === "escape-key" && emoji.list)) onClose();    // Esc closes the emoji list first
-    }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit post</DialogTitle>
-          <DialogDescription>Readers see that it was edited.</DialogDescription>
-        </DialogHeader>
-        <Field>
-          <FieldLabel htmlFor="post-title">Title (optional)</FieldLabel>
-          <Input id="post-title" maxLength={140} value={title} onChange={(e) => setTitle(e.target.value)} />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="post-body">Text</FieldLabel>
-          <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
-                    id="post-body" rows={6} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} />
-          {emoji.list}
-        </Field>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={empty || edit.isPending} onClick={onSave}>Save</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

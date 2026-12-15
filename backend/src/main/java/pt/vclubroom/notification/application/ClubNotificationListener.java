@@ -68,7 +68,7 @@ class ClubNotificationListener {
         if (e.blocked() || e.reason() != null) {
             body.append("\n").append(Recourse.LINE);
         }
-        dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_MEMBERSHIP_REMOVED, "You were removed from " + club.name() + ".",
+        dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_MEMBERSHIP_REMOVED, "You were removed from " + club.name(),   // NT-T8
             body.toString(), AppLinks.clubPublicPage(club.slug()), Map.of("clubId", e.clubId()),
             "CLUB_MEMBERSHIP_REMOVED:" + e.clubId() + ":" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
     }
