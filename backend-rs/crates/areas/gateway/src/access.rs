@@ -52,9 +52,11 @@ pub fn admit(caller: &Caller) -> Result<Person, EdgeError> {
 /// # Errors
 /// The database's (the caller refuses).
 pub async fn may_read(conn: &mut PgConnection, person: Person, destination: &Destination) -> Result<bool, sqlx::Error> {
+    if let Some(known) = known_without_asking(person, destination) {
+        return Ok(known);
+    }
     Ok(match destination {
-        Destination::Own(_) | Destination::Room(_) => true,
-        Destination::Probe => person.admin,
+        Destination::Own(_) | Destination::Room(_) | Destination::Probe => unreachable!("known without asking"),
         Destination::Chat(channel) => readable(conn, *channel, person, ChannelKind::Chat).await?,
         Destination::Forum(channel) => readable(conn, *channel, person, ChannelKind::Forum).await?,
         Destination::Post(post) => {
@@ -68,6 +70,16 @@ pub async fn may_read(conn: &mut PgConnection, person: Person, destination: &Des
             }
         }
     })
+}
+
+/// The verdicts that need no database: one's own queue and a Community room (anyone signed in), the probe (admins).
+#[must_use]
+pub fn known_without_asking(person: Person, destination: &Destination) -> Option<bool> {
+    match destination {
+        Destination::Own(_) | Destination::Room(_) => Some(true),
+        Destination::Probe => Some(person.admin),
+        Destination::Chat(_) | Destination::Forum(_) | Destination::Post(_) => None,
+    }
 }
 
 async fn readable(

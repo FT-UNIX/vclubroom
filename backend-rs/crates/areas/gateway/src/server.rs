@@ -38,7 +38,9 @@ const TRANSPORT_LIMIT: usize = 64 * 1024;
 /// Frames waiting for a slow socket; past them it's closed (Spring closes one whose send buffer or send time runs
 /// over: 512 KiB or 10 s).
 const QUEUE: usize = 256;
-/// Bytes waiting for a socket; past them it's closed (Spring's `sendBufferSizeLimit`, 512 KiB).
+/// Bytes waiting for a socket; past them it's closed (Spring's `sendBufferSizeLimit`, 512 KiB). Spring counts only what
+/// waits behind a send in progress; this counts the push itself too, so one push bigger than this would close every
+/// socket it's for. Pushes are envelopes of ids and short text, far below it.
 const SEND_BUFFER: usize = 512 * 1024;
 /// One send to a socket; a client that stops reading is closed past it (Spring's `sendTimeLimit`, 10 s).
 const SEND_LIMIT: Duration = Duration::from_secs(10);
@@ -46,7 +48,8 @@ const SEND_LIMIT: Duration = Duration::from_secs(10);
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
 /// Access checks a push asks at once, one per person (never per socket).
 const CHECKS_AT_ONCE: usize = 16;
-/// One access check (a pooled connection and its query); past it the answer is no, and isn't kept.
+/// A push's access checks, all of them together (one deadline, however many people); who isn't answered by then
+/// gets no for that push only, and isn't kept. A SUBSCRIBE's one check has the same.
 const CHECK_WAIT: Duration = Duration::from_secs(2);
 /// A socket that hasn't sent CONNECT by then is closed (Spring's `timeToFirstMessage`).
 const FIRST_FRAME: Duration = Duration::from_secs(60);
@@ -143,6 +146,18 @@ impl Gateway {
     #[must_use]
     pub fn open_connections(&self) -> usize {
         self.registry().len()
+    }
+
+    /// Bytes queued for this process's sockets and not sent yet ([`SEND_BUFFER`] is per socket).
+    #[must_use]
+    pub fn queued_bytes(&self) -> usize {
+        let registry = self.registry();
+        registry
+            .handles()
+            .into_iter()
+            .filter_map(|(socket, _)| registry.get(socket))
+            .map(|s| s.extra.queued.load(Ordering::Relaxed))
+            .sum()
     }
 
     fn registry(&self) -> std::sync::MutexGuard<'_, Registry<Line>> {
@@ -383,7 +398,8 @@ impl Gateway {
     async fn subscribe(&self, id: SocketId, person: Person, frame: &Frame) -> bool {
         let (Some(sub), Some(destination)) = (frame.get("id"), frame.get("destination")) else { return false };
         let Some(parsed) = Destination::parse(destination) else { return false };
-        if self.reads(person, &parsed).await != Some(true) {
+        let deadline = tokio::time::Instant::now() + CHECK_WAIT;
+        if self.reads(person, &parsed, deadline).await != Some(true) {
             return false;
         }
         if self.registry().subscribe(id, sub, destination).is_err() {
@@ -399,19 +415,22 @@ impl Gateway {
         true
     }
 
-    /// Whether this person may read it now; none when the database didn't answer within [`CHECK_WAIT`] (callers
-    /// take it as a no: fail closed).
-    async fn reads(&self, person: Person, destination: &Destination) -> Option<bool> {
+    /// Whether this person may read it now; none when the database didn't answer by the deadline (callers take it as
+    /// a no: fail closed). Own queues, Community rooms and the probe are answered without a connection.
+    async fn reads(&self, person: Person, destination: &Destination, deadline: tokio::time::Instant) -> Option<bool> {
+        if let Some(known) = access::known_without_asking(person, destination) {
+            return Some(known);
+        }
         let ask = async {
             let mut conn = self.0.pool.acquire().await.ok()?;
             access::may_read(&mut conn, person, destination).await.ok()
         };
-        tokio::time::timeout(CHECK_WAIT, ask).await.ok().flatten()
+        tokio::time::timeout_at(deadline, ask).await.ok().flatten()
     }
 
     /// Java's `LiveAccessInterceptor`: a topic's verdict for this person, asked again once older than the recheck
     /// interval. No answer is a no, and isn't kept: the next push asks again.
-    async fn still_reads(&self, person: Person, topic: &str) -> bool {
+    async fn still_reads(&self, person: Person, topic: &str, deadline: tokio::time::Instant) -> bool {
         let key = (person, topic.to_owned());
         let cached = self.0.verdicts.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key).copied();
         if let Some((verdict, at)) = cached
@@ -420,7 +439,7 @@ impl Gateway {
             return verdict;
         }
         let verdict = match Destination::parse(topic) {
-            Some(d) => match self.reads(person, &d).await {
+            Some(d) => match self.reads(person, &d, deadline).await {
                 Some(verdict) => verdict,
                 None => return false,
             },
@@ -434,11 +453,13 @@ impl Gateway {
         verdict
     }
 
-    /// Each of these people's verdict on a topic, [`CHECKS_AT_ONCE`] asked at a time: a push waits for its slowest
-    /// check, never for the sum of them.
+    /// Each of these people's verdict on a topic, [`CHECKS_AT_ONCE`] asked at a time, all by one deadline
+    /// ([`CHECK_WAIT`] from now): a push waits [`CHECK_WAIT`] at most, however many people it reaches; who's still
+    /// unanswered then (a slow database) gets no for this push only.
     async fn verdicts_of(&self, people: HashSet<Person>, topic: &str) -> HashMap<Person, bool> {
+        let deadline = tokio::time::Instant::now() + CHECK_WAIT;
         futures_util::stream::iter(people)
-            .map(|p| async move { (p, self.still_reads(p, topic).await) })
+            .map(|p| async move { (p, self.still_reads(p, topic, deadline).await) })
             .buffer_unordered(CHECKS_AT_ONCE)
             .collect()
             .await

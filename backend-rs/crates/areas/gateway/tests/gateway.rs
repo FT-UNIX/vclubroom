@@ -168,6 +168,28 @@ impl World {
         }
     }
 
+    /// A tab whose TCP receive window is tiny: a server writing to it while it doesn't read fills up fast.
+    async fn connect_with_small_window(&self, user: Uuid) -> Tab {
+        let mut request = format!("ws://{}/ws", self.addr).into_client_request().unwrap();
+        let h = request.headers_mut();
+        h.insert("x-vc-proxy-secret", SECRET.parse().unwrap());
+        h.insert("origin", ORIGIN.parse().unwrap());
+        h.insert("x-vc-auth", "session".parse().unwrap());
+        h.insert("x-vc-user-id", user.to_string().parse().unwrap());
+        h.insert("x-vc-admin", "false".parse().unwrap());
+        h.insert("x-vc-admin-held-back", "false".parse().unwrap());
+        h.insert("x-vc-session-id", handle_of(user).parse().unwrap());
+        let tcp = tokio::net::TcpSocket::new_v4().unwrap();
+        tcp.set_recv_buffer_size(4096).unwrap();
+        let stream = tcp.connect(self.addr).await.unwrap();
+        let (ws, _) =
+            tokio_tungstenite::client_async(request, tokio_tungstenite::MaybeTlsStream::Plain(stream)).await.unwrap();
+        let mut tab = Tab { ws, receipts: 0 };
+        tab.send(Frame::new("CONNECT").header("accept-version", "1.2").header("heart-beat", "0,0")).await;
+        assert!(matches!(tab.next().await, Next::Frame(f) if f.command == "CONNECTED"));
+        tab
+    }
+
     /// A tab that has said CONNECT and read CONNECTED.
     async fn connect(&self, user: Uuid) -> Tab {
         let mut tab = self.open(As::Session(user), Some(ORIGIN)).await.expect("the handshake");
@@ -589,6 +611,36 @@ async fn a_client_that_never_reads_is_closed_and_leaves_the_registry() {
         assert!(started.elapsed() < Duration::from_secs(10), "closed within 10 s");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    drop(tab); // held, unread, until now
+}
+
+/// Review should-fix (b): a client that stops reading with little queued (far under the 512 KiB budget) is closed by
+/// the 10 s send limit alone (Spring's `sendTimeLimit`): its socket's send waits, then gives up, and leaves.
+#[tokio::test]
+async fn a_send_that_waits_10_seconds_closes_the_socket() {
+    let Some(w) = world().await else { return };
+    let topic = posts_of(w.open_forum);
+    let mut tab = w.connect_with_small_window(w.stranger).await;
+    assert!(tab.subscribe(&topic).await);
+    // pushes one at a time until the socket's send is stuck (something still queued a moment later): the kernel
+    // buffers between us are full, and at most a push or two waits
+    let pad = "x".repeat(32 * 1024);
+    let mut stuck = None;
+    for i in 0..2000 {
+        w.deliver(&Push::to_topic(&topic, "post.created", json!({"postId": i, "pad": pad})), None).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        if w.gateway.queued_bytes() > 0 {
+            stuck = Some(std::time::Instant::now());
+            break;
+        }
+    }
+    let stuck = stuck.expect("the buffers fill");
+    assert!(w.gateway.queued_bytes() < 128 * 1024, "far under the budget: only the time limit can close it");
+    while w.gateway.open_connections() > 0 {
+        assert!(stuck.elapsed() < Duration::from_millis(11_500), "closed by the 10 s send limit");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(stuck.elapsed() > Duration::from_secs(8), "not before the limit: {:?}", stuck.elapsed());
     drop(tab); // held, unread, until now
 }
 
