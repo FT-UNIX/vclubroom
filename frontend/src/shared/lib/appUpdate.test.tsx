@@ -106,7 +106,7 @@ describe("a page whose code file is gone (UP-1)", () => {
 
   it("says Clubroom was updated, with Reload, instead of something went wrong", async () => {
     render(<TestRouter><ErrorView error={new TypeError("Failed to fetch dynamically imported module: /assets/x.js")} onRetry={() => {}} /></TestRouter>);
-    expect(screen.getByText("Clubroom was updated.")).toBeTruthy();
+    expect(await screen.findByText("Clubroom was updated.")).toBeTruthy();   // a test build has no version: the words decide
     expect(screen.getByText("Reload to get the new version.")).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
     expect(screen.queryByText(/Something went wrong/)).toBeNull();

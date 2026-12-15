@@ -79,6 +79,9 @@ policy() {   # policy <path> <expected Referrer-Policy>
     if [ "$got" = "$2" ]; then echo "ok   $1 Referrer-Policy: $got"; else fail "$1 Referrer-Policy: \"$got\", expected \"$2\""; fi
 }
 policy "/reset-password?token=x" "no-referrer"
+policy "/confirm-email?token=x" "no-referrer"
+policy "/confirm%2Demail?token=x" "no-referrer"          # #1338: encoded too
+policy "/%63onfirm-email?token=x" "no-referrer"          # and an encoded letter
 policy "/reset%2Dpassword?token=x" "no-referrer"          # #1188 (the code review): an encoded path too
 policy "//sign-in-link/x" "no-referrer"
 policy "/resets" "strict-origin-when-cross-origin"

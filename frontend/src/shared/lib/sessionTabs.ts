@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { clearSessionEnded, isSessionEnded } from "./sessionEnded";
 import { dropHeldSends } from "./heldSends";
 import { LOGGED_OUT_ELSEWHERE, setSignedInAs } from "./signedInAs";
 
@@ -115,7 +116,12 @@ export function followSessionAcrossTabs(client: QueryClient, reload: () => void 
       else if (who !== lastAnnounced()) forgetKeptMe();
       return;
     }
-    if (who === tagOf(current)) return;
+    if (who === tagOf(current)) {
+      // EF-1c (#1582): this tab's session had ended and the same person logged in again elsewhere (the new tab): carry
+      // on with the page as it is, typed text and all
+      if (isSessionEnded()) { clearSessionEnded(); void client.invalidateQueries(); }
+      return;
+    }
     if (who === null) {                            // F408-3: the login page this tab reloads to says why, once
       try { sessionStorage.setItem(LOGGED_OUT_ELSEWHERE, "1"); } catch { /* it just doesn't say */ }
     }

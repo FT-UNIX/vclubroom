@@ -1,6 +1,28 @@
 {
   "components" : {
     "schemas" : {
+      "AccountSaved" : {
+        "properties" : {
+          "emailSent" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "AccountStep" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "newPassword" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ActivePerson" : {
         "properties" : {
           "person" : {
@@ -1436,6 +1458,22 @@
         },
         "type" : "object"
       },
+      "ConfirmLink" : {
+        "properties" : {
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Confirmed" : {
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ConsentRequestView" : {
         "properties" : {
           "clientId" : {
@@ -2776,6 +2814,10 @@
             "enum" : [ "ACTIVE", "EXPIRED", "USED_UP", "REVOKED" ],
             "type" : "string"
           },
+          "turnedOffByClubroomAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
           "uses" : {
             "format" : "int32",
             "type" : "integer"
@@ -3066,6 +3108,10 @@
           "admin" : {
             "type" : "boolean"
           },
+          "adminSetup" : {
+            "enum" : [ "ACCOUNT", "TWO_FACTOR" ],
+            "type" : [ "string", "null" ]
+          },
           "avatarUrl" : {
             "type" : "string"
           },
@@ -3074,6 +3120,9 @@
           },
           "email" : {
             "type" : "string"
+          },
+          "emailConfirmed" : {
+            "type" : "boolean"
           },
           "fortyTwoLogin" : {
             "type" : "string"
@@ -3090,6 +3139,9 @@
           },
           "provider" : {
             "type" : "string"
+          },
+          "soleAdmin" : {
+            "type" : "boolean"
           },
           "twoFactorSetupRequired" : {
             "type" : "boolean"
@@ -3752,7 +3804,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "CLUB_RESTORED", "CLUB_ARCHIVED_CLOSED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_PAUSED", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCESS_REMOVED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "ADMIN_RIGHTS_CHANGED", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED", "CLUB_MEMBERSHIP_REMOVED", "FORTY_TWO_APP_REJECTED", "CALENDAR_LINK_CHANGED", "CLUB_ROLES_CHANGED", "ACCOUNT_DISABLED" ],
+            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "CLUB_RESTORED", "CLUB_ARCHIVED_CLOSED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_PAUSED", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCESS_REMOVED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "ADMIN_RIGHTS_CHANGED", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED", "CLUB_MEMBERSHIP_REMOVED", "FORTY_TWO_APP_REJECTED", "EMAIL_CONFIRMATION_LINK", "EMAIL_ADDRESS_IN_USE", "INVITE_LINK_TURNED_OFF", "CLUB_ROLES_CHANGED", "ACCOUNT_DISABLED" ],
             "type" : "string"
           }
         },
@@ -4130,7 +4182,7 @@
             "type" : "boolean"
           },
           "type" : {
-            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "CLUB_RESTORED", "CLUB_ARCHIVED_CLOSED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_PAUSED", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCESS_REMOVED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "ADMIN_RIGHTS_CHANGED", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED", "CLUB_MEMBERSHIP_REMOVED", "FORTY_TWO_APP_REJECTED", "CALENDAR_LINK_CHANGED", "CLUB_ROLES_CHANGED", "ACCOUNT_DISABLED" ],
+            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "CLUB_RESTORED", "CLUB_ARCHIVED_CLOSED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_PAUSED", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCESS_REMOVED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "ADMIN_RIGHTS_CHANGED", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED", "CLUB_MEMBERSHIP_REMOVED", "FORTY_TWO_APP_REJECTED", "EMAIL_CONFIRMATION_LINK", "EMAIL_ADDRESS_IN_USE", "INVITE_LINK_TURNED_OFF", "CLUB_ROLES_CHANGED", "ACCOUNT_DISABLED" ],
             "type" : "string"
           }
         },
@@ -4156,7 +4208,7 @@
             "type" : "boolean"
           },
           "type" : {
-            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "CLUB_RESTORED", "CLUB_ARCHIVED_CLOSED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_PAUSED", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCESS_REMOVED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "ADMIN_RIGHTS_CHANGED", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED", "CLUB_MEMBERSHIP_REMOVED", "FORTY_TWO_APP_REJECTED", "CALENDAR_LINK_CHANGED", "CLUB_ROLES_CHANGED", "ACCOUNT_DISABLED" ],
+            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "CLUB_RESTORED", "CLUB_ARCHIVED_CLOSED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_PAUSED", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCESS_REMOVED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "ADMIN_RIGHTS_CHANGED", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED", "CLUB_MEMBERSHIP_REMOVED", "FORTY_TWO_APP_REJECTED", "EMAIL_CONFIRMATION_LINK", "EMAIL_ADDRESS_IN_USE", "INVITE_LINK_TURNED_OFF", "CLUB_ROLES_CHANGED", "ACCOUNT_DISABLED" ],
             "type" : "string"
           }
         },
@@ -4184,6 +4236,17 @@
           },
           "userId" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Preview" : {
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "handle" : {
             "type" : "string"
           }
         },
@@ -7029,7 +7092,7 @@
     },
     "/api/admin/users/{userId}/merge" : {
       "get" : {
-        "operationId" : "preview",
+        "operationId" : "preview_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "userId",
@@ -12185,6 +12248,34 @@
         "tags" : [ "activity-sharing-controller" ]
       }
     },
+    "/api/me/admin-setup" : {
+      "put" : {
+        "operationId" : "saveAccount",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountStep"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountSaved"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-setup-controller" ]
+      }
+    },
     "/api/me/apps" : {
       "get" : {
         "operationId" : "mine_5",
@@ -12589,7 +12680,7 @@
     },
     "/api/me/confirm-identity" : {
       "post" : {
-        "operationId" : "confirm",
+        "operationId" : "confirm_1",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -12606,6 +12697,17 @@
           }
         },
         "tags" : [ "identity-confirmation-controller" ]
+      }
+    },
+    "/api/me/email/confirmation" : {
+      "post" : {
+        "operationId" : "sendAgain",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "admin-setup-controller" ]
       }
     },
     "/api/me/feed" : {
@@ -14890,6 +14992,58 @@
         "tags" : [ "community-rules-controller" ]
       }
     },
+    "/api/public/email-confirmation" : {
+      "get" : {
+        "operationId" : "preview",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "token",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-setup-controller" ]
+      },
+      "post" : {
+        "operationId" : "confirm",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConfirmLink"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Confirmed"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-setup-controller" ]
+      }
+    },
     "/api/public/invites/{token}" : {
       "get" : {
         "operationId" : "publicInvite",
@@ -14918,7 +15072,7 @@
     },
     "/api/public/invites/{token}/preview.html" : {
       "get" : {
-        "operationId" : "preview_2",
+        "operationId" : "preview_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "token",
@@ -15049,7 +15203,7 @@
     },
     "/api/public/sign-in-link/preview" : {
       "get" : {
-        "operationId" : "preview_1",
+        "operationId" : "preview_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "token",

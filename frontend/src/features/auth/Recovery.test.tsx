@@ -59,7 +59,7 @@ describe("Can't log in's failures in our words (SX-1, #1676)", () => {
   }
 
   it("never shows the browser's or the server's raw text", async () => {
-    expect(await sendFailing(new TypeError("Failed to fetch"))).toBe("You're offline. We'll try again when you're back.");
+    expect(await sendFailing(new TypeError("Failed to fetch"))).toBe("You're offline. Try again when you're back.");
     cleanup();
     expect(await sendFailing(new ApiError(502, null))).toBe("Something went wrong on our side. Try again.");
   });

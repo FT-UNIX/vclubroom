@@ -1,4 +1,6 @@
-import { ChevronLeftIcon, SearchXIcon, SettingsIcon } from "lucide-react";
+import { ChevronLeftIcon, SettingsIcon } from "lucide-react";
+import { lazy, Suspense } from "react";
+import { CLUB_NOT_FOUND_TITLE, ClubNotFoundPage } from "@/features/discovery";
 import { Link, Navigate, Outlet, useLocation, useParams } from "@/shared/navigation";
 import { FILL, useInChatLayout } from "@/shared/chat";
 import { useMe } from "@/features/auth";
@@ -11,11 +13,15 @@ import { cn } from "@/shared/lib/utils";
 import { buttonVariants } from "@/shared/ui/button";
 import { CustomEmojiProvider } from "@/features/emoji";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type Club, useClub } from "./api";
-import { ArchivedBanner } from "./ArchivedBanner";
+import { DeferredBoundary } from "@/shared/ui/deferredBoundary";
+import { ArchivedNotice } from "./ArchivedNotice";
+
+// #1393 (CM2-11): the owners' Restore and its confirm; most clubs are active, so they load only for an archived one,
+// off the club page's first load (the Next size budget), inside the notice drawn with the page (P648-1)
+const ArchivedActions = lazy(() => import("./ArchivedBanner").then((m) => ({ default: m.ArchivedActions })));
 import { visibleSettingsTabs } from "./settingsTabs";
 import { settingsTitle } from "./settingsTabs";
 import { NoChannels } from "./NoChannels";
@@ -57,20 +63,13 @@ export function ClubLayout() {
   const shortChat = inChannel && chat && short;
   const missing = error instanceof ApiError && error.status === 404;
   // a fallback: a channel names itself more precisely ("#random · Chess Club")
-  usePageTitle(missing ? "Club isn't available" : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
+  usePageTitle(missing ? CLUB_NOT_FOUND_TITLE : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
     if (error instanceof ApiError && error.status === 404) {
-      return (
-        <EmptyState
-          icon={SearchXIcon}
-          // AP-1 (privacy, H4): the same words whether it doesn't exist, waits for approval or is hidden, so nothing
-          // about a club someone can't see shows through
-          title="This club isn't available."
-          action={<Link to="/clubs" className={buttonVariants({ variant: "outline" })}>Browse clubs</Link>}
-        />
-      );
+      // AP-1 (privacy, H4), UXW-69: the one page, the same whether it doesn't exist, waits for approval or is hidden
+      return <ClubNotFoundPage />;
     }
     throw error;                                   // the route's error page takes over
   }
@@ -104,7 +103,12 @@ export function ClubLayout() {
       <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden", inChannel && !shortChat && "md:block")}>
         <ClubHeader club={club} canManage={canManage} compact={chat} />
         {!open && <ReviewNotice club={club} />}
-        {club.status === "ARCHIVED" && <ArchivedBanner club={club} />}
+        {club.status === "ARCHIVED" && (
+          // the notice is there at once; its actions that don't load say so in a toast (DeferredBoundary), it stays
+          <ArchivedNotice club={club}>
+            <DeferredBoundary fallback={null} onFailed={() => {}}><Suspense fallback={null}><ArchivedActions club={club} /></Suspense></DeferredBoundary>
+          </ArchivedNotice>
+        )}
         {open && (
           <nav aria-label="Club" className="-mx-4 overflow-x-auto border-b px-4 sm:mx-0 sm:px-0">
             <ul className="flex gap-1">

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Commands for whoever runs the server, inside the running stack (the production project deploy/deploy.sh starts).
+#   deploy/clubroom admin reset-two-factor <login>
+#     #1338 (FA-2): a sole admin who lost their phone and recovery codes gets two-factor login turned off; they're
+#     emailed and set it up again at their next login. Audited as "Clubroom setup".
+# Run from the repository on the server. DEPLOY_PROJECT as for deploy/deploy.sh.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PROJECT=${DEPLOY_PROJECT:-vclubroom-demo}
+exec docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml exec -T backend-rs-api /backend-rs "$@"

@@ -16,12 +16,13 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Markdown } from "@/shared/ui/Markdown";
 import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
-import { LazyEventDialog } from "./LazyEventDialog";
+import { LazyEventDialog, preloadEventDialog, useEventDialogLoading } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
 import { BackTo } from "@/shared/ui/BackLink";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { copyText } from "@/shared/lib/copyText";
 import { isolate } from "@/shared/lib/bidi";
+import { useClub } from "@/features/clubs";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
@@ -35,9 +36,11 @@ export function EventPage() {
   const { eventId = "" } = useParams();
   useClearPushTag(eventId ? `event:${eventId}` : undefined);   // PN-1: its pushes (reminders, changes) go
   const { data: event, error, isPending, fetchStatus, refetch, isRefetching } = useEvent(eventId);
+  const { data: club } = useClub(event?.clubSlug ?? "");                       // EV-1: archived closes answers
   const unavailable = error instanceof ApiError && (error.status === 403 || error.status === 404);
   usePageTitle(unavailable ? "Event isn't available" : event?.title);
   const [editing, setEditing] = useState(false);
+  const formLoading = useEventDialogLoading(editing);   // LD-1 (PT-30)
   const [cancelling, setCancelling] = useState(false);
 
   // F370-3: a load waiting offline, or a failure other than not-there, couldn't load (with Try again), never the crash page
@@ -99,7 +102,7 @@ export function EventPage() {
           </div>
         )}
       </dl>
-      <RsvpButtons event={event} />
+      <RsvpButtons event={event} archivedClub={club?.status === "ARCHIVED" ? club.name : undefined} />
       {event.description && <Markdown>{event.description}</Markdown>}
       <Attendees eventId={event.id ?? ""} />
       {/* EV-3 (#1197, ED-12): from 24 h before, the people running it are pointed to where those coming will read */}
@@ -108,7 +111,7 @@ export function EventPage() {
       )}
       {event.canManage && (
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setEditing(true)}>Edit</Button>
+          <Button variant="outline" busy={formLoading} onPointerEnter={preloadEventDialog} onFocus={preloadEventDialog} onClick={() => setEditing(true)}>Edit</Button>
           <Button variant="destructive" onClick={() => setCancelling(true)}>Cancel event</Button>
         </div>
       )}

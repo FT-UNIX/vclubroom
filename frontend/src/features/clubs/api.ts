@@ -26,6 +26,7 @@ export function useClub(slugOrId: string) {
     queryKey: clubKeys.detail(slugOrId),
     queryFn: async () =>
       (await api.GET("/api/clubs/{idOrSlug}", { params: { path: { idOrSlug: slugOrId } } })).data as Club,
+    enabled: !!slugOrId,                     // e.g. an event page before its event (and club) is known
   });
 }
 
