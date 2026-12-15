@@ -23,7 +23,7 @@ const VIEW_KEY = "calendar.view";
  * the choice is remembered across visits, one preference for both places. Phones (below 640 px) get List only, with
  * no switch; a remembered Month or Week is kept for wider screens (#1568, the owner's call).
  */
-export function EventsCalendar({ items, loading, failed = null, showClub, onRangeChange, deadlines = [], next, now = new Date() }: {
+export function EventsCalendar({ items, loading, failed = null, showClub, onRangeChange, deadlines = [], next, empty: emptyNote, now = new Date() }: {
   items: CalendarItem[];
   /** The period's events didn't load (failedLoad): shown in place of the list or grid, never an empty month (PT-18). */
   failed?: ReactNode;
@@ -34,6 +34,8 @@ export function EventsCalendar({ items, loading, failed = null, showClub, onRang
   showClub: boolean;
   onRangeChange: (range: CalendarRange) => void;
   deadlines?: CalendarDeadline[];
+  /** CA-2 (#1536): an empty period's own line instead of "No events …", and more ways on (See everything). */
+  empty?: { line?: string; actions?: ReactNode };
   now?: Date;
 }) {
   const today = lisbonDay(now);
@@ -95,7 +97,7 @@ export function EventsCalendar({ items, loading, failed = null, showClub, onRang
       </div>
       {view !== null && !loading && next && empty && (
         <EmptyPeriod where={next} name={view === "week" ? "this week" : `in ${monthName.format(noon(period.start))}`}
-                     after={fromLisbonInput(`${periodEnd}T00:00`)} onGo={(day) => setDate(day)} />
+                     after={fromLisbonInput(`${periodEnd}T00:00`)} onGo={(day) => setDate(day)} line={emptyNote?.line} actions={emptyNote?.actions} />
       )}
       {view === null ? <ListSkeleton />
         : failed ? failed
@@ -139,8 +141,9 @@ const nextDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", we
  * QS-4 (#1181): an empty month or week (a summer break) says what comes next, over the list or the grid: "No events in
  * July. Next: Robot night, Mon 14 Sep." with Go to September.
  */
-function EmptyPeriod({ where, name, after, onGo }: {
+function EmptyPeriod({ where, name, after, onGo, line, actions }: {
   where: { clubId: string } | { scope: "all" | "mine" }; name: string; after: string; onGo: (day: string) => void;
+  line?: string; actions?: ReactNode;
 }) {
   const { data, isPending } = useNextEvents(where, { after, limit: 1 });
   const next = data?.[0];
@@ -149,9 +152,10 @@ function EmptyPeriod({ where, name, after, onGo }: {
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed px-4 py-3 text-sm">
       <p className="text-muted-foreground">
-        No events {name}.{next && day && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start!))}.</>}
+        {line ?? <>No events {name}.</>}{!line && next && day && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start!))}.</>}
       </p>
-      {day && <Button variant="outline" size="sm" onClick={() => onGo(day)}>Go to {monthName.format(noon(day))}</Button>}
+      {!line && day && <Button variant="outline" size="sm" onClick={() => onGo(day)}>Go to {monthName.format(noon(day))}</Button>}
+      {actions}
     </div>
   );
 }

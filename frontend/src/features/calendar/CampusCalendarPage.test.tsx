@@ -25,28 +25,40 @@ const blitz = { id: "e1", title: "Blitz night", clubId: "chess", clubName: "Ches
 describe("CampusCalendarPage", () => {
   it("says what comes after an empty month, and goes there (QS-4, #1181)", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
-      data: path === "/api/calendar/next" ? [{ ...blitz, id: "e9", title: "Robot night", start: "2027-01-12T18:00:00Z" }] : [],
+      data: path === "/api/calendar/next" ? [{ ...blitz, id: "e9", title: "Robot night", start: "2027-01-12T18:00:00Z" }]
+        : path === "/api/me/memberships" ? [{ clubId: "chess", status: "ACTIVE" }] : [],
     })) as never);
     render(<QueryClientProvider client={new QueryClient()}><TestRouter><CampusCalendarPage /></TestRouter></QueryClientProvider>);
 
     const line = await screen.findByRole("status");
     expect(line.textContent).toContain("No events in November. Next: Robot night, Tue 12 Jan.");
+    expect(screen.getByRole("button", { name: "See everything" })).toBeTruthy();         // CA-2: My clubs offers the rest
     fireEvent.click(screen.getByRole("button", { name: "Go to January" }));
     expect(await screen.findByRole("heading", { name: "January 2027" })).toBeTruthy();
   });
 
-  it("shows every readable event with its club, or only my clubs'", async () => {
-    vi.mocked(api.GET).mockImplementation(((_path: string, init: { params: { query: { scope: string } } }) => Promise.resolve({
-      data: init.params.query.scope === "mine"
+  it("opens on my clubs' events (U-61 A), and Everything shows every readable one with its club (CA-2, #1536)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string, init?: { params?: { query?: { scope?: string } } }) => Promise.resolve({
+      data: path === "/api/me/memberships" ? [{ clubId: "chess", status: "ACTIVE" }] : init?.params?.query?.scope === "mine"
         ? [blitz]
         : [blitz, { id: "e2", title: "Go night", clubId: "go", clubName: "Go Club", start: "2026-11-04T19:00:00Z", status: "SCHEDULED" }],
     })) as never);
     render(<QueryClientProvider client={new QueryClient()}><TestRouter><CampusCalendarPage /></TestRouter></QueryClientProvider>);
 
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["My clubs", "Everything"]);
     // The List names each event's club on its second line (PT-15)
+    expect((await screen.findByRole("link", { name: /Blitz night/ })).textContent).toContain("Chess Club");
+    expect(screen.queryByRole("link", { name: /Go night/ })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Everything" }));
     expect((await screen.findByRole("link", { name: /Go night/ })).textContent).toContain("Go Club");
-    fireEvent.click(screen.getByRole("tab", { name: "My clubs" }));
-    await waitFor(() => expect(screen.queryByRole("link", { name: /Go night/ })).toBeNull());
-    expect(screen.getByRole("link", { name: /Blitz night/ }).textContent).toContain("Chess Club");
+  });
+
+  it("with no clubs, My clubs says so, with Browse clubs and See everything (CA-2, #1536)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/memberships" ? [] : [] })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><CampusCalendarPage /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("You're not in any clubs yet.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
+    fireEvent.click(screen.getByRole("button", { name: "See everything" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Everything" }).getAttribute("aria-selected")).toBe("true"));
   });
 });
