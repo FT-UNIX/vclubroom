@@ -83,10 +83,10 @@ public class ReactionService {
             case COMMENT -> comments.findById(targetId)
                 .filter(c -> !c.isDeleted())
                 .map(Comment::postId)
-                .orElseThrow(() -> new NotFoundException("COMMENT_NOT_FOUND", "Comment not found"));
+                .orElseThrow(() -> new NotFoundException("COMMENT_NOT_FOUND", "This comment isn't available."));
         };
         return posts.findById(postId)
             .filter(p -> !p.isDeleted())
-            .orElseThrow(() -> new NotFoundException("POST_NOT_FOUND", "Post not found"));
+            .orElseThrow(() -> new NotFoundException("POST_NOT_FOUND", "This post isn't available."));
     }
 }

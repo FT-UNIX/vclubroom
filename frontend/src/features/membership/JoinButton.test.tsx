@@ -63,13 +63,13 @@ describe("JoinButton", () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/me"
       ? Promise.reject(new ApiError(401, { status: 401, code: "UNAUTHENTICATED" })) : Promise.reject(new Error(`unexpected GET ${path}`))) as never);
     renderButton(open);
-    expect(await screen.findByRole("button", { name: "Log in to join" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Log in to join" })).toBeTruthy();
     cleanup();
     for (const status of ["ARCHIVED", "PENDING_REVIEW"]) {
       renderButton({ ...open, status });
       await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/me"));
       await new Promise((r) => setTimeout(r, 50));
-      expect(screen.queryByRole("button", { name: "Log in to join" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Log in to join" })).toBeNull();
       cleanup();
     }
   });

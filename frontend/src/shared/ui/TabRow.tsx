@@ -29,12 +29,14 @@ export function TabRow({ as: Tag = "nav", label, end, children, className }: {
   const fade = useEdgeFade<HTMLDivElement>();
   useSelectedInView(fade.ref);
   return (
-    <Tag aria-label={label} role={Tag === "div" ? "group" : undefined} className={cn("-mx-4 flex items-end border-b sm:mx-0", end && "pr-4 sm:pr-0", className)}>
+    // P1728-4 (#1728): at large text below lg, the end control takes its own line above, so the tabs get the width and
+    // no label is cut by the fade; the tabs still sit on the row's border
+    <Tag aria-label={label} role={Tag === "div" ? "group" : undefined} className={cn("-mx-4 flex items-end border-b sm:mx-0", end && "pr-4 sm:pr-0 max-lg:large-text:flex-wrap", className)}>
       <div ref={fade.ref} onScroll={fade.update} style={fade.style}
            className={cn("min-w-0 flex-1 overflow-x-auto scroll-px-4 pl-4 [scrollbar-width:none] sm:scroll-px-0 sm:pl-0", !end && "pr-4 sm:pr-0")}>
         <ul className="flex w-max min-w-full gap-1">{children}</ul>
       </div>
-      {end && <div className="ml-1 flex shrink-0 items-center self-center border-l pl-2">{end}</div>}
+      {end && <div className="ml-1 flex shrink-0 items-center self-center border-l pl-2 max-lg:large-text:order-first max-lg:large-text:mb-1 max-lg:large-text:ml-0 max-lg:large-text:basis-full max-lg:large-text:justify-end max-lg:large-text:border-l-0">{end}</div>}
     </Tag>
   );
 }

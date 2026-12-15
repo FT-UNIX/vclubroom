@@ -1,4 +1,5 @@
 import { CircleCheckIcon } from "lucide-react";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { useUnsaved } from "@/shared/lib/unsaved";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -151,7 +152,7 @@ function BasicsStep({ form }: { form: WizardForm }) {
         <FieldError errors={[errors.name]} />
       </Field>
       <Field data-invalid={!!errors.tagline}>
-        <FieldLabel htmlFor="tagline">Tagline</FieldLabel>
+        <FieldLabel htmlFor="tagline">Tagline (optional)</FieldLabel>
         <Input id="tagline" placeholder="Blitz every Friday at 18:00" aria-invalid={!!errors.tagline} {...form.register("tagline")} />
         <FieldDescription>One sentence shown on the club card. Optional.</FieldDescription>
         <FieldError errors={[errors.tagline]} />
@@ -188,14 +189,14 @@ function DescriptionStep({ form }: { form: WizardForm }) {
   return (
     <FieldGroup>
       <Field data-invalid={!!errors.description}>
-        <FieldLabel htmlFor="description">Description</FieldLabel>
+        <FieldLabel htmlFor="description">Description (optional)</FieldLabel>
         <Textarea id="description" rows={8} placeholder="What do you do, when do you meet, who is it for?"
           aria-invalid={!!errors.description} {...form.register("description")} />
         <FieldDescription>Markdown works: **bold**, lists, [links](https://…). Optional.</FieldDescription>
         <FieldError errors={[errors.description]} />
       </Field>
       <Field data-invalid={!!errors.tags}>
-        <FieldLabel htmlFor="tags">Tags</FieldLabel>
+        <FieldLabel htmlFor="tags">Tags (optional)</FieldLabel>
         <Input id="tags" placeholder="chess, board-games, beginners" aria-invalid={!!errors.tags} {...form.register("tags")} />
         <FieldDescription>Up to 10, separated by commas or spaces. They help people find the club.</FieldDescription>
         {tags.length > 0 && <div className="flex flex-wrap gap-1">{tags.map((tag) => <Badge key={tag} variant="secondary">#{tag}</Badge>)}</div>}
@@ -239,7 +240,7 @@ function PreviewStep({ values, joinPolicy, onEditJoin }: { values: ClubFormValue
         : <p className="text-sm text-muted-foreground">No description yet.</p>}
       <div className="flex items-center justify-between gap-2 text-sm">
         <span>Join: {join}</span>
-        <Button type="button" variant="link" className="h-auto p-0" aria-label="Edit how people join" onClick={onEditJoin}>Edit</Button>
+        <Button type="button" variant="link" className={`h-auto p-0 ${HIT_AREA_44}`} aria-label="Edit how people join" onClick={onEditJoin}>Edit</Button>
       </div>
       <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
         An admin reviews every new club. Until it is approved, only you and the admins can see it.

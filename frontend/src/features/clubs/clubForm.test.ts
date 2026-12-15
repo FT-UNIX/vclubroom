@@ -20,7 +20,7 @@ describe("clubFormSchema", () => {
     [{ name: "Go" }, "name", "Use at least 3 characters."],
     [{ category: "" }, "category", "Choose a category."],
     [{ tags: "ok no_underscores" }, "tags", "Tags are 2–24 lowercase letters, digits or hyphens."],
-    [{ tags: Array.from({ length: 11 }, (_, i) => `tag${i}`).join(" ") }, "tags", "Use at most 10 tags."],
+    [{ tags: Array.from({ length: 11 }, (_, i) => `tag${i}`).join(" ") }, "tags", "Use 10 tags or fewer."],
   ])("rejects %j", (change, field, message) => {
     const result = clubFormSchema.safeParse({ ...valid, ...change });
     expect(result.success).toBe(false);

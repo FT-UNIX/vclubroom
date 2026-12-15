@@ -16,7 +16,7 @@ export const SECTIONS: { group: string; items: { path: string; title: string; ab
     items: [
       { path: "notifications", title: "Notifications", about: "In app and email, by area", icon: BellIcon },
       { path: "appearance", title: "Appearance", about: "Theme and emoji", icon: SunMoonIcon },
-      { path: "security", title: "Account and security", about: "Password, two-factor login, login methods and devices", icon: LockIcon },
+      { path: "security", title: "Account and security", about: "How you log in, two-factor login, password", icon: LockIcon },
     ],
   },
   {

@@ -50,7 +50,7 @@ async fn club_timeline(
         Some(l) => l.trim().parse::<i32>().map_err(|_| bad_parameter("Invalid value for parameter 'limit'."))?,
     };
     let mut conn = state.pool.acquire().await?;
-    let not_found = || ApiProblem::from(Problem::new(404, "CLUB_NOT_FOUND", "Club not found"));
+    let not_found = || ApiProblem::from(Problem::new(404, "CLUB_NOT_FOUND", "This club isn't available."));
     let found = clubs::find(&mut *conn, club).await?.ok_or_else(not_found)?;
     let open = found.status == "ACTIVE" || found.status == "ARCHIVED";
     if !open && !actor.admin {

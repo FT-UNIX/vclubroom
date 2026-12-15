@@ -1,4 +1,5 @@
 import { LockIcon, UsersIcon } from "lucide-react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -38,6 +39,13 @@ export function GroupsSettings() {
   const [name, setName] = useState("");
   const [noName, setNoName] = useState(false);
   const [deleting, setDeleting] = useState<ClubGroup | null>(null);
+  // #1704, #1674 (RG-1): a name the server refuses is said at the field, never "Someone changed this"
+  const failures = useFieldFailures({
+    words: { name: { required: "Give the group a name.", tooLong: "Use 80 characters or fewer." } },
+    codes: { GROUP_NAME_TAKEN: ["name", "There's already a group with this name."] },
+    ids: { name: "new-group-name" },
+  });
+  const nameError = noName ? "Give the group a name." : failures.errors.name;
 
   // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
   const failed = failedLoad([membershipQuery, groupsQuery], "groups");
@@ -47,6 +55,7 @@ export function GroupsSettings() {
     return <EmptyState icon={LockIcon} title="Only group managers see this" description="Ask an owner for a role with the Manage groups permission." />;
   }
   if (!groups) return <FullPageSpinner />;
+
 
   function onCreate(event: React.FormEvent) {
     event.preventDefault();
@@ -61,7 +70,7 @@ export function GroupsSettings() {
         toast.success(`${isolate(group.name)} created.`);
         setName("");
       },
-      onError: (error) => toastError(error, "create the group"),
+      onError: (error) => { if (!failures.show(error)) toastError(error, "create the group"); },
     });
   }
 
@@ -72,9 +81,10 @@ export function GroupsSettings() {
       </p>
       <form onSubmit={onCreate} className="flex flex-wrap gap-2">
         <Input id="new-group-name" aria-label="New group name" placeholder="Board, Robotics team…" maxLength={80} className="max-w-xs"
-               value={name} onChange={(event) => { setName(event.target.value); setNoName(false); }} aria-invalid={noName || undefined} aria-describedby={noName ? "new-group-name-error" : undefined} />
+               value={name} onChange={(event) => { setName(event.target.value); setNoName(false); failures.clear("name"); }}
+               aria-invalid={!!nameError || undefined} aria-describedby={nameError ? "new-group-name-error" : undefined} />
         <Button type="submit" aria-disabled={save.isPending || undefined}>Create group</Button>
-        {noName && <p id="new-group-name-error" className="basis-full text-xs font-medium text-destructive-ink">Give the group a name.</p>}
+        {nameError && <p id="new-group-name-error" className="basis-full text-xs font-medium text-destructive-ink">{nameError}</p>}
       </form>
       {groups.length === 0
         ? <EmptyState icon={UsersIcon} title="No groups yet" description="Create one, then add members to it." />

@@ -183,7 +183,7 @@ public class RoomService {
         }
         Row row = require(messageId);
         if (blocks.eitherBlocked(me, row.authorId())) {
-            throw new NotFoundException("ROOM_MESSAGE_NOT_FOUND", "Message not found");
+            throw new NotFoundException("ROOM_MESSAGE_NOT_FOUND", "This message isn't available.");
         }
         if (row.deleted() || row.hidden()) {
             throw new InvalidRequestException("CANNOT_REACT", "You can't react to this message.");
@@ -241,7 +241,7 @@ public class RoomService {
     }
 
     private Row require(long messageId) {
-        return find(messageId).orElseThrow(() -> new NotFoundException("ROOM_MESSAGE_NOT_FOUND", "Message not found"));
+        return find(messageId).orElseThrow(() -> new NotFoundException("ROOM_MESSAGE_NOT_FOUND", "This message isn't available."));
     }
 
     private Optional<Row> byNonce(UUID topicId, UUID authorId, UUID clientNonce) {
@@ -258,7 +258,7 @@ public class RoomService {
         Boolean open = jdbc.queryForObject("select exists (select 1 from community.topics where id = :id and archived_at is null)",
             new MapSqlParameterSource("id", topicId), Boolean.class);
         if (!Boolean.TRUE.equals(open)) {
-            throw new NotFoundException("COMMUNITY_TOPIC_NOT_FOUND", "Topic not found");
+            throw new NotFoundException("COMMUNITY_TOPIC_NOT_FOUND", "This topic isn't available.");
         }
     }
 
@@ -266,7 +266,7 @@ public class RoomService {
     private UUID topicId(String slug, boolean forSending) {
         return jdbc.query("select id from community.topics where slug = :slug" + (forSending ? " and archived_at is null" : ""),
                 new MapSqlParameterSource("slug", slug), (rs, n) -> rs.getObject(1, UUID.class))
-            .stream().findFirst().orElseThrow(() -> new NotFoundException("COMMUNITY_TOPIC_NOT_FOUND", "Topic not found"));
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("COMMUNITY_TOPIC_NOT_FOUND", "This topic isn't available."));
     }
 
     private Set<UUID> acrossABlock(UUID me) {

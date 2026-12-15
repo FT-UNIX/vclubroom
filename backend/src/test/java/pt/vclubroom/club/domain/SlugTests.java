@@ -39,6 +39,10 @@ class SlugTests {
     @ValueSource(strings = {"ab", "-chess", "chess-", "Chess", "chess club", "ç-club"})
     void rejectsInvalidSlugs(String value) {
         assertThatThrownBy(() -> new Slug(value))
-            .isInstanceOfSatisfying(InvalidRequestException.class, e -> assertThat(e.code()).isEqualTo("INVALID_SLUG"));
+            .isInstanceOfSatisfying(InvalidRequestException.class, e -> {
+                assertThat(e.code()).isEqualTo("INVALID_SLUG");
+                assertThat(e.getMessage())                            // #1718 (EP-8): in words, never the pattern
+                    .isEqualTo("Use 3 to 40 lowercase letters, digits and hyphens, not starting or ending with a hyphen.");
+            });
     }
 }

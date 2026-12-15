@@ -43,7 +43,7 @@ export function writePerson(kind: Kind, name: string, value: string | null) {
 export const LOG_OUT_CLEARS_DRAFTS = false;
 
 /** A chat place's draft or reply (placeDrafts): kept unless `drafts` says otherwise. */
-const isDraft = (key: string) => /^clubroom:u:[^:]+:(draft|reply)\./.test(key);
+const isDraft = (key: string) => /^clubroom:u:[^:]+:(draft|reply|outbox)\./.test(key);   // #1365: unsent messages too
 
 /** Logging out: every person's keys go, in both storages (SD-3), drafts only when asked. */
 export function wipePeople({ drafts = false }: { drafts?: boolean } = {}) {

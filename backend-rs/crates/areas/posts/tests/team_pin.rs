@@ -37,6 +37,9 @@ async fn pin(
     pinned
 }
 
+/// One pin for the whole database: one test at a time holds it.
+static ONE_PIN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
     match r {
         Err(Error::Refused(r)) => r,
@@ -47,6 +50,7 @@ fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
 #[tokio::test]
 async fn one_post_is_pinned_at_a_time_and_unpins_itself() {
     let Some(pool) = platform::testing::database().await else { return };
+    let _one = ONE_PIN.lock().await;
     let admin = Actor { user: identity::test_person(&pool, "pinadm", None).await, admin: true };
     let author = identity::test_person(&pool, "pinauth", None).await;
     let first = community_post(&pool, author, None).await;
@@ -112,6 +116,7 @@ async fn one_post_is_pinned_at_a_time_and_unpins_itself() {
 #[tokio::test]
 async fn a_pin_ends_with_its_post_and_names_it() {
     let Some(pool) = platform::testing::database().await else { return };
+    let _one = ONE_PIN.lock().await;
     let admin = Actor { user: identity::test_person(&pool, "pinadm2", None).await, admin: true };
     let author = identity::test_person(&pool, "pinauth2", None).await;
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
@@ -142,4 +147,73 @@ async fn a_pin_ends_with_its_post_and_names_it() {
     pin(&pool, admin, other, None, now).await.unwrap();
     sqlx::query("UPDATE community.posts SET body = 'Edited' WHERE id = $1").bind(other).execute(&pool).await.unwrap();
     assert_eq!(team_pin::current(&mut conn, now).await.unwrap().map(|p| p.post_id), Some(other));
+}
+
+/// TP-1, TP-2: the pinned post goes first on Everything's and its own topic's first page, only there, and only for
+/// those who can see it; every view of it says until when.
+#[tokio::test]
+async fn the_pin_goes_first_on_everything_and_its_topic() {
+    use platform::storage::PublicFiles;
+    use posts::community::{self as c, Files};
+    let Some(pool) = platform::testing::database().await else { return };
+    let _one = ONE_PIN.lock().await;
+    let public = PublicFiles::new("https://club.invalid");
+    let files = || Files { public: &public, objects: None };
+    let admin = Actor { user: identity::test_person(&pool, "pinadm3", None).await, admin: true };
+    let author = identity::test_person(&pool, "pinauth3", None).await;
+    let reader = identity::test_person(&pool, "pinread3", None).await;
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+
+    let pinned = community_post(&pool, author, None).await;
+    let newer = community_post(&pool, author, None).await;
+    let until = pin(&pool, admin, pinned, None, now).await.unwrap().pin.pinned_until;
+    let (own, other): (String, String) = sqlx::query_as(
+        "SELECT t.slug, (SELECT o.slug FROM community.topics o WHERE o.id <> t.id AND o.archived_at IS NULL LIMIT 1)
+         FROM community.posts p JOIN community.topics t ON t.id = p.topic_id WHERE p.id = $1",
+    )
+    .bind(pinned)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    let ids = |page: &c::Page| page.items.iter().map(|v| v.id).collect::<Vec<_>>();
+
+    for topic in [None, Some(own.as_str())] {
+        let first = c::page(files(), &mut conn, reader, topic, None, false).await.unwrap();
+        assert_eq!(first.items[0].id, pinned, "first on {topic:?}");
+        assert_eq!(first.items[0].team_pinned_until, Some(until));
+        assert_eq!(ids(&first).iter().filter(|i| **i == pinned).count(), 1, "once on {topic:?}");
+        assert_eq!(first.items[1].team_pinned_until, None);
+        let later = c::page(files(), &mut conn, reader, topic, Some(OffsetDateTime::now_utc()), false).await.unwrap();
+        assert!(!ids(&later).contains(&pinned), "not in the list on {topic:?}");
+    }
+    let elsewhere = c::page(files(), &mut conn, reader, Some(&other), None, false).await.unwrap();
+    assert!(!ids(&elsewhere).contains(&pinned), "another topic");
+
+    // Following: in its place, unmarked (the pin shows only first on Everything and its topic, and in its thread)
+    sqlx::query("INSERT INTO social.follows (follower_id, followee_id, created_at) VALUES ($1, $2, now())")
+        .bind(reader)
+        .bind(author)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let following = c::page(files(), &mut conn, reader, None, None, true).await.unwrap();
+    assert_eq!(ids(&following)[..2], [newer, pinned]);
+    assert_eq!(following.items[1].team_pinned_until, None);
+    let thread = c::thread(files(), &mut conn, reader, pinned).await.unwrap();
+    assert_eq!(thread.post.team_pinned_until, Some(until));
+
+    // across a block, not at all
+    sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
+        .bind(author)
+        .bind(reader)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let blocked = c::page(files(), &mut conn, reader, None, None, false).await.unwrap();
+    assert!(!ids(&blocked).contains(&pinned) && !ids(&blocked).contains(&newer));
+
+    let mut tx = pool.begin().await.unwrap();
+    assert!(team_pin::unpin(&mut tx, admin, pinned, now).await.unwrap());
+    tx.commit().await.unwrap();
 }

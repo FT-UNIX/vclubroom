@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { focusFirstInvalid } from "@/shared/lib/focusFirstInvalid";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -69,7 +70,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup, passwor
   const shown = empty || aboutThePassword(start.error);
   const run = () => {
     if (start.isPending) return;
-    if (hasPassword && !password) { setEmpty(true); return; }
+    if (hasPassword && !password) { setEmpty(true); focusFirstInvalid((document.getElementById("two-factor-password") as HTMLInputElement | null)?.form); return; }   // IV6-3 (#1384)
     start.mutate(hasPassword ? password : undefined, {
       onSuccess: (started) => onStarted(started, hasPassword ? password : undefined),
       // a cancelled confirm says nothing (FC2-7); a wrong or paused password shows under its field

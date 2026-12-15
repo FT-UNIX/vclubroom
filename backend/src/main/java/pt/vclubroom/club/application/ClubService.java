@@ -246,7 +246,7 @@ public class ClubService {
 
     private Club load(UUID clubId) {
         return clubs.findWithErasById(clubId)
-            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
     }
 
     /** /api/admin/** already requires ROLE_ADMIN; the service checks again so no other caller can skip it. */

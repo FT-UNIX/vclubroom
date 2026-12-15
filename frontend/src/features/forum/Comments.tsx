@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { fieldFailures } from "@/shared/ui/fieldFailures";
 import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { toast } from "sonner";
 import { BlockedContent } from "@/features/profiles";
@@ -21,7 +22,7 @@ import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { useDraftText } from "@/shared/chat/placeDrafts";
+import { draftBoxProps, useDraftText } from "@/shared/chat/placeDrafts";
 import { discardDraft } from "@/shared/chat/discardDraft";
 import { isolate, personName } from "@/shared/lib/bidi";
 
@@ -69,13 +70,21 @@ export function Comments({ post, target, onTargetGone }: { post: Post; target?: 
   const topLevel = comments.filter((comment) => !comment.parentId);
   const canWrite = !post.readOnly && !post.deleted;
 
+  // #1704: a comment the server refuses (empty, too long) is said under its own box, keeping the text
+  const [boxError, setBoxError] = useState<{ box: string; text: string } | null>(null);
+  const errorFor = (box: string) => (boxError?.box === box ? boxError.text : undefined);
+
   function send(body: string, parentId: string | undefined, clear: () => void) {
     add.mutate({ body, parentId, draft: commentDraft(postId, parentId) }, {   // the hook clears the draft (#1359 review)
       onSuccess: () => {
         clear();
         setReplyTo(null);
       },
-      onError: (error) => toastError(error, "post the comment"),          // e.g. HISTORY_READ_ONLY
+      onError: (error) => {
+        const line = commentLine(error);
+        if (line) setBoxError({ box: parentId ?? "", text: line });
+        else toastError(error, "post the comment");                        // e.g. HISTORY_READ_ONLY
+      },
     });
   }
 
@@ -102,6 +111,7 @@ export function Comments({ post, target, onTargetGone }: { post: Post; target?: 
                     <CommentBox label="Write a reply" draft={commentDraft(postId, comment.id)} busy={add.isPending} autoFocus
                                 onCancel={(text) => discardDraft(commentDraft(postId, comment.id), text, "Reply discarded.",
                                   { close: () => { refocus.current = comment.id ?? null; setReplyTo(null); }, reopen: () => setReplyTo(comment.id ?? null) })}
+                                error={errorFor(comment.id ?? "")} onEdited={() => setBoxError(null)}
                                 onSend={(body, clear) => send(body, comment.id, clear)} />
                   </div>
                 ) : (
@@ -119,7 +129,8 @@ export function Comments({ post, target, onTargetGone }: { post: Post; target?: 
           {isFetchingNextPage ? "Loading…" : "Load more comments"}
         </Button>
       )}
-      {canWrite && <CommentBox label="Write a comment" draft={commentDraft(postId)} busy={add.isPending} onSend={(body, clear) => send(body, undefined, clear)} />}
+      {canWrite && <CommentBox label="Write a comment" draft={commentDraft(postId)} busy={add.isPending} error={errorFor("")} onEdited={() => setBoxError(null)}
+                              onSend={(body, clear) => send(body, undefined, clear)} />}
     </div>
   );
 }
@@ -144,6 +155,7 @@ function UserComment({ headId, comment, readOnly, onDeleteOwn }: { headId?: stri
   const remove = useDeleteComment(postId);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [editError, setEditError] = useState<string | undefined>();          // #1704
   return (
     <BlockedContent authorId={comment.author?.id} kind="comment">
     <div className="flex gap-2 text-sm">
@@ -162,10 +174,10 @@ function UserComment({ headId, comment, readOnly, onDeleteOwn }: { headId?: stri
           <p className="text-muted-foreground italic">This comment isn't available.</p>
         ) : editing ? (
           <CommentBox label="Edit your comment" initial={comment.body ?? ""} submitLabel="Save" busy={edit.isPending} autoFocus
-                      onCancel={() => setEditing(false)}
+                      onCancel={() => { setEditing(false); setEditError(undefined); }} error={editError} onEdited={() => setEditError(undefined)}
                       onSend={(body) => edit.mutate({ commentId: comment.id ?? "", body }, {
                         onSuccess: () => setEditing(false),
-                        onError: (error) => toastError(error, "save the comment"),
+                        onError: (error) => { const line = commentLine(error); if (line) setEditError(line); else toastError(error, "save the comment"); },
                       })} />
         ) : (
           <>
@@ -194,8 +206,16 @@ function UserComment({ headId, comment, readOnly, onDeleteOwn }: { headId?: stri
   );
 }
 
-function CommentBox({ label, busy, autoFocus, initial = "", draft, submitLabel, onSend, onCancel }: {
+/** #1704: a comment the server refused, in the box's words; undefined when it's not about the text. */
+function commentLine(error: unknown): string | undefined {
+  return fieldFailures(error, { body: { required: "Write a comment first.", tooLong: "Use 5,000 characters or fewer." } }).body;
+}
+
+function CommentBox({ label, busy, autoFocus, initial = "", draft, submitLabel, onSend, onCancel, error, onEdited }: {
   label: string;
+  /** #1704: what the server refused about the text, said under it (the text stays) */
+  error?: string;
+  onEdited?: () => void;
   /** FUB-1: where the text is kept as a draft across a reload (not for an edit, which starts from the comment) */
   draft?: string;
   busy: boolean;
@@ -206,27 +226,38 @@ function CommentBox({ label, busy, autoFocus, initial = "", draft, submitLabel, 
   /** With the text in the box, for a draft to be discarded (or not) */
   onCancel?: (text: string) => void;
 }) {
-  const [drafted, setDrafted] = useDraftText(draft);
+  const [drafted, setDrafted, read] = useDraftText(draft);
   const [edited, setEdited] = useState(initial);
   const [body, setBody] = draft ? [drafted, setDrafted] : [edited, setEdited];
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
+  const errorId = useId();
+  // IV6-1 (#1384): Comment stays pressable; sent empty, it says so under the box
+  const [emptyTried, setEmptyTried] = useState(false);
+  const shown = emptyTried && !body.trim() ? "Write a comment first." : error;
+  useEffect(() => {                                                // the box with the problem gets focus (PT-30)
+    if (shown) document.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(errorId)}"]`)?.focus();
+  }, [shown, errorId]);
   return (
     <form
       className="flex flex-col gap-2 sm:flex-row sm:items-end"
       onSubmit={(event) => {
         event.preventDefault();
+        if (busy) return;
+        if (!body.trim()) { setEmptyTried(true); return; }
         onSend(body.trim(), () => setBody(""));
       }}
     >
       <div className="min-w-0 flex-1 space-y-1">
         <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
-                  aria-label={label} placeholder={`${label}…`} rows={1} className="min-h-9" autoFocus={autoFocus}
-                  value={body} onChange={(event) => setBody(event.target.value)} />
+                  {...draftBoxProps(!draft || read)} aria-label={label} placeholder={`${label}…`} rows={1} className="min-h-9" autoFocus={autoFocus}
+                  value={body} onChange={(event) => { setBody(event.target.value); setEmptyTried(false); onEdited?.(); }}
+                  aria-invalid={!!shown || undefined} aria-describedby={shown ? errorId : undefined} />
         {emoji.list}
+        {shown && <p id={errorId} className="text-xs font-medium text-destructive-ink">{shown}</p>}
       </div>
       <div className="flex gap-2">
         {onCancel && <Button type="button" variant="ghost" size="sm" onClick={() => onCancel(body)}>Cancel</Button>}
-        <Button type="submit" size="sm" disabled={!body.trim() || busy}>{submitLabel ?? (onCancel ? "Send reply" : "Comment")}</Button>
+        <Button type="submit" size="sm" busy={busy}>{submitLabel ?? (onCancel ? "Send reply" : "Comment")}</Button>
       </div>
     </form>
   );

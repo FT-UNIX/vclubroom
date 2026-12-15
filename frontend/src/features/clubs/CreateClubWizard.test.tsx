@@ -71,8 +71,8 @@ describe("CreateClubWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     expect(await screen.findByText("Step 2 of 4")).toBeTruthy();
-    type("Description", "**Blitz** on Fridays");
-    type("Tags", "chess, Beginners");
+    type("Description (optional)", "**Blitz** on Fridays");
+    type("Tags (optional)", "chess, Beginners");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     // FR-D1: how people join, Ask to join chosen; picking Anyone can join, then changing it back from the preview

@@ -126,7 +126,7 @@ export function PreferencesForm() {
       <p role="status" className="sr-only">{saved}</p>
       {/* SM-6 (N-2): what no switch here turns off */}
       <p className="text-sm text-muted-foreground">
-        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, changes an admin makes to your account, and invitations to co-own a club.
+        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, email confirmations, changes an admin makes to your account, being removed from a club, and invitations to co-own a club.
       </p>
       {[...new Set(visible.map(areaOf))].map((group) => {
         const area = AREAS[group];

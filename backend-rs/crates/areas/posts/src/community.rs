@@ -165,6 +165,10 @@ pub struct PostView {
     /// #1080 (MO-14): to moderators only, a removed post shows with what it said and this banner; never to anyone else.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removal: Option<RemovalView>,
+    /// #1669 (TP-1): the end of the Clubroom team's pin, on the pinned post where it shows as pinned (first on
+    /// Everything and on its own topic, and its thread); else null (Following, quote and repost cards).
+    #[serde(with = "platform::instant::option")]
+    pub team_pinned_until: Option<OffsetDateTime>,
 }
 
 /// #1080 (MO-14): "Removed by Marta Costa on Mon 14 Dec at 15:30." / "Reason: …" / "Note: …", for moderators. `purged`:
@@ -265,8 +269,12 @@ pub async fn topics(conn: &mut PgConnection) -> Result<Vec<Topic>, sqlx::Error> 
     .await
 }
 
-/// Posts (not replies), newest first, before `before`: in one topic when given its slug; `following`, only people I
-/// follow, their reposts included (E32-S07, E32-S08), else without reposts.
+/// Posts (not replies), newest first, before `before` (none: the first page, before now): in one topic when given its
+/// slug; `following`, only people I follow, their reposts included (E32-S07, E32-S08), else without reposts.
+///
+/// #1669 (TP-2): on Everything and on its own topic, never on Following, the Clubroom team's pinned post is left out
+/// of the list on every page and goes first on the first one, when I can see it (no block either way). `nextBefore`
+/// still comes from the list, so paging is unchanged.
 ///
 /// # Errors
 /// The database's.
@@ -275,10 +283,18 @@ pub async fn page(
     conn: &mut PgConnection,
     me: Uuid,
     topic: Option<&str>,
-    before: OffsetDateTime,
+    before: Option<OffsetDateTime>,
     following: bool,
 ) -> Result<Page, Error> {
     let topic = topic.map(str::trim).filter(|t| !t.is_empty());
+    let pinned = if following { None } else { team_pinned(conn, topic).await? };
+    let first = match &pinned {
+        Some((row, until)) if before.is_none() && !row.gone() => {
+            let blocked = identity::blocked_either_way(&mut *conn, me).await?;
+            (!blocked.contains(&row.author_id)).then(|| (row.clone(), *until))
+        }
+        _ => None,
+    };
     let rows = sqlx::query_as!(
         Row,
         r#"SELECT p.id, p.topic_id, p.author_id, p.body, p.media_ids AS "media_ids!", p.root_id, p.reply_to_id,
@@ -292,19 +308,47 @@ pub async fn page(
                                            WHERE f.follower_id = $1 AND f.followee_id = p.author_id)
                       ELSE p.repost_of IS NULL END
              AND ($4::text IS NULL OR p.topic_id = (SELECT t.id FROM community.topics t WHERE t.slug = $4))
+             AND ($6::uuid IS NULL OR p.id <> $6)
            ORDER BY p.created_at DESC, p.id
            LIMIT $5"#,
         me,
-        before,
+        before.unwrap_or_else(OffsetDateTime::now_utc),
         following,
         topic,
-        PAGE
+        PAGE,
+        pinned.as_ref().map(|(r, _)| r.id)
     )
     .fetch_all(&mut *conn)
     .await?;
     let next_before =
         (rows.len() == usize::try_from(PAGE).unwrap_or(usize::MAX)).then(|| rows[rows.len() - 1].created_at);
-    Ok(Page { items: views(files, conn, me, rows).await?, next_before })
+    let until = first.as_ref().map(|(_, until)| *until);
+    let rows = first.map(|(row, _)| row).into_iter().chain(rows).collect();
+    let mut items = views(files, conn, me, rows).await?;
+    if let (Some(until), Some(top)) = (until, items.first_mut()) {
+        top.team_pinned_until = Some(until);
+    }
+    Ok(Page { items, next_before })
+}
+
+/// The team's pinned post (`team_pin::current`) and its pin's end, when it belongs on this list: Everything, or its
+/// own topic.
+async fn team_pinned(conn: &mut PgConnection, topic: Option<&str>) -> Result<Option<(Row, OffsetDateTime)>, Error> {
+    let Some(pin) = crate::team_pin::current(&mut *conn, OffsetDateTime::now_utc()).await? else { return Ok(None) };
+    let row = match find(conn, pin.post_id).await {
+        Ok(row) => row,
+        Err(Error::Refused(Refusal::NotFound)) => return Ok(None), // gone since: the pin went with it
+        Err(e) => return Err(e),
+    };
+    if let Some(slug) = topic {
+        let own = sqlx::query_scalar!("SELECT slug FROM community.topics WHERE id = $1", row.topic_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        if own.as_deref() != Some(slug) {
+            return Ok(None);
+        }
+    }
+    Ok(Some((row, pin.pinned_until)))
 }
 
 /// A post and its replies, oldest first, replies across a block left out. A reply's id opens its whole thread, and a
@@ -360,7 +404,13 @@ pub async fn thread_as(
     let mut all = vec![root];
     all.extend(replies);
     let mut views = views_as(files, conn, me, moderator, all).await?.into_iter();
-    let post = views.next().ok_or(Error::Refused(Refusal::NotFound))?;
+    let mut post = views.next().ok_or(Error::Refused(Refusal::NotFound))?;
+    if !post.deleted
+        && let Some(pin) = crate::team_pin::current(&mut *conn, OffsetDateTime::now_utc()).await?
+        && pin.post_id == post.id
+    {
+        post.team_pinned_until = Some(pin.pinned_until); // #1669 (TP-1)
+    }
     Ok(Thread { post, replies: views.collect() })
 }
 
@@ -931,6 +981,7 @@ async fn build(
                         note: removal.hidden_note,
                         purged,
                     }),
+                    team_pinned_until: None, // a removal ends the pin (TP-3)
                 };
             }
             if r.gone() {
@@ -954,6 +1005,7 @@ async fn build(
                     repost_count: 0,
                     reposted_by_me: false,
                     removal: None,
+                    team_pinned_until: None,
                 };
             }
             let (repost_count, reposted_by_me) = reposts.get(&r.id).copied().unwrap_or((0, false));
@@ -977,6 +1029,7 @@ async fn build(
                 repost_count,
                 reposted_by_me,
                 removal: None,
+                team_pinned_until: None, // set by page() and thread() where the pin shows
             }
         })
         .collect())
@@ -1033,9 +1086,11 @@ async fn http_topics(State(state): State<AppState>, _actor: Actor) -> Answer<Vec
 async fn http_page(State(state): State<AppState>, actor: Actor, Params(p): Params<PageParams>) -> Answer<Page> {
     let before = match p.before.as_deref() {
         // A query string's "+" arrives as a space.
-        Some(v) => platform::instant::parse(&v.replace(' ', "+"))
-            .ok_or_else(|| bad_parameter(format!("before: {v:?} is not a date and time with an offset.")))?,
-        None => OffsetDateTime::now_utc(),
+        Some(v) => Some(
+            platform::instant::parse(&v.replace(' ', "+"))
+                .ok_or_else(|| bad_parameter(format!("before: {v:?} is not a date and time with an offset.")))?,
+        ),
+        None => None, // the first page (#1669: the team's pin goes first on it)
     };
     let mut conn = state.pool.acquire().await?;
     let page = page(Files::of(&state), &mut conn, actor.user, p.topic.as_deref(), before, p.following.unwrap_or(false))
