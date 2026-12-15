@@ -47,7 +47,7 @@ export function ClubAddressForm({ club }: { club: Club }) {
                  autoCapitalize="none" spellCheck={false} maxLength={40} className="max-w-xs" />
         </div>
         <FieldDescription>3–40 characters: lowercase letters, digits and hyphens. Old links keep working.</FieldDescription>
-        {showRule && <FieldError errors={[{ message: "Use lowercase letters, digits and hyphens (not at the start or end)." }]} />}
+        {showRule && <FieldError errors={[{ message: "Use 3 to 40 lowercase letters, digits and hyphens, not starting or ending with a hyphen." }]} />}
         {error && <FieldError errors={[{ message: error }]} />}
       </Field>
       <Button type="submit" variant="outline" busy={change.isPending}>

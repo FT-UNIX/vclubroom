@@ -92,7 +92,7 @@ describe("ClubSettingsProfile", () => {
     const address = await screen.findByLabelText("Club address");
     const button = screen.getByRole("button", { name: "Change address" });
     fireEvent.change(address, { target: { value: "Photo_Walks" } });
-    expect(screen.getByText(/Use lowercase letters/)).toBeTruthy();
+    expect(screen.getByText("Use 3 to 40 lowercase letters, digits and hyphens, not starting or ending with a hyphen.")).toBeTruthy();
     fireEvent.click(button);                                                         // #1702: pressable, the rule stays
     expect(api.PUT).not.toHaveBeenCalled();
     fireEvent.change(address, { target: { value: "photo-walks" } });
