@@ -217,6 +217,7 @@ pub async fn add(
         parent_author_id: parent.as_ref().map(|p| p.author_id),
         excerpt: excerpt(&text),
         occurred_at: now,
+        post_title: post.title.clone(),
     };
     bridge::raise(conn, bridge::COMMENT_ADDED, &event).await?;
     // A value, not "+1": a repeat is harmless.
