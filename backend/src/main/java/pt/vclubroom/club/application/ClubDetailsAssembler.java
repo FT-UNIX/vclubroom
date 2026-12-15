@@ -14,9 +14,11 @@ import pt.vclubroom.media.api.MediaView;
 class ClubDetailsAssembler {
 
     private final MediaCatalog mediaCatalog;
+    private final java.time.Clock clock;
 
-    ClubDetailsAssembler(MediaCatalog mediaCatalog) {
+    ClubDetailsAssembler(MediaCatalog mediaCatalog, java.time.Clock clock) {
         this.mediaCatalog = mediaCatalog;
+        this.clock = clock;
     }
 
     ClubDetails toDetails(Club club) {
@@ -29,7 +31,9 @@ class ClubDetailsAssembler {
             club.eras().stream()
                 .map(e -> new ClubDetails.Era(e.number(), e.startedAt(), e.startReason().name(),
                     e.endedAt(), e.endReason()))
-                .toList());
+                .toList(),
+            club.restoreUntil(clock.instant()), club.archivedBy() == null ? null : club.archivedBy().name(),
+            club.archiveReason(), null);
     }
 
     private static String url(Map<UUID, MediaView> media, UUID id) {

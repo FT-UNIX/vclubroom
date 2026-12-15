@@ -28,6 +28,11 @@ pub struct SpaceAccess {
     pub can_moderate: bool,
     /// Administrators, the club's owners and `SPACE_MANAGE` see what was archived (E47-S03).
     pub sees_archived: bool,
+    /// The read rule lets them in (or `SPACE_ACCESS_ALL`), archived or not (Java's `passesReadRule`).
+    pub passes_read_rule: bool,
+    /// #1119: the club is public, or they're a member or an administrator. When it isn't, the space doesn't exist for
+    /// them: [`access`] and [`channel`] answer None, so a hidden club's space can't be told from a missing one.
+    pub shown: bool,
 }
 
 /// A channel's kind (Java's `ChannelType`).
@@ -95,6 +100,7 @@ pub async fn channel(
     else {
         return Ok(None);
     };
+    // a hidden club's channel is no channel (access answers None for its space)
     let Some(space) = access(conn, row.space_id, actor).await? else {
         return Ok(None);
     };
@@ -117,8 +123,8 @@ fn narrowed(channel: Uuid, kind: String, archived: bool, space: &SpaceAccess) ->
     }
 }
 
-/// The access of each of these channels, with one evaluation of their spaces; a channel that doesn't exist is left
-/// out.
+/// The access of each of these channels, with one evaluation of their spaces; a channel that doesn't exist, or whose
+/// club hides it from them (#1119), is left out.
 ///
 /// # Errors
 /// The database's.
@@ -141,7 +147,10 @@ pub async fn channels(
     let access = evaluate_all(conn, &spaces, actor).await?;
     Ok(rows
         .into_iter()
-        .filter_map(|r| access.get(&r.space_id).map(|space| (r.id, narrowed(r.id, r.kind, r.archived, space))))
+        .filter_map(|r| {
+            let space = access.get(&r.space_id).filter(|a| a.shown)?; // a hidden club's channel is left out too
+            Some((r.id, narrowed(r.id, r.kind, r.archived, space)))
+        })
         .collect())
 }
 
@@ -173,6 +182,8 @@ pub async fn readable_channels(
 struct Held {
     member: bool,
     owner: bool,
+    /// #1142: blocked from the club, so nothing there is writable to them, whatever the space's rule.
+    blocked: bool,
     permissions: HashSet<String>,
 }
 
@@ -194,15 +205,18 @@ struct Space {
     write: (String, Vec<Uuid>),
     archived: bool,
     club_active: bool,
+    /// Active or archived: its existence isn't a secret (#1119).
+    club_public: bool,
     current_era: i32,
 }
 
-/// The access of one space; None when there's no such space (Java's `SPACE_NOT_FOUND`).
+/// The access of one space; None when there's no such space, or none for them: a club that isn't public hides its
+/// spaces from anyone but its members and administrators (#1119; Java's `SPACE_NOT_FOUND` either way).
 ///
 /// # Errors
 /// The database's.
 pub async fn access(conn: &mut PgConnection, space: Uuid, actor: Actor) -> Result<Option<SpaceAccess>, sqlx::Error> {
-    Ok(evaluate_all(conn, &[space], actor).await?.remove(&space))
+    Ok(evaluate_all(conn, &[space], actor).await?.remove(&space).filter(|a| a.shown))
 }
 
 /// Of these spaces, those this person can read (Java's `filterReadableSpaces`). Unknown ids are left out.
@@ -211,6 +225,18 @@ pub async fn access(conn: &mut PgConnection, space: Uuid, actor: Actor) -> Resul
 /// The database's.
 pub async fn readable(conn: &mut PgConnection, spaces: &[Uuid], actor: Actor) -> Result<HashSet<Uuid>, sqlx::Error> {
     Ok(evaluate_all(conn, spaces, actor).await?.into_values().filter(|a| a.can_read).map(|a| a.space).collect())
+}
+
+/// Each of these spaces' access, by id (unknown ids are left out).
+///
+/// # Errors
+/// The database's.
+pub async fn evaluate_many(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+    actor: Actor,
+) -> Result<HashMap<Uuid, SpaceAccess>, sqlx::Error> {
+    evaluate_all(conn, ids, actor).await
 }
 
 async fn evaluate_all(
@@ -223,7 +249,8 @@ async fn evaluate_all(
     }
     let spaces: Vec<Space> = sqlx::query!(
         r#"SELECT s.id, s.club_id, s.read_level, s.read_group_ids, s.write_level, s.write_group_ids,
-                  s.archived_at IS NOT NULL AS "archived!", c.status = 'ACTIVE' AS "club_active!", c.current_era
+                  s.archived_at IS NOT NULL AS "archived!", c.status = 'ACTIVE' AS "club_active!", c.current_era,
+                  c.status IN ('ACTIVE', 'ARCHIVED') AS "club_public!"
            FROM space.spaces s JOIN club.clubs c ON c.id = s.club_id
            WHERE s.id = ANY($1)"#,
         ids
@@ -238,6 +265,7 @@ async fn evaluate_all(
         write: (r.write_level, r.write_group_ids),
         archived: r.archived,
         club_active: r.club_active,
+        club_public: r.club_public,
         current_era: r.current_era,
     })
     .collect();
@@ -268,11 +296,14 @@ fn evaluate(space: &Space, actor: Actor, held: &Held, groups: &HashSet<Uuid>) ->
         "GROUPS" => held.member && rule.groups.iter().any(|g| groups.contains(g)),
         _ => false,
     };
+    // #1119's rule for every space (the code review's 1.5.0 Must): a club that isn't public (waiting, rejected, hidden)
+    // is known only to its members and administrators; to anyone else its spaces read as no such space, PUBLIC or not
+    let shown = actor.admin || space.club_public || held.member;
     let bypass = held.has(actor, "SPACE_ACCESS_ALL");
     let sees_archived = actor.admin || held.owner || held.has(actor, "SPACE_MANAGE");
-    let can_read =
-        (bypass || passes(Rule { level: &space.read.0, groups: &space.read.1 })) && (!space.archived || sees_archived);
-    let writable = space.club_active && !space.archived;
+    let passes_read_rule = shown && (bypass || passes(Rule { level: &space.read.0, groups: &space.read.1 }));
+    let can_read = passes_read_rule && (!space.archived || sees_archived);
+    let writable = space.club_active && !space.archived && !held.blocked;
     let can_write =
         writable && (bypass || (can_read && passes(Rule { level: &space.write.0, groups: &space.write.1 })));
     let can_moderate = writable && can_read && held.has(actor, "CONTENT_MODERATE");
@@ -284,6 +315,8 @@ fn evaluate(space: &Space, actor: Actor, held: &Held, groups: &HashSet<Uuid>) ->
         can_write,
         can_moderate,
         sees_archived,
+        passes_read_rule,
+        shown,
     }
 }
 
@@ -301,9 +334,19 @@ async fn held(conn: &mut PgConnection, user: Uuid, clubs: &[Uuid]) -> Result<Has
         user,
         clubs
     )
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     let mut held: HashMap<Uuid, Held> = HashMap::new();
+    let blocked = sqlx::query_scalar!(
+        "SELECT club_id FROM membership.club_blocks WHERE user_id = $1 AND club_id = ANY($2)",
+        user,
+        clubs
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for club in blocked {
+        held.entry(club).or_default().blocked = true;
+    }
     for r in rows {
         let h = held.entry(r.club_id).or_default();
         h.member = true;
@@ -340,6 +383,7 @@ mod tests {
             write: ("CLUB_MEMBERS".to_owned(), vec![]),
             archived,
             club_active: true,
+            club_public: true,
             current_era: 1,
         }
     }
@@ -349,7 +393,45 @@ mod tests {
     }
 
     fn member(permissions: &[&str]) -> Held {
-        Held { member: true, owner: false, permissions: permissions.iter().map(|p| (*p).to_owned()).collect() }
+        Held {
+            member: true,
+            owner: false,
+            blocked: false,
+            permissions: permissions.iter().map(|p| (*p).to_owned()).collect(),
+        }
+    }
+
+    /// #1142 (#493): someone blocked from the club still reads its public spaces, but writes nowhere in it.
+    #[test]
+    fn a_club_block_leaves_public_spaces_readable_and_nothing_writable() {
+        let none = HashSet::new();
+        let mut open = space("PUBLIC", vec![], false);
+        open.write = ("PUBLIC".to_owned(), vec![]);
+        let blocked = Held { blocked: true, ..Held::default() };
+        assert!(evaluate(&open, person(false), &Held::default(), &none).can_write, "public write: anyone logged in");
+        let seen = evaluate(&open, person(false), &blocked, &none);
+        assert!(seen.can_read && !seen.can_write, "blocked: reads, can't write");
+    }
+
+    /// #1119's rule for every space (the code review's 1.5.0 Must): a club waiting for approval, rejected or hidden is
+    /// known only to its members and administrators: its PUBLIC spaces are no one else's to read.
+    #[test]
+    fn a_club_that_isnt_public_keeps_even_its_public_spaces_to_members() {
+        let none = HashSet::new();
+        let mut waiting = space("PUBLIC", vec![], false);
+        waiting.club_active = false;
+        waiting.club_public = false;
+        let outsider = evaluate(&waiting, person(false), &Held::default(), &none);
+        assert!(!outsider.can_read && !outsider.passes_read_rule && !outsider.can_write, "{outsider:?}");
+        assert!(!outsider.shown, "to an outsider it doesn't exist: access() answers None");
+        assert!(evaluate(&waiting, person(false), &member(&[]), &none).shown);
+        assert!(evaluate(&waiting, person(false), &member(&[]), &none).can_read, "its members read it");
+        assert!(evaluate(&waiting, person(true), &Held::default(), &none).can_read, "administrators do");
+        // an archived club is public: anyone reads its PUBLIC spaces
+        let mut archived = space("PUBLIC", vec![], false);
+        archived.club_active = false;
+        assert!(evaluate(&archived, person(false), &Held::default(), &none).can_read);
+        assert!(evaluate(&archived, person(false), &Held::default(), &none).shown);
     }
 
     #[test]
@@ -379,7 +461,7 @@ mod tests {
         let archived = space("PUBLIC", vec![], true);
         assert!(!evaluate(&archived, person(false), &member(&[]), &none).can_read);
         assert!(evaluate(&archived, person(false), &member(&["SPACE_MANAGE"]), &none).can_read);
-        let owner = Held { member: true, owner: true, permissions: HashSet::new() };
+        let owner = Held { member: true, owner: true, ..Held::default() };
         let seen = evaluate(&archived, person(false), &owner, &none);
         assert!(seen.can_read && !seen.can_write && !seen.can_moderate, "archived: read-only");
         assert!(evaluate(&archived, person(true), &Held::default(), &none).can_read);

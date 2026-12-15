@@ -88,6 +88,14 @@ public class ChatService {
         return assembler.toView(message, actor.userId());
     }
 
+    /** #1522 (NIT): the message my send with this nonce made, for the send that lost a race to it. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<ChatMessageView> sent(Actor actor, UUID channelId, UUID clientNonce) {
+        spaceAccess.forChannel(channelId, actor).requireType(ChannelType.CHAT).requireRead();
+        return messages.findByChannelIdAndAuthorIdAndClientNonce(channelId, actor.userId(), clientNonce)
+            .map(m -> assembler.toView(m, actor.userId()));
+    }
+
     /** E40-S01: who's typing in a chat channel, for its followers. The author's own message ends it on their screens. */
     public record TypingView(UUID channelId, pt.vclubroom.identity.api.UserSummary user) { }
 
@@ -203,7 +211,7 @@ public class ChatService {
 
     private ChatMessage load(long messageId) {
         return messages.findById(messageId)
-            .orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "Message not found"));
+            .orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "This message isn't available."));
     }
 
     private static void requireCurrentEra(ChannelAccess access, ChatMessage message) {

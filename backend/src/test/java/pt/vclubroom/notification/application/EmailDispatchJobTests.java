@@ -35,8 +35,7 @@ import pt.vclubroom.space.api.SpaceAudience;
 /** The email outbox on its own (E12-S03): what is sent, retried with backoff (R-27), or given up. The sender is mocked. */
 @ApplicationModuleTest
 @Import(TestcontainersConfiguration.class)
-@TestPropertySource(properties = {"app.mail.poll-interval=PT1H", "app.public-url=https://clubroom.test/",   // the test runs the job itself
-    "app.mail.support-from=Clubroom Support <support@clubroom.test>"})
+@TestPropertySource(properties = {"app.mail.poll-interval=PT1H", "app.public-url=https://clubroom.test/"})   // the test runs the job itself
 class EmailDispatchJobTests {
 
     @MockitoBean
@@ -127,41 +126,69 @@ class EmailDispatchJobTests {
         assertThat(row(inAppOnly).get("email_sent_at")).isNull();
     }
 
+    /** #1363 (AC-15): the 42 app notice reads as an admin's email, as the Rust mail role writes it. */
     @Test
-    void supportEmailsComeFromTheSupportAddressAndSaySo() {
-        notification("ada@example.test", true, "SUPPORT_TICKET_REPLIED", "T-17: the team answered “Login”", "Which browser?", "/support/17");
+    void theFortyTwoAppNoticeReadsAsAnAdminsEmail() {
+        notification("admin@example.test", true, "FORTY_TWO_APP_REJECTED", "42 is refusing Clubroom's app",
+            "Since 10:05, nobody can log in with 42.", "/admin/settings#forty-two-app");
 
         job.sendPendingEmails();
 
-        verify(emailSender).send(new OutgoingEmail("ada@example.test", "[Clubroom Support] T-17: the team answered “Login”", """
-            Clubroom Support
-            ================
+        verify(emailSender).send(new OutgoingEmail("admin@example.test", "[Clubroom] 42 is refusing Clubroom's app", """
+            Since 10:05, nobody can log in with 42.
 
+            Logging in with a password still works for people who set one.
+
+            Check the 42 app: https://clubroom.test/admin/settings#forty-two-app
+
+            --
+            You get this because you're a Clubroom admin.
+            """));
+    }
+
+    @Test
+    void aRequestsEmailComesFromClubroomWithItsTitleAsTheSubject() {     // HR-8 (#598 F2, UXM-142, HS-4b)
+        notification("ada@example.test", true, "SUPPORT_TICKET_REPLIED", "The Clubroom team answered your request T-17", "Which browser?", "/support/17");
+
+        job.sendPendingEmails();
+
+        verify(emailSender).send(new OutgoingEmail("ada@example.test", "[Clubroom] The team answered your request T-17", """
             Which browser?
 
-            Your request: https://clubroom.test/support/17
+            See the request: https://clubroom.test/support/17
 
             --
             Replies to this email aren't read. Answer on the request page: https://clubroom.test/support/17
             Choose which emails you get: https://clubroom.test/settings/notifications
-            """, "Clubroom Support <support@clubroom.test>"));
+            """));
+    }
+
+    /** AO-5: every request's subject says Clubroom once. */
+    @Test
+    void requestSubjectsSayClubroomOnce() {
+        notification("cy@example.test", true, "SUPPORT_TICKET_RECEIVED", "We got your request T-19", null, null);
+        notification("di@example.test", true, "SUPPORT_TICKET_CLOSED", "Request T-20 is closed", null, null);
+
+        job.sendPendingEmails();
+
+        verify(emailSender).send(argThat(e -> e != null && e.to().equals("cy@example.test")
+            && e.subject().equals("[Clubroom] We got your request T-19") && e.from() == null));
+        verify(emailSender).send(argThat(e -> e != null && e.to().equals("di@example.test")
+            && e.subject().equals("[Clubroom] Request T-20 is closed")));
     }
 
     /** #1352: with no request to link, the footer says where to reach us instead. */
     @Test
     void aSupportEmailWithoutALinkSaysWhereToReachUs() {
-        notification("bob@example.test", true, "SUPPORT_TICKET_UPDATED", "T-18: updated", null, null);
+        notification("bob@example.test", true, "SUPPORT_TICKET_UPDATED", "We need your answer on request T-18", null, null);
 
         job.sendPendingEmails();
 
-        verify(emailSender).send(new OutgoingEmail("bob@example.test", "[Clubroom Support] T-18: updated", """
-            Clubroom Support
-            ================
-
+        verify(emailSender).send(new OutgoingEmail("bob@example.test", "[Clubroom] We need your answer on request T-18", """
             --
             Replies to this email aren't read. To reach us, use Help & feedback in Clubroom.
             Choose which emails you get: https://clubroom.test/settings/notifications
-            """, "Clubroom Support <support@clubroom.test>"));
+            """));
     }
 
     @Test

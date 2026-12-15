@@ -9,6 +9,8 @@ import { cn } from "@/shared/lib/utils";
 import { useClubSpaces } from "./api";
 import { ChannelIcon } from "./ChannelIcon";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import type { ReactNode } from "react";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 const channelClass = ({ isActive }: { isActive: boolean }) => cn(
   "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-muted",
@@ -35,14 +37,20 @@ function LiveUnread({ channelId, type, clubId }: { channelId: string; type?: str
   return null;
 }
 
-/** The club's readable spaces and their channels (08-frontend §9.2); 🔒 marks spaces that are not public. */
-export function SpaceSidebar({ clubId, clubSlug }: { clubId: string; clubSlug: string }) {
-  const { data: spaces, isError, refetch, isRefetching } = useClubSpaces(clubId);
+/**
+ * The club's readable spaces and their channels (08-frontend §9.2); 🔒 marks spaces that are not public. VC-1: a
+ * skeleton while they load, and `empty` (the caller's words) when none is readable, never a blank.
+ */
+export function SpaceSidebar({ clubId, clubSlug, empty = null }: { clubId: string; clubSlug: string; empty?: ReactNode }) {
+  const { data: spaces, isPending, isError, refetch, isRefetching } = useClubSpaces(clubId);
   const { data: forumUnread } = useForumUnread(clubId);
   const { data: chatUnread } = useChatUnread(clubId);
   const unread = new Map([...(forumUnread ?? []), ...(chatUnread ?? [])].map((c) => [c.channelId, c.unread ?? 0]));
   if (isError && !spaces) return <ErrorState compact what="the channels" onRetry={refetch} retrying={isRefetching} />;
-  if (!spaces?.length) return null;
+  if (isPending) {
+    return <div aria-busy="true" className="mt-4 space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-7" />)}</div>;
+  }
+  if (!spaces?.length) return <>{empty}</>;
   return (
     <nav aria-label="Spaces" className="mt-4 space-y-4">
       {spaces.map((space) => (
@@ -63,7 +71,7 @@ export function SpaceSidebar({ clubId, clubSlug }: { clubId: string; clubSlug: s
                   {({ isActive }) => (
                     <>
                       <ChannelIcon type={channel.type} />
-                      <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+                      <span className="min-w-0 flex-1 line-clamp-2 break-words">{channel.name}</span>
                       {!isActive && <UnreadBadge count={unread.get(channel.id) ?? 0} />}
                       {!isActive && channel.id && <LiveUnread channelId={channel.id} type={channel.type} clubId={clubId} />}
                     </>

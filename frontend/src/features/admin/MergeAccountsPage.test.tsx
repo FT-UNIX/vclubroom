@@ -67,10 +67,13 @@ describe("MergeAccountsPage", () => {
     expect(screen.getByText(/can't be undone/)).toBeTruthy();
 
     const merge = screen.getByRole("button", { name: "Merge @alopes into @ana" });
-    expect(merge.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(merge);                                                 // #1702: what's missing, at its field
+    expect(screen.getByText("Fill this in.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reason (only admins see it)"), { target: { value: "T-12" } });
     fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: "alopes" } });
-    expect(merge.hasAttribute("disabled")).toBe(true);                       // the other account's name doesn't do
+    fireEvent.click(merge);                                                 // the other account's name doesn't do
+    expect(screen.getByText("Type @ana to confirm.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalledWith("/api/admin/users/{userId}/merge", expect.anything());
     fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: "ana" } });
     fireEvent.click(merge);
 
@@ -79,13 +82,35 @@ describe("MergeAccountsPage", () => {
     expect(await screen.findByText("People list")).toBeTruthy();
   });
 
-  it("says why a merge isn't possible and offers no button", async () => {
+  it("wraps two long, similar accounts in full, never cutting them (AP-1)", async () => {
+    const longKeep = side("u-keep", "ana.silva.from.the.lisbon.campus", { email: "ana.silva.from.the.lisbon.campus@student.42lisboa.com" });
+    const longDup = side("u-dup", "ana.silva.from.the.lisbon.campus2", { email: "ana.silva.from.the.lisbon.campus2@student.42lisboa.com" });
+    renderPage(() => ({ keep: longKeep, mergeIn: longDup, moves: [], blockers: [] }));
+    await pick();
+    for (const text of ["ANA.SILVA.FROM.THE.LISBON.CAMPUS", "ANA.SILVA.FROM.THE.LISBON.CAMPUS2",
+      "ana.silva.from.the.lisbon.campus@student.42lisboa.com", "ana.silva.from.the.lisbon.campus2@student.42lisboa.com"]) {
+      const element = await screen.findByText(text);
+      expect(element.className).not.toMatch(/\btruncate\b/);
+      expect(element.className).toContain("wrap-anywhere");
+    }
+  });
+
+  it("says before any press what's in the way; Merge stays enabled and points at it, sending nothing (AJ-2)", async () => {
     renderPage((mergeIn) => mergeIn === "u-keep"
       ? { keep, mergeIn: keep, moves: [], blockers: ["SAME_ACCOUNT"] }
-      : { keep, mergeIn: dup, moves: [], blockers: ["DIFFERENT_42"] });
+      : { keep, mergeIn: dup, moves: [], blockers: ["DIFFERENT_42", "MERGE_INTO_ADMIN"] });
     await pick();
 
-    expect((await screen.findByRole("alert")).textContent).toContain("probably different people");
-    expect(screen.queryByRole("button", { name: /Merge @/ })).toBeNull();
+    expect(await screen.findByText("This merge can't happen:")).toBeTruthy();
+    expect(screen.getByText(/probably different people/)).toBeTruthy();
+    expect(screen.getByText("Login methods can't move into an admin account. Close the duplicate account instead.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();                                         // not yet: nothing was pressed
+    const mergeButton = screen.getByRole("button", { name: /Merge @/ }) as HTMLButtonElement;
+    expect(mergeButton.disabled).toBe(false);
+    fireEvent.click(mergeButton);
+    const box = await screen.findByRole("alert");
+    expect(box.textContent).toContain("This merge can't happen:");
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect(api.POST).not.toHaveBeenCalled();
   });
 });

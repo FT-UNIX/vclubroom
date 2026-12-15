@@ -1,6 +1,7 @@
 import { GroupPicker, useGroupNames } from "@/features/groups";
 import type { AccessLevel, Rule } from "./api";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { isolate } from "@/shared/lib/bidi";
 
 const LEVELS: { level: AccessLevel; label: string }[] = [
   { level: "PUBLIC", label: "Everyone" },
@@ -16,7 +17,7 @@ export function effectiveWrite(read: Rule, write: Rule): Rule {
 function who(rule: Rule, groupNames: Map<string, string>): string {
   if (rule.level === "PUBLIC") return "Everyone";
   if (rule.level === "CLUB_MEMBERS") return "Club members";
-  const names = (rule.groupIds ?? []).map((id) => groupNames.get(id) ?? "a deleted group");
+  const names = (rule.groupIds ?? []).map((id) => isolate(groupNames.get(id) ?? "a deleted group"));   // PT-8: each name whole
   return names.length ? names.join(", ") : "Nobody";
 }
 
@@ -58,7 +59,7 @@ function RuleField({ legend, name, clubId, rule, onChange }: {
   onChange: (rule: Rule) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-rule={name}>
       <RadioFieldset legend={legend} name={name} groupClassName="flex flex-wrap gap-x-4 gap-y-0" value={rule.level}
                      onValueChange={(next) => { const level = next as typeof LEVELS[number]["level"]; onChange({ level, groupIds: level === "GROUPS" ? rule.groupIds ?? [] : [] }); }}>
         {LEVELS.map(({ level, label }) => <RadioOption key={level} value={level} label={label} />)}

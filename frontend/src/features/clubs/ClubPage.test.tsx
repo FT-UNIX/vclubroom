@@ -140,7 +140,7 @@ describe("club page", () => {
     expect(screen.getByText("Same as the Chess Society")).toBeTruthy();
   });
 
-  it("shows an archived club read-only: banner, no join button, no settings", async () => {
+  it("shows an archived club read-only: banner, no join button, no settings; its member can still leave (CM2-7)", async () => {
     backend({
       ...chess, status: "ARCHIVED", reviewNote: "Inactive for a year.",
       eras: [{ number: 1, startedAt: "2026-10-18T10:00:00Z", startReason: "APPROVED", endedAt: "2026-10-19T10:00:00Z", endReason: "Inactive for a year." }],
@@ -149,18 +149,20 @@ describe("club page", () => {
 
     expect(await screen.findByText("This club is archived since 19 Oct 2026")).toBeTruthy();
     expect(screen.getByText("Inactive for a year.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Request a revival" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ask to revive…" })).toBeTruthy();   // P648-1: loads into the notice
     expect(screen.getByText("Archived")).toBeTruthy();
     expect(await within(screen.getByRole("navigation", { name: "Club" })).findByRole("link", { name: "Goals" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Club settings" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Member|Join/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Join/ })).toBeNull();
+    expect(await screen.findByRole("button", { name: /Member/ })).toBeTruthy();            // #1206: the menu with Leave club stays
   });
 
   it("says when a club does not exist", async () => {
     backend(new ApiError(404, { status: 404, code: "CLUB_NOT_FOUND" }));
     renderClubPage();
 
-    expect(await screen.findByText("Club not found")).toBeTruthy();
+    expect(await screen.findByText("This page isn't available.")).toBeTruthy();       // UXW-69: the one page
+    expect(document.body.textContent).not.toMatch(/does not exist|waiting for approval/);   // AP-1: nothing shows through
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
   });
 });

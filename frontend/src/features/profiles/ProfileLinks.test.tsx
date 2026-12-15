@@ -107,7 +107,7 @@ describe("profile links (E42-S03)", () => {
   it("removes at once with Undo, adds a link, and switches how links show", async () => {
     renderEditor();
     fireEvent.click(await screen.findByRole("button", { name: "Remove GitHub" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Removed GitHub.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("GitHub removed.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
     expect(vi.mocked(api.PUT).mock.calls[0]![1]).toMatchObject({ body: { links: [{ url: "https://www.ana.dev/blog" }] } });
 
     fireEvent.click(screen.getByRole("button", { name: /Add link/ }));
@@ -116,8 +116,9 @@ describe("profile links (E42-S03)", () => {
     await waitFor(() => expect(vi.mocked(api.PUT).mock.calls[1]![1]).toMatchObject({ body: { links: [{ url: "https://www.ana.dev/blog" }, { url: "https://ana.social/@ana" }] } }));
     await waitFor(() => expect(screen.getByRole("button", { name: /Add link/ })).toBe(document.activeElement));   // back where they were
 
-    fireEvent.click(screen.getByRole("button", { name: "Icons only" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Icons only" }));
     await waitFor(() => expect(vi.mocked(api.PUT).mock.calls[2]![1]).toMatchObject({ body: { linkStyle: "ICONS" } }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();                                       // SM-2
     expect(within(screen.getByRole("group", { name: "Preview" })).getByRole("link", { name: "ana.dev" })).toBeTruthy();
   });
 });

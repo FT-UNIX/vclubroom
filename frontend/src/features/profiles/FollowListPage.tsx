@@ -15,12 +15,17 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { PersonRow } from "@/shared/ui/PersonRow";
 import { EmptyState } from "@/shared/ui/EmptyState";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useProfile } from "./api";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { toastError } from "@/shared/ui/toastError";
+import { holdSend } from "@/shared/lib/heldSends";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { isolate } from "@/shared/lib/bidi";
 
 const PAGE = 30;
 
@@ -30,15 +35,21 @@ const PAGE = 30;
 export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   const { login = "" } = useParams();
   const { data: me } = useMe();
-  const { data: profile, isPending: loadingProfile, error: profileError } = useProfile(login);
+  const profileQuery = useProfile(login);
+  const { data: profile, isPending: loadingProfile, error: profileError } = profileQuery;
   const person = profile?.person;
   if (loadingProfile) return <Skeleton className="h-48" />;
+  // EO-28: a failure that isn't a 404 never reads as "Nobody by that name"
+  const failed = profileError instanceof ApiError && profileError.status === 404 ? null : failedLoad(profileQuery, "this profile");
+  if (failed) return failed;
   if (profileError instanceof ApiError && profileError.status === 404 || !person?.id) {
-    return <NotFoundState pageTitle="Nobody by that name" icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
+    // #1111 (NX-3, PF-1): as the profile itself says it, never confirming a login exists
+    return <NotFoundState pageTitle={PAGE_TITLES.profileUnavailable} icon={UserRoundXIcon} title="This profile isn't available."
+                          action={<Link to="/people" className="text-link text-sm underline underline-offset-4">← People</Link>} />;
   }
   const name = person.displayName ?? person.login ?? "";
   const tab = (to: string, label: string) => (
-    <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11",
+    <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring pointer-coarse:min-h-11",
       isActive ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
   );
   return (
@@ -46,7 +57,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
       <header className="flex items-center gap-3">
         <ClubAvatar name={name} url={person.avatarUrl} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-bold">{name}</h1>
+          <h1 className="line-clamp-2 break-words text-lg font-bold">{name}</h1>
           <Link to={`/u/${person.login}`} className="text-link text-sm underline underline-offset-4">Back to profile</Link>
         </div>
       </header>
@@ -84,7 +95,8 @@ export function FollowList({ person, kind, isMine, me }: {
       pending.current.clear();
     };
     window.addEventListener("pagehide", flush);
-    return () => { window.removeEventListener("pagehide", flush); flush(); };
+    const release = holdSend(() => pending.current.clear());         // #1398: another person now: none of these go
+    return () => { window.removeEventListener("pagehide", flush); release(); flush(); };
   }, []);
 
   const name = person.displayName ?? person.login ?? "";
@@ -97,7 +109,7 @@ export function FollowList({ person, kind, isMine, me }: {
     const id = entry.person?.id ?? "";
     pending.current.add(id);
     setRemoved((r) => new Set(r).add(id));
-    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toast.error(e.message); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
+    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toastError(e, `remove ${isolate(entry.person?.displayName || "them")} from your followers`); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
     toast("Removed. They can follow you again; block them to stop that.", {
       duration: UNDO_MS,
       action: { label: "Undo", onClick: () => { pending.current.delete(id); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } },
@@ -107,7 +119,7 @@ export function FollowList({ person, kind, isMine, me }: {
   }
 
   if (hidden) {
-    return <EmptyState icon={LockIcon} title={`${name} keeps this list private.`}
+    return <EmptyState icon={LockIcon} title={`${isolate(name)} keeps this list private.`}
                        description={<Link to={`/u/${person.login}`} className="text-link underline underline-offset-4">Back to profile</Link>} />;
   }
   if (list.isPending) return <Skeleton className="h-40" />;
@@ -139,12 +151,12 @@ export function FollowList({ person, kind, isMine, me }: {
 
 function emptyText(kind: "followers" | "following", mine: boolean, name: string, searching: boolean): string {
   if (searching) return "Nobody matches that.";
-  if (kind === "followers") return mine ? "No followers yet." : `${name} has no followers yet.`;
-  return mine ? "You're not following anyone yet." : `${name} isn't following anyone yet.`;
+  if (kind === "followers") return mine ? "No followers yet." : `${isolate(name)} has no followers yet.`;
+  return mine ? "You're not following anyone yet." : `${isolate(name)} isn't following anyone yet.`;
 }
 
 function emptyHint(kind: "followers" | "following"): string {
-  return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in Discover.";
+  return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in People › Find people.";
 }
 
 /** One person: the shared row with presence, label and "Follows you", Follow/Following (or "You"); my followers also get "…". */
@@ -152,15 +164,15 @@ function Row({ entry, me, presence, onRemove }: { entry: FollowEntry; me?: strin
   const p = entry.person ?? {};
   const name = p.displayName ?? p.login ?? "";
   return (
-    <PersonRow avatar={<PresenceAvatar name={name} url={p.avatarUrl} presence={presence} />} name={name} login={p.login ?? undefined}
+    <PersonRow avatar={<PresenceAvatar name={name} url={p.avatarUrl} presence={presence} withLine />} name={name} login={p.login ?? undefined}
                tags={<AccountLabel label={p.label} className="ml-0" />} hint={entry.followsMe && p.id !== me ? "Follows you" : undefined}
-               line={presenceLine(presence)}
+               line={presenceLine(presence)} actionsBelow        // PW-155 (#1074): the name keeps the row on phones
                actions={<>
                  {p.id === me ? <span className="min-w-28 text-center text-sm text-muted-foreground">You</span>
                    : p.id && <FollowButton userId={p.id} name={name} following={!!entry.followedByMe} />}
                  {onRemove && (
                    <DropdownMenu>
-                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${name}`} className="size-9 pointer-coarse:size-11" />}>
+                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${isolate(name)}`} className="size-9 pointer-coarse:size-11" />}>
                        <MoreHorizontalIcon aria-hidden="true" />
                      </DropdownMenuTrigger>
                      <DropdownMenuContent align="end">

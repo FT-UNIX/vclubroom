@@ -69,6 +69,31 @@ public class NotificationDispatcher {
     }
 
     /**
+     * #1080 (MO-14), as Rust's notify::withdrawn::unsaid: an Undo takes back the notice it undoes while its reader can't
+     * have seen it: a request not delivered yet leaves the outbox (first, so a delivery committing meanwhile is waited
+     * for and then found), and a stored notice with that exact key goes only while unread, its email neither sent nor
+     * being sent, and no push of it sent; its unsent pushes with it. None taken back: it may have been seen.
+     */
+    @Transactional
+    public int unsaid(String dedupKey) {
+        int queued = jdbc.update("""
+            delete from outbox.messages where kind = 'notify.requested' and delivered_at is null
+            and payload -> 'draft' ->> 'dedupKey' = ?""", dedupKey);
+        var unseen = jdbc.queryForList("""
+            select n.id from notification.notifications n
+            where n.dedup_key = ? and n.read_at is null and n.email_sent_at is null
+              and (n.email_claimed_until is null or n.email_claimed_until < now())
+              and not exists (select 1 from notification.push_deliveries d where d.notification_id = n.id and d.sent_at is not null)
+            for update""", java.util.UUID.class, dedupKey);
+        int gone = 0;
+        for (var id : unseen) {
+            jdbc.update("delete from notification.push_deliveries where notification_id = ?", id);
+            gone += jdbc.update("delete from notification.notifications where id = ?", id);
+        }
+        return queued + gone;
+    }
+
+    /**
      * Something someone did (actorId): nobody who blocked them hears of it (E25-S01; blocking is silent, so the actor
      * isn't told either).
      */
@@ -105,8 +130,7 @@ public class NotificationDispatcher {
         List<UUID> viewRecipients = new ArrayList<>();
         java.util.Set<UUID> busy = presence.busy(recipients);                 // E32-S06: Busy means no email meanwhile, but support and security
         preferences.effective(recipients, draft.type()).forEach((userId, preference) -> {
-            boolean held = !throughBusy && busy.contains(userId) && !draft.type().support()      // U-19: throughBusy;
-                && !draft.type().security() && !draft.type().locked();                             // security alerts get through
+            boolean held = !throughBusy && busy.contains(userId) && draft.type().heldByBusy();     // U-19, FC-3 (#1178)
             var p = held ? new PreferenceService.Effective(preference.inApp(), false) : preference;
             if (!p.inApp() && !p.email()) {
                 return;                                                   // this person muted the type

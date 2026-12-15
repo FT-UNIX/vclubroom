@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/api/admin/community/posts/{postId}/team-pin": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get?: never;
+        put: {
+            /** @description #1669: hand-written until the backend's snapshot. */
+            parameters: { query?: never; header?: never; path: { postId: string }; cookie?: never };
+            requestBody?: { content: { "application/json": { until?: string } } };
+            responses: { 200: { headers: { [name: string]: unknown }; content: { "application/json": { postId: string; pinnedUntil: string } & { replaced?: { postId: string; pinnedUntil: string } | null } } } };
+        };
+        post?: never;
+        delete: {
+            /** @description #1669: hand-written until the backend's snapshot. */
+            parameters: { query?: never; header?: never; path: { postId: string }; cookie?: never };
+            requestBody?: never;
+            responses: { 200: { headers: { [name: string]: unknown }; content: { "application/json": unknown } } };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community/team-pin": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get: {
+            /** @description #1669: hand-written until the backend's snapshot. */
+            parameters: { query?: never; header?: never; path?: never; cookie?: never };
+            requestBody?: never;
+            responses: { 200: { headers: { [name: string]: unknown }; content: { "application/json": ({ postId: string; pinnedUntil: string } & { author?: components["schemas"]["UserSummary"] | null; excerpt?: string | null }) | null } } };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/community-rules": {
         parameters: {
             query?: never;
@@ -132,6 +169,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/settings/forty-two-logins/reach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description How many people a switch to `mode` would email, before Save (#1178). Admin only. */
+        get: {
+            parameters: {
+                query: {
+                    mode: "SHOWN" | "HIDDEN";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": {
+                            /** Format: int32 */
+                            emails: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings/forty-two-logins": {
         parameters: {
             query?: never;
@@ -231,6 +309,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    // #1363: the Rust backend's login status (LG-3), typed by hand until #1340 generates it
+    "/api/public/login-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Whether Log in with 42 works right now (FD-3). */
+        get: operations["loginStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/welcome-seen": {
         parameters: {
             query?: never;
@@ -241,6 +337,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["welcomeSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/update-card/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissUpdateCard"];
         delete?: never;
         options?: never;
         head?: never;
@@ -273,6 +385,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["confirmPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/sign-in-link/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description R7E-3 (#1221): who an admin's sign-in link logs in as; uses nothing up. 404 SIGN_IN_LINK_INVALID. */
+        get: {
+            parameters: {
+                query: { token: string };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": { login?: string } };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/sign-in-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description R7E-3 (#1221): use the link (with XSRF); answers where to go next. 404 SIGN_IN_LINK_INVALID. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: { "application/json": { token: string } };
+            };
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": { next?: string } };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -459,6 +635,18 @@ export interface paths {
         get: operations["myCommunityModeration"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/posts/{postId}/restore": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get?: never;
+        put?: never;
+        /** #1080 (hand-written until the backend's snapshot) */
+        post: operations["restoreCommunityPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -834,6 +1022,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["SessionView"][] };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { sessionId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": unknown };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/sessions/log-out-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": { loggedOut: number } };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/confirm-identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: { "application/json": { password?: string; code?: string } };
+            };
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": unknown };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/status": {
         parameters: {
             query?: never;
@@ -1103,6 +1413,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/support/tickets/{number}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** #1201 (hand-written): reopens a Done request as Open with what's still wrong; once per request, 14 days */
+        post: operations["reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/support/tickets/{number}/messages": {
         parameters: {
             query?: never;
@@ -1131,6 +1458,23 @@ export interface paths {
         put?: never;
         /** @description Token scope: `clubs:write`. */
         post: operations["addChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/spaces/{spaceId}/access-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** #1146, hand-written until the backend's snapshot: how many members a narrower read rule would leave out */
+        get: operations["spaceAccessPreview"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1182,6 +1526,18 @@ export interface paths {
         put?: never;
         /** @description Token scope: `clubs:write`. */
         post: operations["reportHandled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/{reportId}/send-to-admins": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get?: never;
+        put?: never;
+        /** #1215 MO-1 (hand-written until the backend's snapshot): a club moderator hands the report to the platform admins */
+        post: operations["dismissReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1605,6 +1961,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archiveOwnClub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreOwnClub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/archive-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ownArchivePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/spaces": {
         parameters: {
             query?: never;
@@ -1973,6 +2377,68 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["assign_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/clubs/{clubId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description #1206 (CM2-7): reopen an archived club within 30 days, same owners and era. 422 CLUB_NOT_ARCHIVED, CLUB_RESTORE_TOO_LATE. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string };
+                cookie?: never;
+            };
+            requestBody: { content: { "application/json": { /** @description #1206: required, for the audit log */ reason: string } } };
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["ClubResponse"] };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/clubs/{clubId}/archive-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1206: what archiving ends or closes, as of now (admins only). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["ArchivePreview"] };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3338,6 +3804,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/goals/{goalId}/announce-finishes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["announceFinishesOn"];
+        post?: never;
+        delete: operations["announceFinishesOff"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{goalId}/finish/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["shareGoalFinish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/goals/{goalId}/join": {
         parameters: {
             query?: never;
@@ -3932,6 +4430,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/my-upcoming-rsvps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myUpcomingRsvps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/my-goal-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myGoalProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/members/me": {
         parameters: {
             query?: never;
@@ -4031,20 +4561,271 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/push/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["pushKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/push-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myPushDevices"];
+        put?: never;
+        post: operations["subscribePush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/push-subscriptions/{subscriptionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["unsubscribePush"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/push-subscriptions/{subscriptionId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testPush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/notification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myNotificationSettings"];
+        put: operations["saveNotificationSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1203 (PF-2): groups that want me back, newest first. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["ConversationInvite"][] };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/invites/{inviteId}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description #1203: join the group again. 409 GROUP_FULL, 403 GROUP_JOIN_NOT_ALLOWED. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { inviteId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["ConversationView"] };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/invites/{inviteId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description #1203: No thanks; whoever invited isn't told. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { inviteId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                204: {
+                    headers: { [name: string]: unknown };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/admin-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description FA-1: the first admin's name, email and own password, in one step. */
+        put: operations["adminSetup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/email/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Send the email confirmation link again. */
+        post: operations["sendEmailConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/email-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What the link would confirm, without using it (#1338). Hand-written until the backend's snapshot. */
+        get: operations["previewEmailConfirmation"];
+        put?: never;
+        /** @description Confirm an email address with the link's token. */
+        post: operations["confirmEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        LoginStatus: {
+            /** @enum {string} */
+            fortyTwo?: "working" | "refused" | "down";
+        };
         BlockedMember: {
             /** Format: uuid */
             userId?: string;
             login?: string;
             displayName?: string;
             avatarUrl?: string;
-            /** Format: uuid */
-            blockedBy?: string;
+            /** @description #1142 (hand-written until the backend's snapshot): who blocked them; null once they left the club */
+            blockedBy?: components["schemas"]["BlockedBy"] | null;
             /** Format: date-time */
             blockedAt?: string;
+            /** @description Why, as the blocker wrote it */
+            reason?: string | null;
+            /** @description False exactly where unblocking would be BLOCK_OUTRANKED */
+            canUnblock?: boolean;
+        };
+        BlockedBy: {
+            /** Format: uuid */
+            userId?: string;
+            name?: string;
+            role?: string;
+        };
+        ArchivePreview: {
+            members?: number;
+            futureEvents?: number;
+            runningGoals?: number;
+            pendingRequests?: number;
+            pendingInvitations?: number;
+            activeInviteLinks?: number;
+            /** @description #1206 (hand-written until the backend's snapshot): people going to the upcoming events */
+            peopleGoing?: number;
+            /** @description #1206 (hand-written until the backend's snapshot): the asking owner's co-owners, who are told */
+            coOwners?: components["schemas"]["UserSummary"][];
         };
         PublishRequest: {
             /** Format: int32 */
@@ -4155,6 +4936,8 @@ export interface components {
         PasswordChange: {
             currentPassword?: string;
             newPassword?: string;
+            /** @description #1188 SD-1 (hand-written until the backend's snapshot): on a first password, also log out other devices (absent means yes) */
+            logOutOtherDevices?: boolean;
         };
         ArchivedChannelNotice: {
             name?: string;
@@ -4195,23 +4978,30 @@ export interface components {
         };
         PreferenceRequest: {
             /** @enum {string} */
-            type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED";
+            type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED" | "EVENT_HOST_CHANGED" | "ADMIN_RIGHTS_CHANGED";
             inApp?: boolean;
             email?: boolean;
+            push?: boolean;
         };
         PreferenceView: {
             /** @enum {string} */
-            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED";
+            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED" | "EVENT_HOST_CHANGED" | "ADMIN_RIGHTS_CHANGED";
             inApp?: boolean;
             email?: boolean;
             defaultInApp?: boolean;
             defaultEmail?: boolean;
             /** @enum {string} */
-            group?: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "ACCOUNT";
+            group?: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "BADGES" | "MODERATION" | "ACCOUNT" | "ADMIN";
+            /** @description E46 (Rust): push for this type; false for the email-only ones */
+            push?: boolean;
+            defaultPush?: boolean;
+            /** @description false: email only, never pushed */
+            pushable?: boolean;
         };
         PreferenceGroupRequest: {
             inApp?: boolean;
             email?: boolean;
+            push?: boolean;
         };
         ActivitySharing: {
             shareWithFriends?: boolean;
@@ -4263,6 +5053,8 @@ export interface components {
             description?: string;
             location?: string;
             onlineUrl?: string;
+            /** #1119: whether there's a link; onlineUrl itself only for Going, the host and event managers. */
+            hasOnlineUrl?: boolean;
             /** Format: date-time */
             startsAt?: string;
             /** Format: date-time */
@@ -4329,6 +5121,17 @@ export interface components {
         Heartbeat: {
             active?: boolean;
         };
+        /** #1188 (SD-1): a signed-in browser of mine; this one first */
+        SessionView: {
+            id: string;
+            /** e.g. "Chrome on a Mac" */
+            device: string;
+            /** a rough place, or null (no address lookup yet) */
+            place: string | null;
+            /** Format: date-time */
+            lastActiveAt: string;
+            current: boolean;
+        };
         MyStatus: {
             /**
              * Format: date-time
@@ -4339,9 +5142,14 @@ export interface components {
              * @description U-18: only read on a change
              * @enum {string}
              */
-            duration?: "UNTIL_4AM" | "1H" | "4H" | "UNTIL_TURNED_OFF";
+            duration?: "UNTIL_4AM" | "1H" | "4H" | "TOMORROW_18" | "UNTIL_TURNED_OFF";
             /** @enum {string} */
             mode?: "AUTO" | "BUSY" | "INVISIBLE";
+            /**
+             * Format: date-time
+             * @description R10R-1 (#1208): when the current mode was turned on; Home's card for Busy with no end and long Invisible
+             */
+            modeSince?: string;
             text?: string;
             emoji?: string;
             /** Format: date-time */
@@ -4391,6 +5199,8 @@ export interface components {
             emoji?: string;
             /** Format: date-time */
             expiresAt?: string;
+            /** @description #1190 FC-10 (hand-written until the backend's snapshot): Busy's end, only for viewers allowed to see the status; null until turned off */
+            busyUntil?: string | null;
         };
         TopicView: {
             /** Format: uuid */
@@ -4426,6 +5236,21 @@ export interface components {
             /** Format: uuid */
             quoteOf?: string;
         };
+        /** #1080 (hand-written until the backend's snapshot) */
+        CommunityRemoval: {
+            reason?: string;
+            note?: string;
+        };
+        /** #1080 (hand-written until the backend's snapshot): purged once the 90 days are past; its text is gone */
+        CommunityRemovalView: {
+            /** @description null when the remover's account is gone */
+            removedBy?: components["schemas"]["UserSummary"] | null;
+            /** Format: date-time */
+            removedAt?: string;
+            reason?: string | null;
+            note?: string | null;
+            purged?: boolean;
+        };
         CommunityPostView: {
             /** Format: uuid */
             id?: string;
@@ -4453,6 +5278,8 @@ export interface components {
             /** Format: int64 */
             repostCount?: number;
             repostedByMe?: boolean;
+            /** @description #1080 MO-14 (hand-written until the backend's snapshot): for moderators and admins, who removed it and why */
+            removal?: components["schemas"]["CommunityRemovalView"] | null;
         };
         CommunityPage: {
             items?: components["schemas"]["CommunityPostView"][];
@@ -4477,6 +5304,8 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+            /** @description #1603 (hand-written until the backend's snapshot): "Clubroom setup" for the nil actor; null for people, looked up as before */
+            actorLabel?: string | null;
         };
         AuditPage: {
             items?: components["schemas"]["AuditEntry"][];
@@ -4490,6 +5319,8 @@ export interface components {
         };
         TrustRequest: {
             trusted?: boolean;
+            /** @description #496 (hand-written until the backend's snapshot): why, for the audit log; up to 500 characters */
+            reason?: string;
         };
         GoalItemView: {
             /** Format: uuid */
@@ -4539,6 +5370,12 @@ export interface components {
             challenge?: components["schemas"]["GoalChallenge"];
             leaderboard?: boolean;
             announceFinish?: boolean;
+            /** @description #1097 (CG-6, hand-typed from #457 until the snapshot): I chose to announce my finishes of this goal */
+            announceMyFinishes?: boolean;
+            /** @description GL-1 (#1391, hand-typed until #489's snapshot): the goal has ended before, so ending it again tells nobody */
+            endedBefore?: boolean;
+            /** @description GL-1 (#1391, hand-typed until #489's snapshot): the last day an ended goal can be reopened; null once it can't */
+            reopenUntil?: string | null;
         };
         GoalLeaderboardEntry: {
             /** Format: int32 */
@@ -4678,6 +5515,8 @@ export interface components {
             description: string;
             pageUrl?: string;
             userAgent?: string;
+            /** #1201: "Ask a new question" from a closed request: the new one says "Follows #214" (HR-7) */
+            follows?: number;
         };
         TicketView: {
             /** Format: int64 */
@@ -4694,6 +5533,12 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            /** #1201 (hand-written until the backend's snapshot): the team's latest answer isn't opened yet (HR-4) */
+            unread?: boolean;
+            /** #1201: when it closed (Done, Not planned, Same as), for Reopen's 14 days and the "Closed" fold */
+            closedAt?: string;
+            /** #1201: the reason the team wrote when it's Not planned (R6B-16) */
+            reason?: string;
         };
         ReplyRequest: {
             body: string;
@@ -4757,6 +5602,11 @@ export interface components {
             /** Format: date-time */
             editedAt?: string;
         };
+        /** @description #1393: what archiving a club does, for its owners' confirm; members leaves out the asker */
+        /** @description #1393: archive a club as its owner */
+        OwnArchiveRequest: {
+            reason?: string;
+        };
         UserSummary: {
             fortyTwoLogin?: string;
             /** @enum {string} */
@@ -4806,6 +5656,8 @@ export interface components {
         };
         TwoFactorCodeRequest: {
             code: string;
+            /** @description #1188 (hand-written until the backend's snapshot): the account's password, the proof with the code */
+            password?: string;
         };
         RecoveryCodes: {
             recoveryCodes?: string[];
@@ -4887,6 +5739,12 @@ export interface components {
         ConversationView: {
             /** Format: uuid */
             id?: string;
+            /** #1203: someone I blocked is still in this group (only I see it). */
+            hasBlockedParticipant?: boolean;
+            /** #1212: the other participants I may mention (minus anyone with a block with me, either way). */
+            mentionable?: string[];
+            /** #1203: people asked back who haven't answered yet. */
+            invited?: components["schemas"]["UserSummary"][];
             kind?: string;
             title?: string;
             people?: components["schemas"]["UserSummary"][];
@@ -4940,6 +5798,8 @@ export interface components {
         DirectMessageView: {
             /** Format: int64 */
             id?: number;
+            /** #1203: its author is someone I blocked. */
+            fromBlocked?: boolean;
             /** Format: uuid */
             conversationId?: string;
             author?: components["schemas"]["UserSummary"];
@@ -4966,6 +5826,8 @@ export interface components {
             author?: components["schemas"]["UserSummary"];
             body?: string;
             deleted?: boolean;
+            /** @description #1405: the reply answers a message from before I joined; author and body are then null. Hand-typed until the snapshot has it. */
+            beforeYouJoined?: boolean;
         };
         AddPersonRequest: {
             /** Format: uuid */
@@ -4985,6 +5847,8 @@ export interface components {
             description?: string;
             category: string;
             tags?: string[];
+            /** @enum {string} */
+            joinPolicy?: "OPEN" | "APPROVAL";
         };
         ClubEraResponse: {
             /** Format: int32 */
@@ -5000,6 +5864,17 @@ export interface components {
             slug?: string;
         };
         ClubResponse: {
+            /**
+             * Format: date-time
+             * @description #1393/#1206 (hand-typed until the snapshot): until when the club can be restored; null when it can't
+             */
+            restoreUntil?: string | null;
+            /** @description OA-2 (hand-typed until #1206's backend merges): whether its owners can still restore it, for everyone; absent on older servers */
+            restorable?: boolean;
+            /** @description #1393: who archived it; null unless archived */
+            archivedBy?: "OWNERS" | "ADMIN" | null;
+            /** @description #1393: the owners' optional reason (300 characters), shown in the archived banner */
+            archiveReason?: string | null;
             /** Hand-written until #888: a hidden club, whose pages are for its members only */
             hidden?: boolean;
             /** @description Admin lists only (E34-S06): the club has no active owner */
@@ -5024,6 +5899,11 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             eras?: components["schemas"]["ClubEraResponse"][];
+            /**
+             * Format: date-time
+             * @description #1206 (AD-1): until when this archived club can be restored, by its owners or admins; absent when it can't. Hand-typed until the snapshot has it.
+             */
+            restoreUntil?: string | null;
         };
         CreateSpaceRequest: {
             name: string;
@@ -5115,6 +5995,11 @@ export interface components {
             uses?: number;
             /** @enum {string} */
             state?: "ACTIVE" | "EXPIRED" | "USED_UP" | "REVOKED";
+            /**
+             * Format: date-time
+             * @description #1486 (hand-written until the backend's snapshot): when Clubroom turned the link off to be safe
+             */
+            turnedOffByClubroomAt?: string | null;
         };
         GroupRequest: {
             name?: string;
@@ -5128,6 +6013,8 @@ export interface components {
             description?: string;
             /** Format: int64 */
             memberCount?: number;
+            /** @description #1519 (hand-written until the backend's snapshot): false when the group opens spaces I can't see */
+            canEdit?: boolean;
         };
         ScheduleEventRequest: {
             /** Format: uuid */
@@ -5219,6 +6106,10 @@ export interface components {
         MeResponse: {
             passwordChangeRequired?: boolean;
             welcomePending?: boolean;
+            /** @enum {string} */
+            adminSetup?: "ACCOUNT" | "TWO_FACTOR" | null;
+            soleAdmin?: boolean;
+            emailConfirmed?: boolean;
             fortyTwoLogin?: string;
             /** Format: uuid */
             id?: string;
@@ -5229,6 +6120,13 @@ export interface components {
             provider?: string;
             admin?: boolean;
             twoFactorSetupRequired?: boolean;
+            /** @description #1236 RD-5 (hand-written until the backend's snapshot): an account from before the 1.5.0 cut that hasn't dismissed AN-3's card */
+            updateCardDue?: boolean;
+            /**
+             * Format: date-time
+             * @description AN-1 (#1236; hand-written until the backend's snapshot): when this carried-over login ends (U-219 A), else absent
+             */
+            sessionEndsAt?: string | null;
         };
         LoginRequest: {
             username: string;
@@ -5244,8 +6142,12 @@ export interface components {
             email?: string;
             temporaryPassword: string;
             admin?: boolean;
+            /** @description #1251: required with admin, for the audit log */
+            reason?: string;
         };
         AdminUserView: {
+            /** @description #1525 (hand-written until the backend's snapshot): the only active admin, who can't stop being one */
+            onlyAdmin?: boolean;
             handle?: string;
             /** @enum {string} */
             fortyTwoLoginVisibility?: "SHOWN" | "HIDDEN";
@@ -5271,9 +6173,13 @@ export interface components {
             /** Format: date-time */
             lastLoginAt?: string;
             twoFactorEnabled?: boolean;
+            /** @description #1251 (hand-written until the backend's snapshot): disabled while an admin, so Enable says their rights don't come back */
+            disabledAsAdmin?: boolean;
         };
         PasswordRequest: {
             temporaryPassword: string;
+            /** @description #496 (hand-written until the backend's snapshot): why, for the audit log; up to 500 characters */
+            reason?: string;
         };
         ReasonRequest: {
             reason: string;
@@ -5281,6 +6187,8 @@ export interface components {
         AssignOwnerRequest: {
             /** Format: uuid */
             userId: string;
+            /** @description #496 (hand-written until the backend's snapshot): why, for the audit log; up to 500 characters */
+            reason?: string;
         };
         CampusGroupView: {
             /** Format: uuid */
@@ -5366,6 +6274,8 @@ export interface components {
             owner?: boolean;
             shared?: boolean;
             avatarUrl?: string;
+            /** #1206: an archived club, listed on my own profile only. */
+            archived?: boolean;
         };
         UserProfile: {
             fortyTwoLogin?: string;
@@ -5404,8 +6314,16 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            /** #1201 (hand-written until the backend's snapshot): the team's latest answer isn't opened yet (HR-4) */
+            unread?: boolean;
+            /** #1201: when it closed (Done, Not planned, Same as), for Reopen's 14 days and the "Closed" fold */
+            closedAt?: string;
+            /** #1201: the reason the team wrote when it's Not planned (R6B-16) */
+            reason?: string;
             messages?: components["schemas"]["MessageView"][];
             canReply?: boolean;
+            /** #1201: closed as Done within 14 days and never reopened (HR-7) */
+            canReopen?: boolean;
             linkedWork?: components["schemas"]["LinkedWorkView"][];
         };
         ChannelView: {
@@ -5542,6 +6460,11 @@ export interface components {
         Changelog: {
             current?: string;
             releases?: components["schemas"]["Release"][];
+            /**
+             * Format: date-time
+             * @description SWW-4 (#1611; hand-written until the backend's snapshot): when carried-over logins end (cutover + 7 days), else null
+             */
+            sessionsEndAt?: string | null;
         };
         Release: {
             version?: string;
@@ -5571,8 +6494,10 @@ export interface components {
             description?: string;
             homepageUrl?: string;
             ownerName?: string;
+            ownerHandle?: string;
             scopes?: string[];
             granted?: string[];
+            returnHosts?: string[];
         };
         CursorPageNotificationView: {
             items?: components["schemas"]["NotificationView"][];
@@ -5582,7 +6507,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
             /** @enum {string} */
-            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED";
+            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED" | "EVENT_HOST_CHANGED" | "ADMIN_RIGHTS_CHANGED";
             title?: string;
             body?: string;
             link?: string;
@@ -5760,6 +6685,48 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             pictureUrl?: string | null;
+            /** @description #1079 CM2-5 (hand-written until the backend's snapshot): false when I can't read the space; excerpt, link, snapshot and details are then null */
+            readable?: boolean;
+            /** @description #1215 MO-1 (hand-written until the backend's snapshot) */
+            sentToAdmins?: boolean;
+        };
+        /** @description #985 (Rust): my upcoming answers in a club, soonest first: how many, and the first few */
+        MyUpcomingRsvps: {
+            /** Format: int64 */
+            count: number;
+            first: {
+                /** Format: uuid */
+                eventId: string;
+                title: string;
+                /** Format: date-time */
+                startsAt: string;
+                status: string;
+                /** @description #985: I host this event */
+                hosting?: boolean;
+            }[];
+            /**
+             * Format: int64
+             * @description #985 (LC-1): the club's upcoming events I host, answered or not
+             */
+            hostedCount?: number;
+            hosted?: {
+                /** Format: uuid */
+                eventId: string;
+                title: string;
+                /** Format: date-time */
+                startsAt: string;
+                hosting: boolean;
+            }[];
+        };
+        /** @description #985 (Rust): the club's goals I have progress on: how many, and the first few */
+        MyGoalProgress: {
+            /** Format: int64 */
+            count: number;
+            first: {
+                /** Format: uuid */
+                goalId: string;
+                title: string;
+            }[];
         };
         MembershipView: {
             member?: boolean;
@@ -5768,6 +6735,10 @@ export interface components {
             permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE" | "GOALS_MANAGE" | "EMOJI_MANAGE")[];
             pendingRequest?: components["schemas"]["PendingRequest"];
             pendingInvitation?: components["schemas"]["PendingInvitation"];
+            /** @description #1519 (hand-written until the backend's snapshot): removed for moderation: joining an open club asks instead */
+            mustAsk?: boolean;
+            /** @description #1142: they can't join, ask or use an invite link here */
+            blocked?: boolean;
         };
         PendingInvitation: {
             /** Format: uuid */
@@ -5794,6 +6765,10 @@ export interface components {
             roles?: components["schemas"]["RoleView"][];
             /** Format: date-time */
             joinedAt?: string;
+            /** @description #1519 (hand-written until the backend's snapshot): I can change their roles (U-299 A: strictly below me, or I'm an owner) */
+            canChangeRoles?: boolean;
+            /** @description #1519 (hand-written until the backend's snapshot): I can remove them (not me, not an owner, strictly below me) */
+            canRemove?: boolean;
         };
         PageResponseMemberResponse: {
             items?: components["schemas"]["MemberResponse"][];
@@ -5818,6 +6793,15 @@ export interface components {
             message?: string;
             /** Format: date-time */
             createdAt?: string;
+            /**
+             * Format: date-time
+             * @description #1519 (hand-written until the backend's snapshot): when the club last removed them, if that's how their last membership ended
+             */
+            removedAt?: string | null;
+            /** @description #1519 (hand-written until the backend's snapshot): why, for approvers who also moderate content; else null */
+            removalReason?: string | null;
+            /** @description #1142: they are blocked from the club, so the request can't be approved */
+            blocked?: boolean;
         };
         GroupMemberView: {
             user?: components["schemas"]["UserSummary"];
@@ -5940,6 +6924,59 @@ export interface components {
             /** Format: int64 */
             totalElements?: number;
         };
+        /** @description E46: a device that gets push */
+        PushDevice: {
+            /** Format: uuid */
+            id: string;
+            /** @description web, apns or fcm */
+            platform: string;
+            userAgent?: string | null;
+            /** @description this browser's own subscription */
+            thisDevice: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt?: string | null;
+        };
+        NewPushSubscription: {
+            endpoint: string;
+            keys: {
+                p256dh: string;
+                auth: string;
+            };
+        };
+        PushSettings: {
+            showMessageText: boolean;
+        };
+        ConversationInvite: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            conversationId?: string;
+            title?: string;
+            invitedBy?: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            invitedAt?: string;
+        };
+        AdminSetupRequest: {
+            displayName: string;
+            email: string;
+            newPassword: string;
+        };
+        AdminSetupResponse: {
+            emailSent?: boolean;
+        };
+        EmailConfirmationRequest: {
+            token: string;
+        };
+        EmailConfirmationResponse: {
+            email?: string;
+        };
+        /** @description Hand-written until the backend's snapshot (#1338): the address with its domain left out, and the handle without @. */
+        EmailConfirmationPreview: {
+            email?: string;
+            handle?: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -5949,6 +6986,46 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    spaceAccessPreview: {
+        parameters: { query: { readRule: string; groups?: string; }; header?: never; path: { spaceId: string; }; cookie?: never; };
+        requestBody?: never;
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": { losing: number; }; }; }; };
+    };
+    loginStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoginStatus"];
+                };
+            };
+        };
+    };
+    archiveOwnClub: {
+        parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
+        requestBody?: { content: { "application/json": components["schemas"]["OwnArchiveRequest"]; }; };
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["ClubResponse"]; }; }; };
+    };
+    restoreOwnClub: {
+        parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
+        requestBody?: never;
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["ClubResponse"]; }; }; };
+    };
+    ownArchivePreview: {
+        parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
+        requestBody?: never;
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["ArchivePreview"]; }; }; };
+    };
     publish: {
         parameters: {
             query?: never;
@@ -6559,6 +7636,25 @@ export interface operations {
             };
         };
     };
+    /** #1236 RD-5 (hand-written until the backend's snapshot): AN-3's Dismiss; 204, also when already dismissed */
+    dismissUpdateCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     mine_signInMethods: {
         parameters: {
             query?: never;
@@ -6771,7 +7867,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                group: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "ACCOUNT";
+                group: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "BADGES" | "MODERATION" | "ACCOUNT" | "ADMIN";
             };
             cookie?: never;
         };
@@ -7136,6 +8232,30 @@ export interface operations {
             };
         };
     };
+    restoreCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     removeCommunityPost: {
         parameters: {
             query?: never;
@@ -7145,7 +8265,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** #1080 (hand-written until the backend's snapshot): the reason and note the author is told */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CommunityRemoval"];
+            };
+        };
         responses: {
             /** @description OK */
             204: {
@@ -8328,6 +9453,70 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["GoalTodayEntry"][];
                 };
+            };
+        };
+    };
+    announceFinishesOn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    announceFinishesOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    shareGoalFinish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -10411,6 +11600,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReasonRequest"];
@@ -10459,6 +11649,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReasonRequest"];
@@ -10509,6 +11700,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReasonRequest"];
@@ -12185,6 +13377,8 @@ export interface operations {
                 roleId?: string;
                 page?: number;
                 size?: number;
+                /** #1212: leave out anyone with a block with me, either way (pickers). */
+                excludeBlocked?: boolean;
             };
             header?: never;
             path: {
@@ -12682,6 +13876,50 @@ export interface operations {
             };
         };
     };
+    myUpcomingRsvps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyUpcomingRsvps"];
+                };
+            };
+        };
+    };
+    myGoalProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyGoalProgress"];
+                };
+            };
+        };
+    };
     leave: {
         parameters: {
             query?: never;
@@ -12754,7 +13992,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -12776,7 +14019,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -12797,6 +14045,194 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pushKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": { publicKey: string };
+                };
+            };
+        };
+    };
+    myPushDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDevice"][];
+                };
+            };
+        };
+    };
+    subscribePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPushSubscription"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDevice"];
+                };
+            };
+        };
+    };
+    unsubscribePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    testPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    myNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSettings"];
+                };
+            };
+        };
+    };
+    saveNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSettings"];
+                };
+            };
+        };
+    };
+    adminSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminSetupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminSetupResponse"];
+                };
+            };
+        };
+    };
+    sendEmailConfirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
         requestBody?: never;
         responses: {
             /** @description No Content */
@@ -12805,6 +14241,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    confirmEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailConfirmationResponse"];
+                };
+            };
+        };
+    };
+    previewEmailConfirmation: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailConfirmationPreview"];
+                };
             };
         };
     };

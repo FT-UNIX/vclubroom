@@ -129,7 +129,7 @@ public class EventService {
 
     private ClubEvent load(UUID eventId) {
         return events.findById(eventId)
-            .orElseThrow(() -> new NotFoundException("EVENT_NOT_FOUND", "Event not found"));
+            .orElseThrow(() -> new NotFoundException("EVENT_NOT_FOUND", "This event isn't available."));
     }
 
     private EventView view(ClubEvent e, Actor actor) {

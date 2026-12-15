@@ -68,7 +68,7 @@ public class CommentService {
     public CommentView addComment(Actor actor, UUID postId, String body, UUID parentId) {
         Post post = posts.findForUpdate(postId)
             .filter(p -> !p.isDeleted())
-            .orElseThrow(() -> new NotFoundException("POST_NOT_FOUND", "Post not found"));
+            .orElseThrow(() -> new NotFoundException("POST_NOT_FOUND", "This post isn't available."));
         ChannelAccess access = spaceAccess.forChannel(post.channelId(), actor).requireWrite();   // CHANNEL_WRITE_DENIED
         if (!access.isCurrentEra(post.era())) {                                                 // BR-15
             throw new BusinessRuleException("HISTORY_READ_ONLY", "Posts from previous eras are read-only.");
@@ -84,7 +84,7 @@ public class CommentService {
         post.commentAdded(now);
 
         events.publishEvent(new CommentAdded(comment.id(), postId, comment.parentId(), post.clubId(), post.spaceId(),
-            actor.userId(), post.authorId(), parent == null ? null : parent.authorId(), comment.excerpt(), now));
+            actor.userId(), post.authorId(), parent == null ? null : parent.authorId(), comment.excerpt(), now, post.title()));
         Map<String, Object> pushed = new HashMap<>();
         pushed.put("postId", postId);
         pushed.put("commentId", comment.id());
@@ -97,12 +97,13 @@ public class CommentService {
 
     /**
      * E36-S03: a system row in a thread (a goal's milestone marker), about someone. No access check (the platform writes
-     * it), no notification; skipped when the post is gone or from an earlier era.
+     * it), no notification; skipped when the post is gone, is in another club than {@code clubId} (#1518) or is from an
+     * earlier era.
      */
     @Transactional
-    public void addSystemComment(UUID postId, UUID aboutId, String kind, String body) {
+    public void addSystemComment(UUID clubId, UUID postId, UUID aboutId, String kind, String body) {
         Post post = posts.findForUpdate(postId).filter(p -> !p.isDeleted()).orElse(null);
-        if (post == null || clubs.require(post.clubId()).currentEra() != post.era()) {
+        if (post == null || !post.clubId().equals(clubId) || clubs.require(post.clubId()).currentEra() != post.era()) {
             return;
         }
         Instant now = clock.instant();
@@ -151,7 +152,7 @@ public class CommentService {
 
     private Comment load(UUID commentId) {
         return comments.findById(commentId)
-            .orElseThrow(() -> new NotFoundException("COMMENT_NOT_FOUND", "Comment not found"));
+            .orElseThrow(() -> new NotFoundException("COMMENT_NOT_FOUND", "This comment isn't available."));
     }
 
     private static void requireCurrentEra(ChannelAccess access, Post post) {
@@ -169,7 +170,7 @@ public class CommentService {
     @Transactional(readOnly = true)
     public CursorPage<CommentView> list(Actor actor, UUID postId, String cursor, int limit) {
         Post post = posts.findById(postId)
-            .orElseThrow(() -> new NotFoundException("POST_NOT_FOUND", "Post not found"));
+            .orElseThrow(() -> new NotFoundException("POST_NOT_FOUND", "This post isn't available."));
         ChannelAccess access = spaceAccess.forChannel(post.channelId(), actor).requireRead();
         TimeCursor after = cursor == null ? FIRST_PAGE : TimeCursor.decode(cursor);
         List<Comment> rows = comments.findPage(postId, after.createdAt(), after.id(), Limit.of(limit + 1));

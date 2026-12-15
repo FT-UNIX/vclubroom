@@ -16,7 +16,7 @@
 //!
 //! The same plain-text emails as Java's (E17-S03 for support's).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use platform::mail::{Email, Mailer, Outcome, Sender};
@@ -109,21 +109,28 @@ struct Due {
     attempts: i32,
 }
 
+/// #1543: a link written after our address must be one of our paths: "/…", never "//host…" (which would read as
+/// another site) or anything else.
+fn ours(link: Option<&String>) -> Option<&String> {
+    link.filter(|l| l.starts_with('/') && !l.starts_with("//"))
+}
+
 /// The email for a row, as Java writes it. A security email (one nobody can turn off) doesn't offer to choose which
 /// emails come, and has no `List-Unsubscribe`; it says where to tell us instead (#1019).
 fn compose(due: &Due, to: &str, links: &Links) -> Email {
+    if due.kind.is_some_and(Type::admin) {
+        return compose_admin(due, to, links);
+    }
     let support = due.kind.is_some_and(Type::support);
     let locked = due.kind.is_some_and(Type::locked);
     let mut text = String::new();
-    if support {
-        text.push_str("Clubroom Support\n================\n\n");
-    }
     if let Some(body) = due.body.as_deref().filter(|b| !b.trim().is_empty()) {
         text.push_str(body);
         text.push_str("\n\n");
     }
-    if let Some(link) = &due.link {
-        text.push_str(if support { "Your request: " } else { "Open: " });
+    // #1543: only a path of ours ("/…", never "//host…") is written after our address
+    if let Some(link) = ours(due.link.as_ref()) {
+        text.push_str(if support { "See the request: " } else { "Open: " }); // AO-6: a named link
         text.push_str(&links.public_url);
         text.push_str(link);
         text.push_str("\n\n");
@@ -139,7 +146,7 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         if support {
             // #1352 (RC-1, help-requests): one whole sentence, and the page to answer on.
             text.push_str("--\nReplies to this email aren't read.");
-            if let Some(link) = &due.link {
+            if let Some(link) = ours(due.link.as_ref()) {
                 text.push_str(" Answer on the request page: ");
                 text.push_str(&links.public_url);
                 text.push_str(link);
@@ -155,10 +162,43 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
     }
     Email {
         to: to.to_owned(),
-        sender: if support { Sender::Support } else { Sender::Default },
-        subject: format!("{} {}", if support { "[Clubroom Support]" } else { "[Clubroom]" }, due.title),
+        // HR-8 (#598 F2, UXM-142, HS-4b): a request's email comes from Clubroom as every other
+        sender: Sender::Default,
+        // #1142: a club removal's subject is its title without the full stop.
+        subject: if support {
+            // AO-5: "[Clubroom] The team answered your request T-214", never "Clubroom" twice
+            format!("[Clubroom] {}", due.title.replacen("The Clubroom team ", "The team ", 1))
+        } else if due.kind == Some(Type::ClubMembershipRemoved) {
+            format!("[Clubroom] {}", due.title.trim_end_matches('.'))
+        } else {
+            format!("[Clubroom] {}", due.title)
+        },
         text,
         unsubscribe: (!locked).then(|| links.settings()),
+    }
+}
+
+/// #1363 (admin-console AC-15): about Clubroom itself, to its admins. Locked, so no unsubscribe.
+fn compose_admin(due: &Due, to: &str, links: &Links) -> Email {
+    let mut text = String::new();
+    if let Some(body) = due.body.as_deref().filter(|b| !b.trim().is_empty()) {
+        text.push_str(body);
+        text.push_str("\n\n");
+    }
+    text.push_str("Logging in with a password still works for people who set one.\n\n");
+    if let Some(link) = ours(due.link.as_ref()) {
+        text.push_str("Check the 42 app: ");
+        text.push_str(&links.public_url);
+        text.push_str(link);
+        text.push_str("\n\n");
+    }
+    text.push_str("--\nYou get this because you're a Clubroom admin.\n");
+    Email {
+        to: to.to_owned(),
+        sender: Sender::Default,
+        subject: format!("[Clubroom] {}", due.title),
+        text,
+        unsubscribe: None,
     }
 }
 
@@ -204,6 +244,62 @@ async fn addresses(pool: &PgPool, due: &[Due]) -> Result<HashMap<Uuid, (Option<S
     let rows =
         sqlx::query!("SELECT id, email, status FROM identity.users WHERE id = ANY($1)", &ids).fetch_all(pool).await?;
     Ok(rows.into_iter().map(|r| (r.id, (r.email, r.status == "ACTIVE"))).collect())
+}
+
+/// #1482: rows that shouldn't go out any more, though they were due when written (a retry can come up to two hours
+/// later): the person has since turned this type's email off; the post or comment it's about was deleted or removed,
+/// or its notice was made neutral; or they can no longer read where it came from (left, removed, lost the space).
+async fn pointless(pool: &PgPool, due: &[Due]) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let mut stop = HashSet::new();
+    let mut conn = pool.acquire().await?;
+    let mut by_kind: HashMap<Type, Vec<&Due>> = HashMap::new();
+    for row in due {
+        if let Some(kind) = row.kind {
+            by_kind.entry(kind).or_default().push(row);
+        }
+    }
+    for (kind, rows) in by_kind {
+        let people: Vec<Uuid> = rows.iter().map(|r| r.recipient_id).collect();
+        let chosen = crate::preferences::effective(&mut conn, &people, kind).await?;
+        stop.extend(rows.iter().filter(|r| chosen.get(&r.recipient_id).is_some_and(|c| !c.email)).map(|r| r.id));
+    }
+    let ids: Vec<Uuid> = due.iter().map(|r| r.id).collect();
+    let sources = sqlx::query!(
+        r#"SELECT n.id AS "id!", n.recipient_id AS "recipient_id!", n.body,
+                  COALESCE(p.status <> 'PUBLISHED', false) OR m.deleted_at IS NOT NULL AS "gone!",
+                  COALESCE(p.space_id, e.space_id) AS space
+           FROM notification.notifications n
+           LEFT JOIN forum.posts p ON n.type = ANY(ARRAY['NEW_POST', 'NEW_COMMENT', 'NEW_REPLY'])
+                                  AND p.id = CAST(n.data ->> 'postId' AS uuid)
+           LEFT JOIN forum.comments m ON n.type = ANY(ARRAY['NEW_COMMENT', 'NEW_REPLY'])
+                                     AND n.dedup_key = n.type || ':' || m.id::text
+           LEFT JOIN calendar.events e ON n.type LIKE 'EVENT\_%' AND e.id = CAST(n.data ->> 'eventId' AS uuid)
+           WHERE n.id = ANY($1)"#,
+        &ids
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for s in &sources {
+        let neutral = s
+            .body
+            .as_deref()
+            .is_some_and(|b| b == "This post isn't available." || b == "This comment isn't available.");
+        if s.gone || neutral {
+            stop.insert(s.id);
+        }
+    }
+    let mut by_person: HashMap<Uuid, Vec<(Uuid, Uuid)>> = HashMap::new();
+    for s in &sources {
+        if let Some(space) = s.space {
+            by_person.entry(s.recipient_id).or_default().push((s.id, space));
+        }
+    }
+    for (person, rows) in by_person {
+        let spaces: Vec<Uuid> = rows.iter().map(|(_, space)| *space).collect();
+        let readable = clubs::spaces::readable(&mut conn, &spaces, clubs::Actor { user: person, admin: false }).await?;
+        stop.extend(rows.into_iter().filter(|(_, space)| !readable.contains(space)).map(|(id, _)| id));
+    }
+    Ok(stop)
 }
 
 /// The reminders among `due` that no longer have a point (#1019): their event has started or was cancelled. A
@@ -255,7 +351,9 @@ async fn mark(
         Outcome::Sent => {
             sqlx::query!(
                 "UPDATE notification.notifications
-                 SET email_sent_at = $2, email_last_error = NULL, email_claimed_until = NULL WHERE id = $1",
+                 SET email_sent_at = $2, email_last_error = NULL, email_claimed_until = NULL,
+                     link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK', 'EMAIL_CONFIRMATION_LINK') THEN NULL ELSE link END
+                 WHERE id = $1",
                 due.id,
                 now
             )
@@ -266,7 +364,8 @@ async fn mark(
         Outcome::Refused(reason) if !guard => {
             sqlx::query!(
                 "UPDATE notification.notifications
-                 SET email_requested = false, email_refused_at = $2, email_last_error = $3, email_claimed_until = NULL
+                 SET email_requested = false, email_refused_at = $2, email_last_error = $3, email_claimed_until = NULL,
+                     link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK', 'EMAIL_CONFIRMATION_LINK') THEN NULL ELSE link END
                  WHERE id = $1",
                 due.id,
                 now,
@@ -283,14 +382,16 @@ async fn mark(
             sqlx::query!(
                 "UPDATE notification.notifications
                  SET email_attempts = $2, email_failed_at = $3, email_last_error = $4, email_next_attempt_at = $5,
-                     email_refused_at = coalesce($6, email_refused_at), email_claimed_until = NULL
+                     email_refused_at = coalesce($6, email_refused_at), email_claimed_until = NULL,
+                     link = CASE WHEN $7 AND type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK', 'EMAIL_CONFIRMATION_LINK') THEN NULL ELSE link END
                  WHERE id = $1",
                 due.id,
                 failed,
                 now,
                 reason,
                 now + wait_after(failed),
-                refused
+                refused,
+                failed >= MAX_ATTEMPTS // the last try: a secret link is cleared now, as on success
             )
             .execute(pool)
             .await?;
@@ -302,7 +403,9 @@ async fn mark(
 
 async fn stop(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "UPDATE notification.notifications SET email_requested = false, email_claimed_until = NULL WHERE id = $1",
+        "UPDATE notification.notifications SET email_requested = false, email_claimed_until = NULL,
+             link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK', 'EMAIL_CONFIRMATION_LINK') THEN NULL ELSE link END
+         WHERE id = $1",
         id
     )
     .execute(pool)
@@ -331,13 +434,16 @@ pub async fn send_due(
     }
     let people = addresses(pool, &due).await?;
     let past = past_reminders(pool, &due, now).await?;
+    let pointless = pointless(pool, &due).await?;
     let mut session = mailer.session();
     let mut marks = Vec::with_capacity(due.len());
     for row in &due {
         let (address, active) = people.get(&row.recipient_id).cloned().unwrap_or((None, false));
-        // E37-S04: the account merged into another is closed, and still told.
-        let reachable = active || row.kind == Some(Type::AccountMerged);
-        let Some(address) = address.filter(|a| reachable && !a.trim().is_empty() && !past.contains(&row.id)) else {
+        // E37-S04: the account merged into another is closed, and still told; #1070 (LM-5): so is a disabled one, of that.
+        let reachable = active || matches!(row.kind, Some(Type::AccountMerged | Type::AccountDisabled));
+        let Some(address) = address
+            .filter(|a| reachable && !a.trim().is_empty() && !past.contains(&row.id) && !pointless.contains(&row.id))
+        else {
             stop(pool, row.id).await?;
             marks.push(Mark::Stopped);
             continue;
@@ -396,6 +502,38 @@ async fn listen(pool: &PgPool) -> Option<PgListener> {
 mod tests {
     use super::*;
 
+    /// #1363: an admin's 42 app notice, as Java's `EmailDispatchJob` writes it.
+    #[test]
+    fn the_42_app_notice_reads_as_an_admin_email() {
+        const BODY: &str = "Since 10:05, nobody can log in with 42 and the 42 sync is paused. If someone replaced or revoked the secret in the 42 intra, paste the current one in Settings › 42 app.";
+        let links = Links { public_url: "https://club.example".into() };
+        let mail = compose(
+            &due(Type::FortyTwoAppRejected, Some(BODY), Some("/admin/settings#forty-two-app")),
+            "admin@x.org",
+            &links,
+        );
+        assert_eq!(mail.subject, "[Clubroom] Title");
+        assert_eq!(mail.sender, Sender::Default);
+        assert_eq!(mail.unsubscribe, None);
+        assert_eq!(
+            mail.text,
+            format!(
+                "{BODY}\n\nLogging in with a password still works for people who set one.\n\nCheck the 42 app: \
+                 https://club.example/admin/settings#forty-two-app\n\n--\nYou get this because you're a Clubroom admin.\n"
+            )
+        );
+    }
+
+    /// #1543: only our own paths follow our address; anything else is left out of the email.
+    #[test]
+    fn only_our_paths_are_linked() {
+        let links = Links { public_url: "https://club.example".into() };
+        let text = |link: &str| compose(&due(Type::NewPost, Some("Hi"), Some(link)), "a@x.org", &links).text;
+        assert!(text("/posts/1").contains("Open: https://club.example/posts/1"));
+        assert!(!text("//evil.example/x").contains("Open:"));
+        assert!(!text("https://evil.example").contains("Open:"));
+    }
+
     #[test]
     fn waits_add_up_to_about_two_hours() {
         assert_eq!(wait_after(1), time::Duration::minutes(1));
@@ -425,6 +563,29 @@ mod tests {
         }
     }
 
+    /// AO-5: a request's subject is "[Clubroom] " and its title, without "Clubroom" twice.
+    #[test]
+    fn request_subjects_say_clubroom_once() {
+        let links = Links { public_url: "https://club.example".into() };
+        for (kind, title, subject) in [
+            (Type::SupportTicketReceived, "We got your request T-214", "[Clubroom] We got your request T-214"),
+            (
+                Type::SupportTicketReplied,
+                "The Clubroom team answered your request T-214",
+                "[Clubroom] The team answered your request T-214",
+            ),
+            (
+                Type::SupportTicketUpdated,
+                "We need your answer on request T-214",
+                "[Clubroom] We need your answer on request T-214",
+            ),
+            (Type::SupportTicketClosed, "Request T-214 is closed", "[Clubroom] Request T-214 is closed"),
+        ] {
+            let email = compose(&Due { title: title.into(), ..due(kind, None, None) }, "a@x.org", &links);
+            assert_eq!((email.subject.as_str(), email.sender), (subject, Sender::Default));
+        }
+    }
+
     #[test]
     fn emails_read_as_java_s() {
         let links = Links::from_vars(|n| (n == "APP_PUBLIC_URL").then(|| "https://club.example/".to_owned()));
@@ -437,11 +598,11 @@ mod tests {
              https://club.example/settings/notifications\n"
         );
         let ticket = compose(&due(Type::SupportTicketReplied, None, Some("/support/1")), "a@x.org", &links);
-        assert_eq!(ticket.subject, "[Clubroom Support] Title");
-        assert_eq!(ticket.sender, Sender::Support);
+        assert_eq!(ticket.subject, "[Clubroom] Title");
+        assert_eq!(ticket.sender, Sender::Default);
         assert_eq!(
             ticket.text,
-            "Clubroom Support\n================\n\nYour request: https://club.example/support/1\n\n--\nReplies to this \
+            "See the request: https://club.example/support/1\n\n--\nReplies to this \
              email aren't read. Answer on the request page: https://club.example/support/1\nChoose which emails you \
              get: https://club.example/settings/notifications\n"
         );
@@ -451,7 +612,7 @@ mod tests {
         let unlinked = compose(&due(Type::SupportTicketReplied, None, None), "a@x.org", &links);
         assert_eq!(
             unlinked.text,
-            "Clubroom Support\n================\n\n--\nReplies to this email aren't read. To reach us, use Help & \
+            "--\nReplies to this email aren't read. To reach us, use Help & \
              feedback in Clubroom.\nChoose which emails you get: https://club.example/settings/notifications\n"
         );
     }
@@ -478,6 +639,28 @@ mod tests {
             let email = compose(&due(kind, None, None), "a@x.org", &links);
             assert_eq!(email.unsubscribe, None, "{kind:?}");
             assert!(!email.text.contains("Choose which emails"), "{kind:?}");
+        }
+    }
+
+    /// #1543: the SQL above clears links of the secret-carrying types by name; each list is `Type::carries_secret()`.
+    #[test]
+    fn the_queries_clear_exactly_the_secret_types() {
+        let want: std::collections::BTreeSet<String> =
+            Type::ALL.iter().filter(|t| t.carries_secret()).map(|t| t.name()).collect();
+        let source = include_str!("email.rs");
+        let needle = ["type IN", " ("].concat();
+        let lists: Vec<&str> = source
+            .match_indices(&needle)
+            .map(|(at, found)| {
+                let rest = &source[at + found.len()..];
+                &rest[..rest.find(')').unwrap_or(0)]
+            })
+            .collect();
+        assert_eq!(lists.len(), 4, "every query that clears a link");
+        for list in lists {
+            let got: std::collections::BTreeSet<String> =
+                list.split(',').map(|n| n.trim().trim_matches('\'').to_owned()).collect();
+            assert_eq!(got, want, "{list}");
         }
     }
 }

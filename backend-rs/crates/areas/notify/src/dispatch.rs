@@ -99,15 +99,23 @@ pub struct Told {
     pub device_pushes: usize,
 }
 
-/// Whether Busy holds this kind back: everything but security notices (and the locked types), support, and what the
-/// sender says must get through (reminders and cancellations of events you're going to, U-19).
+/// Whether Busy holds this kind back (focus-and-catch-up FC-3, #1178's R4D-14). Through: security notices and the
+/// locked types; things waiting on your decision or answering your own request (an ownership invitation is locked;
+/// a join request decided, a club you asked for rejected); a Help & feedback reply and the confirmation of a request
+/// just sent (not every status update); and what the sender says must get through (reminders and cancellations of
+/// events you're going to, U-19).
 #[must_use]
 pub fn held_by_busy(kind: Type, through_busy: bool) -> bool {
-    !through_busy && !kind.support() && !kind.security() && !kind.locked()
+    let answers_you = matches!(
+        kind,
+        Type::JoinRequestDecided | Type::ClubRejected | Type::SupportTicketReplied | Type::SupportTicketReceived
+    );
+    !through_busy && !answers_you && !kind.security() && !kind.locked()
 }
 
 /// What reaches someone, from their choices (push.md PU-3's precedence, one rule for email and push):
-/// - security notices and the locked types ignore Busy, and locked types push whatever was stored;
+/// - security notices and the locked types ignore Busy, and locked types push whatever was stored, except the quiet
+///   ones, which never push (#407);
 /// - Busy holds email and push back, never the inbox ([`held_by_busy`]); what's held isn't kept for later;
 /// - email-only types never push, and messages don't push from rows (PU-7, #711);
 /// - otherwise the person's choice, or the type's default.
@@ -119,7 +127,7 @@ pub fn decide(kind: Type, chosen: Channels, busy: bool, through_busy: bool) -> C
     Channels {
         in_app: chosen.in_app,
         email: chosen.email && !held,
-        push: kind.pushes_from_rows() && (chosen.push || kind.locked()) && !held,
+        push: kind.pushes_from_rows() && !kind.quiet() && (chosen.push || kind.locked()) && !held,
     }
 }
 
@@ -131,16 +139,28 @@ async fn not_told(
     request: &Request,
     recipients: &[Uuid],
 ) -> Result<HashSet<Uuid>, sqlx::Error> {
-    let Some(actor) = request.actor_id else { return Ok(HashSet::new()) };
-    Ok(sqlx::query_scalar!(
-        "SELECT blocker_id FROM identity.blocks WHERE blocked_id = $1 AND blocker_id = ANY($2)",
-        actor,
-        recipients
-    )
-    .fetch_all(tx)
-    .await?
-    .into_iter()
-    .collect())
+    // #1178 (R4D-16): a disabled account collects nothing (it would face a stale pile, admin queues too), except that
+    // its accounts were merged, or (#1070, LM-5) that it was disabled: the notices about the account itself.
+    let mut out: HashSet<Uuid> = if matches!(request.draft.kind, Type::AccountMerged | Type::AccountDisabled) {
+        HashSet::new()
+    } else {
+        sqlx::query_scalar!("SELECT id FROM identity.users WHERE id = ANY($1) AND status <> 'ACTIVE'", recipients)
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .collect()
+    };
+    let Some(actor) = request.actor_id else { return Ok(out) };
+    out.extend(
+        sqlx::query_scalar!(
+            "SELECT blocker_id FROM identity.blocks WHERE blocked_id = $1 AND blocker_id = ANY($2)",
+            actor,
+            recipients
+        )
+        .fetch_all(tx)
+        .await?,
+    );
+    Ok(out)
 }
 
 /// The worker's handler for [`REQUESTED`]: one transaction, idempotent.
@@ -239,4 +259,33 @@ pub async fn handle(pool: &PgPool, request: &Request, now: OffsetDateTime) -> Re
     }
     tx.commit().await?;
     Ok(told)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `social` writes its friend notices' outbox rows itself (it can't depend on this crate, which reads its
+    /// statuses): the row must read back as a [`Request`], and name the kind this worker takes.
+    #[test]
+    fn socials_notices_are_requests() {
+        assert_eq!(social::friends::NOTIFY_REQUESTED, REQUESTED);
+        let (to, from) = (Uuid::now_v7(), Uuid::now_v7());
+        let json = social::friends::notice(
+            "FRIEND_REQUEST_RECEIVED",
+            "Ana sent you a friend request",
+            "Accept or decline it in People.",
+            "/people/requests",
+            &json!({ "userId": from }),
+            "FRIEND_REQUEST_RECEIVED:x",
+            to,
+            from,
+        );
+        let request: Request = serde_json::from_value(json).unwrap();
+        assert_eq!(request.draft.kind, crate::Type::FriendRequestReceived);
+        assert_eq!(request.draft.body.as_deref(), Some("Accept or decline it in People."));
+        assert_eq!((request.recipients, request.actor_id, request.through_busy), (vec![to], Some(from), false));
+        let accepted = social::friends::notice("FRIEND_REQUEST_ACCEPTED", "", "", "", &json!({}), "", to, from);
+        assert_eq!(serde_json::from_value::<Request>(accepted).unwrap().draft.kind, crate::Type::FriendRequestAccepted);
+    }
 }

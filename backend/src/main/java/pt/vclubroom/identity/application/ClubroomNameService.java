@@ -40,12 +40,15 @@ public class ClubroomNameService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final pt.vclubroom.audit.api.AuditTrail audit;
 
-    ClubroomNameService(UserRepository users, JdbcTemplate jdbc, Clock clock, ApplicationEventPublisher events) {
+    ClubroomNameService(UserRepository users, JdbcTemplate jdbc, Clock clock, ApplicationEventPublisher events,
+                        pt.vclubroom.audit.api.AuditTrail audit) {
         this.users = users;
         this.jdbc = jdbc;
         this.clock = clock;
         this.events = events;
+        this.audit = audit;
     }
 
     /** SHOWN or HIDDEN. */
@@ -114,7 +117,7 @@ public class ClubroomNameService {
     public int switchTo(String rawMode) {
         String target = rawMode == null ? "" : rawMode.strip().toUpperCase(Locale.ROOT);
         if (!SHOWN.equals(target) && !HIDDEN.equals(target)) {
-            throw new InvalidRequestException("INVALID_MODE", "Use SHOWN or HIDDEN.");
+            throw new InvalidRequestException("INVALID_MODE", "Choose whether the 42 login shows: SHOWN or HIDDEN.");
         }
         String current = mode();
         if (target.equals(current)) {
@@ -149,7 +152,7 @@ public class ClubroomNameService {
     public User overrideFortyTwoLogin(UUID userId, String raw) {
         String value = raw == null || raw.isBlank() ? null : raw.strip().toUpperCase(Locale.ROOT);
         if (value != null && !SHOWN.equals(value) && !HIDDEN.equals(value)) {
-            throw new InvalidRequestException("INVALID_VISIBILITY", "Use SHOWN, HIDDEN or nothing.");
+            throw new InvalidRequestException("INVALID_VISIBILITY", "Choose whether their 42 login shows: SHOWN or HIDDEN, or null to follow Clubroom's setting.");
         }
         User user = load(userId);
         if (user.ftLogin() == null) {
@@ -170,26 +173,80 @@ public class ClubroomNameService {
         return user;
     }
 
-    /** A new 42 account while logins are hidden: its name is made up from the start (nobody to tell). */
+    /**
+     * A new 42 account: it takes back its login from anyone who chose it as their Clubroom name first (FD-12); while
+     * logins are hidden, its own name is made up from the start (nobody to tell).
+     */
     @Transactional
     public void nameNewAccount(User user) {
+        // The code review on #1172: only when the student will go by their login. While it's hidden they get a
+        // made-up name, so taking it from its holder would rename them for nothing and tell them a student joined.
+        if (user.ftLoginVisible(platformShows())) {
+            reclaim(user, false);
+        }
         boolean hidden = !platformShows() && user.ftLogin() != null && user.handle().equalsIgnoreCase(user.ftLogin());
         if (hidden || !free(user.handle(), user.id())) {                // taken: someone chose this login as their name
             user.changeHandle(generate(user.displayName(), user.id()), true, clock.instant());
         }
     }
 
-    /** ana.lopes, then ana.lopes2, ana.lopes3…; "li" becomes li2; nothing usable becomes member2, member3… */
+    /**
+     * #1172 (the design lead, FD-12): "a 42 login always wins" at an account's first 42 link too, while logins are
+     * shown. Whoever goes by the login (another account) loses it, as at a sign-up. A prepared account takes the login
+     * unless the admin already gave it a name of its own (a made-up one is temporary); a local account that links 42
+     * keeps the name it chose, and its login is merely free for it to pick.
+     */
+    public void fortyTwoLinked(User user, boolean prepared) {
+        if (!user.ftLoginVisible(platformShows())) {
+            return;
+        }
+        reclaim(user, !prepared);                // a local account keeps its own name: the login is kept for it
+        String login = user.ftLogin().toLowerCase(java.util.Locale.ROOT);
+        if (prepared && user.handleAuto() && !login.equals(user.handle())) {
+            user.takeOwnLogin(login, clock.instant());
+        }
+    }
+
+    /**
+     * FD-12 (U-166 A, #1172): a 42 student's login beats anyone's Clubroom name. Whoever goes by it gets a made-up name,
+     * may pick another at once, and is told; the name isn't kept for them, and a reservation of it (someone gave it up
+     * lately) ends, since it's the student's now.
+     */
+    private void reclaim(User student, boolean keptForThem) {
+        String login = student.ftLogin();
+        if (login == null) {
+            return;
+        }
+        Instant now = clock.instant();
+        users.findByHandle(login).filter(holder -> !holder.id().equals(student.id())).ifPresent(holder -> {
+            String lost = holder.handle();
+            holder.loseHandle(generate(holder.displayName(), holder.id(), login), now);
+            users.saveAndFlush(holder);                                  // before the student's row takes the name
+            // the design lead (#1172, a): at a link the student keeps their own name, so it's "kept for them"; nobody else
+            // can take it while their 42 account stays linked (a linked account's 42 login is never free to others)
+            events.publishEvent(new ClubroomNameNotice(holder.id(), keptForThem ? "NAME_KEPT_FOR_STUDENT" : "NAME_RECLAIMED",
+                holder.handle(), lost, now));
+            audit.record(student.id(), "CLUBROOM_NAME_RECLAIMED", "USER", holder.id().toString(), holder.login(),
+                java.util.Map.of("name", lost, "newName", holder.handle(), "studentId", student.id().toString()));
+        });
+        jdbc.update("delete from identity.retired_handles where lower(handle) = lower(?)", login);
+    }
+
     String generate(String displayName, UUID self) {
+        return generate(displayName, self, null);
+    }
+
+    /** ana.lopes, then ana.lopes2, ana.lopes3…; "li" becomes li2; nothing usable becomes member2, member3… Never avoid. */
+    private String generate(String displayName, UUID self, String avoid) {
         String base = HandleRules.base(displayName);
         boolean usable = base.length() >= 1 && Character.isLetterOrDigit(base.charAt(0));
         String stem = usable ? base : "member";
-        if (stem.length() >= 3 && free(stem, self)) {
+        if (stem.length() >= 3 && !stem.equalsIgnoreCase(avoid) && free(stem, self)) {
             return stem;
         }
         for (int n = 2; ; n++) {
             String candidate = stem + n;
-            if (HandleRules.wellFormed(candidate) && free(candidate, self)) {
+            if (HandleRules.wellFormed(candidate) && !candidate.equalsIgnoreCase(avoid) && free(candidate, self)) {
                 return candidate;
             }
         }
@@ -204,7 +261,7 @@ public class ClubroomNameService {
             throw new ConflictException("HANDLE_RESERVED", "That name is reserved.");
         }
         if (users.existsOtherWithFtLogin(handle, self)) {
-            throw new ConflictException("HANDLE_IS_A_42_LOGIN", "That's someone's 42 login, so it can't be your Clubroom name.");
+            throw new ConflictException("HANDLE_IS_A_42_LOGIN", "That name belongs to a 42 student. Try another.");
         }
         if (!free(handle, self)) {
             throw new ConflictException("HANDLE_TAKEN", "That name is taken.");
@@ -243,7 +300,7 @@ public class ClubroomNameService {
     }
 
     private User load(UUID userId) {
-        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 
     List<User> linked() {

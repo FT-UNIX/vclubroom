@@ -71,12 +71,19 @@ public class CampusGroupService {
         return view(group, members.countByGroups(List.of(groupId)).stream().mapToLong(GroupMemberRepository.MemberCount::count).sum());
     }
 
+    /** What a deleted group was, for the audit log (#1251, R9A-7): its name and who was in it, by login. */
+    public record Deleted(String name, List<String> members) { }
+
     /** Its members go with it; space removes it from every rule that named it (E13-S03's GroupDeleted). */
     @Transactional
-    public void delete(UUID groupId) {
+    public Deleted delete(UUID groupId) {
         Group group = loadManual(groupId);
+        List<UUID> ids = members.findByGroupIdOrderByAddedAtAsc(groupId).stream().map(GroupMember::userId).toList();
+        Map<UUID, UserSummary> people = users.findByIds(ids);
+        List<String> logins = ids.stream().map(people::get).filter(java.util.Objects::nonNull).map(UserSummary::login).toList();
         groups.delete(group);
         events.publishEvent(new GroupDeleted(group.id(), group.scope(), null, clock.instant()));
+        return new Deleted(group.name(), logins);
     }
 
     @Transactional(readOnly = true)
@@ -96,7 +103,7 @@ public class CampusGroupService {
     public void addMember(UUID adminId, UUID groupId, UUID userId) {
         loadManual(groupId);
         if (users.findById(userId).isEmpty()) {
-            throw new BusinessRuleException("USER_NOT_FOUND", "There is no such user.");
+            throw new BusinessRuleException("USER_NOT_FOUND", "We couldn't find that person.");
         }
         if (!members.existsById(new GroupMember.Key(groupId, userId))) {
             members.save(GroupMember.of(groupId, userId, adminId, clock.instant()));
@@ -111,7 +118,7 @@ public class CampusGroupService {
 
     private Group load(UUID groupId) {
         return groups.findById(groupId).filter(g -> g.scope() == GroupScope.CAMPUS)
-            .orElseThrow(() -> new NotFoundException("GROUP_NOT_FOUND", "Group not found"));
+            .orElseThrow(() -> new NotFoundException("GROUP_NOT_FOUND", "This group isn't available."));
     }
 
     private Group loadManual(UUID groupId) {

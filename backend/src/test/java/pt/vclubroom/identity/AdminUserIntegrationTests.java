@@ -1,5 +1,6 @@
 package pt.vclubroom.identity;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -44,6 +45,9 @@ class AdminUserIntegrationTests {
     @Autowired
     UserProvisioningService provisioning;
 
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private ResultActions create(String json) throws Exception {
         return mvc.perform(post("/api/admin/users").with(user(ADMIN, true)).with(xsrf(mvc))
             .contentType(MediaType.APPLICATION_JSON).content(json));
@@ -59,6 +63,150 @@ class AdminUserIntegrationTests {
     private ResultActions change(String userId, String json) throws Exception {
         return mvc.perform(patch("/api/admin/users/{id}", userId).with(user(ADMIN, true)).with(xsrf(mvc))
             .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Autowired
+    pt.vclubroom.identity.application.LocalAccountService accounts;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
+
+    /** #1525: an admin's password is reset by nobody but the owner, and nobody resets their own here. */
+    @Test
+    void anAdminsPasswordAndYourOwnArentResetHere() throws Exception {
+        String id = account("rui-" + TestRequests.suffix(), "temporary-123");
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"Helps run Clubroom\"}").andExpect(status().isOk());
+        var reset = "{\"temporaryPassword\":\"another-temp-456\",\"reason\":\"Locked out\"}";   // #496
+        mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(reset))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ADMIN_ACCOUNT"))
+            .andExpect(jsonPath("$.detail").value("Nina Partner is an admin, so their password can only be reset by Clubroom's owner."));
+        mvc.perform(post("/api/admin/users/{id}/password", ADMIN).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(reset))
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CANNOT_CHANGE_SELF"));
+        change(id, "{\"platformRole\":\"USER\",\"reason\":\"Back to the team\"}").andExpect(status().isOk());
+        mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(reset)).andExpect(status().is2xxSuccessful());
+    }
+
+    /**
+     * #1525: the last active admin can't be demoted or disabled. Shown inside one transaction where every other admin is
+     * disabled for a moment, then rolled back (the test database has many admins).
+     */
+    @Test
+    void theLastAdminStaysOne() throws Exception {
+        UUID rui = UUID.fromString(account("rui-" + TestRequests.suffix(), "temporary-123"));
+        change(rui.toString(), "{\"platformRole\":\"ADMIN\",\"reason\":\"Helps run Clubroom\"}").andExpect(status().isOk());
+        var actor = new pt.vclubroom.shared.security.Actor(UUID.randomUUID(), true);
+        String login = jdbc.queryForObject("select login from identity.users where id = ?", String.class, rui);
+        org.assertj.core.api.Assertions.assertThat(accounts.list(login, 0, 20).items().getFirst().onlyAdmin())
+            .as("#1525 (AC-10): other admins exist").isFalse();
+        tx.executeWithoutResult(status -> {
+            jdbc.update("update identity.users set status = 'DISABLED' where platform_role = 'ADMIN' and id <> ?", rui);
+            org.assertj.core.api.Assertions.assertThat(accounts.list(login, 0, 20).items().getFirst().onlyAdmin())
+                .as("#1525 (AC-10): the console knows before anyone presses").isTrue();
+            for (var attempt : List.<Runnable>of(
+                () -> accounts.update(actor, rui, pt.vclubroom.identity.api.PlatformRole.USER, null),
+                () -> accounts.update(actor, rui, null, pt.vclubroom.identity.domain.UserStatus.DISABLED))) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(attempt::run)
+                    .hasMessage("Nina Partner is Clubroom's only admin. Make someone else an admin first.");
+            }
+            status.setRollbackOnly();
+        });
+        change(rui.toString(), "{\"platformRole\":\"USER\",\"reason\":\"Done\"}").andExpect(status().isOk());   // others exist again
+    }
+
+    /** B1251-1: an admin with no display name is named by their login, never "null". */
+    @org.junit.jupiter.api.Test
+    void anAdminWithoutADisplayNameIsNamedByLogin() throws Exception {
+        String watcher = account("watch-" + TestRequests.suffix(), "temporary-123");
+        change(watcher, "{\"platformRole\":\"ADMIN\",\"reason\":\"Joins the team\"}").andExpect(status().isOk());
+        String actorLogin = "nameless-" + TestRequests.suffix();
+        UUID actor = UUID.fromString(account(actorLogin, "temporary-123"));
+        jdbc.update("update identity.users set display_name = '' where id = ?", actor);            // blank: no name to show
+        String target = account("named-" + TestRequests.suffix(), "temporary-123");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/users/{id}", target)
+                .with(user(actor, true)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"platformRole\":\"ADMIN\",\"reason\":\"Runs events\"}"))
+            .andExpect(status().isOk());
+        String handle = jdbc.queryForObject("select handle from identity.users where id = ?", String.class, actor);
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select title from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED'",
+                String.class, UUID.fromString(watcher)))
+            .anyMatch(t -> t.startsWith("@" + handle + " made ")));
+    }
+
+    /** R9A-10/11 (#1251): the other admins hear of an admin change, with the reason; the one it's about doesn't. */
+    @org.junit.jupiter.api.Test
+    void otherAdminsAreToldOfAdminChanges() throws Exception {
+        String watcher = account("watch-" + TestRequests.suffix(), "temporary-123");
+        change(watcher, "{\"platformRole\":\"ADMIN\",\"reason\":\"Joins the team\"}").andExpect(status().isOk());
+        String target = account("target-" + TestRequests.suffix(), "temporary-123");
+        change(target, "{\"platformRole\":\"ADMIN\",\"reason\":\"Runs events\"}").andExpect(status().isOk());
+        change(target, "{\"platformRole\":\"USER\",\"reason\":\"Stepped down\"}").andExpect(status().isOk());
+        change(target, "{\"platformRole\":\"ADMIN\",\"reason\":\"Back for the fair\"}").andExpect(status().isOk());
+        change(target, "{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}").andExpect(status().isOk());
+        change(target, "{\"status\":\"ACTIVE\",\"reason\":\"Came back\"}").andExpect(status().isOk());   // AF-10: an enable isn't told
+        change(target, "{\"platformRole\":\"ADMIN\",\"status\":\"DISABLED\",\"reason\":\"Both\"}")   // the code review
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        change(target, "{\"platformRole\":\"ADMIN\",\"reason\":\"For the fair again\"}").andExpect(status().isOk());
+        change(target, "{\"platformRole\":\"USER\",\"status\":\"DISABLED\",\"reason\":\"Left for good\"}")
+            .andExpect(status().isOk());                                         // one notice, not REMOVED then DISABLED
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select title || '|' || body || '|' || link from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED' order by created_at",
+                String.class, UUID.fromString(watcher)))
+            .containsExactly(
+                "An admin made Nina Partner an admin|Reason: “Runs events”|/admin/audit?person=" + target,
+                "An admin removed Nina Partner's admin rights|Reason: “Stepped down”|/admin/audit?person=" + target,
+                "An admin made Nina Partner an admin|Reason: “Back for the fair”|/admin/audit?person=" + target,
+                "An admin disabled Nina Partner's account|Reason: “Left the school”|/admin/audit?person=" + target,
+                "An admin made Nina Partner an admin|Reason: “For the fair again”|/admin/audit?person=" + target,
+                "An admin disabled Nina Partner's account|Reason: “Left for good”|/admin/audit?person=" + target));
+        assertThat(jdbc.queryForObject("select count(*) from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED'",
+            Long.class, UUID.fromString(target))).isZero();
+        // U-242 A: the disable removed admin rights too, so Enable gave back a member; Make admin… again is needed
+        assertThat(jdbc.queryForObject("select platform_role || '|' || status from identity.users where id = ?", String.class,
+            UUID.fromString(target))).isEqualTo("USER|DISABLED");
+        assertThat(jdbc.queryForList("""
+                select action || '|' || coalesce(details ->> 'withDisable', '-') from audit.entries
+                where target_id = ? and action in ('ADMIN_GRANTED', 'ADMIN_REMOVED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED')""",
+                String.class, target))
+            .containsExactlyInAnyOrder("ADMIN_GRANTED|-", "ADMIN_REMOVED|-", "ADMIN_GRANTED|-", "ACCOUNT_DISABLED|-",
+                "ADMIN_REMOVED|true", "ACCOUNT_ENABLED|-", "ADMIN_GRANTED|-", "ADMIN_REMOVED|-", "ACCOUNT_DISABLED|-");
+    }
+
+    /**
+     * #1251 follow-ups: an account created as an admin is told as a grant; disabling an admin while echoing their current
+     * role is a plain disable; AF-10's disabledAsAdmin says the rights ended with the disable, until Enable.
+     */
+    @org.junit.jupiter.api.Test
+    void adminFollowUps() throws Exception {
+        String watcher = account("watch-" + TestRequests.suffix(), "temporary-123");
+        change(watcher, "{\"platformRole\":\"ADMIN\",\"reason\":\"Joins the team\"}").andExpect(status().isOk());
+        String login = "born-" + TestRequests.suffix();
+        String created = JsonPath.read(create(("{\"username\":\"%s\",\"displayName\":\"Bea Born\",\"email\":\"%s@example.test\","
+                + "\"temporaryPassword\":\"temporary-123\",\"admin\":true,\"reason\":\"Runs the fair\"}").formatted(login, login))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select title || '|' || body from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED'",
+                String.class, UUID.fromString(watcher)))
+            .contains("An admin made Bea Born an admin|Reason: “Runs the fair”"));
+
+        change(created, "{\"platformRole\":\"ADMIN\",\"status\":\"DISABLED\",\"reason\":\"Left\"}")   // the role is theirs already
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DISABLED"))
+            .andExpect(jsonPath("$.role").value("USER")).andExpect(jsonPath("$.disabledAsAdmin").value(true));
+        change(created, "{\"status\":\"ACTIVE\",\"reason\":\"Back\"}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.disabledAsAdmin").value(false));
+        change(created, "{\"status\":\"DISABLED\",\"reason\":\"Left again\"}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.disabledAsAdmin").value(false));                     // a member this time
+        change(created, "{\"platformRole\":\"ADMIN\",\"reason\":\"Needed\"}")     // no admin rights while disabled
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"))
+            .andExpect(jsonPath("$.detail").value("Bea Born's account is disabled. Enable it first, then make them an admin."));
+        change(created, "{\"status\":\"ACTIVE\",\"reason\":\"Back again\"}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.role").value("USER"));                              // still a member
+        assertThat(jdbc.queryForObject("""
+            select details ->> 'reason' from audit.entries where action = 'USER_CREATED' and target_id = ?""", String.class, created))
+            .isEqualTo("Runs the fair");                                              // created as an admin: why is kept
     }
 
     private String xsrfToken() throws Exception {
@@ -88,7 +236,11 @@ class AdminUserIntegrationTests {
     @Test
     void adminsCreateLocalAccountsThatCanLogIn() throws Exception {
         String login = "nina-" + TestRequests.suffix();
-        create("{\"username\":\"" + login.toUpperCase() + "\",\"displayName\":\"Nina\",\"temporaryPassword\":\"temporary-123\",\"admin\":true}")
+        // #1251 (R9A-1): an admin from the start says why
+        create("{\"username\":\"" + login + "\",\"displayName\":\"Nina\",\"temporaryPassword\":\"temporary-123\",\"admin\":true}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        create("{\"username\":\"" + login.toUpperCase() + "\",\"displayName\":\"Nina\",\"temporaryPassword\":\"temporary-123\",\"admin\":true,"
+                + "\"reason\":\"Runs the club fair\"}")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.login").value(login))                                // stored in lowercase
             .andExpect(jsonPath("$.provider").value("LOCAL"))
@@ -120,10 +272,25 @@ class AdminUserIntegrationTests {
         login(login, "temporary-123").andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"))
             .andExpect(jsonPath("$.detail").value("This account is disabled. If you think that's a mistake, tell us."));
         login(login, "wrong-password-1").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select title || '|' || email_requested || '|' || (body like '%tell us: http%/cant-log-in?reason=OTHER') from notification.notifications where recipient_id = ? and type = 'ACCOUNT_DISABLED'",
+                String.class, UUID.fromString(id)))
+            .containsExactly("Your Clubroom account is disabled|true|true"));                // #1070 (LM-5): by email, never the reason
 
-        change(id, "{\"status\":\"ACTIVE\"}").andExpect(status().isOk());
+        // #1251 (R9A-10/11): Enable and Make admin say why too
+        change(id, "{\"status\":\"ACTIVE\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        change(id, "{\"status\":\"ACTIVE\",\"reason\":\"Came back\"}").andExpect(status().isOk());
         Cookie again = session(login, "temporary-123");
-        change(id, "{\"platformRole\":\"ADMIN\"}").andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"" + "x".repeat(501) + "\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_TOO_LONG"));
+        change(id, "{\"platformRole\":\"ADMIN\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"" + "x".repeat(500) + "\"}")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"Pressed twice\"}").andExpect(status().isOk());   // changes nothing
+        // Each change is its own entry, with its reason; a press that changed nothing writes none
+        assertThat(jdbc.queryForList("select action || ':' || coalesce(details->>'reason', 'null') from audit.entries where target_id = ? order by at",
+            String.class, id)).containsExactly("USER_CREATED:null", "ACCOUNT_DISABLED:Left the school", "ACCOUNT_ENABLED:Came back",
+            "ADMIN_GRANTED:" + "x".repeat(500));
         me(again).andExpect(status().isUnauthorized());                                 // the session held the old role
         login(login, "temporary-123").andExpect(jsonPath("$.admin").value(true));
 
@@ -140,6 +307,20 @@ class AdminUserIntegrationTests {
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REMOVE_POSTS_INVALID"));
         change(id, "{\"status\":\"DISABLED\",\"reason\":\"Spam\",\"removePosts\":\"WEEK\"}")
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DISABLED"));
+    }
+
+    /** #1331: wrong current passwords on a change count toward the same pause as logins and confirmations. */
+    @Test
+    void wrongCurrentPasswordsPauseThePasswordChange() throws Exception {
+        String login = "paula-" + TestRequests.suffix();
+        account(login, "temporary-123");
+        Cookie laptop = session(login, "temporary-123");
+        for (int i = 0; i < 10; i++) {
+            changeOwnPassword(laptop, "wrong-password-" + i, "my-own-secret").andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("WRONG_PASSWORD"));
+        }
+        changeOwnPassword(laptop, "temporary-123", "my-own-secret").andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.code").value("PASSWORD_PAUSED"));
     }
 
     @Test
@@ -163,14 +344,19 @@ class AdminUserIntegrationTests {
 
         mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\"}"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));   // #1251: says why
+        mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\",\"reason\":\"Locked out\"}"))
             .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select details->>'reason' from audit.entries where action = 'USER_PASSWORD_RESET' and target_id = ?",
+            String.class, id)).isEqualTo("Locked out");
         me(laptop).andExpect(status().isUnauthorized());
         me(session(login, "fresh-start-1")).andExpect(jsonPath("$.passwordChangeRequired").value(true));   // #1267: a reset too
 
         UUID student = provisioning.provisionFromFortyTwo(new FortyTwoProfile(System.nanoTime(), "stud-" + TestRequests.suffix(), null,
             "A Student", null, 2024, "march", false, false, List.of("Lisboa"), List.of())).id();
         mvc.perform(post("/api/admin/users/{id}/password", student).with(user(ADMIN, true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\",\"reason\":\"Locked out\"}"))
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("NOT_LOCAL_ACCOUNT"));
     }
 
@@ -187,7 +373,7 @@ class AdminUserIntegrationTests {
         changeOwnPassword(session, "a".repeat(72), "b".repeat(80)).andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("PASSWORD_TOO_LONG"));
         mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"%s\"}".formatted("c".repeat(73))))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"%s\",\"reason\":\"Locked out\"}".formatted("c".repeat(73))))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_TOO_LONG"));
     }
 

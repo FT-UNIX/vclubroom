@@ -58,7 +58,7 @@ public class FriendService implements Friends {
             throw new InvalidRequestException("CANNOT_FRIEND_YOURSELF", "You can't send a friend request to yourself.");
         }
         if (users.findById(userId).isEmpty()) {
-            throw new NotFoundException("USER_NOT_FOUND", "User not found");
+            throw new NotFoundException("USER_NOT_FOUND", "We couldn't find that person.");
         }
         if (blocks.hasBlocked(me, userId)) {                         // my own block: I know about it
             throw new ForbiddenException("FRIEND_REQUEST_NOT_ALLOWED", "You blocked this person. Unblock them to send a friend request.");
@@ -104,7 +104,7 @@ public class FriendService implements Friends {
     @Transactional
     public void accept(UUID me, UUID requestId) {
         Request request = byId(requestId).filter(r -> r.recipientId().equals(me) && !r.cancelled())
-            .orElseThrow(() -> new NotFoundException("FRIEND_REQUEST_NOT_FOUND", "This friend request doesn't exist anymore."));
+            .orElseThrow(() -> new NotFoundException("FRIEND_REQUEST_NOT_FOUND", "This friend request doesn't exist any more."));
         if (blocks.eitherBlocked(me, request.senderId())) {
             throw new ForbiddenException("FRIEND_REQUEST_NOT_ALLOWED", "You can't accept this friend request.");
         }
@@ -117,7 +117,7 @@ public class FriendService implements Friends {
         int updated = jdbc.update("update social.friend_requests set declined_at = coalesce(declined_at, ?) where id = ? and recipient_id = ?",
             now(), requestId, me);
         if (updated == 0) {
-            throw new NotFoundException("FRIEND_REQUEST_NOT_FOUND", "This friend request doesn't exist anymore.");
+            throw new NotFoundException("FRIEND_REQUEST_NOT_FOUND", "This friend request doesn't exist any more.");
         }
     }
 
@@ -129,7 +129,7 @@ public class FriendService implements Friends {
             and cancelled_at is null""", now(), requestId, me);
         if (kept == 0 && jdbc.update("delete from social.friend_requests where id = ? and sender_id = ? and declined_at is null",
                 requestId, me) == 0) {
-            throw new NotFoundException("FRIEND_REQUEST_NOT_FOUND", "This friend request doesn't exist anymore.");
+            throw new NotFoundException("FRIEND_REQUEST_NOT_FOUND", "This friend request doesn't exist any more.");
         }
     }
 

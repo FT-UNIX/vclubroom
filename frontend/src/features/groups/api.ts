@@ -27,7 +27,9 @@ export function useCampusGroups(enabled = true) {
 
 /** Names of the groups a club's rules can use (its own and the campus ones), for the sentences that read them out. */
 export function useGroupNames(clubId: string): Map<string, string> {
+  // load-state: names for ids shown elsewhere; a missing name falls back
   const { data: club = [] } = useClubGroups(clubId);
+  // load-state: as above
   const { data: campus = [] } = useCampusGroups(!!clubId);
   return new Map([...club, ...campus].map((g) => [g.id ?? "", g.name ?? ""]));
 }
@@ -83,5 +85,19 @@ export function useGroupMembership(clubId: string, groupId: string) {
       else await api.DELETE("/api/clubs/{clubId}/groups/{groupId}/members/{userId}", { params });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: groupKeys.ofClub(clubId) }),
+  });
+}
+
+/**
+ * CM2-4 (#1079): the spaces only this group can read (besides owners and space managers), which deleting it closes.
+ * Read straight from the spaces API: the spaces feature imports this one (GroupPicker), not the other way round.
+ */
+export function useSpacesOnlyFor(clubId: string, groupId: string | undefined) {
+  return useQuery({
+    queryKey: ["club", clubId, "spaces", "only-for", groupId ?? ""],
+    queryFn: async () => ((await api.GET("/api/clubs/{clubId}/spaces", { params: { path: { clubId } } })).data ?? [])
+      .filter((space) => space.readLevel === "GROUPS" && (space.readGroupIds ?? []).length === 1 && space.readGroupIds![0] === groupId)
+      .map((space) => space.name ?? ""),
+    enabled: !!clubId && !!groupId,
   });
 }

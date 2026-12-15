@@ -158,6 +158,29 @@ pub async fn icon(db: impl PgExecutor<'_>, host: &str, size: i32) -> Result<Look
     Ok(row.map_or(Lookup { png: None, checked: false }, |r| Lookup { png: r.png, checked: r.checked }))
 }
 
+/// The hosts of links someone just saved (Java's `LinkIcons.queue`): new ones are due at once, so the media role's
+/// next round (every [`EVERY`]) fetches them; known ones keep their schedule. Over 253 characters isn't a host.
+///
+/// # Errors
+/// The database's.
+pub async fn queue(db: impl PgExecutor<'_>, hosts: &[String], now: OffsetDateTime) -> Result<u64, sqlx::Error> {
+    let mut wanted: Vec<String> = hosts.iter().filter(|h| h.len() <= 253).map(|h| h.to_lowercase()).collect();
+    wanted.sort();
+    wanted.dedup();
+    if wanted.is_empty() {
+        return Ok(0);
+    }
+    let done = sqlx::query!(
+        "INSERT INTO social.link_icons (host, next_check_at) SELECT h, $2 FROM unnest($1::text[]) h
+         ON CONFLICT (host) DO NOTHING",
+        &wanted,
+        now
+    )
+    .execute(db)
+    .await?;
+    Ok(done.rows_affected())
+}
+
 /// The common sites, due at once if they're new.
 pub async fn seed(db: impl PgExecutor<'_>, now: OffsetDateTime) -> Result<u64, sqlx::Error> {
     let hosts: Vec<String> = COMMON.iter().map(|h| (*h).to_owned()).collect();

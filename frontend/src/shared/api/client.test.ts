@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { api, slowDown } from "./client";
+import { api, isBackground, slowDown } from "./client";
 import { ApiError } from "./errors";
 
 /** One request through the real client and its middleware, answered by a canned response. */
@@ -10,11 +10,13 @@ function answer(response: Response) {
 
 describe("slowDown (E25-S03)", () => {
   it("says how long to wait, in seconds or minutes, or just a moment when the server doesn't say", () => {
-    expect(slowDown("1")).toBe("You're going a bit fast. Try again in 1 second.");
-    expect(slowDown("12")).toBe("You're going a bit fast. Try again in 12 seconds.");
-    expect(slowDown("600")).toBe("You're going a bit fast. Try again in 10 minutes.");
-    expect(slowDown(null)).toBe("You're going a bit fast. Wait a moment, then try again.");
-    expect(slowDown("soon")).toBe("You're going a bit fast. Wait a moment, then try again.");
+    expect(slowDown("1")).toBe("That's a lot at once. Try again in 1 second.");
+    expect(slowDown("12")).toBe("That's a lot at once. Try again in 12 seconds.");
+    expect(slowDown("60")).toBe("That's a lot at once. Try again in 1 minute.");
+    expect(slowDown("61")).toBe("That's a lot at once. Try again in 2 minutes.");
+    expect(slowDown("600")).toBe("That's a lot at once. Try again in 10 minutes.");
+    expect(slowDown(null)).toBe("That's a lot at once. Try again in a minute.");
+    expect(slowDown("soon")).toBe("That's a lot at once. Try again in a minute.");
   });
 });
 
@@ -26,12 +28,23 @@ describe("the API client", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(429);
     expect((error as ApiError).code).toBe("RATE_LIMITED");
-    expect((error as ApiError).message).toBe("You're going a bit fast. Try again in 12 seconds.");
+    expect((error as ApiError).message).toBe("That's a lot at once. Try again in 12 seconds.");
+    expect((error as ApiError).problem?.retryAfter).toBe(12);                  // kept for PASSWORD_PAUSED's minutes
   });
 
   it("keeps the server's message for other errors", async () => {
     const error = await answer(new Response(
       JSON.stringify({ status: 404, code: "USER_NOT_FOUND", detail: "User not found" }), { status: 404 }));
     expect((error as ApiError).message).toBe("User not found");
+  });
+});
+
+describe("what counts as the person's activity (#1188)", () => {
+  it("a chat's own scrolling doesn't; a key or a wheel turn does", () => {
+    const later = Date.now() + 60_000;
+    window.dispatchEvent(new Event("scroll"));
+    expect(isBackground(later)).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    expect(isBackground(Date.now())).toBe(false);
   });
 });

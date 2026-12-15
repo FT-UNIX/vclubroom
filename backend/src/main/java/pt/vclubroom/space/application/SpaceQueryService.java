@@ -42,9 +42,10 @@ public class SpaceQueryService {
     public List<SpaceView> spacesOf(UUID clubId, Actor actor, boolean askedForArchived) {
         ClubSnapshot club = clubs.require(clubId);
         boolean includeArchived = askedForArchived && access.seesArchived(clubId, actor);             // E47-S03
+        boolean blocked = access.blocked(clubId, actor);                                              // #1142: once
         return spaces.findByClubIdOrderByPositionAsc(clubId).stream()
             .filter(space -> includeArchived || !space.isArchived())
-            .map(space -> view(space, access.evaluate(space, actor, club), includeArchived))
+            .map(space -> view(space, access.evaluate(space, actor, club, blocked), includeArchived))
             .filter(view -> view != null)
             .toList();
     }
@@ -80,7 +81,7 @@ public class SpaceQueryService {
         var channelAccess = access.forChannel(channelId, actor).requireRead();
         Channel channel = channels.findById(channelId).orElseThrow();
         Space space = spaces.findById(channel.spaceId())
-            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
+            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "This space isn't available."));
         return new ChannelView(channel.id(), space.id(), space.slug(), space.name(), channel.type(), channel.name(),
             channel.slug(), channel.position(), channel.isArchived(), channelAccess.canWrite(),
             channelAccess.canModerate(), channelAccess.currentEra());

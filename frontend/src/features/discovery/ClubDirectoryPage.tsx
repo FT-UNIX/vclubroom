@@ -1,4 +1,5 @@
 import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { NoResults } from "@/shared/ui/NoResults";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
@@ -14,6 +15,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { PAGE_SIZE, readFilters, useCategories, useDirectory } from "./api";
 import { ClubCard } from "./ClubCard";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
 
 const SORTS = [
   { value: "active", label: "Most active" },
@@ -101,23 +103,33 @@ export function ClubDirectoryPage() {
             </Chip>
           ))}
           {filters.tag && (
-            <Chip pressed onClick={() => update({ tag: undefined })} label={`Remove the tag filter ${filters.tag}`}>
+            <Chip pressed onClick={() => update({ tag: undefined })} label={`Remove filter: #${isolate(filters.tag)}`}>   {/* DS-1: starts with what it shows */}
               #{filters.tag} <XIcon className="size-3.5" aria-hidden="true" />
             </Chip>
           )}
         </div>
 
-        <Tabs value={filters.sort} onValueChange={(sort) => update({ sort: sort === "active" ? undefined : String(sort) })}>
-          <TabsList aria-label="Sort">
+        {/* MD-3 (#1074): a select on phones, where the segmented control pushed the page sideways at 320 */}
+        <label className="flex items-center gap-2 text-sm font-medium sm:hidden">
+          Sort:
+          <select value={filters.sort} onChange={(event) => update({ sort: event.target.value === "active" ? undefined : event.target.value })}
+                  className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-muted px-2.5 text-base outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
+            {SORTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <Tabs value={filters.sort} className="max-sm:hidden" onValueChange={(sort) => update({ sort: sort === "active" ? undefined : String(sort) })}>
+          <TabsList aria-label="Sort" className="flex-wrap">
             {SORTS.map(({ value, label }) => <TabsTrigger key={value} value={value}>{label}</TabsTrigger>)}
           </TabsList>
         </Tabs>
       </div>
 
       {isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
-          {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-36" />)}
-        </div>
+        <Loading label="Loading clubs…">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-36" />)}
+          </div>
+        </Loading>
       ) : isError && !result ? (
         <ErrorState what="the clubs" onRetry={refetch} retrying={isRefetching} />
       ) : total === 0 ? (
@@ -125,7 +137,8 @@ export function ClubDirectoryPage() {
                    clearLabel={[...params.keys()].some((name) => name !== "q") ? "Clear filters" : undefined} />
       ) : (
         <section aria-label="Results" className="space-y-4">
-          <p className="text-sm text-muted-foreground">{total} {total === 1 ? "club" : "clubs"}</p>
+          {/* R7F-25: the results' heading, so H goes h1 "Clubs" → h2 "12 clubs" → h3 cards */}
+          <h2 className="text-sm font-normal text-muted-foreground">{total} {total === 1 ? "club" : "clubs"}</h2>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {result?.items?.map((club) => <li key={club.clubId}><ClubCard club={club} /></li>)}
           </ul>
@@ -144,7 +157,8 @@ export function ClubDirectoryPage() {
 
 /** Previous / Next: links to the page's URL (they work without JavaScript, NX-4), the other filters kept. */
 function PageLink({ page, disabled, params, children }: { page: number; disabled: boolean; params: URLSearchParams; children: ReactNode }) {
-  if (disabled) return <Button variant="outline" disabled>{children}</Button>;
+  // DS-2 (PT-30): at the ends it stays focusable (aria-disabled), so focus doesn't drop to the page
+  if (disabled) return <Button variant="outline" aria-disabled>{children}</Button>;
   const next = new URLSearchParams(params);
   if (page > 0) next.set("page", String(page));
   else next.delete("page");
@@ -164,7 +178,7 @@ function Chip({ pressed, onClick, label, children }: { pressed: boolean; onClick
       aria-label={label}
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors pointer-coarse:min-h-11 outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
         // a state, not an action: the muted fill and border of the sort control beside it
         pressed ? "border-input bg-muted font-medium text-foreground" : "hover:border-primary/50 hover:bg-accent/40",
       )}

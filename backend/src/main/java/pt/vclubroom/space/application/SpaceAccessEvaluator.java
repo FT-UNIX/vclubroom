@@ -52,10 +52,14 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     @Override
     public ChannelAccess forChannel(UUID channelId, Actor actor) {
         Channel channel = channels.findById(channelId)
-            .orElseThrow(() -> new NotFoundException("CHANNEL_NOT_FOUND", "Channel not found"));
+            .orElseThrow(() -> new NotFoundException("CHANNEL_NOT_FOUND", "This channel isn't available."));
         Space space = spaces.findById(channel.spaceId())
-            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
-        SpaceAccess s = evaluate(space, actor, clubs.require(space.clubId()));
+            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "This space isn't available."));
+        ClubSnapshot club = clubs.require(space.clubId());
+        if (!shown(actor, club)) {                       // #1119: a hidden club's channel reads as a missing one
+            throw new NotFoundException("CHANNEL_NOT_FOUND", "This channel isn't available.");
+        }
+        SpaceAccess s = evaluate(space, actor, club);
         boolean writable = !channel.isArchived();
         boolean canRead = s.canRead() && (!channel.isArchived() || seesArchived(space.clubId(), actor));     // E47-S03
         return new ChannelAccess(channel.id(), channel.type(), space.id(), space.clubId(), s.currentEra(),
@@ -65,8 +69,12 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     @Override
     public SpaceAccess forSpace(UUID spaceId, Actor actor) {
         Space space = spaces.findById(spaceId)
-            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
-        return evaluate(space, actor, clubs.require(space.clubId()));
+            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "This space isn't available."));
+        ClubSnapshot club = clubs.require(space.clubId());
+        if (!shown(actor, club)) {                       // #1119: a hidden club's space reads as a missing one
+            throw new NotFoundException("SPACE_NOT_FOUND", "This space isn't available.");
+        }
+        return evaluate(space, actor, club);
     }
 
     @Override
@@ -79,7 +87,7 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
         Set<UUID> readable = new HashSet<>();
         for (Space space : found) {
             ClubSnapshot club = clubById.get(space.clubId());
-            if (club != null && evaluate(space, actor, club).canRead()) {
+            if (club != null && evaluate(space, actor, club, false).canRead()) {   // reading: a block doesn't matter
                 readable.add(space.id());
             }
         }
@@ -116,12 +124,18 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.Optional<String> channelName(UUID channelId) {
+        return channels.findById(channelId).map(pt.vclubroom.space.domain.Channel::name);
+    }
+
+    @Override
     public Set<UUID> readableChannels(UUID clubId, Actor actor, ChannelType type) {
         ClubSnapshot club = clubs.require(clubId);
         Set<UUID> result = new HashSet<>();
         boolean seesArchived = seesArchived(clubId, actor);
         for (Space space : spaces.findByClubIdOrderByPositionAsc(clubId)) {
-            if (evaluate(space, actor, club).canRead()) {
+            if (evaluate(space, actor, club, false).canRead()) {                 // reading: a block doesn't matter
                 space.channels().stream()
                     .filter(c -> c.type() == type)
                     .filter(c -> !c.isArchived() || seesArchived)               // #1078: as forChannel reads it
@@ -174,16 +188,49 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
             || passes(space.readRule(), actor, club);
     }
 
+    /**
+     * #1519: whether the space's rules let this person in, for reading and (when {@code write}) for writing too,
+     * whatever the space's or club's state: archiving stops writing, but doesn't change who a group's rules let in.
+     */
+    boolean passesRules(Space space, Actor actor, ClubSnapshot club, boolean write) {
+        if (clubAuthorization.permissionsOf(club.id(), actor).contains(ClubPermission.SPACE_ACCESS_ALL)) {
+            return true;
+        }
+        return passes(space.readRule(), actor, club) && (!write || passes(space.writeRule(), actor, club));
+    }
+
     /** Package-private: SpaceQueryService evaluates every space of a club with one club lookup. */
     SpaceAccess evaluate(Space space, Actor actor, ClubSnapshot club) {
+        return evaluate(space, actor, club, clubAuthorization.isBlocked(club.id(), actor.userId()));
+    }
+
+    /** #1142: whether the actor is blocked from the club, for callers that evaluate many of its spaces. */
+    boolean blocked(UUID clubId, Actor actor) {
+        return clubAuthorization.isBlocked(clubId, actor.userId());
+    }
+
+    /** blocked: whether the actor is blocked from the club (#1142), looked up once per club by callers that loop. */
+    SpaceAccess evaluate(Space space, Actor actor, ClubSnapshot club, boolean blocked) {
         Set<ClubPermission> permissions = clubAuthorization.permissionsOf(club.id(), actor);
         boolean bypass = permissions.contains(ClubPermission.SPACE_ACCESS_ALL);    // D-29; admins hold every permission
-        boolean canRead = (bypass || passes(space.readRule(), actor, club))
+        // #1119's rule for every space (the code review's 1.5.0 Must): a club that isn't public (waiting, rejected,
+        // hidden) is known only to its members and admins; to anyone else its spaces can't be read, PUBLIC or not
+        boolean canRead = shown(actor, club) && (bypass || passes(space.readRule(), actor, club))
             && (!space.isArchived() || seesArchived(club.id(), actor));          // E47-S03
         boolean writable = club.isActive() && !space.isArchived();                // BR-02
-        boolean canWrite = writable && (bypass || (canRead && passes(space.writeRule(), actor, club)));   // BR-11
+        boolean canWrite = writable && !blocked                                   // #1142: not even in a PUBLIC space
+            && (bypass || (canRead && passes(space.writeRule(), actor, club)));   // BR-11
         boolean canModerate = writable && canRead && permissions.contains(ClubPermission.CONTENT_MODERATE);
         return new SpaceAccess(space.id(), club.id(), club.currentEra(), canRead, canWrite, canModerate);
+    }
+
+    /**
+     * #1119: a club that isn't public (waiting, rejected, hidden) is known only to its members and admins. To anyone
+     * else its spaces and channels don't exist: forSpace and forChannel answer as for a missing one.
+     */
+    private boolean shown(Actor actor, ClubSnapshot club) {
+        return actor.admin() || club.status() == pt.vclubroom.club.api.ClubStatus.ACTIVE
+            || club.status() == pt.vclubroom.club.api.ClubStatus.ARCHIVED || clubAuthorization.isActiveMember(club.id(), actor.userId());
     }
 
     private boolean passes(AccessRule rule, Actor actor, ClubSnapshot club) {

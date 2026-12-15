@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clubExists, forgetClubs, knownSlug, movedTo, ownAddress } from "./club-exists";
+import { clubExists, forgetClubs, knownSlug, movedTo, ownAddress, publicClubAt } from "./club-exists";
 
 const ID = "5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
 const fetchMock = vi.fn();
@@ -65,4 +65,23 @@ describe("a club's address, for the proxy (#821)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("asks with the visitor's address, for the API's per-address limit (#1467)", async () => {
+    fetchMock.mockResolvedValue(answer(404));
+    await movedTo("some-club", { "cf-connecting-ip": "203.0.113.7" });
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ "cf-connecting-ip": "203.0.113.7" });
+  });
+
+describe("a public club for a member's link opened logged out (UXW-68)", () => {
+  it("gives its address now only when the API says it's public; none when missing or not answering", async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, { clubId: ID, slug: "photo-walks" }));
+    expect(await publicClubAt("photo-club")).toBe("photo-walks");
+    fetchMock.mockResolvedValueOnce(answer(404));
+    expect(await publicClubAt("hidden")).toBeUndefined();
+    fetchMock.mockResolvedValueOnce(answer(500));
+    expect(await publicClubAt("down")).toBeUndefined();
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(await publicClubAt("unreachable")).toBeUndefined();
+  });
+});
 });

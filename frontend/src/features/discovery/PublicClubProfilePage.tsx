@@ -1,30 +1,35 @@
 import { HistoryIcon, UsersIcon } from "lucide-react";
-import { Link, useParams, Navigate } from "@/shared/navigation";
-import { useMe } from "@/features/auth";
-import { useMyMembership } from "@/features/membership";
+import { Link, useParams, Navigate, useSearchParams } from "@/shared/navigation";
+import { rememberReturnTo, useMe } from "@/features/auth";
+import { Button } from "@/shared/ui/button";
+import { useCancelJoinRequest, useMyMembership } from "@/features/membership";
+import { toast } from "sonner";
+import { toastError } from "@/shared/ui/toastError";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { Button, buttonVariants } from "@/shared/ui/button";
+import { buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Markdown } from "@/shared/ui/Markdown";
 import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type PublicClub, usePublicClub } from "./api";
-import { ClubNotFoundPage } from "./ClubNotFoundPage";
+import { CLUB_NOT_FOUND_TITLE, ClubNotFoundPage } from "./ClubNotFoundPage";
+import { rememberJoinIntent } from "@/shared/lib/joinIntent";
+import { safeReturnTo } from "@/shared/lib/safeReturnTo";
+import { isolate } from "@/shared/lib/bidi";
 
 /** /clubs/:slug/about, public (R-24): what a visitor may know about a club, and the way in. */
 export function PublicClubProfilePage() {
   const { slug = "" } = useParams();
   const { data: club, error, isPending } = usePublicClub(slug);
-  usePageTitle(club?.name);
+  const missing = error instanceof ApiError && error.status === 404;
+  usePageTitle(missing ? CLUB_NOT_FOUND_TITLE : club?.name);
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
-    if (error instanceof ApiError && error.status === 404) {
-      return <ClubNotFoundPage />;
-    }
+    if (missing) return <ClubNotFoundPage />;
     throw error;
   }
 
@@ -54,6 +59,8 @@ export function PublicClubProfilePage() {
           </div>
         </div>
       </header>
+      {/* P1541-1: under the header, so a screen reader arriving on the h1 reads it next */}
+      <MemberLinkNotice club={club} />
 
       <Card>
         <CardHeader>
@@ -107,7 +114,8 @@ function JoinCta({ club }: { club: PublicClub }) {
   // Nothing until we know who is looking: a member must not see "Join" flash before "Open club page".
   if (meLoading || (me && !membership)) return null;
   if (!me) {
-    return <Link to={`/login?returnTo=${encodeURIComponent(`${clubPage}?intent=join`)}`} className={buttonVariants()}>{joinLabel}</Link>;
+    return <Link to={`/login?returnTo=${encodeURIComponent(`${clubPage}?intent=join`)}`} className={buttonVariants()}
+                 onClick={() => rememberJoinIntent(clubPage)}>{joinLabel}</Link>;
   }
   if (membership?.member) {
     return <Link to={clubPage} className={buttonVariants()}>Open club page</Link>;
@@ -115,9 +123,64 @@ function JoinCta({ club }: { club: PublicClub }) {
   return (
     <>
       {membership?.pendingRequest
-        ? <Button variant="secondary" disabled>Request sent</Button>
-        : <Link to={`${clubPage}?intent=join`} className={buttonVariants()}>{joinLabel}</Link>}
+        // R7F-24: text, not a disabled button Tab can't reach; #1541: and Cancel request here too, not a dead end
+        ? <CancelRequest clubId={club.clubId ?? ""} />
+        : <Link to={`${clubPage}?intent=join`} className={buttonVariants()} onClick={() => rememberJoinIntent(clubPage)}>{joinLabel}</Link>}
       <Link to={clubPage} className={buttonVariants({ variant: "outline" })}>Open club page</Link>
+    </>
+  );
+}
+
+/**
+ * A members' address this page stands in for (UXW-68): only this club's own pages (an old address was turned into the
+ * one it has now on the way here), tested on the normalised value, so "/c/x/../../settings" or another club's page
+ * never rides on it.
+ */
+function openedClubPage(value: string | null, own: string): string | null {
+  if (!value) return null;
+  const safe = safeReturnTo(value);
+  const slug = /^\/c\/([^/?#]+)(?:[/?#]|$)/.exec(safe)?.[1];
+  if (!slug) return null;
+  let asked: string;
+  try { asked = decodeURIComponent(slug); } catch { return null; }
+  return own && asked === own ? safe : null;
+}
+
+/**
+ * UXW-68 (#1541): someone opened a member's link to this club logged out and got its public page instead. Log in with
+ * 42 takes them back to the address they opened, with its #place.
+ */
+function MemberLinkNotice({ club }: { club: PublicClub }) {
+  const { data: me, isPending } = useMe();
+  const [params] = useSearchParams();
+  const opened = openedClubPage(params.get("returnTo"), club.slug ?? "");
+  if (!opened || isPending || me) return null;
+  const logIn = () => {
+    // a server redirect carries the #place over to this page's address; the SPA put it in returnTo already
+    rememberReturnTo(opened.includes("#") ? opened : opened + window.location.hash);
+    window.location.assign("/oauth2/authorization/fortytwo");      // full-page navigation, as Log in's own button
+  };
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-sm">Log in to see {isolate(club.name ?? "")}'s events and channels.</p>
+      <Button onClick={logIn} className="max-sm:w-full">Log in with 42</Button>
+    </div>
+  );
+}
+
+/** #1541 (app-gaps.md): a request waiting, said as text, with the way to take it back. */
+function CancelRequest({ clubId }: { clubId: string }) {
+  const cancel = useCancelJoinRequest(clubId);
+  return (
+    <>
+      <p className="self-center text-sm text-muted-foreground">Request sent.</p>
+      <Button variant="outline" busy={cancel.isPending} onClick={() => {
+        if (cancel.isPending) return;
+        cancel.mutate(undefined, {
+          onSuccess: () => toast.success("Request cancelled."),
+          onError: (error) => toastError(error, "cancel the request"),
+        });
+      }}>Cancel request</Button>
     </>
   );
 }

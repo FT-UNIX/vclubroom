@@ -31,6 +31,21 @@ afterEach(() => {
 });
 
 describe("CommunityRulesPage (E42-S10)", () => {
+  it("keeps its heading while the rules fail, with Try again, and says when the earlier versions don't load (AD-2, #1430)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/public/community-rules"
+      ? Promise.reject(new ApiError(500, { status: 500 } as never)) : Promise.resolve({ data: HISTORY })) as never);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/admin/rules" path="/admin/rules"><CommunityRulesPage /></TestRouter></QueryClientProvider>);
+    expect(screen.getByRole("heading", { name: "Community rules" })).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the rules");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    cleanup();
+
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/admin/community-rules/versions"
+      ? Promise.reject(new ApiError(500, { status: 500 } as never)) : Promise.resolve({ data: CURRENT })) as never);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/admin/rules" path="/admin/rules"><CommunityRulesPage /></TestRouter></QueryClientProvider>);
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the earlier versions.");
+  });
+
   it("opens on the current rules; Edit, then Publish after a confirm, needing a note to tell everyone", async () => {
     vi.mocked(api.PUT).mockResolvedValue({ data: { ...CURRENT, version: 4 } } as never);
     renderPage();
@@ -40,11 +55,13 @@ describe("CommunityRulesPage (E42-S10)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const publish = screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement;
-    expect(publish.disabled).toBe(true);                                               // nothing changed yet
+    expect(publish.disabled).toBe(false);                                              // #1702: pressable, says why
+    expect(screen.getByText("Nothing to publish: edit the rules first.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Rules, in Markdown"), { target: { value: "## 1. Be kind\n\nAlways, also in emoji." } });
-    expect(publish.disabled).toBe(false);
     fireEvent.click(screen.getByRole("checkbox", { name: /Tell everyone/ }));
-    expect(publish.disabled).toBe(true);                                               // a notice needs a note
+    fireEvent.click(publish);                                                          // a notice needs a note
+    expect(screen.getByText("Say what changed, so the notice tells people something.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText(/What changed/));
     fireEvent.change(screen.getByLabelText(/What changed/), { target: { value: "Emoji count too." } });
     fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
     expect(screen.getByRole("tabpanel", { name: "Preview" }).textContent).toContain("Always, also in emoji.");
@@ -63,7 +80,7 @@ describe("CommunityRulesPage (E42-S10)", () => {
     fireEvent.change(screen.getByLabelText("Rules, in Markdown"), { target: { value: "Mine" } });
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Publish" }).at(-1)!);
-    expect((await screen.findByRole("alert")).textContent).toContain("Copy your text, then reload.");
+    expect((await screen.findByRole("alert")).textContent).toContain("Another admin updated the rules since you opened them. Copy your text, then reload.");
     expect((screen.getByLabelText("Rules, in Markdown") as HTMLTextAreaElement).value).toBe("Mine");
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
@@ -77,6 +94,13 @@ describe("CommunityRulesPage (E42-S10)", () => {
     expect(await screen.findByRole("heading", { name: "Leave without publishing?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stay" }));
     expect(router.location().pathname).toBe("/admin/rules");
+    // RU-3 (#1064): copying again over unsaved changes asks first, and Keep my changes keeps them
+    fireEvent.change(screen.getByLabelText("Rules, in Markdown"), { target: { value: "## Mine now" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Copy to editor" }).at(-1)!);
+    expect(await screen.findByRole("heading", { name: "Replace your changes?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep my changes" }));
+    expect((screen.getByLabelText("Rules, in Markdown") as HTMLTextAreaElement).value).toBe("## Mine now");
+    fireEvent.change(screen.getByLabelText("Rules, in Markdown"), { target: { value: "## Old rules" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));                // asks first, like leaving
     expect(screen.getByRole("group", { name: "Discard your changes?" })).toBeTruthy();

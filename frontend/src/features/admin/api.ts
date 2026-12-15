@@ -2,12 +2,34 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/shared/api/client";
 import { refreshPublicPages } from "@/shared/lib/publicPages";
 import type { components } from "@/shared/api/schema";
+import { ApiError } from "@/shared/api/errors";
 
 export type AdminClub = components["schemas"]["ClubResponse"];
 export type RevivalRequest = components["schemas"]["RevivalRequestResponse"];
 export type AdminUser = components["schemas"]["AdminUserView"];
 export type NewLocalAccount = components["schemas"]["CreateLocalAccountRequest"];
 export type ClubStatusFilter = "PENDING_APPROVAL" | "ACTIVE" | "REJECTED" | "ARCHIVED";
+
+/**
+ * AF-1 (#1736, WA-5): another admin decided first: the error says so, and the queue refreshes so the card goes.
+ */
+const DECIDED_ELSEWHERE = new Set(["CLUB_NOT_PENDING", "REVIVAL_NOT_PENDING"]);
+export const decidedElsewhere = (error: unknown) => error instanceof ApiError && DECIDED_ELSEWHERE.has(error.code ?? "");
+function refreshIfDecided(queryClient: ReturnType<typeof useQueryClient>) {
+  return (error: unknown) => {
+    if (decidedElsewhere(error)) void queryClient.invalidateQueries({ queryKey: adminKeys.all() });
+  };
+}
+
+/**
+ * P1736-1: where focus goes once a card another admin decided leaves: the next card's first action, or the queue's
+ * heading when it was the last.
+ */
+export function nextInQueue(cardId: string, headingId: string): HTMLElement | null {
+  let next = document.getElementById(cardId)?.nextElementSibling;
+  while (next && !next.querySelector("button")) next = next.nextElementSibling;
+  return next?.querySelector<HTMLElement>("button") ?? document.getElementById(headingId);
+}
 
 /** Query keys of the admin console (everything under ["admin"] is refreshed after an admin action). */
 export const adminKeys = {
@@ -39,8 +61,8 @@ export function useOwnerlessClubs() {
 export function useAssignOwner() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ clubId, userId }: { clubId: string; userId: string }) => {
-      await api.POST("/api/admin/clubs/{clubId}/owners", { params: { path: { clubId } }, body: { userId } });
+    mutationFn: async ({ clubId, userId, reason }: { clubId: string; userId: string; reason: string }) => {
+      await api.POST("/api/admin/clubs/{clubId}/owners", { params: { path: { clubId } }, body: { userId, reason } });   // #496
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
   });
@@ -59,10 +81,73 @@ export function useApproveClub() {
       refreshPublicPages();             // the Next.js app's cached public pages too (E43-S04)
       return queryClient.invalidateQueries({ queryKey: adminKeys.all() });
     },
+    onError: refreshIfDecided(queryClient),
   });
 }
 
 /** Archiving changes the club page and the directory too, so their queries are refreshed with the console's. */
+/**
+ * CM2-7 (#1206): until when an archived club can be restored, null when it can't. AD-1: only the server says
+ * (restoreUntil), never worked out here from the era's end; no field, no Restore.
+ */
+export function restoreUntil(club: AdminClub, now = Date.now()): Date | null {
+  if (club.status !== "ARCHIVED" || !club.restoreUntil) return null;
+  const until = new Date(club.restoreUntil);
+  return until.getTime() > now ? until : null;
+}
+
+/** CM2-7 (#1206): Restore, admins only: the club opens again as it was. */
+const REASON_WORDS: Record<string, string> = {
+  REASON_REQUIRED: "Add a reason. It goes in the audit log.",
+  REASON_TOO_LONG: "Use 500 characters or fewer for the reason.",
+};
+
+export function useRestoreClub() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ clubId, reason }: { clubId: string; reason: string }) => {
+      try {
+        return (await api.POST("/api/admin/clubs/{clubId}/restore", { params: { path: { clubId } }, body: { reason } })).data as AdminClub;
+      } catch (error) {
+        // failure-copy.md: the reason's two codes in our words (the confirm shows them under its field)
+        const words = error instanceof ApiError ? REASON_WORDS[error.code ?? ""] : undefined;
+        throw words ? new Error(words) : error;
+      }
+    },
+    onSuccess: () => {
+      refreshPublicPages();
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+        queryClient.invalidateQueries({ queryKey: ["club"] }),
+        queryClient.invalidateQueries({ queryKey: ["public"] }),
+      ]);
+    },
+  });
+}
+
+/** CM2-7 (#1206): what archiving would end or close, for the confirm. */
+export function useArchivePreview(clubId: string | undefined) {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "archive-preview", clubId],
+    queryFn: async () => (await api.GET("/api/admin/clubs/{clubId}/archive-preview", { params: { path: { clubId: clubId! } } })).data ?? {},
+    enabled: !!clubId,
+    staleTime: 0,
+  });
+}
+
+/** "Members are told. 3 upcoming events are cancelled and the people going are told." with the counts the server gave. */
+export function archiveConsequences(preview: components["schemas"]["ArchivePreview"] | undefined): string {
+  const n = (count: number | undefined, one: string, many: string) => `${count ?? 0} ${count === 1 ? one : many}`;
+  if (!preview) return "Members are told. Upcoming events are cancelled and the people going are told.";
+  const parts = [`${n(preview.members, "member is", "members are")} told.`];
+  if (preview.futureEvents) parts.push(`${n(preview.futureEvents, "upcoming event is", "upcoming events are")} cancelled and the people going are told.`);
+  if (preview.runningGoals) parts.push(`${n(preview.runningGoals, "running goal ends", "running goals end")}. Members keep their progress and badges.`);
+  const closed = (preview.pendingRequests ?? 0) + (preview.pendingInvitations ?? 0);
+  if (closed) parts.push(`${n(closed, "pending request or invitation is", "pending requests and invitations are")} closed, and each person is told.`);
+  if (preview.activeInviteLinks) parts.push(`${n(preview.activeInviteLinks, "invite link stops", "invite links stop")} working.`);
+  return parts.join(" ");
+}
+
 export function useArchiveClub() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -106,6 +191,7 @@ export function useApproveRevival() {
         queryClient.invalidateQueries({ queryKey: ["public"] }),
       ]);
     },
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -115,6 +201,7 @@ export function useRejectRevival() {
     mutationFn: async ({ requestId, reason }: { requestId: string; reason: string }) =>
       (await api.POST("/api/admin/revival-requests/{requestId}/reject", { params: { path: { requestId } }, body: { reason } })).data,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -124,6 +211,7 @@ export function useRejectClub() {
     mutationFn: async ({ clubId, reason }: { clubId: string; reason: string }) =>
       (await api.POST("/api/admin/clubs/{clubId}/reject", { params: { path: { clubId } }, body: { reason } })).data as AdminClub,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -148,8 +236,9 @@ export type Restored = { method?: string; sentTo?: string; temporaryPassword?: s
 /** E37-S06: restore someone's access (never an admin's): a sign-in link by email, or a temporary password. */
 export function useRestoreAccess() {
   return useMutation({
-    mutationFn: async ({ userId, method, ticket }: { userId: string; method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD"; ticket?: string }) =>
-      (await api.POST("/api/admin/users/{userId}/restore-access", { params: { path: { userId } }, body: { method, ticket } })).data as Restored,
+    // #1525 (AF-10): the audit log's reason, required (hand-written in the body until the backend's snapshot)
+    mutationFn: async ({ userId, method, ticket, reason }: { userId: string; method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD"; ticket?: string; reason: string }) =>
+      (await api.POST("/api/admin/users/{userId}/restore-access", { params: { path: { userId } }, body: { method, ticket, reason } as never })).data as Restored,
   });
 }
 
@@ -210,8 +299,9 @@ export function useUpdateUser() {
 
 export function useResetPassword() {
   return useMutation({
-    mutationFn: async ({ userId, temporaryPassword }: { userId: string; temporaryPassword: string }) => {
-      await api.POST("/api/admin/users/{userId}/password", { params: { path: { userId } }, body: { temporaryPassword } });
+    // #496: the reason goes in the audit log (sent ahead of the server asking for it)
+    mutationFn: async ({ userId, temporaryPassword, reason }: { userId: string; temporaryPassword: string; reason: string }) => {
+      await api.POST("/api/admin/users/{userId}/password", { params: { path: { userId } }, body: { temporaryPassword, reason } });
     },
   });
 }
@@ -220,7 +310,7 @@ export function useResetPassword() {
 export function useRevokeUserTokens() {
   return useMutation({
     mutationFn: async ({ userId, reason }: { userId: string; reason: string }) => {
-      await api.DELETE("/api/admin/users/{userId}/tokens", { params: { path: { userId }, query: { reason } } });
+      await api.DELETE("/api/admin/users/{userId}/tokens", { params: { path: { userId } }, body: { reason } });   // R9A-7: never in the URL
     },
   });
 }
@@ -230,7 +320,7 @@ export function useResetUserTwoFactor() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ userId, reason }: { userId: string; reason: string }) => {
-      await api.DELETE("/api/admin/users/{userId}/two-factor", { params: { path: { userId }, query: { reason } } });
+      await api.DELETE("/api/admin/users/{userId}/two-factor", { params: { path: { userId } }, body: { reason } });   // R9A-7
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
   });
@@ -271,7 +361,7 @@ export function useSaveCampusGroup() {
 export function useDeleteCampusGroup() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (groupId: string) => {
+    mutationFn: async ({ groupId }: { groupId: string }) => {
       await api.DELETE("/api/admin/campus-groups/{groupId}", { params: { path: { groupId } } });
     },
     onSuccess: () => Promise.all([
@@ -340,8 +430,9 @@ export function usePeopleNames(ids: string[]) {
   return useQuery({
     queryKey: ["people-names", ...unique],
     queryFn: async () => {
+      // AL-2 (#1679): a person who's gone answers 404; the others still get their names ("Deleted account" for theirs)
       const people = await Promise.all(unique.map(async (id) =>
-        (await api.GET("/api/users/{userId}", { params: { path: { userId: id } } })).data));
+        (await api.GET("/api/users/{userId}", { params: { path: { userId: id } } }).catch(() => ({ data: undefined }))).data));
       return new Map(people.filter(Boolean).map((p) => [p!.id ?? "", p!.displayName ?? p!.login ?? ""]));
     },
     enabled: unique.length > 0,
@@ -359,8 +450,8 @@ export function useAdminApps() {
 export function useTrustApp() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ appId, trusted }: { appId: string; trusted: boolean }) => {
-      const { data, error } = await api.PATCH("/api/admin/apps/{appId}", { params: { path: { appId } }, body: { trusted } });
+    mutationFn: async ({ appId, trusted, reason }: { appId: string; trusted: boolean; reason: string }) => {
+      const { data, error } = await api.PATCH("/api/admin/apps/{appId}", { params: { path: { appId } }, body: { trusted, reason } });   // #496
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't change that.");
       return data;
     },
@@ -373,6 +464,22 @@ export function useFortyTwoLoginsSetting() {
   return useQuery({
     queryKey: [...adminKeys.all(), "forty-two-logins"],
     queryFn: async () => (await api.GET("/api/admin/settings/forty-two-logins")).data as { mode: "SHOWN" | "HIDDEN"; toRename: number },
+  });
+}
+
+/**
+ * How many people a switch would email (NT-7, #1178): admins see the reach before Save. Null while it loads or when the
+ * server can't tell; the dialog then just leaves the line out.
+ */
+export function useFortyTwoLoginsReach(mode: "SHOWN" | "HIDDEN") {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "forty-two-logins", "reach", mode],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/admin/settings/forty-two-logins/reach", { params: { query: { mode } } });
+      if (error) throw new Error("Couldn't count who gets an email.");
+      return data.emails;
+    },
+    retry: false,
   });
 }
 
@@ -445,6 +552,17 @@ export type HealthService = {
 export type PlatformHealth = { checkedAt: string; deploy: { since: string; version: string | null } | null; services: HealthService[] };
 
 /** Asked every 15 s unless paused (SP-3). */
+/** HE-3 (#1064): the rail's and Overview's own look at the services, every 30 s, apart from the Health page's (which pauses). */
+export function useServicesDown() {
+  const { data } = useQuery({
+    queryKey: ["admin", "platform-health", "frame"],
+    queryFn: async () => (await api.GET("/api/admin/platform/health" as never)).data as unknown as PlatformHealth,
+    refetchInterval: 30_000,
+    select: (health) => (health?.services ?? []).some((service) => service.status === "DOWN"),
+  });
+  return data === true;
+}
+
 export function usePlatformHealth(paused: boolean) {
   return useQuery({
     queryKey: ["admin", "platform-health"],

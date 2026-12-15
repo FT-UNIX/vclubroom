@@ -53,6 +53,7 @@ public class TwoFactorService {
     private final PasswordEncoder passwords;
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final SessionRevocationService sessions;
 
     /** Lockouts of one account within REPEATED_WINDOW that tell admins (#376). */
     static final int REPEATED_LOCKOUTS = 3;
@@ -63,7 +64,8 @@ public class TwoFactorService {
 
     TwoFactorService(TwoFactorRepository twoFactors, RecoveryCodeRepository recoveryCodes, UserRepository users,
                      TwoFactorCipher cipher, ApplicationEventPublisher events, PasswordEncoder passwords, JdbcTemplate jdbc,
-                     Clock clock, PasswordCheck passwordCheck) {
+                     Clock clock, PasswordCheck passwordCheck, SessionRevocationService sessions) {
+        this.sessions = sessions;
         this.passwordCheck = passwordCheck;
         this.twoFactors = twoFactors;
         this.recoveryCodes = recoveryCodes;
@@ -95,7 +97,7 @@ public class TwoFactorService {
      */
     @Transactional
     public TwoFactorSetup startWithProof(UUID userId, String password, Instant signedInAt) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         if (user.passwordHash() != null) {
             passwordCheck.check(user, password);                    // #1331: counts toward the throttle
         } else if (signedInAt == null || signedInAt.isBefore(clock.instant().minus(FRESH_SIGN_IN))) {
@@ -107,7 +109,7 @@ public class TwoFactorService {
     /** A new secret, not on until confirm() gets a code from the app. Starting again replaces an unconfirmed one. */
     @Transactional
     public TwoFactorSetup start(UUID userId) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         Instant now = clock.instant();
         byte[] secret = Totp.newSecret();
         byte[] sealed = cipher.encrypt(userId, secret);                         // TWO_FACTOR_UNAVAILABLE without a key
@@ -128,6 +130,7 @@ public class TwoFactorService {
             .orElseThrow(() -> new ConflictException("TWO_FACTOR_NOT_STARTED", "Start the setup again: scan the new QR code."));
         checkAppCode(t, code);
         log.info("Two-factor sign-in turned on for user {}", userId);
+        users.findById(userId).ifPresent(User::twoFactorSetUp);     // #1338: the first admin's setup is done
         return newRecoveryCodes(userId);
     }
 
@@ -146,7 +149,7 @@ public class TwoFactorService {
     public void turnOff(UUID userId, String code) {
         if (cipher.requiredForAdmins() && users.findById(userId).map(User::isAdmin).orElse(false)) {
             throw new ForbiddenException("TWO_FACTOR_REQUIRED_FOR_ADMINS",
-                "Administrators must keep two-factor sign-in on. Another administrator can reset it if you lose your phone.");
+                "Admins must keep two-factor login on. Another admin can reset it if you lose your phone.");
         }
         TwoFactor t = requireOn(userId);
         checkAppOrRecoveryCode(t, code);
@@ -162,11 +165,17 @@ public class TwoFactorService {
     @Transactional
     public void resetByAdmin(Actor admin, UUID userId) {
         if (admin.userId().equals(userId)) {
-            throw new ForbiddenException("CANNOT_RESET_OWN_TWO_FACTOR", "Another administrator has to reset your two-factor sign-in.");
+            throw new ForbiddenException("CANNOT_RESET_OWN_TWO_FACTOR", "Only Clubroom's owner can reset your two-factor login.");
         }
+        users.findById(userId).filter(User::isAdmin).ifPresent(other -> {      // #1525 (owner, A): never another admin's
+            throw new ForbiddenException("ADMIN_ACCOUNT",
+                other.displayName() + " is an admin, so their two-factor login can only be reset by Clubroom's owner.");
+        });
         TwoFactor t = requireOn(userId);
         recoveryCodes.deleteAllOf(userId);
         twoFactors.delete(t);
+        sessions.revokeAll(userId);                 // #1114: whoever holds a session signed in with the old factor;
+                                                    // tokens and apps stay (they never used it)
         log.warn("Two-factor sign-in of user {} reset by administrator {}", userId, admin.userId());
         events.publishEvent(new TwoFactorReset(userId, admin.userId(), clock.instant()));
     }
@@ -175,6 +184,25 @@ public class TwoFactorService {
     @Transactional(readOnly = true)
     public boolean adminNeedsSetup(UUID userId) {
         return cipher.requiredForAdmins() && users.findById(userId).map(User::isAdmin).orElse(false) && !isOn(userId);
+    }
+
+    /** #1188 (SD-2): a code from the app or a recovery code, to confirm it's still them before something sensitive. */
+    @Transactional(noRollbackFor = WrongCode.class)    // the wrong-code count must be kept
+    public void confirmIdentity(UUID userId, String code) {
+        checkAppOrRecoveryCode(requireOn(userId), code);
+    }
+
+    /**
+     * #1458 (account merge): the merged-in account's second factor goes to the account that stays. Its secret is sealed
+     * to the account it belongs to (TwoFactorCipher's associated data), so it's opened with the old id and sealed with
+     * the new one; when it was confirmed and the last step used stay, wrong-code counts and locks start over.
+     */
+    void moveTo(UUID from, UUID into) {
+        byte[] stored = jdbc.queryForObject("select secret from identity.two_factor where user_id = ?", byte[].class, from);
+        byte[] resealed = cipher.encrypt(into, cipher.decrypt(from, stored));
+        jdbc.update("""
+            update identity.two_factor set user_id = ?, secret = ?, failed_attempts = 0, locked_until = null
+            where user_id = ?""", into, resealed, from);
     }
 
     /** A code from the app, or else a recovery code (used up by this): E23-S02's second step. */

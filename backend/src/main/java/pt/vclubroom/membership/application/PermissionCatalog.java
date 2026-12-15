@@ -12,16 +12,26 @@ public final class PermissionCatalog {
     private PermissionCatalog() {
     }
 
+    /**
+     * #1718: PERMISSION_DENIED's detail, in the role editor's words first and the code after, e.g. "You need the club's
+     * Approve members permission (MEMBER_APPROVE)." (Rust's clubs and calendar say the same).
+     */
+    public static String denied(ClubPermission permission) {
+        String label = entries().stream().filter(e -> e.code() == permission).map(PermissionInfo::label).findFirst()
+            .orElse(permission.name());
+        return "You need the club's " + label + " permission (" + permission.name() + ").";
+    }
+
     public static List<PermissionInfo> entries() {
         return Arrays.stream(ClubPermission.values()).map(p -> switch (p) {
             case CLUB_SETTINGS_MANAGE -> new PermissionInfo(p, "Edit the club", "Change the profile, the images and how people join.");
             case MEMBER_APPROVE -> new PermissionInfo(p, "Approve members", "Accept or decline join requests.");
-            case MEMBER_REMOVE -> new PermissionInfo(p, "Remove members", "Remove members who are not owners.");
+            case MEMBER_REMOVE -> new PermissionInfo(p, "Remove members", "Remove members who aren't owners.");
             case ROLE_MANAGE -> new PermissionInfo(p, "Manage roles", "Create roles and give them to members, within your own permissions.");
             case GROUP_MANAGE -> new PermissionInfo(p, "Manage groups", "Create groups and choose who is in them.");
             case SPACE_MANAGE -> new PermissionInfo(p, "Manage spaces", "Create spaces and channels, and decide who can read and write.");
             case SPACE_ACCESS_ALL -> new PermissionInfo(p, "See every space", "Read and write in every space, whatever its rules.");
-            case CONTENT_MODERATE -> new PermissionInfo(p, "Moderate", "Delete and pin posts and comments in any channel.");
+            case CONTENT_MODERATE -> new PermissionInfo(p, "Moderate", "Remove and pin posts, comments and chat messages in channels you can read.");
             case EVENT_MANAGE -> new PermissionInfo(p, "Manage events", "Schedule, edit and cancel club events.");
             case GOALS_MANAGE -> new PermissionInfo(p, "Manage goals", "Start, edit, feature and archive the club's goals.");
             case EMOJI_MANAGE -> new PermissionInfo(p, "Manage emoji", "Add and remove the club's custom emoji.");

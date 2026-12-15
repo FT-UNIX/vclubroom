@@ -33,6 +33,18 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 public class SecondFactorSessions {
 
     public static final String AUTH_TIME = "vclubroom.authTime";
+    /** #1188 (SD-2): when this session last confirmed it's its person (POST /api/me/confirm-identity). */
+    public static final String CONFIRMED_AT = "vclubroom.confirmedAt";
+
+    /** #1188 (SD-2): the later of this session's sign-in and its last confirmation; null without either. */
+    public static java.time.Instant lastProof(jakarta.servlet.http.HttpSession session) {
+        if (session == null) {
+            return null;
+        }
+        java.time.Instant signedIn = session.getAttribute(AUTH_TIME) instanceof java.time.Instant at ? at : null;
+        java.time.Instant confirmed = session.getAttribute(CONFIRMED_AT) instanceof java.time.Instant at ? at : null;
+        return signedIn == null ? confirmed : confirmed == null || signedIn.isAfter(confirmed) ? signedIn : confirmed;
+    }
     public static final String AMR = "vclubroom.amr";
 
     private final TwoFactorService twoFactor;
@@ -52,12 +64,25 @@ public class SecondFactorSessions {
         UUID userId = ((AuthenticatedUser) full.getPrincipal()).userId();
         if (twoFactor.isOn(userId)) {
             save(new SecondFactorPending(userId, full, clock.instant()), request, response);
+            SessionClockFilter.handOff(request.getSession());                // #1610: waiting for a code: none
             return true;
         }
         save(full, request, response);
-        request.getSession().setAttribute(AUTH_TIME, clock.instant());
-        request.getSession().setAttribute(AMR, firstFactor(full));
+        signedIn(request, firstFactor(full));
         return false;
+    }
+
+    /**
+     * #1414: nobody is signed in on this session any more, whatever was saved in it (the login filter saves the full
+     * authentication before its success handler runs).
+     */
+    public void discard(HttpServletRequest request, HttpServletResponse response) {
+        holder.clearContext();
+        repository.saveContext(holder.createEmptyContext(), request, response);
+        jakarta.servlet.http.HttpSession session = request.getSession(false);
+        if (session != null) {
+            SessionClockFilter.handOff(session);                             // #1610: nobody's: none
+        }
     }
 
     /** The session's waiting sign-in, if there is one and it hasn't timed out. */
@@ -73,8 +98,25 @@ public class SecondFactorSessions {
     public void complete(SecondFactorPending pending, HttpServletRequest request, HttpServletResponse response) {
         rotateSessionId.onAuthentication(pending.completed(), request, response);
         save(pending.completed(), request, response);
-        request.getSession().setAttribute(AUTH_TIME, clock.instant());
-        request.getSession().setAttribute(AMR, firstFactor(pending.completed()) + " otp");
+        signedIn(request, firstFactor(pending.completed()) + " otp");
+    }
+
+    /**
+     * The sign-in's moment and how, and #1188's clocks starting again with it: a second sign-in on the same session
+     * never inherits the first one's start, last activity or device.
+     */
+    private void signedIn(HttpServletRequest request, String amr) {
+        java.time.Instant now = clock.instant();
+        jakarta.servlet.http.HttpSession session = request.getSession();
+        session.setAttribute(AUTH_TIME, now);
+        session.setAttribute(AMR, amr);
+        session.setAttribute(SessionClockFilter.STARTED, now);
+        session.removeAttribute(SessionClockFilter.CLOCK_FROM);        // a new sign-in: one clock again (#618)
+        session.setAttribute(SessionClockFilter.LAST_ACTIVE, now);
+        String agent = request.getHeader("User-Agent");
+        session.setAttribute(pt.vclubroom.identity.application.SessionRevocationService.USER_AGENT,
+            agent == null ? null : agent.substring(0, Math.min(agent.length(), 300)));
+        SessionClockFilter.handOff(session);                                   // #1610: Rust reads this session too
     }
 
     /** RFC 8176: "ext" for Login with 42 (another provider), "pwd" for a password. */
@@ -97,18 +139,25 @@ public class SecondFactorSessions {
         return pd;
     }
 
+    /** #1221: signed out, or the session ended; the app tells this apart from other failures and offers to log in again. */
+    static ProblemDetail sessionEndedProblem() {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Log in to continue.");
+        pd.setTitle("You're not logged in");
+        pd.setProperty("code", "SESSION_ENDED");
+        return pd;
+    }
+
     /**
-     * The API's 401 (SecurityConfig): plain for someone signed out, TWO_FACTOR_REQUIRED for a session waiting for a
+     * The API's 401 (SecurityConfig): SESSION_ENDED for someone signed out (#1221), TWO_FACTOR_REQUIRED for a session waiting for a
      * code, so the app can send them to the code page.
      */
     static AuthenticationEntryPoint apiEntryPoint(ObjectMapper json) {
         return (request, response, exception) -> {
             response.setStatus(HttpStatus.UNAUTHORIZED.value());
             // The context is already cleared here; the exception still carries the authentication that was refused.
-            if (exception.getAuthenticationRequest() instanceof SecondFactorPending) {
-                response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                json.writeValue(response.getOutputStream(), requiredProblem());
-            }
+            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+            json.writeValue(response.getOutputStream(),
+                exception.getAuthenticationRequest() instanceof SecondFactorPending ? requiredProblem() : sessionEndedProblem());
         };
     }
 }

@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
+import { toast } from "sonner";
 import { InviteLinkPage } from "./InviteLinkPage";
+import { wholeText } from "@/shared/ui/wholeText";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -41,6 +43,13 @@ describe("InviteLinkPage, logged in", () => {
     expect(api.POST).toHaveBeenCalledWith("/api/invite-links/{token}/join", { params: { path: { token: "tok123" } } });
   });
 
+  it("says someone blocked from the club can't join, even through a link (AM-8, #1142)", async () => {
+    renderPage({ member: { ...base, state: "ACTIVE", inviterName: "Rui" } });
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "CLUB_BLOCKED" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Join Go Club" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("You can't join Go Club.");
+  });
+
   it("says \"You're invited to\" when the creator left", async () => {
     renderPage({ member: { ...base, state: "ACTIVE", inviterName: null } });
     expect(await screen.findByText("You're invited to")).toBeTruthy();
@@ -65,6 +74,68 @@ describe("InviteLinkPage, logged in", () => {
     expect(await screen.findByRole("link", { name: "Open Go Club" })).toBeTruthy();
   });
 
+  it("tells a member they're in even when the link is dead (G-1), titled by the club (G-6)", async () => {
+    renderPage({ member: { ...base, state: "EXPIRED", alreadyMember: true } });
+    expect(await screen.findByText("You're already a member.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open Go Club" })).toBeTruthy();
+    expect(screen.queryByText("This invite link doesn't work any more")).toBeNull();
+    await waitFor(() => expect(document.title).toMatch(/^Join Go Club/));
+  });
+
+  it("titles a dead link \"Invite link\" (G-6)", async () => {
+    renderPage({ member: { state: "REVOKED", clubName: null } });
+    await screen.findByText("This invite link doesn't work any more");
+    await waitFor(() => expect(document.title).toMatch(/^Invite link/));
+  });
+
+  it("shows the dead-link page when the link dies before Join (G-2)", async () => {
+    renderPage({ member: { ...base, state: "ACTIVE" } });
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(410, { status: 410, code: "INVITE_LINK_USED_UP" } as never));
+    fireEvent.click(await screen.findByRole("button", { name: "Join Go Club" }));
+    expect(await screen.findByText("This invite link doesn't work any more")).toBeTruthy();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("goes to the club when Join finds them already a member (G-2)", async () => {
+    renderPage({ member: { ...base, state: "ACTIVE" } });
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "ALREADY_MEMBER" } as never));
+    fireEvent.click(await screen.findByRole("button", { name: "Join Go Club" }));
+    expect(await screen.findByText("club home")).toBeTruthy();
+  });
+
+  it("says Joining… while it joins, and a plain line when it fails, with Join still there (G-2, G-3)", async () => {
+    renderPage({ member: { ...base, state: "ACTIVE" } });
+    let fail: (e: Error) => void = () => {};
+    vi.mocked(api.POST).mockReturnValue(new Promise((_, reject) => { fail = reject; }) as never);
+    fireEvent.click(await screen.findByRole("button", { name: "Join Go Club" }));
+    const joining = await screen.findByRole("button", { name: "Joining…" });
+    expect(joining.getAttribute("aria-disabled")).toBe("true");                        // IJ-2: busy, never disabled
+    expect((joining as HTMLButtonElement).disabled).toBe(false);
+    fail(new ApiError(500, { status: 500, code: "INTERNAL", detail: "boom" } as never));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't join. Try again.");
+    expect(screen.getByRole("button", { name: "Join Go Club" })).toBeTruthy();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("tells someone a suspended club can't be joined right now, with a way to see it (IJ-1)", async () => {
+    renderPage({ member: { ...base, state: "SUSPENDED" } });
+    expect(await screen.findByText(wholeText("Go Club is suspended while admins look into a problem, so nobody can join right now."))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See Go Club" }).getAttribute("href")).toBe("/clubs/go/about");
+    expect(screen.queryByRole("button", { name: /^Join/ })).toBeNull();
+  });
+
+  it("gives a blocked person a way on (G-5)", async () => {
+    renderPage({ member: { ...base, state: "BLOCKED" } });
+    expect(await screen.findByText(wholeText("You can't join Go Club."))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Browse clubs" })).toBeTruthy();
+  });
+
+  it("loads a link that couldn't open again with Try again (PM2-2)", async () => {
+    renderPage({ member: new ApiError(500, { status: 500, code: "INTERNAL" } as never) });
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(vi.mocked(api.GET).mock.calls.filter((call) => (call as unknown[])[0] === "/api/invite-links/{token}").length).toBe(2));
+  });
+
   it("treats an unknown link as a dead one", async () => {
     renderPage({ member: new ApiError(404, { status: 404, code: "INVITE_LINK_NOT_FOUND" } as never) });
     expect(await screen.findByText("This invite link doesn't work any more")).toBeTruthy();
@@ -85,7 +156,7 @@ describe("InviteLinkPage, logged out (#1128)", () => {
 
   it("says when a pending club opens", async () => {
     renderPage({ loggedIn: false, visitor: { state: "PENDING", club: { name: "Robot Lab", slug: "robot-lab" } } });
-    expect(await screen.findByText("Robot Lab opens soon. We'll let you in when it's approved.")).toBeTruthy();
+    expect(await screen.findByText(wholeText("Robot Lab opens soon. We'll let you in when it's approved."))).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Log in/ })).toBeNull();
   });
 

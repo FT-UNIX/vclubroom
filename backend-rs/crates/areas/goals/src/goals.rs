@@ -192,6 +192,11 @@ pub async fn change(
         Some(on) => on,
         None => goal.leaderboard,
     };
+    if let Some(post) = change.thread_post_id
+        && Some(post) != goal.thread_post_id
+    {
+        thread_in_club(conn, actor, goal.club_id, post).await?;
+    }
     sqlx::query!(
         "UPDATE goals.goals SET title = $2, description = $3, featured = $4, thread_post_id = $5, leaderboard = $6,
                 announce_finish = $7, archived_at = CASE WHEN $8 THEN coalesce(archived_at, $9) ELSE NULL END
@@ -209,6 +214,30 @@ pub async fn change(
     .execute(&mut *conn)
     .await?;
     get(conn, actor, id, now).await
+}
+
+/// #1518: a goal's thread is a published post of its own club, of the club's current era, that the manager reads:
+/// its milestones write system comments there, so any other post would carry them into another club or a private
+/// space.
+async fn thread_in_club(conn: &mut PgConnection, actor: Actor, club: Uuid, post: Uuid) -> Result<(), Error> {
+    let found = sqlx::query!(
+        "SELECT channel_id, era FROM forum.posts
+         WHERE id = $1 AND club_id = $2 AND status = 'PUBLISHED' AND deleted_at IS NULL",
+        post,
+        club
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(found) = found
+        && let Some(channel) = clubs::spaces::channel(conn, found.channel_id, actor).await?
+        && channel.can_read
+        && channel.club == club
+        && channel.current_era == found.era
+    {
+        return Ok(());
+    }
+    let name = sqlx::query_scalar!("SELECT name FROM club.clubs WHERE id = $1", club).fetch_one(&mut *conn).await?;
+    Err(Error::ThreadInvalid(name))
 }
 
 /// Managers delete a goal, with its items and everyone's progress.
@@ -505,7 +534,8 @@ pub async fn share_finish(conn: &mut PgConnection, actor: Actor, id: Uuid, now: 
     let goal = find(conn, id).await?;
     require_member(conn, actor, goal.club_id).await?;
     if !goal.announce_finish {
-        return Err(Refusal::AnnounceOff.into());
+        let club = clubs::find(&mut *conn, goal.club_id).await?.map(|c| c.name).unwrap_or_default();
+        return Err(Refusal::AnnounceOff(club).into());
     }
     let finished = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM goals.finishes WHERE goal_id = $1 AND user_id = $2) AS "f!""#,

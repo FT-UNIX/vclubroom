@@ -41,6 +41,37 @@ impl World {
         g::create(&mut *self.conn().await, self.owner, self.club, new, NOW).await.unwrap()
     }
 
+    /// A published post in a new space of `club` (read by `read`: `CLUB_MEMBERS`, `PUBLIC`, `GROUPS`).
+    async fn post(&self, club: Uuid, read: &str, era: i32) -> Uuid {
+        let space = clubs::testing::space(&self.pool, club, read, &[]).await;
+        let (channel, post) = (Uuid::now_v7(), Uuid::now_v7());
+        sqlx::query(
+            "INSERT INTO space.channels (id, space_id, type, name, slug, created_at)
+             VALUES ($1, $2, 'FORUM', 'Board', $3, now())",
+        )
+        .bind(channel)
+        .bind(space)
+        .bind(format!("board-{}", channel.simple()))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, title, body, status, created_at,
+                                      last_activity_at)
+             VALUES ($1, $2, $3, $4, $5, $6, 'Thread', 'b', 'PUBLISHED', now(), now())",
+        )
+        .bind(post)
+        .bind(channel)
+        .bind(space)
+        .bind(club)
+        .bind(self.owner.user)
+        .bind(era)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        post
+    }
+
     async fn events(&self, kind: &str) -> Vec<Value> {
         sqlx::query_scalar::<_, Value>("SELECT payload FROM outbox.messages WHERE kind = $1 ORDER BY id")
             .bind(kind)
@@ -216,6 +247,10 @@ async fn today_deadlines_and_reminders_follow_what_i_joined() {
     let reminders = w.events(notify::dispatch::REQUESTED).await;
     assert_eq!(reminders[0]["recipients"], serde_json::json!([w.ana.user]));
     assert_eq!(reminders[0]["draft"]["type"], "GOAL_DUE_SOON");
+    // NT-1 (NT-T6): the goal and its club, the item below; never "tomorrow"
+    let title = reminders[0]["draft"]["title"].as_str().unwrap();
+    assert!(title.starts_with("Read Dune in ") && title.ends_with(": check in today"), "{title}");
+    assert_eq!(reminders[0]["draft"]["body"], "Part 1");
     assert_eq!(reminders[0]["draft"]["dedupKey"], format!("GOAL_DUE_SOON:{}", goal.items[0].id));
     assert_eq!(reminders[0]["draft"]["data"]["itemId"], goal.items[0].id.to_string());
     assert!(w.events("goals.item_due_soon").await.is_empty(), "no longer raised for Java");
@@ -263,10 +298,74 @@ async fn someone_who_left_the_club_leaves_its_goals() {
 }
 
 #[tokio::test]
+async fn a_goals_thread_is_one_of_its_clubs_posts_its_manager_reads() {
+    let Some(w) = world().await else { return };
+    let goal = w.goal("PERSONAL", &[None]).await;
+    let other_club = clubs::testing::club(&w.pool, w.rui.user, &[]).await;
+    let (elsewhere, earlier) = (w.post(other_club, "PUBLIC", 1).await, w.post(w.club, "CLUB_MEMBERS", 0).await);
+    let deleted = w.post(w.club, "CLUB_MEMBERS", 1).await;
+    sqlx::query("UPDATE forum.posts SET status = 'DELETED', deleted_at = now() WHERE id = $1")
+        .bind(deleted)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(w.club).fetch_one(&w.pool).await.unwrap();
+    let mut c = w.conn().await;
+    let link = |post| GoalChange { thread_post_id: Some(post), ..GoalChange::default() };
+    for (post, why) in [
+        (elsewhere, "another club's post"),
+        (earlier, "an earlier era"),
+        (deleted, "deleted"),
+        (Uuid::now_v7(), "no post"),
+    ] {
+        match g::change(&mut c, w.owner, goal.id, link(post), NOW).await {
+            Err(e @ Error::ThreadInvalid(_)) => {
+                let problem = platform::http::ApiProblem::from(e);
+                let text = format!("{problem:?}");
+                assert!(text.contains("THREAD_INVALID"), "{why}: {text}");
+                assert!(text.contains(&format!("That post isn't in {name}. Pick one of {name}'s posts.")), "{why}");
+            }
+            other => panic!("{why}: {other:?}"),
+        }
+    }
+    let own = w.post(w.club, "CLUB_MEMBERS", 1).await;
+    let linked = g::change(&mut c, w.owner, goal.id, link(own), NOW).await.unwrap();
+    assert_eq!(linked.thread_post_id, Some(own));
+
+    // A space only SPACE_ACCESS_ALL reads (GROUPS, no groups): a goal manager without it can't link its post; the
+    // owner, who reads every space, can.
+    let hidden = w.post(w.club, "GROUPS", 1).await;
+    let role = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO membership.club_roles (id, club_id, name, permissions, position, created_at)
+         VALUES ($1, $2, 'Goal keeper', '{GOALS_MANAGE}', 5, now())",
+    )
+    .bind(role)
+    .bind(w.club)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO membership.membership_roles (membership_id, role_id)
+         SELECT id, $1 FROM membership.memberships WHERE club_id = $2 AND user_id = $3 AND status = 'ACTIVE'",
+    )
+    .bind(role)
+    .bind(w.club)
+    .bind(w.ana.user)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    assert!(matches!(g::change(&mut c, w.ana, goal.id, link(hidden), NOW).await, Err(Error::ThreadInvalid(_))));
+    let linked = g::change(&mut c, w.owner, goal.id, link(hidden), NOW).await.unwrap();
+    assert_eq!(linked.thread_post_id, Some(hidden));
+}
+
+#[tokio::test]
 async fn finishing_marks_the_thread_announces_and_earns_badges() {
     let Some(w) = world().await else { return };
     let goal = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 14)), Some(date!(2026 - 12 - 20))]).await;
-    let thread = Uuid::now_v7();
+    let thread = w.post(w.club, "CLUB_MEMBERS", 1).await;
     let mut c = w.conn().await;
     g::change(&mut c, w.owner, goal.id, GoalChange { thread_post_id: Some(thread), ..GoalChange::default() }, NOW)
         .await
@@ -302,6 +401,20 @@ async fn finishing_marks_the_thread_announces_and_earns_badges() {
     let outside = badges::of(&mut c, stranger, w.ana.user).await.unwrap();
     assert_eq!(outside.badges.len(), 2, "still counted");
     assert!(outside.badges.iter().all(|b| b.club_id.is_none() && b.club_name.is_none() && b.goal_title.is_none()));
+    // #1246 R9V-5: the owner's club is on their profile for everyone, but its goals are for members: named, no goal.
+    sqlx::query(
+        "INSERT INTO goals.badges (user_id, club_id, kind, earned_at, goal_id) VALUES ($1, $2, 'FINISHER', now(), $3)",
+    )
+    .bind(w.owner.user)
+    .bind(w.club)
+    .bind(goal.id)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    let owners = badges::of(&mut c, stranger, w.owner.user).await.unwrap();
+    assert!(owners.badges.iter().all(|b| b.club_name.is_some() && b.goal_title.is_none()), "{:?}", owners.badges);
+    let to_member = badges::of(&mut c, w.rui.user, w.owner.user).await.unwrap();
+    assert!(to_member.badges.iter().all(|b| b.goal_title.as_deref() == Some("Read Dune")));
     sqlx::query("UPDATE club.clubs SET status = 'ARCHIVED' WHERE id = $1").bind(w.club).execute(&w.pool).await.unwrap();
     let archived = badges::of(&mut c, w.rui.user, w.ana.user).await.unwrap();
     assert!(archived.badges.iter().all(|b| b.club_name.is_none()), "not on the profile's club list either");

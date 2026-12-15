@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { docTitle, PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { headers } from "next/headers";
 import { ClubNotFoundPage } from "../client/club-profile";
 import { NotFoundPage } from "../client/errors";
@@ -12,8 +13,8 @@ async function forClub(): Promise<boolean> {
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await forClub())
-    ? pageMetadata("Club not found", "There's no public club at this address.")
-    : { title: "Page not found · Clubroom" };
+    ? pageMetadata("Page isn't available", "There's no club at this address.")
+    : { title: docTitle(PAGE_TITLES.pageUnavailable) };
 }
 
 /**

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification.notifications SET title = $2 WHERE dedup_key = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e9b7935426c46d91ba2bb754feb5c1480647e00005c56deabff69857d3e3bce8"
+}

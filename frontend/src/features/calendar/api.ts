@@ -1,4 +1,6 @@
 import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/shared/api/errors";
+import { confirmed } from "@/shared/lib/confirmIdentity";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { calendarKeys } from "./keys";
@@ -85,6 +87,12 @@ export function useRsvp(eventId: string) {
       return data as ClubEvent;
     },
     onSuccess: (event) => eventChanged(queryClient, event),
+    // EA-1: a refused answer means the event changed (closed, deleted, not mine any more): show its latest state
+    // (F393-1: the event's own key is outside "calendar", so it's refreshed by name)
+    onError: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: calendarKeys.all }),
+      queryClient.invalidateQueries({ queryKey: calendarKeys.event(eventId) }),
+    ]),
   });
 }
 
@@ -112,6 +120,13 @@ export function useCancelEvent(eventId: string) {
     mutationFn: async (reason: string) =>
       (await api.POST("/api/events/{eventId}/cancel", { params: { path: { eventId } }, body: { reason: reason || undefined } })).data as ClubEvent,
     onSuccess: (event) => eventChanged(queryClient, event),
+    // P1432-1 (#1432): someone else cancelled it first: the page catches up, so it shows what's true
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "EVENT_CANCELLED") {
+        void queryClient.invalidateQueries({ queryKey: calendarKeys.event(eventId) });
+        void queryClient.invalidateQueries({ queryKey: calendarKeys.all });
+      }
+    },
   });
 }
 
@@ -132,7 +147,9 @@ export function useCalendarFeed() {
 export function useNewCalendarFeed() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => (await api.POST("/api/me/calendar-feed")).data as CalendarFeed,
+    // SD-2 (#1188): showing the link asks to confirm it's you when the last sign-in is over 10 minutes old
+    mutationFn: () => confirmed(async () => (await api.POST("/api/me/calendar-feed")).data as CalendarFeed,
+      { form: "calendar-link", action: "Get the link" }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: feedKeys.mine }),
   });
 }

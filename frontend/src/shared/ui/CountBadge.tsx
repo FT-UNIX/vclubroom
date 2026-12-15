@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 
 /**
@@ -26,4 +26,13 @@ function Badge({ count, label, max, className, appear }: { count: number; label?
       {count > max ? `${max}+` : count}
     </span>
   );
+}
+
+/**
+ * NX-1 (#717): where a count arrives after the first paint, next to words in a row (the top bar's Messages and People),
+ * its place is kept from the start: a fixed slot the badge sits in, so nothing beside it moves when it shows or grows
+ * ("99+" reaches past the slot's right edge rather than pushing the row).
+ */
+export function BadgeSlot({ children }: { children: ReactNode }) {
+  return <span data-slot="badge-slot" className="relative inline-block h-5 w-5 shrink-0 [&>*]:absolute [&>*]:top-0 [&>*]:left-0">{children}</span>;
 }

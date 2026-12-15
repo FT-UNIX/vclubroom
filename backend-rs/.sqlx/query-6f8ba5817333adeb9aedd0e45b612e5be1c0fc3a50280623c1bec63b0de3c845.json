@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE conversation.messages SET deleted_at = coalesce(deleted_at, $2) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6f8ba5817333adeb9aedd0e45b612e5be1c0fc3a50280623c1bec63b0de3c845"
+}

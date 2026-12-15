@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.club.api.ClubCatalog;
+import pt.vclubroom.club.api.ClubSnapshot;
 import pt.vclubroom.membership.domain.ClubOwnership;
 import pt.vclubroom.membership.domain.ClubRole;
 import pt.vclubroom.membership.domain.Membership;
@@ -42,11 +43,13 @@ public class OwnershipService {
     private final Clock clock;
     private final pt.vclubroom.identity.api.Blocks blocks;
     private final pt.vclubroom.identity.api.UserDirectory users;
+    private final ClubBlocks clubBlocks;
 
     public OwnershipService(ClubCatalog clubs, MembershipRepository memberships, ClubRoleRepository roles,
                             OwnershipInvitationRepository invitations, MembershipAdmission admission,
                             ApplicationEventPublisher events, Clock clock, pt.vclubroom.identity.api.Blocks blocks,
-                            pt.vclubroom.identity.api.UserDirectory users) {
+                            pt.vclubroom.identity.api.UserDirectory users, ClubBlocks clubBlocks) {
+        this.clubBlocks = clubBlocks;
         this.blocks = blocks;
         this.users = users;
         this.clubs = clubs;
@@ -92,23 +95,33 @@ public class OwnershipService {
         ClubRole owner = ownerRole(clubId, true);                                        // lock (BR-04)
         Instant now = clock.instant();
 
-        boolean inviterOwns = memberships.findActive(clubId, invitation.invitedBy()).filter(m -> m.holds(owner.id())).isPresent();
+        boolean inviterOwns = memberships.findActive(clubId, invitation.invitedBy()).filter(m -> m.holds(owner.id())).isPresent()
+            && !memberships.isDisabled(invitation.invitedBy());                      // #1253 (R9H-4): nor disabled since
         if (!inviterOwns) {                                                              // removed or stepped down since
             throw new BusinessRuleException("INVITATION_NO_LONGER_VALID", "Whoever invited you is no longer an owner of this club.");
         }
-        invitation.accept(now);                                                          // PENDING + 7-day expiry (R-11)
         Membership invitee = memberships.findActive(clubId, actor.userId())
             .orElseThrow(() -> new BusinessRuleException("INVITEE_NOT_MEMBER", "You are no longer a member."));
+        // #1253 (R9H-6): owners since (a merge brought it): accepting would change nothing, or, as a transfer to oneself,
+        // strip the only owner
+        if (invitee.holds(owner.id())) {
+            throw new ConflictException("ALREADY_OWNER", "You're already an owner of " + clubs.require(clubId).name() + ".");
+        }
+        invitation.accept(now);                                                          // PENDING + 7-day expiry (R-11)
         invitee.grantRole(owner.id());
-        events.publishEvent(new OwnerAdded(clubId, actor.userId(), "INVITATION", invitation.invitedBy(), now));
-
+        boolean handedOver = false;
         if (invitation.stepDownOnAccept()) {                                             // transfer (R-11)
-            memberships.findActive(clubId, invitation.invitedBy())
-                .filter(inviter -> inviter.holds(owner.id()))
-                .ifPresent(inviter -> {
-                    inviter.revokeRole(owner.id());
-                    events.publishEvent(new OwnerSteppedDown(clubId, inviter.userId(), now));
-                });
+            java.util.Optional<Membership> inviter = memberships.findActive(clubId, invitation.invitedBy())
+                .filter(m -> m.holds(owner.id()));
+            if (inviter.isPresent()) {
+                inviter.get().revokeRole(owner.id());
+                handedOver = true;
+            }
+        }
+        // HO-5: the notice says whether it was handed over; history keeps Java's order (added, then stepped down)
+        events.publishEvent(new OwnerAdded(clubId, actor.userId(), "INVITATION", invitation.invitedBy(), now, handedOver, null));
+        if (handedOver) {
+            events.publishEvent(new OwnerSteppedDown(clubId, invitation.invitedBy(), now));
         }
     }
 
@@ -121,7 +134,7 @@ public class OwnershipService {
     @Transactional
     public void revoke(Actor actor, UUID invitationId) {
         OwnershipInvitation invitation = invitations.findById(invitationId)
-            .orElseThrow(() -> new NotFoundException("INVITATION_NOT_FOUND", "Invitation not found"));
+            .orElseThrow(() -> new NotFoundException("INVITATION_NOT_FOUND", "This invitation isn't available."));
         requireOwner(invitation.clubId(), actor.userId(), ownerRole(invitation.clubId(), false));
         invitation.revoke(clock.instant());
     }
@@ -133,7 +146,7 @@ public class OwnershipService {
         Membership me = memberships.findActive(clubId, actor.userId())
             .filter(m -> m.holds(owner.id()))
             .orElseThrow(() -> new ForbiddenException("NOT_OWNER", "You are not an owner of this club."));
-        ClubOwnership.ensureAnotherOwnerRemains(memberships.countActiveWithRole(clubId, owner.id()));   // LAST_OWNER
+        ClubOwnership.ensureAnotherOwnerRemains(memberships.countEnabledActiveWithRole(clubId, owner.id()));   // LAST_OWNER
         me.revokeRole(owner.id());
         invitations.expireSentBy(clubId, actor.userId(), clock.instant());              // #1173
         events.publishEvent(new OwnerSteppedDown(clubId, actor.userId(), clock.instant()));
@@ -141,44 +154,48 @@ public class OwnershipService {
 
     /** D-22 rescue: an admin makes someone owner, admitting them first if they are not a member. Idempotent. */
     @Transactional
-    public void assignOwner(Actor actor, UUID clubId, UUID userId) {
+    public void assignOwner(Actor actor, UUID clubId, UUID userId, String reason) {
         requireAdmin(actor);
         requireActiveClub(clubId);
         ClubRole owner = ownerRole(clubId, true);
         Instant now = clock.instant();
+        if (clubBlocks.isBlocked(clubId, userId)) {                     // #1142: picked before a moderator blocked them
+            throw new ForbiddenException("CLUB_BLOCKED", "A moderator blocked them from " + clubs.findById(clubId)
+                .map(ClubSnapshot::name).orElse("this club") + ". Unblock them in the club's Settings › Blocked first, or pick someone else.");
+        }
         Membership membership = memberships.findActive(clubId, userId)
             .orElseGet(() -> admission.admit(clubId, userId, "ADMIN", now));
         if (!membership.holds(owner.id())) {
             membership.grantRole(owner.id());
-            events.publishEvent(new OwnerAdded(clubId, userId, "ADMIN", actor.userId(), now));
+            events.publishEvent(new OwnerAdded(clubId, userId, "ADMIN", actor.userId(), now, false, reason));
         }
     }
 
     /** D-22: an admin removes an owner, never the last one. */
     @Transactional
-    public void removeOwner(Actor actor, UUID clubId, UUID userId) {
+    public void removeOwner(Actor actor, UUID clubId, UUID userId, String reason) {
         requireAdmin(actor);
         ClubRole owner = ownerRole(clubId, true);
         Membership membership = memberships.findActive(clubId, userId)
             .filter(m -> m.holds(owner.id()))
             .orElseThrow(() -> new NotFoundException("OWNER_NOT_FOUND", "This user is not an owner of the club."));
-        ClubOwnership.ensureAnotherOwnerRemains(memberships.countActiveWithRole(clubId, owner.id()));
+        ClubOwnership.ensureAnotherOwnerRemains(memberships.countEnabledActiveWithRole(clubId, owner.id()));
         membership.revokeRole(owner.id());
         invitations.expireSentBy(clubId, userId, clock.instant());                     // #1173
-        events.publishEvent(new OwnerRemoved(clubId, userId, "ADMIN", actor.userId(), clock.instant()));
+        events.publishEvent(new OwnerRemoved(clubId, userId, "ADMIN", actor.userId(), clock.instant(), reason));
     }
 
     /** Someone else's invitation is "not found", like a missing one. */
     private OwnershipInvitation loadForInvitee(Actor actor, UUID invitationId) {
         return invitations.findById(invitationId)
             .filter(i -> i.inviteeId().equals(actor.userId()))
-            .orElseThrow(() -> new NotFoundException("INVITATION_NOT_FOUND", "Invitation not found"));
+            .orElseThrow(() -> new NotFoundException("INVITATION_NOT_FOUND", "This invitation isn't available."));
     }
 
     private ClubRole ownerRole(UUID clubId, boolean forUpdate) {
         return (forUpdate ? roles.findSystemRoleForUpdate(clubId, SystemRole.OWNER)
                           : roles.findSystemRole(clubId, SystemRole.OWNER))
-            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
     }
 
     private void requireOwner(UUID clubId, UUID userId, ClubRole owner) {

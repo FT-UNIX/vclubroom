@@ -1,9 +1,9 @@
 import { FileTextIcon, HashIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
-import { LazyEventDialog, UpcomingEvents } from "@/features/calendar";
+import { LazyEventDialog, UpcomingEvents, useEventDialogLoading } from "@/features/calendar";
 import { ClubFeed } from "@/features/forum";
-import { FeaturedGoalStrip } from "@/features/goals";
+import { FeaturedGoalStrip, readOnlyLine } from "@/features/goals";
 import { can, useMyMembership } from "@/features/membership";
 import { useBusyChannels, useClubSpaces } from "@/features/spaces";
 import { Markdown } from "@/shared/ui/Markdown";
@@ -32,6 +32,7 @@ export function ClubHome() {
   const { data: membership } = useMyMembership(club.id ?? "", !!club.id);
   const member = !!membership?.member;
   const [planning, setPlanning] = useState(false);
+  const planLoading = useEventDialogLoading(planning);   // LD-1 (PT-30)
   const canPlan = club.status === "ACTIVE" && can(membership, "EVENT_MANAGE");
   const all = [...channels.values()].filter(({ channel }) => !channel.archived);
   const pathOf = (found?: (typeof all)[number]) => found && `/c/${club.slug}/s/${found.space.slug}/${found.channel.slug}`;
@@ -43,9 +44,11 @@ export function ClubHome() {
     <div className="space-y-8">
       {club.status === "ACTIVE" && membership?.owner && club.id && club.slug && (
         <QuietClubNudge clubId={club.id} slug={club.slug} name={club.name ?? "This club"} writeTo={firstForum}
-                        onPlan={canPlan ? () => setPlanning(true) : undefined} />
+                        onPlan={canPlan ? () => setPlanning(true) : undefined} planBusy={planLoading} />
       )}
-      {open && club.id && club.slug && <FeaturedGoalStrip clubId={club.id} slug={club.slug} />}
+      {open && club.id && club.slug && (
+        <FeaturedGoalStrip clubId={club.id} slug={club.slug} readOnly={club.status === "ACTIVE" ? undefined : readOnlyLine(club.name, club.status)} />
+      )}
       {/* Newcomers first meet what the club is about; members already know, and find it under About. */}
       {!member && (
         <section aria-labelledby="intro-heading" className="space-y-3 rounded-xl border bg-card p-4">
@@ -60,7 +63,7 @@ export function ClubHome() {
       {open && club.id && (
         <section aria-labelledby="next-heading">
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 id="next-heading" className="font-display text-[26px] leading-none font-normal">Next events</h2>
+            <h2 id="next-heading" className="font-display text-[1.625rem] leading-none font-normal">Next events</h2>
             <Link to={`/c/${club.slug}/events`} className="text-sm font-semibold text-link hover:underline">All events</Link>
           </div>
           <UpcomingEvents clubId={club.id}
@@ -69,7 +72,7 @@ export function ClubHome() {
       )}
       {open && club.id && (
         <section aria-labelledby="feed-heading" className="space-y-3">
-          <h2 id="feed-heading" className="font-display text-[26px] leading-none font-normal">Latest posts</h2>
+          <h2 id="feed-heading" className="font-display text-[1.625rem] leading-none font-normal">Latest posts</h2>
           <ClubFeed clubId={club.id} era={null} channelLabel={channelLabel}
             empty={{ title: "No posts yet", description: "Posts from the club's channels show up here." }} />
         </section>
@@ -87,7 +90,7 @@ function BusyNow({ clubId, slug }: { clubId: string; slug: string }) {
   return (
     <section aria-labelledby="busy-heading">
       <div className="mb-2 flex items-baseline justify-between">
-        <h2 id="busy-heading" className="font-display text-[26px] leading-none font-normal">Busy now</h2>
+        <h2 id="busy-heading" className="font-display text-[1.625rem] leading-none font-normal">Busy now</h2>
         <Link to={`/c/${slug}/channels`} className="text-sm font-semibold text-link hover:underline">All channels</Link>
       </div>
       <ul className="divide-y">
@@ -98,7 +101,7 @@ function BusyNow({ clubId, slug }: { clubId: string; slug: string }) {
             <li key={row.channelId}>
               <Link to={`/c/${slug}/s/${row.spaceSlug}/${row.channelSlug}`} className="flex min-h-12 items-center gap-3 py-1.5 hover:bg-muted/50">
                 <Icon aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate font-semibold">{row.name}</span>
+                <span className="min-w-0 flex-1 line-clamp-2 break-words font-semibold">{row.name}</span>
                 <span className="shrink-0 font-mono text-xs text-muted-foreground">
                   {people} {people === 1 ? "person" : "people"} · last hour
                 </span>

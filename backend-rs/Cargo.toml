@@ -24,11 +24,13 @@ goals = { path = "crates/areas/goals" }
 history = { path = "crates/areas/history" }
 identity = { path = "crates/areas/identity" }
 media = { path = "crates/areas/media" }
+messages = { path = "crates/areas/messages" }
 moderation = { path = "crates/areas/moderation" }
 notify = { path = "crates/areas/notify" }
 ops = { path = "crates/areas/ops" }
 posts = { path = "crates/areas/posts" }
 social = { path = "crates/areas/social" }
+support = { path = "crates/areas/support" }
 
 axum = { version = "0.8.9", default-features = false }
 base64 = "0.22"
@@ -46,6 +48,8 @@ tokio = "1.54.1"
 tower = "0.5.3"
 http-body-util = "0.1.5"
 # Time zones (Busy until 4 a.m. in Lisbon), with the tz database built in: the image has none.
+# HMAC-SHA256 for request addresses (platform::address, #1546), as Java's javax.crypto.
+hmac = "0.13"
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
 jsonschema = { version = "0.65", default-features = false }
 reqwest = { version = "0.13", default-features = false }

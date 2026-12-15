@@ -10,7 +10,7 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::events::{load, micros, require_read};
+use crate::events::{load, micros, require_read, require_shown};
 use crate::http::{Answer, AttendeeView};
 use crate::{Error, Refusal};
 
@@ -69,9 +69,14 @@ pub async fn answer(
     now: OffsetDateTime,
 ) -> Result<(), Error> {
     let found = load(tx, event, false).await?;
+    require_shown(tx, &found, actor).await?;
     require_read(tx, found.space_id, actor).await?;
     if !found.accepts_answers(now) {
         return Err(Refusal::RsvpClosed.into());
+    }
+    // #1142: someone blocked from the club can't answer its events; taking an answer back stays allowed
+    if status.is_some() && clubs::is_blocked(&mut *tx, found.club_id, actor.user).await? {
+        return Err(Refusal::ClubBlocked.into());
     }
     match status {
         Some(status) => {
@@ -122,6 +127,7 @@ pub async fn attendees(
     wanted: &[Answer],
 ) -> Result<Vec<AttendeeView>, Error> {
     let found = load(conn, event, false).await?;
+    require_shown(conn, &found, actor).await?;
     require_read(conn, found.space_id, actor).await?;
     // #1119 (CE-3): who can't go is for the host (while still in the club) and the club's event managers only.
     let sees_not_going = (found.created_by == actor.user
@@ -182,7 +188,7 @@ pub async fn upcoming_in_club(
     now: OffsetDateTime,
 ) -> Result<crate::http::MyUpcomingRsvps, sqlx::Error> {
     let rows = sqlx::query!(
-        r#"SELECT e.id, e.title, e.starts_at, r.status, count(*) OVER () AS "total!"
+        r#"SELECT e.id, e.title, e.starts_at, r.status, e.created_by = $1 AS "hosting!", count(*) OVER () AS "total!"
            FROM calendar.rsvps r JOIN calendar.events e ON e.id = r.event_id
            WHERE r.user_id = $1 AND e.club_id = $2 AND e.status = 'SCHEDULED' AND e.starts_at > $3
              AND r.status IN ('GOING', 'INTERESTED')
@@ -193,9 +199,25 @@ pub async fn upcoming_in_club(
         now,
         FIRST
     )
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     let count = rows.first().map_or(0, |r| r.total);
+    let hosted_rows = sqlx::query!(
+        r#"SELECT id, title, starts_at, count(*) OVER () AS "total!" FROM calendar.events
+           WHERE created_by = $1 AND club_id = $2 AND status = 'SCHEDULED' AND starts_at > $3
+           ORDER BY starts_at, id LIMIT $4"#,
+        user,
+        club,
+        now,
+        FIRST
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let hosted_count = hosted_rows.first().map_or(0, |r| r.total);
+    let hosted = hosted_rows
+        .into_iter()
+        .map(|r| crate::http::HostedEvent { event_id: r.id, title: r.title, starts_at: r.starts_at })
+        .collect();
     let first = rows
         .into_iter()
         .filter_map(|r| {
@@ -204,10 +226,11 @@ pub async fn upcoming_in_club(
                 title: r.title,
                 starts_at: r.starts_at,
                 status: Answer::parse(&r.status)?,
+                hosting: r.hosting,
             })
         })
         .collect();
-    Ok(crate::http::MyUpcomingRsvps { count, first })
+    Ok(crate::http::MyUpcomingRsvps { count, first, hosted_count, hosted })
 }
 
 #[cfg(test)]

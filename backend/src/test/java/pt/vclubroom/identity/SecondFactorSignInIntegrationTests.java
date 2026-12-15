@@ -95,6 +95,44 @@ class SecondFactorSignInIntegrationTests {
         return response.getCookie("SESSION");
     }
 
+    @Autowired
+    pt.vclubroom.identity.application.PasswordResetService links;
+
+    /** #1221 (U-79 A): an admin's sign-in link never skips the second factor; the session waits for the code. */
+    @Test
+    void aSignInLinkStillAsksForTheSecondFactor() throws Exception {
+        String token = links.createSignInLink(me.id());
+        MockHttpServletResponse response = send(post("/api/public/sign-in-link"), null, "{\"token\":\"" + token + "\"}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.next").value(org.hamcrest.Matchers.startsWith("/login/two-factor?returnTo=")))
+            .andReturn().getResponse();
+        Cookie waiting = response.getCookie("SESSION");
+        mvc.perform(get("/api/me").cookie(waiting))
+            .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("TWO_FACTOR_REQUIRED"));
+        send(post("/api/auth/two-factor"), waiting, "{\"code\":\"" + code(0) + "\"}").andExpect(status().isOk());
+    }
+
+    /**
+     * #1610 (#597 UD-2, the code review's hard rule): a session waiting for its second factor never carries vc:handoff,
+     * however often it asks; the right code writes it, with "otp" in amr.
+     */
+    @Test
+    void aWaitingSessionIsNeverHandedOver() throws Exception {
+        Cookie waiting = password();
+        String id = new String(java.util.Base64.getDecoder().decode(waiting.getValue()), java.nio.charset.StandardCharsets.UTF_8);
+        String handoff = pt.vclubroom.identity.infrastructure.security.SessionClockFilter.HANDOFF;
+        mvc.perform(get("/api/auth/two-factor").cookie(waiting)).andExpect(jsonPath("$.waiting").value(true));
+        mvc.perform(get("/api/me").cookie(waiting)).andExpect(status().isUnauthorized());
+        org.assertj.core.api.Assertions.assertThat((Object) sessions.findById(id).getAttribute(handoff)).isNull();
+        Cookie signedIn = send(post("/api/auth/two-factor"), waiting, "{\"code\":\"" + code(0) + "\"}")
+            .andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");
+        String now = new String(java.util.Base64.getDecoder().decode((signedIn == null ? waiting : signedIn).getValue()),
+            java.nio.charset.StandardCharsets.UTF_8);                       // the code rotates the session's id
+        String written = sessions.findById(now).getAttribute(handoff);
+        org.assertj.core.api.Assertions.assertThat(written)
+            .startsWith("{\"v\":1,\"factor\":\"done\",\"userId\":\"" + me.id() + "\",").contains("\"amr\":\"pwd otp\"");
+    }
+
     @Test
     void aWaitingSessionCanOnlyAnswerUntilTheRightCodeSignsItIn() throws Exception {
         Cookie waiting = password();

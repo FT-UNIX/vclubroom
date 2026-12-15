@@ -26,11 +26,16 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     private final MembershipRepository memberships;
     private final ClubRoleRepository roles;
     private final ClubCatalog clubs;
+    private final pt.vclubroom.identity.api.UserDirectory users;
+    private final ClubBlocks blocks;
 
-    ClubAuthorizationService(MembershipRepository memberships, ClubRoleRepository roles, ClubCatalog clubs) {
+    ClubAuthorizationService(MembershipRepository memberships, ClubRoleRepository roles, ClubCatalog clubs,
+                             pt.vclubroom.identity.api.UserDirectory users, ClubBlocks blocks) {
+        this.users = users;
         this.memberships = memberships;
         this.roles = roles;
         this.clubs = clubs;
+        this.blocks = blocks;
     }
 
     @Override
@@ -41,6 +46,15 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     @Override
     public boolean isOwner(UUID clubId, UUID userId) {
         return roles.findHeldRoles(clubId, userId).stream().anyMatch(ClubRole::isOwner);
+    }
+
+    @Override
+    public java.util.List<UUID> ownersOf(UUID clubId) {
+        return roles.findSystemRole(clubId, pt.vclubroom.membership.domain.SystemRole.OWNER)
+            .map(owner -> memberships.findActiveWithRole(clubId, owner.id()).stream()
+                .sorted(java.util.Comparator.comparing(pt.vclubroom.membership.domain.Membership::joinedAt))
+                .map(pt.vclubroom.membership.domain.Membership::userId).toList())
+            .orElse(java.util.List.of());
     }
 
     @Override
@@ -60,13 +74,19 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     }
 
     @Override
+    public void ensureNotAbove(UUID clubId, Actor actor, UUID userId) {
+        MemberRank.ensureNotAbove(this, roles, clubId, actor, userId,
+            id -> users.findById(id).map(pt.vclubroom.identity.api.UserSummary::displayName).orElse("This member"));
+    }
+
+    @Override
     public void require(UUID clubId, Actor actor, ClubPermission permission) {
         ClubSnapshot club = clubs.require(clubId);
         if (!club.isActive()) {
             throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is " + club.status() + " and is read-only.");
         }
         if (!hasPermission(clubId, actor, permission)) {
-            throw new ForbiddenException("PERMISSION_DENIED", "Missing club permission " + permission + ".");
+            throw new ForbiddenException("PERMISSION_DENIED", PermissionCatalog.denied(permission));
         }
     }
 
@@ -89,5 +109,22 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     @Override
     public boolean canManageSettings(UUID clubId, Actor actor) {
         return hasPermission(clubId, actor, ClubPermission.CLUB_SETTINGS_MANAGE);
+    }
+
+    @Override
+    public boolean isBlocked(UUID clubId, UUID userId) {
+        return blocks.isBlocked(clubId, userId);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean isBlockedLocked(UUID clubId, UUID userId) {
+        roles.findSystemRoleForUpdate(clubId, pt.vclubroom.membership.domain.SystemRole.OWNER);   // as blocking takes (BR-04)
+        return blocks.isBlocked(clubId, userId);
+    }
+
+    @Override
+    public java.util.Set<UUID> blockedAmong(UUID clubId, java.util.Collection<UUID> userIds) {
+        return blocks.among(clubId, userIds);
     }
 }

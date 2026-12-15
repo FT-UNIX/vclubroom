@@ -3,21 +3,26 @@ import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { MediaGallery, type MediaItem } from "@/features/media";
-import { BlockedContent } from "@/features/profiles";
+import { BlockedContent, useBlockedIds } from "@/features/profiles";
 import { ReportDialog, type ReportTarget } from "@/features/reports";
 import {
   ChatMessages, ChatView, type Mentionable, MessageRow, MessageText, NewMessagesPill, OlderMessages, type PendingSend, placeMessages,
-  plainText, readDraft, readReply, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
+  plainText, readDraft, readReply, useChatAnnouncer, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
 } from "@/shared/chat";
 import { TypingLine } from "@/shared/realtime/typing";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { MessageComposer } from "./MessageComposer";
+import { announce as say } from "@/shared/lib/announce";
+import { copyText } from "@/shared/lib/copyText";
+import { isolate, personName } from "@/shared/lib/bidi";
+import { useRegisterChatSkips } from "@/shared/chat/chatSkips";
 
 type Person = Mentionable & { avatarUrl?: string };
 
@@ -33,15 +38,38 @@ export type ThreadMessage = {
   /** A room message a moderator removed. */
   hidden?: boolean;
   media?: MediaItem[];
-  replyTo?: { id?: number; author?: Person; body?: string; deleted?: boolean };
+  replyTo?: { id?: number; author?: Person; body?: string; deleted?: boolean; beforeYouJoined?: boolean };   // #1405: author and body null then
   reactionCounts?: Record<string, number>;
   myReactions?: string[];
   /** The people a DM's mention tokens name. */
   mentions?: Mentionable[];
+  /** #1203: the server says its author is someone I blocked (collapsed even before my block list loads). */
+  fromBlocked?: boolean;
 };
 
 /** What I send: the reply travels with it, so the pending row shows its quote. */
 export type Outgoing = { body: string; mediaIds: string[]; replyTo?: ThreadMessage };
+
+/**
+ * #1365: what an unsent message keeps across a reload (sessionStorage, this person's): its text, its files (already
+ * uploaded: their ids), and of a reply, which message it answers with its author and a short preview, never the whole
+ * message or its files' signed links (code review of #434).
+ */
+const KEEP_FOR_RELOAD = {
+  keep: keepForReload,
+  // only what this version reads (code review): a change to Outgoing never breaks a page on old storage
+  valid: (payload: unknown): payload is Outgoing => !!payload && typeof (payload as Outgoing).body === "string"
+    && Array.isArray((payload as Outgoing).mediaIds),
+};
+
+function keepForReload(item: Outgoing): Outgoing {
+  const reply = item.replyTo;
+  return {
+    body: item.body,
+    mediaIds: item.mediaIds,
+    ...(reply ? { replyTo: { id: reply.id, author: reply.author, body: (reply.body ?? "").slice(0, 140) } as ThreadMessage } : {}),
+  };
+}
 
 
 /**
@@ -59,8 +87,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
   return (
     <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
       <p className="mr-auto">{reason ?? note} Your draft is kept.</p>
-      <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(draft).then(
-        () => toast("Copied."), () => toast.error("Couldn't copy. Select the text in your draft instead."))}>Copy</Button>
+      <Button variant="outline" size="sm" onClick={() => void copyText(draft, "Draft")}>Copy</Button>
     </div>
   );
 }
@@ -76,8 +103,8 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
  */
 export function ChatThread<M extends ThreadMessage>({
-  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty,
-  hideTabsOnPhone, scrollProps, announce,
+  label, header, me, messages, loading, failed, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, aboveComposer, closed, empty, onSeen,
+  hideTabsOnPhone, scrollProps, announceWhere = "in this chat", focusComposer = false,
 }: {
   label: string;
   header?: ReactNode;
@@ -85,6 +112,8 @@ export function ChatThread<M extends ThreadMessage>({
   /** Oldest first. System rows (joined, renamed, a goal reached) come through `system`. */
   messages: M[];
   loading?: boolean;
+  /** EF-2 (#1136, EO-20): the history didn't load (a deploy, a 5xx, offline). Never shown as empty, and no composer. */
+  failed?: { retry: () => unknown; retrying: boolean };
   older: { has: boolean; loading: boolean; load: () => unknown };
   /**
    * The place. A new one starts from its own scroll state; give the element a `key` per place as well (#951). Its
@@ -116,6 +145,8 @@ export function ChatThread<M extends ThreadMessage>({
   moderate?: { can: (message: M) => boolean; run: (message: M) => Promise<unknown> };
   report?: ReportTarget;
   typing?: { names: string[] };
+  /** Above the composer: an offer (push PU-1). Hidden on touch screens while typing, so it never pushes the composer up. */
+  aboveComposer?: ReactNode;
   /**
    * Why writing stopped, when it stops while I have a draft or an unsent message (WA-7, #1168): "This channel was
    * archived." The composer becomes that line, with "Your draft is kept." and Copy; failed messages lose Retry.
@@ -123,26 +154,60 @@ export function ChatThread<M extends ThreadMessage>({
   closed?: string;
   /** No messages yet. */
   empty: ReactNode;
+  /** R7F-21 (PT-14): open on the composer, for a conversation with no message yet. */
+  focusComposer?: boolean;
   hideTabsOnPhone?: boolean;
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "onScroll">;
-  /** For screen readers, other people's new messages (a live region). */
-  announce?: string;
+  /**
+   * AO-3 (#1223): where screen readers hear others' new messages are, in a burst: "in the lounge channel"; false while nothing
+   * new arrives (an earlier era).
+   */
+  announceWhere?: string | false;
+  /**
+   * #1084 (LU-9): the newest message, each time it's actually seen: the reader is at the bottom of a visible tab (not
+   * scrolled up behind the "new messages" pill). What marks a chat read.
+   */
+  onSeen?: (newestId: number) => void;
 }) {
   const undo = useUndoable();
   // WA-2 (#1155): the place's reply, outbox and (in the composer) draft are its own, back when the place is
-  const [replyingTo, setReplyingTo] = useState<M | null>(() => readReply<M>(resetKey));
-  useEffect(() => writeReply(resetKey, replyingTo), [resetKey, replyingTo]);
+  // #1436 (design lead): the reply is kept by id only and found again among the messages once they're in; one that
+  // isn't there any more (or this person can't read) leaves no quote
+  const [replyId, setReplyId] = useState<number | null>(() => readReply(resetKey));
+  useEffect(() => writeReply(resetKey, replyId), [resetKey, replyId]);
+  const replyingTo = replyId === null ? null : messages.find((m) => m.id === replyId) ?? null;
+  // F483-1 (#1436): a kept reply to a message that isn't loaded (earlier, after a reload) stays, by its id
+  const replyFurtherUp = replyId !== null && !replyingTo && !loading;
+  const setReplyingTo = (message: M | null) => setReplyId(typeof message?.id === "number" ? message.id : null);
   const [reporting, setReporting] = useState<M | null>(null);
   const [removing, setRemoving] = useState<M | null>(null);
   const known = new Set(messages.map((m) => m.clientNonce).filter(Boolean));
   const writing = write && "send" in write ? write : undefined;
+  // what this thread sent: its echo is never announced, even before the author is known
+  const sentHere = useRef(new Set<string>());
   // #1168: the message being answered was deleted meanwhile: it goes as a plain message (same nonce: no second copy)
-  const outbox = usePendingSends<Outgoing>((item, nonce) => writing!.send(item, nonce).catch((error: unknown) =>
-    item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error)),
-  (nonce) => known.has(nonce), resetKey);
+  const outbox = usePendingSends<Outgoing>((item, nonce) => {
+    sentHere.current.add(nonce);
+    return writing!.send(item, nonce).catch((error: unknown) =>
+      item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error));
+  }, (nonce) => known.has(nonce), resetKey, KEEP_FOR_RELOAD);
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
   const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
+  // F375-1 (safety): someone I blocked is never read out, nor counted in a burst; their message stays collapsed
+  const blocked = useBlockedIds();
+  const said = useChatAnnouncer(messages.map((m) => {
+    const name = personName(m.author);                          // PD-1
+    const text = plainText(m.body, m.mentions).trim();
+    const files = m.media?.length ?? 0;
+    return {
+      id: m.id, authorId: m.author?.id,
+      skip: m.deleted || m.hidden || sentHere.current.has(m.clientNonce ?? "") || !!system?.(m)
+        || !!(m as { fromBlocked?: boolean }).fromBlocked || blocked.has(m.author?.id ?? ""),
+      // F375-2: no text and no files (a sticker, a poll, something this app can't show) reads "Ana Silva sent a message"
+      line: text ? `${name}: ${text}` : files ? `${name}: ${files === 1 ? "1 attachment" : `${files} attachments`}` : `${name} sent a message`,   // rtl-ok: the thread's announcer, a live region
+    };
+  }), me?.id, resetKey, announceWhere);
 
   type Row = { kind: "message"; message: M } | { kind: "pending"; item: PendingSend<Outgoing> };
   const shown = messages.filter((m) => !m.deleted && !m.hidden && !undo.isHidden(String(m.id)));
@@ -156,46 +221,82 @@ export function ChatThread<M extends ThreadMessage>({
     oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
     hasOlder: older.has, loadingOlder: older.loading, loadOlder: older.load, resetKey, pendingKey: outbox.settlingKey,
   });
+  const newestId = messages.at(-1)?.id;
+  const seen = useRef(onSeen);
+  useEffect(() => { seen.current = onSeen; });
+  useEffect(() => {
+    if (scroll.seeing && !loading && typeof newestId === "number") seen.current?.(newestId);
+  }, [scroll.seeing, loading, newestId]);
   const placed = placeMessages(rows, (row) => row.kind === "message"
     ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt, system: !!system?.(row.message), reply: !!row.message.replyTo }
     : { id: row.item.nonce, authorId: me?.id, createdAt: row.item.createdAt, reply: !!row.item.payload.replyTo },
   { firstNewId: shown.some((m) => m.id === firstNewId) ? firstNewId : undefined });
 
   const isMine = (m: ThreadMessage) => !!me?.id && m.author?.id === me.id;
-  const nameOf = (m: ThreadMessage) => (isMine(m) ? "You" : m.author?.displayName ?? m.author?.login ?? "Someone");
+  const nameOf = (m: ThreadMessage) => (isMine(m) ? "You" : personName(m.author));
   const quote = (m: ThreadMessage) => m.replyTo && (
     <ReplyQuote reply={m.replyTo} you={!!me?.id && m.replyTo.author?.id === me.id} loaded={loaded.has(m.replyTo.id)}
                 gone={!!m.replyTo.deleted || messages.some((x) => x.id === m.replyTo?.id && (x.deleted || x.hidden || undo.isHidden(String(x.id))))} />
   );
 
-  const footer = writing ? (
-    <>
+  // KA-2, KA-3: cancelling a reply (Escape in the field, or the ×) keeps the text, puts focus in the field and says so
+  const composerField = useRef<HTMLTextAreaElement | null>(null);
+  // KB-1 (#1646): the page's first Tabs skip to the message box (when there is one) and to the newest message
+  useRegisterChatSkips({
+    composer: !failed && writing ? () => composerField.current?.focus() : null,
+    newest: () => {
+      scroll.jumpToBottom();
+      const rows = scroll.scrollRef.current?.querySelectorAll<HTMLElement>("li:not([data-divider])");
+      const last = rows?.[rows.length - 1];
+      if (!last) return;
+      if (!last.hasAttribute("tabindex")) last.tabIndex = -1;
+      last.focus({ preventScroll: true });
+    },
+  });
+  function cancelReply() {
+    setReplyingTo(null);
+    composerField.current?.focus();
+    say("Reply cancelled.");
+  }
+
+  const footer = failed ? null : writing ? (
+    <div data-chat-footer="" className="space-y-1">
+      {aboveComposer && <div className="pointer-coarse:[[data-chat-footer]:has(textarea:focus)_&]:hidden">{aboveComposer}</div>}
+      {/* CK-2: one polite line for every failed send, not an alert per row; always there, so a change is read */}
+      <p role="status" className="sr-only">{outbox.failed === 0 ? "" : outbox.failed === 1 ? "Not sent." : `${outbox.failed} messages not sent.`}</p>
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
-        <p role="status" className="flex items-center gap-2 text-xs text-destructive-ink">
+        <p className="flex items-center gap-2 text-xs text-destructive-ink">
           {outbox.failed} messages not sent ·
-          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Retry all</button>
+          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Try all again</button>
         </p>
       )}
       <TypingLine names={typing?.names ?? []} />
       <MessageComposer draftKey={resetKey} placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
                        onTyping={writing.onTyping}
-                       above={replyingTo && (
+                       describedBy={replyingTo || replyFurtherUp ? "replying-to" : undefined} autoFocus={focusComposer} fieldRef={composerField}
+                       onEscape={replyingTo || replyFurtherUp ? cancelReply : undefined}
+                       above={(replyingTo || replyFurtherUp) && (
                          <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
                            <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                           <span className="min-w-0 flex-1 truncate">
-                             {replyGone ? "Replying to a deleted message" : <>Replying to <span className="font-medium">{nameOf(replyingTo)}</span>: {plainText(replyingTo.body, replyingTo.mentions)}</>}
+                           <span id="replying-to" className="min-w-0 flex-1 truncate">
+                             {!replyingTo ? "Replying to an earlier message"
+                               : replyGone ? "Replying to a deleted message"
+                               : <>Replying to <span className="font-medium">{nameOf(replyingTo)}</span>: {plainText(replyingTo.body, replyingTo.mentions)}</>}
                            </span>
-                           <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
+                           <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={cancelReply}>
                              <XIcon />
                            </Button>
                          </div>
                        )}
                        onSend={(body, mediaIds) => {
                          scroll.stickToBottom();
-                         outbox.send({ body, mediaIds, replyTo: replyGone ? undefined : replyingTo ?? undefined });
+                         // a reply to an earlier message is sent by its id; gone on the server, it goes as a plain message (REPLY_NOT_FOUND)
+                         const replyTo = replyGone ? undefined : replyingTo ?? (replyFurtherUp ? ({ id: replyId } as M) : undefined);
+                         outbox.send({ body, mediaIds, replyTo });
+                         if (replyTo) say("Reply sent.");                     // AX-8
                          setReplyingTo(null);
                        }} />
-    </>
+    </div>
   ) : leftBehind ? (
     <ClosedComposer reason={closed ?? (write && "note" in write ? undefined : "You can't write here any more.")} note={write && "note" in write ? write.note : undefined} draft={leftBehind} />
   ) : write && "note" in write ? (
@@ -203,7 +304,7 @@ export function ChatThread<M extends ThreadMessage>({
   ) : null;
 
   return (
-    <ChatView label={label} header={header} footer={footer} hideTabsOnPhone={hideTabsOnPhone}
+    <ChatView label={label} header={header} footer={footer} hideTabsOnPhone={hideTabsOnPhone} waiting={!!loading}
               scrollRef={scroll.scrollRef} scrollProps={{ ...scrollProps, onScroll: scroll.onScroll }}
               overlay={<>
                 <NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />
@@ -211,28 +312,31 @@ export function ChatThread<M extends ThreadMessage>({
                   <ReportDialog targetType={report} targetId={String(reporting.id)} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
                 )}
                 {moderate && (
-                  <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? nameOf(removing) : ""}'s message?`}
+                  <ConfirmDialog action="remove the message" open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? isolate(nameOf(removing)) : ""}'s message?`}
                                  confirmLabel="Remove message" busyLabel="Removing…"
                                  description="It disappears for everyone, including them."
                                  onConfirm={() => moderate.run(removing!)} />
                 )}
               </>}>
-      {announce !== undefined && <p aria-live="polite" className="sr-only">{announce}</p>}
+      {/* AO-3: one polite region per chat; a new node per announcement, so the same line twice is read twice */}
+      <p aria-live="polite" className="sr-only"><span key={said.seq}>{said.text}</span></p>
       <OlderMessages topRef={scroll.topRef} hasOlder={older.has} loading={older.loading} onLoad={() => void older.load()} />
       {loading ? (
         <Skeleton className="h-16" aria-hidden="true" />
+      ) : failed ? (
+        <ErrorState what="the messages" onRetry={failed.retry} retrying={failed.retrying} />
       ) : rows.length === 0 ? (
         <div className="py-8 text-center text-sm text-muted-foreground">{empty}</div>
       ) : (
         <ChatMessages placed={placed} keyOf={keyOf}>
-          {({ item: row, first }) => {
+          {({ item: row, first, last }) => {
             if (row.kind === "pending") {
               const { item } = row;
               return (
-                <MessageRow author={me} createdAt={item.createdAt} first={first} mine above={item.payload.replyTo && quote({ replyTo: item.payload.replyTo })}
+                <MessageRow author={me} createdAt={item.createdAt} first={first} last={last} mine above={item.payload.replyTo && quote({ replyTo: item.payload.replyTo })}
                             status={item.error === undefined ? { sending: true }
                               : { error: item.error, onRetry: writing ? () => outbox.retry(item.nonce) : undefined, onDiscard: () => outbox.discard(item.nonce) }}>
-                  {item.payload.body && <p className="break-words whitespace-pre-wrap"><MessageText body={item.payload.body} mentions={writing?.people} myId={me?.id} /></p>}
+                  {item.payload.body && <p dir="auto" className="break-words whitespace-pre-wrap"><MessageText body={item.payload.body} mentions={writing?.people} myId={me?.id} /></p>}
                   {item.payload.mediaIds.length > 0 && (
                     <p className="text-xs text-muted-foreground">{item.payload.mediaIds.length === 1 ? "1 attachment" : `${item.payload.mediaIds.length} attachments`}</p>
                   )}
@@ -244,7 +348,7 @@ export function ChatThread<M extends ThreadMessage>({
             if (platform) return platform;
             const mine = isMine(message);
             return (
-              <ThreadItem message={message} first={first} mine={mine} author={nameOf(message)} myId={me?.id} above={quote(message)}
+              <ThreadItem message={message} first={first} last={last} mine={mine} author={nameOf(message)} myId={me?.id} above={quote(message)}
                           canEdit={!!edit?.can(message)} save={edit ? (body) => edit.save(message, body) : undefined}
                           react={react && ((emoji, add) => react(message, emoji, add))}
                           onReply={writing?.replies ? () => {
@@ -252,10 +356,10 @@ export function ChatThread<M extends ThreadMessage>({
                             // #1176: straight to writing; in the tap itself, so a phone opens its keyboard
                             document.querySelector<HTMLElement>("[data-composer]")?.focus();
                           } : undefined}
-                          onDelete={remove?.can(message) ? () => undo.run(String(message.id), {
+                          onDelete={remove?.can(message) ? () => undo.run(String(message.id), { action: "delete the message",
                             message: "Message deleted.", keepHidden: true, commit: () => remove.run(message),
                           }) : moderate?.can(message) ? () => setRemoving(message) : undefined}
-                          deleteLabel={remove?.can(message) ? "Delete" : "Remove as moderator"}
+                          deleteLabel={remove?.can(message) ? "Delete" : "Remove…"}
                           onReport={report && !mine ? () => setReporting(message) : undefined} />
             );
           }}
@@ -268,13 +372,25 @@ export function ChatThread<M extends ThreadMessage>({
 /** What a reply answers; a click jumps to it when it's loaded, and flashes it. Mine reads "You". */
 function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMessage["replyTo"]>; you: boolean; loaded: boolean; gone: boolean }) {
   const look = "block w-full truncate rounded-md border-l-2 border-muted-foreground/40 bg-muted/40 px-2 py-1 text-left text-xs text-muted-foreground";
+  if (reply.beforeYouJoined) {                              // #1405: no author, no excerpt, nothing to jump to
+    return (
+      <p className={look}>
+        <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
+        <span aria-hidden="true" className="italic">Original message from before you joined</span>
+        <span className="sr-only">Reply to a message from before you joined</span>
+      </p>
+    );
+  }
   if (gone) {                                               // DA-1: the hint lives in the reply, never as a row of its own
     return <p className={look}><CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" /><span className="italic">Original message deleted</span></p>;
   }
-  const text = (
+  const text = !reply.author && reply.body === undefined ? (
+    // F483-1: a reply sent by id to an earlier message, until the server's copy carries its author and words
+    <><CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" /><span className="italic">An earlier message</span></>
+  ) : (
     <>
       <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
-      <span className="font-medium">{you ? "You" : reply.author?.displayName ?? "Someone"}</span>
+      <bdi className="font-medium">{you ? "You" : personName(reply.author)}</bdi>
       {": "}{plainText(reply.body, undefined)}
     </>
   );
@@ -289,8 +405,8 @@ function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMes
   return <button type="button" onClick={jump} className={`${look} hover:bg-muted`}>{text}</button>;
 }
 
-function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, react, onReply, onDelete, deleteLabel, onReport }: {
-  message: ThreadMessage; first: boolean; mine: boolean; author: string; myId?: string; above?: ReactNode;
+function ThreadItem({ message, first, last, mine, author, myId, above, canEdit, save, react, onReply, onDelete, deleteLabel, onReport }: {
+  message: ThreadMessage; first: boolean; last: boolean; mine: boolean; author: string; myId?: string; above?: ReactNode;
   canEdit: boolean; save?: (body: string) => Promise<unknown>;
   react?: (emoji: string, add: boolean) => Promise<unknown>;
   onReply?: () => void; onDelete?: () => void; deleteLabel: string; onReport?: () => void;
@@ -301,22 +417,43 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
   const busy = useRef(false);
   const text = message.body ? plainText(message.body, message.mentions) : undefined;
 
+  // CK-1: an edit that ends (Cancel, Escape, a confirmed Save) gives focus back to this message's Edit button, or to
+  // its row when the toolbar is hidden (phones, F1347-1: a button with no boxes can't take focus), never to the top
+  // #470 CI: chosen once the row has rendered without the editor and without saving (the toolbar is back), not on a
+  // timer that a slow machine can run first
+  const refocus = useRef(false);
+  function endEdit() {
+    refocus.current = true;
+    setDraft(null);
+  }
+  useEffect(() => {
+    if (!refocus.current || draft !== null || saving) return;
+    refocus.current = false;
+    const row = document.getElementById(`message-${message.id}`);
+    const editButton = row?.querySelector<HTMLElement>('[aria-label="Edit"]');
+    if (editButton && editButton.getClientRects().length > 0) { editButton.focus(); return; }
+    if (row) { row.tabIndex = -1; row.focus(); }
+  }, [draft, saving, message.id]);
+
+  // IV6-1 (#1384): Save stays pressable; an emptied message says so at the field (deleting is the menu's Delete)
+  const [emptied, setEmptied] = useState(false);
   function commit() {
     const body = draft?.trim();
-    if (!body || busy.current || !save) return;
+    if (!body) { setEmptied(true); return; }
+    if (busy.current || !save) return;
     busy.current = true;
     setSaving(true);
     save(withTokens(body, message.mentions ?? []))
-      .then(() => setDraft(null), (error: Error) => toast.error(unavailable(error, "Couldn't save your edit. Try again.")))
+      .then(endEdit, (error: Error) => toast.error(unavailable(error, "Couldn't save your edit. Try again.")))
       .finally(() => { busy.current = false; setSaving(false); });
   }
-  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, "Couldn't add that reaction. Try again."))); });
+  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, add ? "Couldn't add that reaction. Try again." : "Couldn't remove that reaction. Try again."))); });
 
   return (
-    <BlockedContent authorId={message.author?.id} kind="message" listItem>
-      <MessageRow id={`message-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine} above={above}
+    <BlockedContent authorId={message.author?.id} blocked={message.fromBlocked} kind="message" listItem>
+      <MessageRow id={`message-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} last={last} mine={mine} above={above}
                   actions={draft === null ? {
-                    label: `Message from ${mine ? "you" : author}`, author,
+                    label: `Message from ${mine ? "you" : author}`, author,   // rtl-ok: the row's accessible label
                     react: toggle && { mine: message.myReactions, onToggle: toggle },
                     onReply,
                     onEdit: canEdit ? () => setDraft(text ?? "") : undefined,
@@ -329,19 +466,22 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
             <div className="space-y-1">
               {/* E58-S04: the composer's keys; Enter saves, Shift+Enter is a new line, Esc cancels */}
               <Textarea {...emoji.fieldProps} aria-label="Edit your message" rows={2} autoFocus value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
-                        onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: commit, onEscape: () => setDraft(null) }); }} />
+                        aria-invalid={emptied || undefined} aria-describedby={emptied ? `edit-${message.id}-error` : undefined}
+                        onChange={(event) => { setDraft(event.target.value); setEmptied(false); }}
+                        onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: commit, onEscape: endEdit }); }} />
               {emoji.list}
+              {emptied && <p id={`edit-${message.id}-error`} className="text-xs font-medium text-destructive-ink">Write something, or delete the message instead.</p>}
             </div>
             <div className="flex gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>Cancel</Button>
-              <Button type="submit" size="sm" disabled={!draft.trim() || saving}>Save</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={endEdit}>Cancel</Button>
+              {/* CK-4 (FC2-5): aria-disabled while saving, so focus stays on Save; commit ignores presses meanwhile */}
+              <Button type="submit" size="sm" busy={saving}>Save</Button>
             </div>
           </form>
         ) : (
           <div className="space-y-1">
             {message.body && (
-              <p className="break-words whitespace-pre-wrap">
+              <p dir="auto" className="break-words whitespace-pre-wrap">
                 <MessageText body={message.body} mentions={message.mentions} myId={myId} />
                 {message.editedAt && <EditedMark at={message.editedAt} />}
               </p>

@@ -14,6 +14,7 @@ fn the_changelog_is_public_and_built_from_the_release_notes() {
         let change = |scope: Option<&str>, description: &str, breaking: bool| json!({ "scope": scope, "description": description, "breaking": breaking });
         let expected = json!({
             "current": "v9.9.1",
+            "sessionsEndAt": null, // #1610: when this release ends sessions started before it; none set here
             "releases": [
                 { "version": null, "date": null, "sections": [
                     { "title": "Features", "changes": [change(Some("E9-S9"), "an unreleased feature", false)] },
@@ -99,7 +100,7 @@ fn the_health_view_shows_each_process_to_administrators_only() {
     run(async {
         let c = cast().await;
         c.ana.browser.get("/api/admin/platform/health").await.status_and_code_if_any(403, "FORBIDDEN");
-        Client::anonymous().get("/api/admin/platform/health").await.status_and_code_if_any(401, "UNAUTHENTICATED");
+        Client::anonymous().get("/api/admin/platform/health").await.status_and_code_if_any(401, "SESSION_ENDED");
         let health = c.admin.get("/api/admin/platform/health").await;
         health.status(200);
         let services = health.body["services"].as_array().expect("services");
@@ -129,7 +130,7 @@ fn a_link_icon_nobody_can_fetch_is_a_private_404() {
         icon.status(404);
         let cache = icon.header("cache-control").unwrap_or("");
         assert!(cache.contains("no-store") || cache.contains("private"), "never cached for everyone: {cache:?}");
-        Client::anonymous().get("/api/link-icons/example.invalid").await.status_and_code_if_any(401, "UNAUTHENTICATED");
+        Client::anonymous().get("/api/link-icons/example.invalid").await.status_and_code_if_any(401, "SESSION_ENDED");
         b.get("/api/link-icons/example.invalid?size=big").await.status_and_code_if_any(400, "INVALID_PARAMETER");
     });
 }

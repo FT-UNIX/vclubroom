@@ -8,7 +8,8 @@ import { api } from "@/shared/api/client";
 import { ClubSettingsProfile } from "./ClubSettingsProfile";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PATCH: vi.fn(), PUT: vi.fn() } }));
-vi.mock("@/features/media", () => ({ uploadMedia: vi.fn() }));
+// the real limits (#1370: IMAGE_ACCEPT, PICTURE_HINT and the checks), only the upload mocked
+vi.mock("@/features/media", async () => ({ ...(await vi.importActual<typeof import("@/features/media/limits")>("@/features/media/limits")), uploadMedia: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("./currentClub", () => ({
   useCurrentClub: () => ({
@@ -36,7 +37,7 @@ function renderProfile() {
 describe("ClubSettingsProfile", () => {
   it("sends only what changed, and opening the club says what it means", async () => {
     renderProfile();
-    const tagline = await screen.findByLabelText("Tagline");
+    const tagline = await screen.findByLabelText("Tagline (optional)");
     expect((tagline as HTMLInputElement).value).toBe("Golden hour");
 
     fireEvent.change(tagline, { target: { value: "Every season" } });
@@ -49,13 +50,24 @@ describe("ClubSettingsProfile", () => {
     expect(toast.success).toHaveBeenCalledWith("Saved. Anyone can join now, and everyone waiting is in.");
   });
 
+  it("saves once when Save is pressed twice while the club rules still load", async () => {
+    renderProfile();
+    fireEvent.change(await screen.findByLabelText("Tagline (optional)"), { target: { value: "Every season" } });
+    const save = screen.getByRole("button", { name: "Save changes" });
+    fireEvent.click(save);
+    fireEvent.click(save);                                       // the first Save still waits for zod
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(api.PATCH).toHaveBeenCalledTimes(1);
+  });
+
   it("checks the form with the club rules, loaded on first use (#744), and sends nothing that breaks them", async () => {
     renderProfile();
     const name = await screen.findByLabelText("Name");
     fireEvent.change(name, { target: { value: "Ph" } });
     fireEvent.blur(name);
-    expect(await screen.findByText("Use at least 3 characters.")).toBeTruthy();
+    expect(screen.queryByText("Use at least 3 characters.")).toBeNull();          // FM-4 (#1355): nothing before Save
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Use at least 3 characters.")).toBeTruthy();
     await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"));
     expect(api.PATCH).not.toHaveBeenCalled();
   });
@@ -80,8 +92,9 @@ describe("ClubSettingsProfile", () => {
     const address = await screen.findByLabelText("Club address");
     const button = screen.getByRole("button", { name: "Change address" });
     fireEvent.change(address, { target: { value: "Photo_Walks" } });
-    expect(screen.getByText(/Use lowercase letters/)).toBeTruthy();
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Use 3 to 40 lowercase letters, digits and hyphens, not starting or ending with a hyphen.")).toBeTruthy();
+    fireEvent.click(button);                                                         // #1702: pressable, the rule stays
+    expect(api.PUT).not.toHaveBeenCalled();
     fireEvent.change(address, { target: { value: "photo-walks" } });
     fireEvent.click(button);
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/clubs/{clubId}/slug", { params: { path: { clubId: "c1" } }, body: { slug: "photo-walks" } }));

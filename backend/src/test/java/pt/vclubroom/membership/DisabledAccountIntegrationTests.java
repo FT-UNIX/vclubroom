@@ -95,7 +95,7 @@ class DisabledAccountIntegrationTests {
                 .isTrue();
         });
 
-        setStatus(founder.id(), "{\"status\":\"ACTIVE\"}");
+        setStatus(founder.id(), "{\"status\":\"ACTIVE\",\"reason\":\"Cleared\"}");
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
             assertThat(authorization.holdersOf(clubId, ClubPermission.CONTENT_MODERATE)).contains(founder.id()));
     }

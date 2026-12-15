@@ -17,6 +17,9 @@ pub struct Entry<'a> {
     pub details: serde_json::Value,
 }
 
+/// #1338 (FA-2): the actor of what's done on the server itself (the break-glass command), shown as "Clubroom setup".
+pub const SETUP_ACTOR: Uuid = Uuid::nil();
+
 /// Java keeps labels to 200 UTF-16 units.
 const LABEL: usize = 200;
 

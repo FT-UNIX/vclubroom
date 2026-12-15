@@ -127,14 +127,17 @@ describe("People: following, followers and Discover (E59-S02)", () => {
     expect(within(active).getByText("Online")).toBeTruthy();                                // presence on line 2
     expect(await within(active).findByRole("button", { name: "Unfollow Carol Silva" })).toBeTruthy();   // I follow her: Following
     expect(screen.getByRole("textbox", { name: "Find people" })).toBeTruthy();
-    expect(document.title).toContain("Discover");
+    expect(document.title).toContain("Find people");
   });
 
-  it("points an empty friends list at Discover, and an unknown tab falls back to Friends", async () => {
+  it("points an empty friends list at Find people, and an unknown tab falls back to Friends", async () => {
     backend(base);
     renderAt("/people/nonsense");
     expect(await screen.findByText("No friends yet")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Find people" }).getAttribute("href")).toBe("/people/discover");
+    // the tab and the empty list's button are both "Find people" now (Discover's new name), and both go there
+    const links = screen.getAllByRole("link", { name: "Find people" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link.getAttribute("href")).toBe("/people/discover");
     expect(screen.getByText("Your friends, requests and the people you follow.")).toBeTruthy();
   });
 });
@@ -172,5 +175,13 @@ describe("People's back button (PM-5, E59-S12)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to Messages" }));
     expect(back).toHaveBeenCalledOnce();
     back.mockRestore();
+  });
+
+  it("offers Block and Report on a friend request (PB-1)", async () => {
+    backend({ "/api/me/friends": [], "/api/presence": [], "/api/me/friend-requests": requests, "/api/people/{login}/shared-clubs": { clubs: [] } });
+    renderAt("/people/requests");
+    fireEvent.click(await screen.findByRole("button", { name: /^More for / }));
+    expect(await screen.findByRole("menuitem", { name: /^Block .*…$/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /^Report .*…$/ })).toBeTruthy();
   });
 });

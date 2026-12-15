@@ -52,6 +52,12 @@ class ForgejoTicketTrackerTests {
         return "http://" + forgejo.getHost() + ":" + forgejo.getMappedPort(3000);
     }
 
+    /** Another token for an existing account, under its own name. */
+    private static String anotherToken(String user, String scopes, String name) throws Exception {
+        return forgejo.execInContainer("forgejo", "admin", "user", "generate-access-token", "--username", user,
+            "--token-name", name, "--scopes", scopes, "--raw").getStdout().strip();
+    }
+
     private static String token(String user, String scopes, String... options) throws Exception {
         List<String> create = new ArrayList<>(List.of("forgejo", "admin", "user", "create", "--username", user,
             "--email", user + "@noreply.invalid", "--random-password", "--must-change-password=false"));
@@ -94,6 +100,19 @@ class ForgejoTicketTrackerTests {
 
     private static NewIssue issue(UUID ticketId, TicketType type, boolean retry) {
         return new NewIssue(ticketId, 17, type, "T-17 Login button does nothing", "**T-17** · Bug", retry);
+    }
+
+    /** #1486 (SI-3): a public support repository gets no ticket (names, logins, pages, emails); the run stops, to retry. */
+    @Test
+    void aPublicRepositoryGetsNoTicket() throws Exception {
+        api(owner, "POST", "/user/repos", "{\"name\":\"open-support\",\"private\":false}");
+        api(owner, "PUT", "/repos/owner/open-support/collaborators/bot", "{\"permission\":\"write\"}");
+        ForgejoTicketTracker open = new ForgejoTicketTracker(new ForgejoProperties(url(), bot, "owner/open-support", "owner/development"));
+
+        assertThatThrownBy(() -> open.createIssue(issue(UUID.randomUUID(), TicketType.BUG, false)))
+            .isInstanceOf(TrackerException.class).hasMessageContaining("is public")
+            .satisfies(e -> assertThat(((TrackerException) e).refused()).isFalse());
+        assertThat(JsonPath.<List<Integer>>read(api(owner, "GET", "/repos/owner/open-support/issues?state=all", null), "$[*].number")).isEmpty();
     }
 
     @Test
@@ -149,8 +168,8 @@ class ForgejoTicketTrackerTests {
         assertThat(changes.issues()).extracting(TrackerChanges.Issue::number, TrackerChanges.Issue::status)
             .contains(tuple(working, TicketStatus.IN_PROGRESS), tuple(declined, TicketStatus.DECLINED));
         assertThat(changes.comments()).filteredOn(c -> c.issue() == working)
-            .extracting(TrackerChanges.Comment::byTracker, c -> c.body().lines().findFirst().orElse(""))
-            .containsExactly(tuple(false, "/reply On it!"), tuple(true, "**Ada** replied in the app: thanks"));
+            .extracting(TrackerChanges.Comment::byTracker, TrackerChanges.Comment::author, c -> c.body().lines().findFirst().orElse(""))
+            .containsExactly(tuple(false, "ada", "/reply On it!"), tuple(true, "bot", "**Ada** replied in the app: thanks"));
         assertThat(tracker.changesSince(Instant.now().plusSeconds(60)).issues()).isEmpty();
     }
 
@@ -175,6 +194,66 @@ class ForgejoTicketTrackerTests {
         api(owner, "PATCH", "/repos/owner/development/milestones/" + JsonPath.<Integer>read(release, "$.id"), "{\"state\":\"closed\"}");
         assertThat(tracker.changesSince(before).work()).filteredOn(w -> w.issue() == fix).singleElement()
             .isEqualTo(new LinkedWork(fix, "E09-S04 · Edit, delete, pin and moderate", WorkState.DONE, "v1.2.0", true));
+    }
+
+    /**
+     * #1428 (owner's choice B): the support team is the organisation's staff team. As tickets-setup.sh sets it up: the
+     * team has write on the support repository only, the bot is in it, its token reads organisations. A read-only
+     * collaborator, an org owner outside the team and a stranger aren't staff; answers are kept 10 minutes.
+     */
+    @Test
+    void theSupportTeamIsTheStaffTeam() throws Exception {
+        token("rita", "all");
+        token("eve", "all");
+        String team = anotherToken("bot", "write:issue,read:repository,read:user,read:organization", "staff-check");
+        api(owner, "POST", "/orgs", "{\"username\":\"acme\",\"visibility\":\"private\"}");
+        api(owner, "POST", "/orgs/acme/repos", "{\"name\":\"support\",\"private\":true}");
+        String created = api(owner, "POST", "/orgs/acme/teams",
+            "{\"name\":\"staff\",\"permission\":\"write\",\"units\":[\"repo.code\",\"repo.issues\"],\"includes_all_repositories\":false}");
+        int staffId = JsonPath.read(created, "$.id");
+        api(owner, "PUT", "/teams/" + staffId + "/repos/acme/support", null);
+        api(owner, "PUT", "/teams/" + staffId + "/members/bot", null);
+        api(owner, "PUT", "/teams/" + staffId + "/members/ada", null);
+        api(owner, "PUT", "/repos/acme/support/collaborators/rita", "{\"permission\":\"read\"}");
+        Instant[] now = {Instant.parse("2026-12-13T10:00:00Z")};
+        java.time.Clock clock = new java.time.Clock() {
+            public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+            public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
+            public Instant instant() { return now[0]; }
+        };
+        ForgejoTicketTracker staff = new ForgejoTicketTracker(new ForgejoProperties(url(), team, "acme/support", "owner/development", "staff"), clock);
+        assertThat(staff.isStaff("ada")).isTrue();
+        assertThat(staff.isStaff("rita")).as("a read-only collaborator").isFalse();
+        assertThat(staff.isStaff("owner")).as("the org's owner, outside the team").isFalse();
+        assertThat(staff.isStaff("eve")).isFalse();
+        assertThat(staff.isStaff("nobody-" + UUID.randomUUID())).isFalse();
+        assertThat(staff.isStaff(null)).isFalse();
+
+        api(owner, "PUT", "/teams/" + staffId + "/members/rita", null);
+        assertThat(staff.isStaff("rita")).as("kept for 10 minutes").isFalse();
+        now[0] = now[0].plus(ForgejoTicketTracker.STAFF_FOR);
+        assertThat(staff.isStaff("rita")).isTrue();
+
+        // A team deleted and made again has a new id: the old one's 404 isn't "not staff" but a fault, and the new
+        // team is found by name on the next run.
+        api(owner, "DELETE", "/teams/" + staffId, null);
+        now[0] = now[0].plus(ForgejoTicketTracker.STAFF_FOR);
+        assertThatThrownBy(() -> staff.isStaff("ada")).isInstanceOf(TrackerException.class).hasMessageContaining("tickets-setup.sh");
+        int again = JsonPath.read(api(owner, "POST", "/orgs/acme/teams",
+            "{\"name\":\"staff\",\"permission\":\"write\",\"units\":[\"repo.issues\"],\"includes_all_repositories\":false}"), "$.id");
+        api(owner, "PUT", "/teams/" + again + "/members/bot", null);
+        api(owner, "PUT", "/teams/" + again + "/members/ada", null);
+        assertThat(staff.isStaff("ada")).isTrue();
+
+        // The setup's faults stop the sync (not refused): a token without read:organization, a team that isn't there,
+        // an organisation the bot isn't in.
+        for (ForgejoTicketTracker broken : List.of(
+                new ForgejoTicketTracker(new ForgejoProperties(url(), bot, "acme/support", "owner/development", "staff")),
+                new ForgejoTicketTracker(new ForgejoProperties(url(), team, "acme/support", "owner/development", "helpers")),
+                tracker(url(), team))) {
+            assertThatThrownBy(() -> broken.isStaff("ada")).isInstanceOf(TrackerException.class)
+                .hasMessageContaining("tickets-setup.sh").matches(e -> !((TrackerException) e).refused());
+        }
     }
 
     @Test

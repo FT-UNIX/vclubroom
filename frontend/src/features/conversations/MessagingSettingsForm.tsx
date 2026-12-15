@@ -1,19 +1,23 @@
-import { toast } from "sonner";
-import { Switch } from "@/shared/ui/switch";
+import { SettingSwitch } from "@/shared/ui/instantSave";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import { useMessagingSettings, useSaveMessagingSettings } from "./api";
 
 /** Settings › Messaging (E27-S02): friends can always message me; members of my clubs only when I allow it. */
 export function MessagingSettingsForm() {
-  const { data } = useMessagingSettings();
+  const query = useMessagingSettings();
+  const { data } = query;
   const save = useSaveMessagingSettings();
+  // PV-1 (#1439): never a position the server didn't send: a skeleton while it loads, and a failure says so with Try again
+  if (query.isPending) return <Skeleton aria-hidden="true" className="h-14 max-w-lg rounded-xl" />;
+  const failed = failedLoad(query, "this setting", { compact: true });
+  if (failed || !data) return failed;
   return (
-    <div className="max-w-lg space-y-2">
-      <label className="flex items-center justify-between gap-4 text-sm">
-        <span>Also let members of my clubs message me</span>
-        <Switch aria-label="Also let members of my clubs message me" checked={!!data?.fromClubMembers} disabled={!data || save.isPending}
-                onCheckedChange={(on) => save.mutate(on, { onError: (e) => toast.error(e.message) })} />
-      </label>
-      <p className="text-sm text-muted-foreground">Your friends can always message you. Blocking someone stops them, whatever this says.</p>
+    <div className="max-w-lg">
+      {/* errors: SettingSwitch says so, with Retry (SM-2) */}
+      <SettingSwitch label="Also let members of my clubs message me" checked={!!data.fromClubMembers}
+                     save={(on) => save.mutateAsync(on)}
+                     help="Your friends can always message you. Blocking someone stops them, whatever this says." />
     </div>
   );
 }

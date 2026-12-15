@@ -52,8 +52,11 @@ public class GoalService {
 
     private final GoalAchievements achievements;
 
+    private final pt.vclubroom.space.api.SpaceAccessPolicy spaces;
+
     GoalService(NamedParameterJdbcTemplate jdbc, ClubAuthorization members, ClubCatalog clubs, UserDirectory users, Clock clock,
-                GoalAchievements achievements) {
+                GoalAchievements achievements, pt.vclubroom.space.api.SpaceAccessPolicy spaces) {
+        this.spaces = spaces;
         this.achievements = achievements;
         this.jdbc = jdbc;
         this.members = members;
@@ -93,12 +96,12 @@ public class GoalService {
         String kind = request.kind() == null ? "MILESTONES" : request.kind();
         String progress = request.progress() == null ? "PERSONAL" : request.progress();
         if (!Set.of("MILESTONES", "CHECKLIST", "CHALLENGE").contains(kind)) {
-            throw new InvalidRequestException("GOAL_KIND_INVALID", "A goal has milestones, a checklist, or is a challenge.");
+            throw new InvalidRequestException("GOAL_KIND_INVALID", "Pick what kind of goal this is: milestones, a checklist or a challenge.");
         }
         boolean challenge = "CHALLENGE".equals(kind);
         String cadence = challenge ? (request.cadence() == null ? "DAILY" : request.cadence()) : null;
         if (challenge && !Set.of("DAILY", "WEEKLY").contains(cadence)) {
-            throw new InvalidRequestException("GOAL_CADENCE_INVALID", "A challenge is daily or weekly.");
+            throw new InvalidRequestException("GOAL_CADENCE_INVALID", "Pick how often people check in: every day or every week.");
         }
         if (challenge) {
             progress = "PERSONAL";                                  // everyone keeps their own streak
@@ -127,11 +130,30 @@ public class GoalService {
         return get(actor, id);
     }
 
+    /**
+     * #1518: a goal's thread is a published post of its own club, of the club's current era, that the manager reads: its
+     * milestones write system comments there, so any other post would carry them into another club or a private space.
+     */
+    private void requireThreadInClub(Actor actor, UUID clubId, UUID postId) {
+        var club = clubs.require(clubId);
+        List<UUID> channel = jdbc.queryForList("""
+            select channel_id from forum.posts
+            where id = :post and club_id = :club and era = :era and status = 'PUBLISHED' and deleted_at is null""",
+            new MapSqlParameterSource("post", postId).addValue("club", clubId).addValue("era", club.currentEra()), UUID.class);
+        if (channel.isEmpty() || !spaces.filterReadableChannels(actor, channel).contains(channel.getFirst())) {
+            throw new InvalidRequestException("THREAD_INVALID",
+                "That post isn't in " + club.name() + ". Pick one of " + club.name() + "'s posts.");
+        }
+    }
+
     /** Rename, describe, feature (one per club), archive, or link its discussion thread. */
     @Transactional
     public GoalView change(Actor actor, UUID goalId, GoalChange change) {
         Goal goal = find(goalId);
         requireManager(actor, goal.clubId());
+        if (change.threadPostId() != null && !change.threadPostId().equals(goal.threadPostId())) {
+            requireThreadInClub(actor, goal.clubId(), change.threadPostId());
+        }
         if (change.featured() != null && change.featured()) {
             jdbc.update("update goals.goals set featured = false where club_id = :club", new MapSqlParameterSource("club", goal.clubId()));
         }
@@ -209,7 +231,7 @@ public class GoalService {
     @Transactional
     public GoalView tick(Actor actor, UUID itemId, boolean done) {
         Item item = jdbc.query("select * from goals.items where id = :id", new MapSqlParameterSource("id", itemId), (rs, n) -> item(rs))
-            .stream().findFirst().orElseThrow(() -> new NotFoundException("GOAL_ITEM_NOT_FOUND", "Item not found"));
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("GOAL_ITEM_NOT_FOUND", "This goal item isn't available."));
         Goal goal = find(item.goalId());
         requireMember(actor, goal.clubId());
         requireWritable(goal);
@@ -366,14 +388,14 @@ public class GoalService {
         int changed = jdbc.update("update goals.joins set hide_from_leaderboard = :hide where goal_id = :g and user_id = :me",
             new MapSqlParameterSource("hide", hide).addValue("g", goalId).addValue("me", actor.userId()));
         if (changed == 0) {
-            throw new BusinessRuleException("GOAL_NOT_JOINED", "Join the challenge first.");
+            throw new BusinessRuleException("GOAL_NOT_JOINED", "Join this challenge first.");
         }
         return leaderboard(actor, goalId);
     }
 
     private Goal find(UUID id) {
         return jdbc.query("select * from goals.goals where id = :id", new MapSqlParameterSource("id", id), (rs, n) -> goal(rs))
-            .stream().findFirst().orElseThrow(() -> new NotFoundException("GOAL_NOT_FOUND", "Goal not found"));
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("GOAL_NOT_FOUND", "This goal isn't available."));
     }
 
     private void requireMember(Actor actor, UUID clubId) {
@@ -384,7 +406,7 @@ public class GoalService {
 
     private void requireManager(Actor actor, UUID clubId) {
         if (!members.hasPermission(clubId, actor, ClubPermission.GOALS_MANAGE)) {
-            throw new ForbiddenException("PERMISSION_DENIED", "You need the Manage goals permission.");
+            throw new ForbiddenException("PERMISSION_DENIED", "You need the club's Manage goals permission (GOALS_MANAGE).");
         }
         if (!clubs.require(clubId).isActive()) {
             throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is archived: its goals can't change.");

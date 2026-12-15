@@ -7,6 +7,8 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { CalendarItem } from "./api";
 import type { CalendarDeadline } from "./CalendarView";
+import { placeOf } from "./place";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * PT-15's List view (E43-S15): a month of events by day, in our own markup, so the calendar's first view needs no
@@ -40,12 +42,13 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
       )}
       {shown.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">
-          {hiddenCount > 0 ? "No more events this month." : "No events in this period."}
+          {/* EV-3 (#1432): the month by name */}
+          {hiddenCount > 0 ? "No more events this month." : `No events in ${monthName(month)}.`}
         </p>
       ) : shown.map(([day, rows]) => (
         <section key={day} aria-labelledby={`day-${day}`}>
           {/* Sticky under the top bar (h-14 plus the notch), so the day stays named while its events scroll by */}
-          <h3 id={`day-${day}`} className="sticky top-[calc(3.5rem+var(--sa-top,0px))] z-10 bg-background py-1.5 text-[13px] font-semibold text-muted-foreground">
+          <h3 id={`day-${day}`} className="sticky top-[var(--header-offset)] z-10 bg-background py-1.5 text-[0.8125rem] font-semibold text-muted-foreground">
             {day === today ? `Today · ${dayLabel(day)}` : dayLabel(day)}
           </h3>
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
@@ -59,23 +62,26 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
 
 type Row = {
   key: string; link: string; time: string; title: string; club?: string; clubId?: string;
+  /** ED-3: where it is ("Lab 3"), or "Online". */
+  place?: string;
   /** On each day of a multi-day event: "Day 2 of 3", so the repeats don't read as separate events. */
   part?: string;
   cancelled: boolean; rsvp?: "Going" | "Maybe"; deadline: boolean; sort: string;
 };
 
 function Row({ row, showClub }: { row: Row; showClub: boolean }) {
-  // Line two: the club on /calendar (a club's own Events has none; the place comes with the API's location), then a
-  // multi-day event's "Day 2 of 3"
-  const second = [showClub ? row.club : undefined, row.part].filter(Boolean).join(" · ");
+  // Line two: the club on /calendar (a club's own Events has none), the place (ED-3), then a multi-day event's "Day 2 of 3"
+  const second = [showClub ? row.club : undefined, row.place, row.part].filter(Boolean).join(" · ");
   return (
-    <Link to={row.link} className="flex min-h-14 items-stretch gap-3 px-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
-      <span className="w-24 shrink-0 self-center font-mono text-xs whitespace-nowrap tabular-nums text-muted-foreground">{row.time}</span>
+    <Link to={row.link} className="flex min-h-14 items-stretch gap-3 px-3 outline-hidden hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-inset">
+      {/* PW-B (#1074): the 96 px time column from 400 px; below, the time goes above the title, which gets the width */}
+      <span className="hidden w-24 shrink-0 self-center font-mono text-xs whitespace-nowrap tabular-nums text-muted-foreground min-[25rem]:block">{row.time}</span>
       <span aria-hidden="true" style={row.clubId ? clubHueStyle(row.clubId) as CSSProperties : undefined}
             className={cn("my-2 w-[3px] shrink-0 rounded-full", row.clubId ? "bg-(--club-hue-light) dark:bg-(--club-hue-dark)" : "bg-muted-foreground/50")} />
       <span className="min-w-0 flex-1 self-center py-2">
-        <span className={cn("block truncate text-[15px] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
-        {second && <span className="block truncate text-[13px] text-muted-foreground">{second}</span>}
+        <span className="block font-mono text-xs tabular-nums text-muted-foreground min-[25rem]:hidden">{row.time}</span>
+        <span className={cn("line-clamp-2 break-words text-[0.9375rem] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
+        {second && <span className="block truncate text-[0.8125rem] text-muted-foreground">{second}</span>}
       </span>
       {(row.cancelled || row.rsvp) && (
         <span className={cn("inline-flex shrink-0 items-center gap-1 self-center rounded-md bg-muted px-2 py-0.5 text-xs font-semibold", row.cancelled ? "text-destructive" : "text-foreground")}>
@@ -108,13 +114,14 @@ export function rowsByDay(items: CalendarItem[], deadlines: CalendarDeadline[], 
         : day === first ? `from ${formatTime(start)}` : day === last && end ? `until ${formatTime(end)}` : "All day";
       add(day, {
         key: `${id}-${day}`, link: `/events/${id}`, time, title: item.title ?? "", club: item.clubName, clubId: item.clubId,
+        place: placeOf(item),
         part: span.length > 1 ? `Day ${index + 1} of ${span.length}` : undefined,
         cancelled: item.status === "CANCELLED", rsvp, deadline: false, sort: day === first ? start : `${day}T00:00`,
       });
     });
   }
   for (const d of deadlines) {
-    add(d.date.slice(0, 10), { key: `deadline-${d.id}`, link: d.link, time: "All day", title: `Due: ${d.title}`, cancelled: false, deadline: true, sort: "" });
+    add(d.date.slice(0, 10), { key: `deadline-${d.id}`, link: d.link, time: "All day", title: `Due: ${isolate(d.title)}`, cancelled: false, deadline: true, sort: "" });
   }
   return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))
     .map(([day, rows]) => [day, rows.sort((a, b) => a.sort.localeCompare(b.sort))]);
@@ -134,4 +141,13 @@ const dayFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "
 /** "Thu 12 Dec". */
 function dayLabel(day: string): string {
   return dayFormat.format(new Date(`${day}T12:00:00Z`)).replace(",", "");
+}
+
+const MONTH = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" });
+const MONTH_YEAR = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
+
+/** "2026-12" as "December", with its year when it isn't this year's ("January 2027"). */
+function monthName(month: string, now = new Date()): string {
+  const day = new Date(`${month}-15T12:00:00Z`);
+  return (String(now.getUTCFullYear()) === month.slice(0, 4) ? MONTH : MONTH_YEAR).format(day);
 }

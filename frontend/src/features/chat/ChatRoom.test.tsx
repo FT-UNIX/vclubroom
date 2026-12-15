@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChatRoom, type ChatChannel } from "./ChatRoom";
 
+/** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
+const messageRows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((li) => !li.hasAttribute("data-divider"));
+
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() } }));
 vi.mock("./typing", () => ({ sendChatTyping: vi.fn() }));      // E40-S01: its POST is tested on its own
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
@@ -30,7 +33,7 @@ function renderRoom(channel: ChatChannel = { id: "ch2", canWrite: true, currentE
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/lounge" path="/lounge"><ChatRoom channel={channel} readFrom={readFrom} /></TestRouter></QueryClientProvider>);
 }
 
-const bodies = () => within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem").map((li) => li.querySelector("p:last-child")?.textContent);
+const bodies = () => messageRows(screen.getByRole("list", { name: "Messages" })).map((li) => li.querySelector("p:last-child")?.textContent);
 const push = (type: string, payload: unknown) => act(() => live.handlers.get("/topic/channels/ch2/messages")?.({ type, payload }));
 const pushMine = (type: string, payload: unknown) => act(() => live.handlers.get("/user/queue/chat")?.({ type, payload }));
 const write = (text: string) => {
@@ -83,6 +86,15 @@ describe("ChatRoom", () => {
     expect(screen.queryByText("Message deleted.")).toBeNull();
   });
 
+  it("keeps messages that come without a nonce, each one (RT-3, #1358)", async () => {
+    backend();
+    renderRoom();
+    await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
+    push("message.created", message(6, "from a bot", null as unknown as string));
+    push("message.created", message(7, "and another", null as unknown as string));   // not "the same nonce" as the last
+    await waitFor(() => expect(bodies()).toEqual(["second", "third", "from a bot", "and another"]));
+  });
+
   it("offers a retry with the same nonce when sending fails", async () => {
     backend();
     vi.mocked(api.POST).mockRejectedValueOnce(new Error("Network down")).mockResolvedValueOnce({ data: message(6, "again?") } as never);
@@ -90,7 +102,7 @@ describe("ChatRoom", () => {
     await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
 
     write("again?");
-    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(2));
     const nonces = vi.mocked(api.POST).mock.calls.map((call) => (call[1] as { body: { clientNonce: string } }).body.clientNonce);
     expect(nonces[1]).toBe(nonces[0]);
@@ -145,7 +157,7 @@ describe("ChatRoom", () => {
     vi.mocked(api.PUT).mockResolvedValue({} as never);
     renderRoom({ id: "ch2", canWrite: true, currentEra: 1 }, 2);
 
-    const divider = await screen.findByRole("separator", { name: "New messages" });
+    const divider = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-divider="new"]'); if (!found) throw new Error("no divider yet"); return found; });
     expect(divider.nextElementSibling?.textContent).toContain("third");          // E58-S01: right above it
     expect(api.PUT).toHaveBeenCalledWith("/api/channels/{channelId}/messages/read",
       expect.objectContaining({ params: { path: { channelId: "ch2" } } }));
@@ -168,7 +180,7 @@ describe("ChatRoom", () => {
     renderRoom({ id: "ch2", canWrite: true, currentEra: 1 }, null);
 
     await screen.findByText("third");
-    expect(screen.queryByRole("separator", { name: "New messages" })).toBeNull();
+    expect(document.querySelector('[data-divider="new"]')).toBeNull();
   });
 
   it("hears who's typing on my own queue, for this channel only (#1334)", async () => {

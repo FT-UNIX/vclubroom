@@ -40,9 +40,11 @@ public class RoleService {
     private final ClubAuthorization authorization;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.identity.api.UserDirectory users;
 
     public RoleService(ClubRoleRepository roles, MembershipRepository memberships, ClubAuthorization authorization,
-                       ApplicationEventPublisher events, Clock clock) {
+                       ApplicationEventPublisher events, Clock clock, pt.vclubroom.identity.api.UserDirectory users) {
+        this.users = users;
         this.roles = roles;
         this.memberships = memberships;
         this.authorization = authorization;
@@ -56,17 +58,18 @@ public class RoleService {
         if (!actor.admin() && !memberships.existsActive(clubId, actor.userId())) {
             throw new ForbiddenException("MEMBERS_ONLY", "Only members can see the club's roles.");
         }
-        return roles.findByClubIdOrderByPositionAsc(clubId).stream().map(r -> view(clubId, r)).toList();
+        return roles.findByClubIdOrderByPositionAsc(clubId).stream().map(r -> view(actor, clubId, r)).toList();
     }
 
     @Transactional
     public ClubRoleView create(Actor actor, UUID clubId, String name, String color, Set<ClubPermission> permissions) {
         authorization.require(clubId, actor, ClubPermission.ROLE_MANAGE);
         ensureNoEscalation(actor, clubId, permissions);
+        ensureMadeBelowYou(actor, clubId, name.trim(), permissions);            // U-299 A: never your own level
         List<ClubRole> existing = roles.findByClubIdOrderByPositionAsc(clubId);
         ensureNameFree(existing, name.trim(), null);
         int position = existing.stream().filter(r -> !r.isMember()).mapToInt(ClubRole::position).max().orElse(0) + 1;
-        return view(clubId, roles.save(ClubRole.custom(clubId, name.trim(), color, permissions, position, clock.instant())));
+        return view(actor, clubId, roles.save(ClubRole.custom(clubId, name.trim(), color, permissions, position, clock.instant())));
     }
 
     /** name/color: custom roles only (null keeps them); permissions: any role but Owner (null keeps them). */
@@ -74,26 +77,43 @@ public class RoleService {
     public ClubRoleView update(Actor actor, UUID clubId, UUID roleId, String name, String color, Set<ClubPermission> permissions) {
         authorization.require(clubId, actor, ClubPermission.ROLE_MANAGE);
         ClubRole role = load(clubId, roleId);
-        ensureNoEscalation(actor, clubId, role.effectivePermissions());          // not a role above you
+        ensureBelowYou(actor, clubId, role);                                    // U-299 A: not a role level with or above you
         if (name != null && (!name.trim().equals(role.name()) || !Objects.equals(color, role.color()))) {
             ensureNameFree(roles.findByClubIdOrderByPositionAsc(clubId), name.trim(), roleId);
             role.rename(name.trim(), color);                                    // SYSTEM_ROLE_IMMUTABLE
         }
         if (permissions != null) {
             ensureNoEscalation(actor, clubId, permissions);
+            ensureMadeBelowYou(actor, clubId, name == null ? role.name() : name.trim(), permissions);   // U-299 A
+            ensureHoldersStayBelowYou(actor, clubId, role, permissions);         // U-299 A, through their other roles
+            boolean changed = !permissions.equals(role.effectivePermissions());
             role.changePermissions(permissions);                                // SYSTEM_ROLE_IMMUTABLE for Owner
+            if (changed) {                                                      // #1367 (R2C-7): holders refetch
+                Set<UUID> holders = memberships.findActiveWithRole(clubId, roleId).stream().map(Membership::userId)
+                    .collect(Collectors.toSet());
+                events.publishEvent(new pt.vclubroom.membership.events.RolePermissionsChanged(clubId, roleId, holders,
+                    actor.userId(), clock.instant()));
+            }
         }
-        return view(clubId, role);
+        return view(actor, clubId, role);
     }
 
-    /** Whoever held it simply loses it (membership_roles rows go with it). */
+    /** Whoever held it loses it (membership_roles rows go with it), and each is told (#1367, R2C-16). */
     @Transactional
     public void delete(Actor actor, UUID clubId, UUID roleId) {
         authorization.require(clubId, actor, ClubPermission.ROLE_MANAGE);
         ClubRole role = load(clubId, roleId);
         role.ensureDeletable();                                                 // SYSTEM_ROLE_IMMUTABLE
-        ensureNoEscalation(actor, clubId, role.effectivePermissions());
+        ensureBelowYou(actor, clubId, role);
+        List<Membership> holders = memberships.findActiveWithRole(clubId, roleId);
         roles.delete(role);
+        Instant now = clock.instant();
+        holders.forEach(m -> {
+            Set<UUID> left = new HashSet<>(m.roleIds());
+            left.remove(roleId);
+            events.publishEvent(new MemberRolesChanged(clubId, m.userId(), left, actor.userId(), now,
+                List.of(), List.of(role.name())));                                     // #1070 (LM-4)
+        });
     }
 
     /**
@@ -105,7 +125,7 @@ public class RoleService {
         authorization.require(clubId, actor, ClubPermission.ROLE_MANAGE);
         Membership member = memberships.findActive(clubId, userId)
             .orElseThrow(() -> new NotFoundException("MEMBER_NOT_FOUND", "This person is not a member of the club."));
-        MemberRank.ensureNotAbove(authorization, roles, clubId, actor, userId);
+        authorization.ensureNotAbove(clubId, actor, userId);                    // BR-14b, U-299 A
         Map<UUID, ClubRole> clubRoles = roles.findByClubIdOrderByPositionAsc(clubId).stream()
             .collect(Collectors.toMap(ClubRole::id, Function.identity()));
         if (!roleIds.stream().allMatch(id -> clubRoles.containsKey(id) && !clubRoles.get(id).isSystem())) {
@@ -114,18 +134,98 @@ public class RoleService {
         Set<ClubPermission> added = EnumSet.noneOf(ClubPermission.class);
         roleIds.stream().filter(id -> !member.holds(id)).forEach(id -> added.addAll(clubRoles.get(id).effectivePermissions()));
         ensureNoEscalation(actor, clubId, added);
+        if (!userId.equals(actor.userId()) && !actor.admin() && !authorization.isOwner(clubId, actor.userId())) {
+            // U-299 A: nobody is made level with the one who gives the roles (their Owner and Member roles stay theirs)
+            Set<ClubPermission> after = EnumSet.noneOf(ClubPermission.class);
+            member.roleIds().stream().map(clubRoles::get).filter(r -> r != null && r.isSystem())
+                .forEach(r -> after.addAll(r.effectivePermissions()));
+            roleIds.forEach(id -> after.addAll(clubRoles.get(id).effectivePermissions()));
+            if (!MemberRank.strictlyMore(authorization.permissionsOf(clubId, actor), after)) {
+                throw new ForbiddenException("MEMBER_WOULD_EQUAL_YOU",
+                    "That would give " + users.findById(userId).map(pt.vclubroom.identity.api.UserSummary::displayName).orElse("them")
+                        + " every power you have, so only an owner can do that.");
+            }
+        }
 
         Set<UUID> systemRoles = clubRoles.values().stream().filter(ClubRole::isSystem).map(ClubRole::id).collect(Collectors.toSet());
+        Set<UUID> before = new HashSet<>(member.roleIds());
         member.replaceCustomRoles(systemRoles, roleIds);
         Instant now = clock.instant();
-        events.publishEvent(new MemberRolesChanged(clubId, userId, new HashSet<>(member.roleIds()), actor.userId(), now));
+        events.publishEvent(new MemberRolesChanged(clubId, userId, new HashSet<>(member.roleIds()), actor.userId(), now,
+            names(clubId, member.roleIds(), before), names(clubId, before, member.roleIds())));
         return member.roleIds();
+    }
+
+    /**
+     * U-299 A: ROLE_MANAGE changes or deletes only roles strictly below one's own: fewer permissions than they hold.
+     * Owners and admins are above every role.
+     */
+    private void ensureBelowYou(Actor actor, UUID clubId, ClubRole role) {
+        if (actor.admin() || authorization.isOwner(clubId, actor.userId())) {
+            return;
+        }
+        Set<ClubPermission> mine = authorization.permissionsOf(clubId, actor);
+        if (!mine.containsAll(role.effectivePermissions())) {
+            throw new ForbiddenException("PERMISSION_ESCALATION", "You can only give powers you have yourself.");
+        }
+        if (!MemberRank.strictlyMore(mine, role.effectivePermissions())) {
+            throw new ForbiddenException("ROLE_NOT_BELOW_YOU", role.name() + " has every power you have, so only an owner can change it.");
+        }
+    }
+
+    /**
+     * #525 (U-299 A): a role's new permissions, with each holder's other roles, leave nobody but you level with you.
+     * Owners and admins are above everyone.
+     */
+    private void ensureHoldersStayBelowYou(Actor actor, UUID clubId, ClubRole role, Set<ClubPermission> permissions) {
+        if (actor.admin() || authorization.isOwner(clubId, actor.userId())) {
+            return;
+        }
+        Map<UUID, ClubRole> byId = roles.findByClubIdOrderByPositionAsc(clubId).stream()
+            .collect(Collectors.toMap(ClubRole::id, r -> r));
+        Map<UUID, Set<ClubPermission>> after = new java.util.HashMap<>();
+        Set<UUID> owners = new HashSet<>();                                     // above you anyway
+        for (Object[] pair : memberships.findRolesOfHolders(clubId, role.id())) {
+            UUID holder = (UUID) pair[0];
+            UUID held = (UUID) pair[1];
+            if (holder.equals(actor.userId())) {
+                continue;                                                       // your own roles: ensureMadeBelowYou
+            }
+            Set<ClubPermission> theirs = after.computeIfAbsent(holder, h -> EnumSet.noneOf(ClubPermission.class));
+            if (held.equals(role.id())) {
+                theirs.addAll(permissions);
+            } else if (byId.containsKey(held)) {
+                theirs.addAll(byId.get(held).effectivePermissions());
+                if (byId.get(held).isOwner()) {
+                    owners.add(holder);
+                }
+            }
+        }
+        Set<ClubPermission> mine = authorization.permissionsOf(clubId, actor);
+        for (Map.Entry<UUID, Set<ClubPermission>> holder : after.entrySet()) {
+            if (!owners.contains(holder.getKey()) && !MemberRank.strictlyMore(mine, holder.getValue())) {
+                throw new ForbiddenException("MEMBER_WOULD_EQUAL_YOU", "That would give "
+                    + users.findById(holder.getKey()).map(pt.vclubroom.identity.api.UserSummary::displayName).orElse("them")
+                    + " every power you have, so only an owner can do that.");
+            }
+        }
+    }
+
+    /** U-299 A: a role someone makes or changes stays below their own level; owners and admins are above every role. */
+    private void ensureMadeBelowYou(Actor actor, UUID clubId, String roleName, Set<ClubPermission> permissions) {
+        if (actor.admin() || authorization.isOwner(clubId, actor.userId())) {
+            return;
+        }
+        if (!MemberRank.strictlyMore(authorization.permissionsOf(clubId, actor), permissions)) {
+            throw new ForbiddenException("ROLE_WOULD_EQUAL_YOU",
+                roleName + " would have every power you have, so only an owner can do that.");
+        }
     }
 
     /** BR-14: owners and admins hold every permission, so they are never stopped here. */
     private void ensureNoEscalation(Actor actor, UUID clubId, Set<ClubPermission> requested) {
         if (!authorization.permissionsOf(clubId, actor).containsAll(requested)) {
-            throw new ForbiddenException("PERMISSION_ESCALATION", "You cannot grant permissions you do not have.");
+            throw new ForbiddenException("PERMISSION_ESCALATION", "You can only give powers you have yourself.");
         }
     }
 
@@ -137,11 +237,20 @@ public class RoleService {
 
     private ClubRole load(UUID clubId, UUID roleId) {
         return roles.findById(roleId).filter(r -> r.clubId().equals(clubId))
-            .orElseThrow(() -> new NotFoundException("ROLE_NOT_FOUND", "Role not found"));
+            .orElseThrow(() -> new NotFoundException("ROLE_NOT_FOUND", "This role isn't available."));
     }
 
-    private ClubRoleView view(UUID clubId, ClubRole r) {
+    private ClubRoleView view(Actor actor, UUID clubId, ClubRole r) {
+        boolean canAct = !r.isOwner() && (actor.admin() || authorization.isOwner(clubId, actor.userId())
+            || MemberRank.strictlyMore(authorization.permissionsOf(clubId, actor), r.effectivePermissions()));
         return new ClubRoleView(r.id(), r.name(), r.color(), r.isSystem(), r.isOwner(), r.effectivePermissions(),
-            memberships.countActiveWithRole(clubId, r.id()));
+            memberships.countActiveWithRole(clubId, r.id()), canAct);
+    }
+
+    /** #1070 (LM-4): the custom roles in {@code these} but not in {@code those}, by name, in the club's order. */
+    private List<String> names(UUID clubId, Set<UUID> these, Set<UUID> those) {
+        return roles.findByClubIdOrderByPositionAsc(clubId).stream()
+            .filter(r -> !r.isSystem() && these.contains(r.id()) && !those.contains(r.id()))
+            .map(ClubRole::name).toList();
     }
 }

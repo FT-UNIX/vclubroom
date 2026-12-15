@@ -1,7 +1,7 @@
 import { ClubNotFoundPage } from "../../../../client/club-profile";
 import { pageMetadata } from "../../../../server/metadata";
 
-export const metadata = pageMetadata("Club not found", "There's no public club at this address.");
+export const metadata = pageMetadata("Page isn't available", "There's no club at this address.");
 
 /** Any club that isn't public, deleted or never existed: the same page, with a real 404 status (NX-3). */
 export default function NotFound() {

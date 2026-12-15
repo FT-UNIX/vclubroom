@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.ApiScopes;
 
@@ -43,14 +44,20 @@ public class AuthorizedAppService {
     /** For the consent page: the app behind clientId, and the scopes it asks for that exist (others are ignored). */
     @Transactional(readOnly = true)
     public ConsentRequestView consentRequest(UUID userId, String clientId, String scope) {
+        Set<String> requested = new LinkedHashSet<>(Arrays.asList(scope == null || scope.isBlank() ? new String[0] : scope.trim().split("\\s+")));
+        // #1026: never show fewer than asked. The authorization server refuses an app's unknown scopes first
+        // (invalid_scope), so an unknown one here is a call made by hand; it fails rather than being left out.
+        if (!known().containsAll(requested)) {
+            throw new InvalidRequestException("UNKNOWN_SCOPE", "This app asks for access Clubroom doesn't have.");
+        }
         Set<String> asked = new LinkedHashSet<>(known());
-        asked.retainAll(Set.of(scope == null ? new String[0] : scope.trim().split("\\s+")));
+        asked.retainAll(requested);
         if (asked.stream().anyMatch(FIRST_PARTY_SCOPES::contains)) {
             asked.remove("openid");                         // a first-party sign-in scope already says it (E28-S03)
         }
         return jdbc.query("""
                 select rc.id, rc.client_id, rc.client_name, a.description, a.homepage_url,
-                       coalesce(u.display_name, 'Clubroom') as display_name,
+                       coalesce(u.display_name, 'Clubroom') as display_name, u.handle as owner_handle, rc.redirect_uris,
                        coalesce(a.trusted, true) as verified,
                        (select me.ft_login from identity.users me where me.id = cast(? as uuid)) as ft_login,
                        (select c.authorities from public.oauth2_authorization_consent c
@@ -60,11 +67,12 @@ public class AuthorizedAppService {
                 left join identity.users u on u.id = a.owner_id
                 where rc.client_id = ?
                 """, (rs, row) -> new ConsentRequestView(rs.getString("client_id"), rs.getString("client_name"),
-                rs.getString("description"), rs.getString("homepage_url"), rs.getString("display_name"),
-                List.copyOf(asked), scopes(rs.getString("granted")), rs.getBoolean("verified"), rs.getString("ft_login")),
+                rs.getString("description"), rs.getString("homepage_url"), rs.getString("display_name"), rs.getString("owner_handle"),
+                List.copyOf(asked), scopes(rs.getString("granted")), rs.getBoolean("verified"), rs.getString("ft_login"),
+                hosts(rs.getString("redirect_uris"))),
                 userId.toString(), userId.toString(), clientId)
             .stream().findFirst()
-            .orElseThrow(() -> new NotFoundException("APP_NOT_FOUND", "No such app."));
+            .orElseThrow(() -> new NotFoundException("APP_NOT_FOUND", "This app isn't available."));
     }
 
     @Transactional(readOnly = true)
@@ -92,7 +100,10 @@ public class AuthorizedAppService {
         }
     }
 
-    /** When the account is disabled. */
+    /**
+     * Every app this person allowed loses its access (a password reset, an access restore: #1399's revocation).
+     * Disabling an account only pauses them (#1251, U-243), so this isn't used there.
+     */
     @Transactional
     public void revokeAll(UUID userId) {
         jdbc.update("delete from public.oauth2_authorization_consent where principal_name = ?", userId.toString());
@@ -113,4 +124,22 @@ public class AuthorizedAppService {
     private static List<String> known() {
         return java.util.stream.Stream.of(APP_SIGN_IN_SCOPES, ApiScopes.all(), FIRST_PARTY_SCOPES).flatMap(List::stream).distinct().toList();
     }
+
+    /** The distinct hosts of a client's redirect addresses (comma-separated, as Spring stores them), in order. */
+    static List<String> hosts(String redirectUris) {
+        if (redirectUris == null || redirectUris.isBlank()) return List.of();
+        return Arrays.stream(redirectUris.split(","))
+            .map(String::strip)
+            .map(uri -> {
+                try {
+                    String host = java.net.URI.create(uri).getHost();
+                    return host == null ? uri : host;
+                } catch (IllegalArgumentException e) {
+                    return uri;
+                }
+            })
+            .distinct()
+            .toList();
+    }
+
 }

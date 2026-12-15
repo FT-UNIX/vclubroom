@@ -12,9 +12,18 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 name = "admin"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "clubs",
+ "domain",
+ "notify",
+ "platform",
+ "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "time",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -374,9 +383,16 @@ name = "clubs"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "clubs",
+ "domain",
+ "identity",
  "platform",
+ "serde",
+ "serde_json",
  "sqlx",
+ "time",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -431,6 +447,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "toml",
+ "uuid",
 ]
 
 [[package]]
@@ -1381,9 +1398,12 @@ dependencies = [
 name = "identity"
 version = "0.1.0"
 dependencies = [
+ "domain",
+ "jiff 0.2.46",
  "platform",
  "serde",
  "sqlx",
+ "time",
  "tokio",
  "uuid",
 ]
@@ -1805,6 +1825,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "domain",
+ "image",
  "media",
  "platform",
  "serde",
@@ -1821,6 +1842,28 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "messages"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "clubs",
+ "domain",
+ "emoji",
+ "identity",
+ "media",
+ "notify",
+ "platform",
+ "redis",
+ "serde",
+ "serde_json",
+ "social",
+ "sqlx",
+ "time",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "micromap"
@@ -1882,13 +1925,19 @@ dependencies = [
  "axum",
  "clubs",
  "domain",
+ "emoji",
  "identity",
+ "media",
+ "messages",
+ "notify",
  "platform",
+ "posts",
  "serde",
  "serde_json",
  "sqlx",
  "time",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -1917,8 +1966,10 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
+ "jiff 0.2.46",
  "p256",
  "platform",
  "serde",
@@ -2014,6 +2065,7 @@ dependencies = [
  "axum",
  "notify",
  "platform",
+ "redis",
  "serde",
  "serde_json",
  "sqlx",
@@ -2112,8 +2164,10 @@ name = "platform"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "domain",
  "futures-util",
+ "hmac",
  "http-body-util",
  "jiff 1.1.0",
  "lettre",
@@ -2123,6 +2177,7 @@ dependencies = [
  "rusty-s3",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "subtle",
  "thiserror",
@@ -2178,6 +2233,7 @@ dependencies = [
 name = "posts"
 version = "0.1.0"
 dependencies = [
+ "admin",
  "axum",
  "base64 0.22.1",
  "clubs",
@@ -2185,9 +2241,11 @@ dependencies = [
  "emoji",
  "identity",
  "media",
+ "notify",
  "platform",
  "serde",
  "serde_json",
+ "social",
  "sqlx",
  "time",
  "tokio",
@@ -2784,15 +2842,19 @@ dependencies = [
 name = "server"
 version = "0.1.0"
 dependencies = [
+ "admin",
  "axum",
  "calendar",
+ "clubs",
  "discovery",
  "domain",
  "emoji",
  "goals",
  "history",
  "http-body-util",
+ "identity",
  "media",
+ "messages",
  "mimalloc",
  "moderation",
  "notify",
@@ -2803,6 +2865,7 @@ dependencies = [
  "serde_json",
  "social",
  "sqlx",
+ "support",
  "time",
  "tokio",
  "tower",
@@ -2927,10 +2990,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
  "image",
  "jiff 0.2.46",
+ "media",
  "platform",
  "redis",
  "serde",
@@ -3194,6 +3259,24 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[package]]
+name = "support"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "domain",
+ "identity",
+ "notify",
+ "platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
+]
 
 [[package]]
 name = "syn"

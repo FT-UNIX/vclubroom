@@ -19,7 +19,7 @@ use axum::response::{IntoResponse, Response};
 use clubs::Actor;
 use domain::problem::Problem;
 use platform::AppState;
-use platform::http::{ApiProblem, ApiRoutes, Body, Me, Params, PathParam, Scope, bad_parameter};
+use platform::http::{Access, ApiProblem, ApiRoutes, Body, Me, Params, PathParam, RecentProof, Scope, bad_parameter};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -36,22 +36,29 @@ pub enum Refusal {
     Cancelled,
     RsvpClosed,
     InvalidRange,
+    /// #1142: blocked from the event's club.
+    ClubBlocked,
 }
 
 impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         let (status, code, detail) = match self {
-            Self::EventNotFound => (404, "EVENT_NOT_FOUND", "Event not found"),
-            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found"),
-            Self::SpaceNotFound => (404, "SPACE_NOT_FOUND", "Space not found"),
+            Self::EventNotFound => (404, "EVENT_NOT_FOUND", "This event isn't available."),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available."),
+            Self::SpaceNotFound => (404, "SPACE_NOT_FOUND", "This space isn't available."),
             Self::SpaceNotInClub => (422, "SPACE_NOT_IN_CLUB", "The space belongs to another club."),
-            Self::SpaceReadDenied => (403, "SPACE_READ_DENIED", "You cannot read this space."),
-            Self::PermissionDenied => (403, "PERMISSION_DENIED", "Missing club permission EVENT_MANAGE."),
+            Self::SpaceReadDenied => {
+                (403, "SPACE_READ_DENIED", "You don't have access to this space. Ask an owner if you need it.")
+            }
+            Self::PermissionDenied => {
+                (403, "PERMISSION_DENIED", "You need the club's Manage events permission (EVENT_MANAGE).")
+            }
             Self::InvalidTimes => (400, "INVALID_EVENT_TIMES", "The event must end after it starts."),
             Self::Cancelled => (422, "EVENT_CANCELLED", "This event was cancelled."),
             Self::RsvpClosed => (422, "RSVP_CLOSED", "This event is over or cancelled."),
             Self::InvalidRange => (400, "INVALID_RANGE", "Ask for at most 62 days, from before to."),
+            Self::ClubBlocked => (403, "CLUB_BLOCKED", "You can't answer this club's events."),
         };
         Problem::new(status, code, detail)
     }
@@ -117,9 +124,10 @@ pub fn routes() -> ApiRoutes<AppState> {
         .put("/api/events/{eventId}/rsvp", EventsWrite, answer)
         .delete("/api/events/{eventId}/rsvp", EventsWrite, withdraw)
         .get("/api/clubs/{clubId}/my-upcoming-rsvps", EventsRead, my_upcoming_rsvps)
-        .get("/api/me/calendar-feed", EventsRead, my_feed)
-        .post("/api/me/calendar-feed", EventsWrite, new_feed)
-        .delete("/api/me/calendar-feed", EventsWrite, drop_feed)
+        // DE-2 (#1246 R9V-6): the feed URL is a lasting secret, so no token or app may read, make or reset it.
+        .get("/api/me/calendar-feed", Access::SessionOnly, my_feed)
+        .post("/api/me/calendar-feed", Access::SessionOnly, new_feed)
+        .delete("/api/me/calendar-feed", Access::SessionOnly, drop_feed)
 }
 
 /// The `public` role's: the feed itself, whose secret is in its path. Unlike the other public answers, nginx never
@@ -304,10 +312,28 @@ async fn my_feed(State(state): State<AppState>, Me(me): Me) -> Answer<http::Cale
     Ok(Json(http::CalendarFeed { url: None, created_at }))
 }
 
-/// Makes or replaces my feed: the old URL stops working.
-async fn new_feed(State(state): State<AppState>, Me(me): Me) -> Answer<http::CalendarFeed> {
+/// Makes or replaces my feed: the old URL stops working. The only time its link is shown, so it asks for a recent
+/// sign-in or confirmation first, and tells its person (#1188, SD-2): the link is a key to their calendar.
+async fn new_feed(State(state): State<AppState>, Me(me): Me, _fresh: RecentProof) -> Answer<http::CalendarFeed> {
     let now = OffsetDateTime::now_utc();
-    let token = feeds::rotate(&state.pool, me.0, now).await?;
+    let mut tx = state.pool.begin().await?;
+    let token = feeds::rotate(&mut *tx, me.0, now).await?;
+    let has_password: bool = sqlx::query_scalar("SELECT password_hash IS NOT NULL FROM identity.users WHERE id = $1")
+        .bind(me.0)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or(false);
+    let draft = notify::Draft {
+        kind: notify::Type::SignInMethodChanged,
+        title: "A new calendar feed link was made".to_owned(),
+        body: Some(feed_reset_notice(now, has_password)),
+        link: Some("/settings/calendar".to_owned()),
+        data: serde_json::json!({ "change": "CALENDAR_FEED_RESET" }),
+        dedup_key: format!("CALENDAR_FEED_RESET:{}:{}", me.0, now.unix_timestamp_nanos() / 1000),
+    };
+    let request = notify::Request { draft, recipients: vec![me.0], actor_id: None, through_busy: false };
+    notify::dispatch::request(&mut tx, &request).await?;
+    tx.commit().await?;
     let created_at = feeds::created_at(&state.pool, me.0).await?;
     let url = format!("{}/ical/feeds/{token}.ics", state.public_url);
     Ok(Json(http::CalendarFeed { url: Some(url), created_at }))
@@ -321,7 +347,8 @@ async fn drop_feed(State(state): State<AppState>, Me(me): Me) -> Result<StatusCo
 /// An unknown, replaced or revoked secret: a 404 problem (W14, as link icons), never kept by a cache, so a new secret
 /// works and a revoked one stops at once.
 fn no_feed() -> Response {
-    let mut response = ApiProblem::from(Problem::new(404, "NOT_FOUND", "No such feed.")).into_response();
+    let mut response =
+        ApiProblem::from(Problem::new(404, "NOT_FOUND", "This calendar link isn't available.")).into_response();
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
@@ -345,4 +372,36 @@ async fn feed(State(state): State<AppState>, PathParam(file): PathParam<String>)
         body,
     )
         .into_response())
+}
+
+/// Q396-4/5 (#1188), the same words as Java's security notices: when it happened in Lisbon's time, then what to do if
+/// it wasn't them, ending with the password they actually have.
+fn feed_reset_notice(at: OffsetDateTime, has_password: bool) -> String {
+    let when = jiff::Timestamp::from_second(at.unix_timestamp())
+        .ok()
+        .and_then(|t| jiff::tz::TimeZone::get("Europe/Lisbon").ok().map(|z| t.to_zoned(z)))
+        .map_or_else(String::new, |z| z.strftime("%-d %b at %H:%M").to_string());
+    let password = if has_password { "your password." } else { "your 42 password on the intra." };
+    format!(
+        "This happened on {when} (Lisbon time). If this was you, nothing to do. If it wasn't you, reset your calendar \
+         link in Settings › Calendar, then log out other devices and change {password}"
+    )
+}
+
+#[cfg(test)]
+mod feed_reset_tests {
+    use super::*;
+
+    #[test]
+    fn the_notice_says_when_in_lisbon_time_and_which_password() {
+        let at = time::macros::datetime!(2026-12-13 14:05 UTC);
+        assert_eq!(
+            feed_reset_notice(at, true),
+            "This happened on 13 Dec at 14:05 (Lisbon time). If this was you, nothing to do. If it wasn't you, reset your \
+             calendar link in Settings › Calendar, then log out other devices and change your password."
+        );
+        let summer = time::macros::datetime!(2027-07-01 17:00 UTC);
+        assert!(feed_reset_notice(summer, false).starts_with("This happened on 1 Jul at 18:00 (Lisbon time)."));
+        assert!(feed_reset_notice(summer, false).ends_with("change your 42 password on the intra."));
+    }
 }

@@ -38,10 +38,13 @@ public class RsvpService implements RsvpQuery {
     private final Clock clock;
 
     private final pt.vclubroom.identity.api.Blocks blocks;
+    private final pt.vclubroom.membership.api.ClubAuthorization clubs;
 
     RsvpService(RsvpRepository rsvps, ClubEventRepository events, EventService eventService, SpaceAccessPolicy spaceAccess,
-                UserDirectory users, Clock clock, pt.vclubroom.identity.api.Blocks blocks) {
+                UserDirectory users, Clock clock, pt.vclubroom.identity.api.Blocks blocks,
+                pt.vclubroom.membership.api.ClubAuthorization clubs) {
         this.blocks = blocks;
+        this.clubs = clubs;
         this.rsvps = rsvps;
         this.events = events;
         this.eventService = eventService;
@@ -53,6 +56,9 @@ public class RsvpService implements RsvpQuery {
     @Transactional
     public EventView answer(Actor actor, UUID eventId, RsvpStatus status) {
         ClubEvent event = openEvent(actor, eventId);
+        if (clubs.isBlocked(event.clubId(), actor.userId())) {               // #1142; taking an answer back stays allowed
+            throw new pt.vclubroom.shared.error.ForbiddenException("CLUB_BLOCKED", "You can't answer this club's events.");
+        }
         Instant now = clock.instant();
         rsvps.findByEventIdAndUserId(event.id(), actor.userId())
             .ifPresentOrElse(r -> r.change(status, now), () -> rsvps.save(Rsvp.answer(event.id(), actor.userId(), status, now)));
@@ -105,6 +111,6 @@ public class RsvpService implements RsvpQuery {
     }
 
     private ClubEvent load(UUID eventId) {
-        return events.findById(eventId).orElseThrow(() -> new NotFoundException("EVENT_NOT_FOUND", "Event not found"));
+        return events.findById(eventId).orElseThrow(() -> new NotFoundException("EVENT_NOT_FOUND", "This event isn't available."));
     }
 }

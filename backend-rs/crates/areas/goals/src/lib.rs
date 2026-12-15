@@ -20,7 +20,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// Why goals said no: Java's codes, statuses and words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     GoalNotFound,
     ItemNotFound,
@@ -41,8 +41,8 @@ pub enum Refusal {
     LeaderboardChallengesOnly,
     LeaderboardOff,
     NotJoined,
-    /// #1097: the goal's managers don't allow finishes in chat.
-    AnnounceOff,
+    /// #1097: the goal's managers don't allow finishes in chat: the club's name.
+    AnnounceOff(String),
     /// #1097: Share needs a finish to share.
     NotFinished,
 }
@@ -51,16 +51,22 @@ impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         let (status, code, detail) = match self {
-            Self::GoalNotFound => (404, "GOAL_NOT_FOUND", "Goal not found"),
-            Self::ItemNotFound => (404, "GOAL_ITEM_NOT_FOUND", "Item not found"),
-            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found"),
+            Self::GoalNotFound => (404, "GOAL_NOT_FOUND", "This goal isn't available."),
+            Self::ItemNotFound => (404, "GOAL_ITEM_NOT_FOUND", "This goal item isn't available."),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available."),
             Self::MembersOnly => (403, "GOALS_MEMBERS_ONLY", "Only the club's members see its goals."),
-            Self::PermissionDenied => (403, "PERMISSION_DENIED", "You need the Manage goals permission."),
+            Self::PermissionDenied => {
+                (403, "PERMISSION_DENIED", "You need the club's Manage goals permission (GOALS_MANAGE).")
+            }
             Self::ClubNotActive => (422, "CLUB_NOT_ACTIVE", "This club is archived: its goals can't change."),
             Self::Ended => (422, "GOAL_ENDED", "This goal has ended."),
             Self::Title => (400, "GOAL_TITLE", "A goal needs a title of up to 120 characters."),
-            Self::KindInvalid => (400, "GOAL_KIND_INVALID", "A goal has milestones, a checklist, or is a challenge."),
-            Self::CadenceInvalid => (400, "GOAL_CADENCE_INVALID", "A challenge is daily or weekly."),
+            Self::KindInvalid => {
+                (400, "GOAL_KIND_INVALID", "Pick what kind of goal this is: milestones, a checklist or a challenge.")
+            }
+            Self::CadenceInvalid => {
+                (400, "GOAL_CADENCE_INVALID", "Pick how often people check in: every day or every week.")
+            }
             Self::ProgressInvalid => (400, "GOAL_PROGRESS_INVALID", "Progress is personal or shared."),
             Self::Items => (400, "GOAL_ITEMS", "A goal has 1 to 50 items."),
             Self::ItemTitle => (400, "GOAL_ITEM_TITLE", "Each item needs a title of up to 160 characters."),
@@ -71,9 +77,15 @@ impl Refusal {
                 (400, "GOAL_LEADERBOARD_CHALLENGES_ONLY", "Only challenges can have a leaderboard.")
             }
             Self::LeaderboardOff => (422, "GOAL_LEADERBOARD_OFF", "This challenge has no leaderboard."),
-            Self::NotJoined => (422, "GOAL_NOT_JOINED", "Join the challenge first."),
-            Self::AnnounceOff => (422, "GOAL_ANNOUNCE_OFF", "This goal's finishes aren't shared in the club's chat."),
-            Self::NotFinished => (422, "GOAL_NOT_FINISHED", "Finish the goal first."),
+            Self::NotJoined => (422, "GOAL_NOT_JOINED", "Join this challenge first."),
+            Self::AnnounceOff(club) => {
+                return Problem::new(
+                    422,
+                    "GOAL_ANNOUNCE_OFF",
+                    format!("{club} doesn't share finishes in chat any more."),
+                );
+            }
+            Self::NotFinished => (422, "GOAL_NOT_FINISHED", "You haven't finished this goal yet."),
         };
         Problem::new(status, code, detail)
     }
@@ -83,6 +95,8 @@ impl Refusal {
 pub enum Error {
     Db(sqlx::Error),
     Refused(Refusal),
+    /// #1518: the discussion thread isn't one of this club's posts that the manager reads; the club's name.
+    ThreadInvalid(String),
 }
 
 impl From<sqlx::Error> for Error {
@@ -102,6 +116,10 @@ impl From<Error> for ApiProblem {
         match e {
             Error::Db(e) => e.into(),
             Error::Refused(r) => r.problem().into(),
+            Error::ThreadInvalid(club) => {
+                Problem::new(400, "THREAD_INVALID", format!("That post isn't in {club}. Pick one of {club}'s posts."))
+                    .into()
+            }
         }
     }
 }
@@ -363,6 +381,10 @@ async fn badges_of(
     PathParam(user): PathParam<Uuid>,
 ) -> Answer<http::Badges> {
     let mut conn = state.pool.acquire().await?;
+    // #1630 (PF-1): missing or merged away answer alike; a block doesn't hide a profile (U-152 A)
+    if identity::profile_unavailable(&mut *conn, me.0, user).await? {
+        return Err(Problem::new(404, "USER_NOT_FOUND", "This profile isn't available.").into());
+    }
     Ok(Json(badges::of(&mut conn, me.0, user).await?))
 }
 

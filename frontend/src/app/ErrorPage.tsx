@@ -9,7 +9,7 @@ export function ErrorPage() {
     <div className="mx-auto max-w-2xl px-4 py-12">
       {isRouteErrorResponse(error) && error.status === 404
         ? <NotFoundPage />
-        : <ErrorView onRetry={() => window.location.reload()} />}
+        : <ErrorView error={error} onRetry={() => window.location.reload()} />}
     </div>
   );
 }

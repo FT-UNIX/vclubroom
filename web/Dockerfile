@@ -13,7 +13,11 @@ COPY web/ web/
 # web/public is a link to frontend/public: the same icons, manifest and theme script as the SPA
 RUN rm web/public && cp -r frontend/public web/public
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build -w web
+# UP-1: the release (v1.5.0) the code is built for, so an open tab can tell when the server has moved on
+ARG APP_VERSION=""
+# #1436: E2E_HOOKS=1 only for an image the end-to-end tests run against (docker build --build-arg E2E_HOOKS=1)
+ARG E2E_HOOKS=""
+RUN APP_VERSION="$APP_VERSION" NEXT_PUBLIC_E2E_HOOKS="$E2E_HOOKS" npm run build -w web
 
 # Standalone output: the server and only the files it needs, no node_modules or sources.
 FROM node:26-alpine

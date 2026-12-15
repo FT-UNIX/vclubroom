@@ -39,29 +39,40 @@ describe("OwnershipInvitations", () => {
     backend([transfer], []);
     renderInbox();
 
-    expect(await screen.findByText(/invites you to become an owner of/)).toBeTruthy();
+    expect(await screen.findByText(/invited you to take over/)).toBeTruthy();                          // OW-5
     expect(screen.getByRole("link", { name: "Rowing Club" }).getAttribute("href")).toBe("/c/rowing");
-    expect(screen.getByText(/they step down when you accept/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    expect(screen.getByText(/steps down when you accept\./)).toBeTruthy();
+    expect(screen.getByText(/^Answer by /)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Waiting on you" })).toBeTruthy();                 // R7F-17
+    fireEvent.click(screen.getByRole("button", { name: "Accept: take over Rowing Club" }));
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/ownership-invitations/{invitationId}/accept",
       { params: { path: { invitationId: "i1" } } }));
     await waitFor(() => expect(screen.queryByRole("list", { name: "Ownership invitations" })).toBeNull());
-    expect(toast.success).toHaveBeenCalledWith("You are now an owner of Rowing Club.");
+    expect(toast.success).toHaveBeenCalledWith("Invitation accepted. You own Rowing Club.");
   });
 
   it("declines with Undo: the invitation goes at once, the decline when the toast runs out", async () => {
     backend([transfer], []);
     renderInbox();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
-    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "No thanks to taking over Rowing Club" }));
+    expect(screen.queryByRole("button", { name: /^No thanks/ })).toBeNull();
     const shown = lastUndoToast(toast);
     expect(shown.message).toBe("Invitation declined.");
     expect(api.POST).not.toHaveBeenCalled();
     shown.expire();
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/ownership-invitations/{invitationId}/decline",
       { params: { path: { invitationId: "i1" } } }));
+  });
+
+  it("names the buttons by club, and after declining one, focus moves to the next (R7F-17)", async () => {
+    backend([{ ...transfer, transfer: false }, { ...transfer, id: "i2", clubName: "Chess Club", clubSlug: "chess", transfer: false }]);
+    renderInbox();
+
+    fireEvent.click(await screen.findByRole("button", { name: "No thanks to co-owning Rowing Club" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("ownership-invitation-i2"));
+    expect(screen.getByRole("button", { name: "Accept: co-own Chess Club" })).toBeTruthy();
   });
 
   it("shows nothing without invitations", async () => {

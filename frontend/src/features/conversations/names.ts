@@ -1,4 +1,5 @@
 import type { Conversation } from "./api";
+import { plainPersonName } from "@/shared/lib/bidi";
 
 type Person = NonNullable<Conversation["people"]>[number];
 
@@ -7,7 +8,7 @@ export function othersIn(conversation: Conversation | undefined, meId?: string):
   return (conversation?.people ?? []).filter((p) => !meId || p.id !== meId);
 }
 
-const nameOf = (p: Person) => p.displayName || p.login || "Someone";
+const nameOf = (p: Person) => plainPersonName(p);                   // CH-1 (PD-1): never the word Someone
 
 /**
  * A conversation's name: its title, or the other people (E27-S02, E58-S06): "Carol Silva" in a 1:1, "Carol and Dave",
@@ -19,7 +20,7 @@ export function conversationName(conversation: Conversation | undefined, meId?: 
   const others = othersIn(conversation, meId);
   if (others.length === 0) return "Nobody else here";
   if (others.length === 1) return nameOf(others[0]!);
-  const first = (p: Person) => nameOf(p).split(" ")[0]!;
+  const first = (p: Person) => (p.displayName ? nameOf(p).split(" ")[0]! : nameOf(p));   // "Deleted account" whole
   if (others.length === 2) return `${first(others[0]!)} and ${first(others[1]!)}`;
   if (others.length === 3) return `${first(others[0]!)}, ${first(others[1]!)} and ${first(others[2]!)}`;
   return `${first(others[0]!)}, ${first(others[1]!)} and ${others.length - 2} others`;

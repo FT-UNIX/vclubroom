@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isolate, plainPersonName } from "@/shared/lib/bidi";
 
 /** How often a client says "I'm typing" while I type (the server drops more than one per 2 s anyway). */
 export const TYPING_SEND_EVERY_MS = 3000;
@@ -20,8 +21,13 @@ export function useTypingSignal(send: () => void) {
   return { typed, stop };
 }
 
-/** Who's typing in this room: added by each signal, gone 6 s later or when their message arrives. */
-export function useTypists(myId: string | undefined) {
+/**
+ * Who's typing in this room: added by each signal, gone 6 s later or when their message arrives. `hidden`: people
+ * whose typing never shows (R9V-13, #1247: someone I blocked, in a club channel where the server sends everyone's).
+ */
+export function useTypists(myId: string | undefined, hidden?: ReadonlySet<string>) {
+  // as a string, so a new Set with the same people (each render) keeps the callbacks, and the stream's subscription
+  const hiddenKey = hidden ? [...hidden].sort().join("\n") : "";
   const [typists, setTypists] = useState<Record<string, { name: string; until: number }>>({});
 
   useEffect(() => {
@@ -36,10 +42,10 @@ export function useTypists(myId: string | undefined) {
   }, [typists]);
 
   const typing = useCallback((who: Typist | undefined) => {
-    if (!who?.id || who.id === myId) return;
-    const name = who.displayName || who.login || "Someone";
+    if (!who?.id || who.id === myId || hiddenKey.split("\n").includes(who.id)) return;
+    const name = plainPersonName(who);                           // typingText isolates it
     setTypists((all) => ({ ...all, [who.id!]: { name, until: Date.now() + TYPING_FADES_AFTER_MS } }));
-  }, [myId]);
+  }, [myId, hiddenKey]);
 
   const stopped = useCallback((id: string | undefined) => {
     if (!id) return;
@@ -49,14 +55,16 @@ export function useTypists(myId: string | undefined) {
     });
   }, []);
 
-  return { names: Object.values(typists).map((t) => t.name), typing, stopped };
+  // someone blocked while typing goes at once
+  const names = Object.entries(typists).filter(([id]) => !hidden?.has(id)).map(([, t]) => t.name);
+  return { names, typing, stopped };
 }
 
 /** "Ana is typing", "Ana and Rui are typing", "Several people are typing". */
 export function typingText(names: string[]): string | null {
   if (names.length === 0) return null;
-  if (names.length === 1) return `${names[0]} is typing`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} are typing`;
+  if (names.length === 1) return `${isolate(names[0])} is typing`;
+  if (names.length === 2) return `${isolate(names[0])} and ${isolate(names[1])} are typing`;
   return "Several people are typing";
 }
 

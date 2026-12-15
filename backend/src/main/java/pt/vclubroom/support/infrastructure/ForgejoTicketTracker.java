@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -63,13 +65,36 @@ class ForgejoTicketTracker implements TicketTracker {
     @JsonIgnoreProperties(ignoreUnknown = true)
     record User(String login) { }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Team(long id, String name) { }
+
+    private static final ParameterizedTypeReference<List<Team>> TEAMS = new ParameterizedTypeReference<>() { };
+
+    /** A login's answer, kept STAFF_FOR. */
+    private record Staff(boolean staff, Instant until) { }
+
+    /** How long a login's access is trusted before asking again (#1428). */
+    static final Duration STAFF_FOR = Duration.ofMinutes(10);
+
     private final RestClient http;
+    private final java.time.Clock clock;
+    private static final Logger log = LoggerFactory.getLogger(ForgejoTicketTracker.class);
     private final String repo;                                        // "/repos/vclubroom/support"
     private final String development;                                 // "vclubroom/vclubroom"
     private final Map<String, Long> labelIds = new ConcurrentHashMap<>();
     private volatile String botLogin;
+    private final Map<String, Staff> staff = new ConcurrentHashMap<>();
+    private final String organisation;
+    private final String staffTeam;
+    private volatile Long staffTeamId;
 
-    ForgejoTicketTracker(ForgejoProperties properties) {
+    ForgejoTicketTracker(ForgejoProperties properties) {                // tests: the system clock
+        this(properties, java.time.Clock.systemUTC());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    ForgejoTicketTracker(ForgejoProperties properties, java.time.Clock clock) {
+        this.clock = clock;
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         requests.setReadTimeout(Duration.ofSeconds(10));               // never let the tracker hold the job up
@@ -80,12 +105,37 @@ class ForgejoTicketTracker implements TicketTracker {
             .build();
         this.repo = "/repos/" + properties.repository();
         this.development = properties.development();
+        this.organisation = properties.organisation();
+        this.staffTeam = properties.staffTeam();
+    }
+
+    /** #1486 (SI-3): the repository's visibility, as Forgejo answers GET /repos/{repo}. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Visibility(@JsonProperty("private") boolean isPrivate) { }
+
+    private volatile Instant privateUntil = Instant.MIN;
+
+    /**
+     * #1486 (SI-3): issues carry names, logins, browsers, pages and contact emails, so they go to a private repository
+     * only. Asked at most hourly; a public one stops the run (a TrackerException, retried later) and is logged as an error.
+     */
+    private void requirePrivate() {
+        if (clock.instant().isBefore(privateUntil)) {
+            return;
+        }
+        Visibility visibility = http.get().uri(repo).retrieve().body(Visibility.class);
+        if (visibility == null || !visibility.isPrivate()) {
+            log.error("The support repository {} is public: no ticket goes to it until it is private (#1486)", repo);
+            throw new TrackerException("The support repository " + repo + " is public, so no ticket goes to it.", null);
+        }
+        privateUntil = clock.instant().plus(Duration.ofHours(1));
     }
 
     @Override
     public int createIssue(NewIssue issue) {
         String marker = "<!-- vclubroom-ticket:" + issue.ticketId() + " -->";
         return call(() -> {
+            requirePrivate();
             if (issue.retry()) {
                 // The newest issues the bot created: a retry comes within the hour after its failed attempt.
                 for (Issue existing : http.get().uri(repo + "/issues?state=all&type=issues&created_by={bot}&limit=" + PAGE, bot())
@@ -106,6 +156,7 @@ class ForgejoTicketTracker implements TicketTracker {
     public long addReporterReply(int issue, ReporterReply reply) {
         String marker = "<!-- vclubroom-message:" + reply.messageId() + " -->";
         return call(() -> {
+            requirePrivate();
             Long id = null;
             if (reply.retry()) {
                 id = pages(repo + "/issues/" + issue + "/comments?", COMMENTS).stream()
@@ -132,12 +183,89 @@ class ForgejoTicketTracker implements TicketTracker {
                     linkedWork(i.number())))
                 .toList();
             List<TrackerChanges.Comment> comments = pages(repo + "/issues/comments?since=" + from + "&", COMMENTS).stream()
-                .map(c -> new TrackerChanges.Comment(c.id(), issueNumber(c.issueUrl()), c.user() != null && bot.equals(c.user().login()), c.body()))
+                .map(c -> new TrackerChanges.Comment(c.id(), issueNumber(c.issueUrl()), c.user() != null && bot.equals(c.user().login()),
+                    c.user() == null ? null : c.user().login(), c.body()))
                 .toList();
             List<LinkedWork> work = pages("/repos/" + development + "/issues?state=all&type=issues&since=" + from + "&", ISSUES)
                 .stream().map(ForgejoTicketTracker::work).toList();
             return new TrackerChanges(issues, comments, work);
         });
+    }
+
+    /**
+     * #1428: the support team is the members of the organisation's staff team (owner's choice B), asked once per
+     * login every 10 minutes. Forgejo shows a team's members only to its members, so the bot is one (tickets-setup.sh
+     * gives the team write on the support repository only, as the bot had), and its token reads organisations. A 403
+     * or a missing team is the setup's fault, not the person's: nobody counts and the sync stops until it's fixed.
+     */
+    @Override
+    public boolean isStaff(String login) {
+        if (login == null || login.isBlank()) {
+            return false;
+        }
+        Instant now = clock.instant();
+        Staff known = staff.get(login);
+        if (known != null && now.isBefore(known.until())) {
+            return known.staff();
+        }
+        long team = staffTeam();
+        boolean member = call(() -> {
+            try {
+                http.get().uri("/teams/{team}/members/{login}", team, login).retrieve().toBodilessEntity();
+                return true;
+            } catch (RestClientResponseException e) {
+                if (e.getStatusCode().value() == 404) {                 // not in the team, or no such user: unless the team is gone
+                    teamStillThere(team);
+                    return false;
+                }
+                if (e.getStatusCode().value() == 403) {
+                    throw setup("can't see the members of the team " + staffTeam, e);
+                }
+                throw e;
+            }
+        });
+        staff.put(login, new Staff(member, now.plus(STAFF_FOR)));
+        return member;
+    }
+
+    /** The staff team's id, looked up once by its name. */
+    private long staffTeam() {
+        Long known = staffTeamId;
+        if (known != null) {
+            return known;
+        }
+        long id = call(() -> {
+            try {
+                List<Team> teams = http.get().uri("/orgs/{org}/teams?limit=" + PAGE, organisation).retrieve().body(TEAMS);
+                return (teams == null ? List.<Team>of() : teams).stream().filter(t -> staffTeam.equals(t.name())).findFirst()
+                    .map(Team::id).orElseThrow(() -> setup("finds no team " + staffTeam + " in " + organisation, null));
+            } catch (RestClientResponseException e) {
+                if (e.getStatusCode().value() == 403 || e.getStatusCode().value() == 404) {
+                    throw setup("can't list the teams of " + organisation, e);
+                }
+                throw e;
+            }
+        });
+        staffTeamId = id;
+        return id;
+    }
+
+    /** A team deleted (or recreated under a new id) answers 404 too: then nobody counts until it's looked up again. */
+    private void teamStillThere(long team) {
+        try {
+            http.get().uri("/teams/{team}", team).retrieve().toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404 || e.getStatusCode().value() == 403) {
+                staffTeamId = null;
+                throw setup("can't find the team " + staffTeam + " it was in", e);
+            }
+            throw e;
+        }
+    }
+
+    private TrackerException setup(String problem, Exception cause) {
+        return new TrackerException("The tracker's account " + problem + ": rerun scripts/tickets-setup.sh, which puts it in "
+            + "the team and gives its token read:organization", cause);
     }
 
     /** The development issues a support issue depends on; dependencies elsewhere aren't shown to reporters. */

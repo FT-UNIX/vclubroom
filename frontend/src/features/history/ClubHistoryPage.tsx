@@ -21,6 +21,8 @@ export function ClubHistoryPage() {
     if (era === null) setParams({ era: String(currentEra) }, { replace: true });
   }, [era, currentEra, setParams]);
 
+  // HI-1 (first-run.md:40): almost every club has one era, so era words only from two on, as EraSwitcher does
+  const manyEras = (club.eras?.length ?? 0) > 1;
   return (
     <section className="space-y-6">
       <div className="space-y-3">
@@ -33,10 +35,10 @@ export function ClubHistoryPage() {
         <CardContent><Timeline clubId={club.id ?? ""} /></CardContent>
       </Card>
       <div className="space-y-3">
-        <h3 className="font-medium">Posts of era {era ?? currentEra}</h3>
+        <h3 className="font-medium">{manyEras ? `Posts of era ${era ?? currentEra}` : "Posts"}</h3>
         {era !== null && club.id && (
           <ClubFeed clubId={club.id} era={era}
-            empty={{ title: `No posts in era ${era}`, description: "Or none in a channel you can read." }} />
+            empty={{ title: manyEras ? `No posts in era ${era}` : "No posts yet.", description: "Or none in a channel you can read." }} />
         )}
       </div>
     </section>

@@ -1,4 +1,5 @@
 import "@/app/theme.css";
+import "./fonts.css";
 import { dehydrate, QueryClient } from "@tanstack/react-query";
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
@@ -12,6 +13,7 @@ import { getMe } from "../server/session";
 import { shellCounts } from "../server/shell";
 import { Providers } from "./providers";
 import { Shell } from "./shell";
+import { displayFont } from "./fonts";
 
 // D1: the document renders per request, so Next can give every inline script the request's nonce (proxy.ts)
 export const instant = false;
@@ -56,7 +58,7 @@ export async function generateViewport(): Promise<Viewport> {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection();
   // The footer's version comes from the changelog (E43-S04): from the shared copy, so every page renders it on the
-  // server, and /changelog's own data is already in the browser's cache when its page hydrates
+  // server, and /whats-new's own data is already in the browser's cache when its page hydrates
   const [jar, me, changelog] = await Promise.all([cookies(), getMe(), publicData([[platformKeys.changelog, "/api/public/changelog"]])]);
   const dark = jar.get(THEME_COOKIE)?.value === "dark";
   const known = new QueryClient();
@@ -67,7 +69,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   if (me) state.queries.push(...(await shellCounts()).queries);
   return (
     // theme-init.js may still switch the class before React hydrates: not a mismatch to report
-    <html lang="en" className={dark ? "dark" : undefined} suppressHydrationWarning>
+    <html lang="en" className={dark ? `dark ${displayFont.variable}` : displayFont.variable} suppressHydrationWarning>
       {/* Before the first paint. A file, not inline, so it needs no nonce. */}
       <head><script src="/theme-init.js" /></head>
       <body>

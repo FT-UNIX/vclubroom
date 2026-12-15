@@ -19,7 +19,7 @@ export function notReadyWords(recovery: boolean): string {
 }
 
 /**
- * PW-C (#1147): one two-factor code field for signing in and Settings › Security. The everyday case gets the number
+ * PW-C (#1147): one two-factor code field for signing in and Settings › Account and security. The everyday case gets the number
  * keypad and the phone's one-time-code suggestion; "Use a recovery code instead" swaps to a text field without
  * autocorrect. A problem shows under the field, which stays filled (select it to retype).
  */
@@ -41,14 +41,16 @@ export function CodeField({ id, label, recoveryLabel = "Recovery code", value, o
     <Field data-invalid={!!error}>
       <FieldLabel htmlFor={id}>{recovery ? recoveryLabel : label}</FieldLabel>
       <Input id={id} key={recovery ? "recovery" : "code"} ref={inputRef} autoFocus={autoFocus} value={value}
-             onChange={(event) => onChange(event.target.value)}
+             // FM-5 (#1355): no maxLength on the code, so a pasted " 123 456 " isn't cut before its spaces go
+             onChange={(event) => onChange(recovery ? event.target.value : event.target.value.replace(/\s/g, ""))}
              aria-invalid={!!error || undefined} aria-describedby={error ? `${id}-error` : undefined}
              {...(recovery
                ? { inputMode: "text" as const, autoComplete: "off", autoCapitalize: "none", autoCorrect: "off", spellCheck: false, maxLength: 32 }
-               : { inputMode: "numeric" as const, autoComplete: "one-time-code", maxLength: 7 })} />
+               : { inputMode: "numeric" as const, autoComplete: "one-time-code" })} />
       {error && <p id={`${id}-error`} role="alert" className="text-sm font-medium text-destructive-ink">{error}</p>}
       <div className="flex flex-wrap justify-between gap-x-4 text-sm">
-        <Button type="button" variant="link" className="h-auto min-h-11 px-0" onClick={() => onRecovery(!recovery)}>
+        {/* LT-3 (#1684): at large text the words wrap inside the card instead of running off it */}
+        <Button type="button" variant="link" className="h-auto min-h-11 max-w-full min-w-0 shrink justify-start px-0 pointer-coarse:px-0 text-left whitespace-normal" onClick={() => onRecovery(!recovery)}>
           {recovery ? "Use a code from the app" : "Use a recovery code instead"}
         </Button>
         <Link to={lostTo} className="inline-flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:underline">

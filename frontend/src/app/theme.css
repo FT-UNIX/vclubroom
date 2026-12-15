@@ -6,12 +6,23 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/figtree";
 @import "@fontsource-variable/martian-mono";
-@import "@fontsource/jersey-10";
+/* Jersey 10 (--font-display) comes with each app: the SPA from @fontsource (main.tsx), the Next app through next/font
+   (web/app/fonts.ts, NS-3), so neither downloads it twice */
 
 /* Night shift design system (E34). Source of truth for values and usage:
    the "Clubroom Night shift" design system, tokens.json. Change values there first. */
 
 @custom-variant dark (&:is(.dark *));
+/* TZ-2, S-A (#1089): under 520 px of visible height (landscape phones, iPad with the keyboard, 200% zoom). The data
+   attribute follows the visual viewport (shared/lib/visualViewport.ts); the media query covers the first paint. */
+/* UXM-177 (#1646): the browser's text size at 150% or more (shared/lib/textSize.ts) */
+@custom-variant large-text {
+  &:where([data-large-text], [data-large-text] *) { @slot; }
+}
+@custom-variant short {
+  @media (max-height: 32.5rem) { @slot; }
+  &:where([data-short], [data-short] *) { @slot; }
+}
 
 @theme inline {
     --font-sans: 'Figtree Variable', system-ui, sans-serif;
@@ -54,6 +65,8 @@
     --color-on-spot: var(--on-spot);
     --color-live: var(--live);
     --color-live-ink: var(--live-ink);
+    --color-warning: var(--warning);
+    --color-warning-ink: var(--warning-ink);
     --color-on-destructive: var(--on-destructive);
     --color-destructive-ink: var(--destructive-ink);
     --color-toast: var(--toast);
@@ -128,11 +141,14 @@
     --duck: #ffd23f;
     --on-duck: #12152a;
     --duck-soft: #fff1b8;
+    --highlight-border: #8a6400;   /* PT-5, PT-14: 4.98:1 on the background */
     --on-duck-soft: #5a4300;
     --spot: #12152a;
     --on-spot: #ffd23f;
-    --live: #14a862;
+    --live: #11975a;                /* IV19-2: 3.48:1 on the background, 3.30:1 on muted, as a dot or bar */
     --live-ink: #0b7a45;
+    --warning: #a86b0f;             /* IV19-1: Away, 3:1 or more as a graphic */
+    --warning-ink: #8f5a00;         /* the same, as text: 5.36:1 on the background, 5.08:1 on muted */
     --on-destructive: #ffffff;
     --destructive-ink: #b3123f;
     --toast: #12152a;
@@ -200,11 +216,14 @@
     --duck: #ffd23f;
     --on-duck: #12152a;
     --duck-soft: #3a3315;
+    --highlight-border: var(--duck);
     --on-duck-soft: #ffe07a;
     --spot: #ffd23f;
     --on-spot: #12152a;
     --live: #3ddc97;
     --live-ink: #3ddc97;
+    --warning: #fbbf24;
+    --warning-ink: #fbbf24;
     --on-destructive: #12152a;
     --destructive-ink: #ff8fad;
     --toast: #2a3055;
@@ -317,10 +336,10 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
 
 /*
  * E57-S04: on phones toasts sit above the bottom tab bar (--bottom-tabs-height plus the safe area), not over it. Only while the tab
- * bar shows (signed in, under sm), which Sonner's own mobile breakpoint (600 px) and mobileOffset can't know.
+ * bar shows (signed in, under lg: U-151 A), which Sonner's own mobile breakpoint (600 px) and mobileOffset can't know.
  */
 :root {
-  --bottom-tabs-height: 4rem;                            /* the tab bar's row; it adds the safe area below it */
+  --bottom-tabs-height: min(4rem, 80px);                 /* the tab bar's row (UXM-177: at most 80 px at large text); plus the safe area */
   /*
    * E57-S10 (release-1-5-gaps.md SA-2): the safe area on each side, under the notch, the rounded corners and the home
    * indicator (viewport-fit=cover). Components use these, never env() itself, so a test or a mockup can fake a notch.
@@ -349,4 +368,228 @@ body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
 @keyframes nav-progress {
   from { transform: scaleX(0); }
   to { transform: scaleX(0.9); }
+}
+
+/*
+ * PT-25 (PW-A 2, TZ-4; #1074, #1089): a field under 16 px makes iOS zoom in on focus. Below sm, and on any coarse
+ * pointer (landscape phones, touch tablets), every field is at least 16 px, whatever its own classes say.
+ */
+@media (max-width: 639.98px), (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), textarea, select, [contenteditable="true"] {
+    font-size: max(1rem, 1em) !important;
+  }
+}
+
+/* PT-25 (PW-A 1, #1074): nothing scrolls sideways. Long words, URLs, logins and IDs break where they must. */
+body {
+  overflow-wrap: break-word;
+}
+/*
+ * PT-25's guard: production clips html sideways, so a stray wide element can't push a phone's page sideways. Only html,
+ * never a page wrapper: sticky headers keep working and focus rings and in-page popovers aren't cut. Development and the
+ * layout gates set data-no-clip and are told instead (shared/lib/sidewaysGuard.ts).
+ */
+html:not([data-no-clip]) {
+  overflow-x: clip;
+}
+
+/*
+ * PT-3, PW-A 5 (#1074): the sticky layers leave room, so a focused field or a jumped-to item never sits under the top
+ * bar, or under the tab bar on phones. Fixed heights until the layers publish theirs (E81-S28, #998).
+ */
+html {
+  /* RZ-1: the top bar's height. Under short: it scrolls away (static), so only the safe area stays covered. */
+  --header-offset: calc(3.5rem + var(--sa-top, 0px));
+  scroll-padding-top: calc(var(--header-offset) + 0.5rem);
+}
+@media (max-height: 32.5rem) {
+  html { --header-offset: var(--sa-top, 0px); }
+}
+html[data-short] {
+  --header-offset: var(--sa-top, 0px);
+}
+@media (max-width: 1023.98px) {                       /* while the bottom tabs show (U-151 A) */
+  html {
+    scroll-padding-bottom: calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px) + 0.5rem);
+  }
+}
+
+/* PW-A 6 (#1074): while a keyboard is up (shared/lib/visualViewport.ts) the tab bar steps aside, on every page */
+html[data-keyboard="open"] {
+  --bottom-tabs-height: 0px;
+}
+html[data-keyboard="open"] [data-bottom-tabs] {
+  display: none;
+}
+
+/*
+ * TL-37, TZ-5 (#1089): the installed iOS app keeps black-translucent, so the clock and battery are always white. In
+ * the light theme they sat on the light top bar; the strip under them is the dark top bar's colour in both themes.
+ */
+@media (display-mode: standalone) {
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 60;
+    height: var(--sa-top, 0px);
+    background: #0f1222;
+    pointer-events: none;
+  }
+}
+
+/* TL-03, SA-3 (#1089): on a short screen the tab bar is 56 px, not 64 (the keyboard rule above still hides it) */
+html[data-short]:not([data-keyboard="open"]) {
+  --bottom-tabs-height: 3.5rem;
+}
+
+/* PT-14: the item a link or a notification jumped to, for 2 s (shared/lib/jumpTo.ts) */
+[data-jump-target] {
+  outline: 2px solid var(--highlight-border);
+  outline-offset: 2px;
+  background-color: var(--duck-soft);
+}
+
+/*
+ * #1111 FC-1..FC-5: forced colors (Windows high contrast) drop backgrounds and box-shadows, so state drawn only by a
+ * fill vanishes. These draw it with system colours, outlines and underlines, which survive.
+ */
+@media (forced-colors: active) {
+  /* FC-1 switches: the thumb, and "on" */
+  [data-slot="switch-thumb"] { background: CanvasText; forced-color-adjust: none; }
+  [data-slot="switch"][data-checked] { background: Highlight; forced-color-adjust: none; }
+  [data-slot="switch"][data-checked] [data-slot="switch-thumb"] { background: HighlightText; }
+  /* FC-2 radios: the selected dot */
+  [data-slot="radio-indicator"] { background: CanvasText; forced-color-adjust: none; }
+  /* FC-3 the selected tab, segmented option or nav item: an underline */
+  [data-active], [data-pressed], [aria-current="page"], [aria-selected="true"] { text-decoration: underline 2px; text-underline-offset: 4px; }
+  /* FC-4 the highlighted menu or select item */
+  [role="menuitem"]:focus, [role="menuitemradio"]:focus, [role="menuitemcheckbox"]:focus, [role="option"][data-highlighted], [role="option"]:focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* FC-5 anything that focuses with a ring (a box-shadow) */
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+}
+
+/* MC-1 (#1111): asked for more contrast, the quiet text is full strength and borders are darker */
+@media (prefers-contrast: more) {
+  :root, .dark {
+    --muted-foreground: var(--foreground);
+    --border: color-mix(in oklab, var(--foreground) 55%, var(--background));
+    --input: color-mix(in oklab, var(--foreground) 55%, var(--background));
+  }
+}
+
+/*
+ * SM-2, SG-3 (#1697): a menu's, select's or dialog's trigger pressed while its code still loads, past 300 ms
+ * (shared/ui/lightTrigger.tsx): a spinner over it, whatever its shape, and its content dimmed. SG-4: a busy Button
+ * (aria-busy) shows a spinner before its label (the label says what it's doing). P1697-2: with reduced motion the
+ * global rule above stops them (shared-patterns: the busy label carries the meaning). P1697-3: the dimmed content at 0.5,
+ * so an icon or initials keep 3:1 (WCAG 1.4.11).
+ */
+@keyframes busy-spin {
+  to { transform: rotate(360deg); }
+}
+[data-light-busy] {
+  position: relative;
+}
+[data-light-busy] > * {
+  opacity: 0.5;
+}
+[data-light-busy]::before {               /* ::after is HIT_AREA_44's touch target */
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1rem;
+  height: 1rem;
+  margin: -0.5rem 0 0 -0.5rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: busy-spin 0.8s linear infinite;
+}
+[data-slot="button"][aria-busy="true"] > svg:only-child {
+  display: none;                           /* an icon-only button: the spinner takes the icon's place */
+}
+[data-slot="button"][aria-busy="true"]::before {
+  content: "";
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: busy-spin 0.8s linear infinite;
+}
+
+/*
+ * NS-1 (#1728): a chat in the server's HTML (and the first paint, before React runs its effects) already gets the
+ * full-height frame: the composer at the bottom from the start, not under the header and then jumping down. These
+ * mirror the classes AppLayout and ClubLayout give a chat (useInChatLayout), which take over once React runs; keep
+ * them together.
+ */
+[data-app-frame]:has([data-chat-frame]) {
+  height: var(--vv-height, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+}
+@media (max-height: 32.5rem) {
+  [data-app-frame]:has([data-chat-frame]) { height: auto; min-height: var(--vv-height, 100dvh); overflow: visible; }
+}
+html[data-short] [data-app-frame]:has([data-chat-frame]) {
+  height: auto;
+  min-height: var(--vv-height, 100dvh);
+  overflow: visible;
+}
+[data-app-frame]:has([data-chat-frame]) [data-app-main] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-block: 0;
+}
+@media (min-width: 40rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-app-main] { padding-block: 0.75rem; }
+}
+/* P1728-1: on a short screen the page scrolls and the chat grows with it; at least a screen tall from the start, the same
+   before React runs and after, so the messages don't grow (412 px to 682 at 200% text) under the reader */
+@media (max-height: 32.5rem) {
+  [data-app-frame] [data-chat-frame] { min-height: var(--vv-height, 100dvh); }
+}
+html[data-short] [data-app-frame] [data-chat-frame] {
+  min-height: var(--vv-height, 100dvh);
+}
+[data-app-frame]:has([data-chat-frame]) :is([data-site-footer], [data-chat-hide]) {
+  display: none;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill] {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill="gap"] {
+  gap: 0.5rem;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill="gap"] > * {
+  margin-block: 0;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill="room"] {
+  width: 100%;
+}
+/* Community's title gives a room its height on phones and short screens (screen readers keep it) */
+@media (max-width: 39.99rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-chat-sr] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0; }
+}
+@media (max-height: 32.5rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-chat-sr] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0; }
+}
+html[data-short] [data-app-frame]:has([data-chat-frame]) [data-chat-sr] {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-grid] {
+  flex: 1 1 0%;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
 }

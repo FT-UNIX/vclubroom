@@ -17,6 +17,7 @@ import pt.vclubroom.membership.domain.SystemRole;
 import pt.vclubroom.membership.events.JoinRequestDecided;
 import pt.vclubroom.membership.events.OwnerAdded;
 import pt.vclubroom.membership.events.OwnerRemoved;
+import pt.vclubroom.membership.events.PendingClosedByArchive;
 import pt.vclubroom.membership.persistence.ClubRoleRepository;
 import pt.vclubroom.membership.persistence.JoinRequestRepository;
 import pt.vclubroom.membership.persistence.MembershipRepository;
@@ -29,17 +30,28 @@ import pt.vclubroom.membership.persistence.OwnershipInvitationRepository;
 @Component
 class ClubLifecycleListener {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ClubLifecycleListener.class);
+
     private final ClubRoleRepository roles;
     private final MembershipRepository memberships;
     private final JoinRequestRepository joinRequests;
     private final OwnershipInvitationRepository invitations;
+    private final pt.vclubroom.membership.persistence.InviteLinkRepository inviteLinks;
     private final MembershipAdmission admission;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.club.api.ClubCatalog clubs;
+
+    private final ClubBlocks blocks;
 
     ClubLifecycleListener(ClubRoleRepository roles, MembershipRepository memberships, JoinRequestRepository joinRequests,
                           OwnershipInvitationRepository invitations, MembershipAdmission admission,
-                          ApplicationEventPublisher events, Clock clock) {
+                          ApplicationEventPublisher events, Clock clock, ClubBlocks blocks,
+                          pt.vclubroom.membership.persistence.InviteLinkRepository inviteLinks,
+                          pt.vclubroom.club.api.ClubCatalog clubs) {
+        this.blocks = blocks;
+        this.clubs = clubs;
+        this.inviteLinks = inviteLinks;
         this.roles = roles;
         this.memberships = memberships;
         this.joinRequests = joinRequests;
@@ -65,12 +77,26 @@ class ClubLifecycleListener {
         events.publishEvent(new OwnerAdded(event.clubId(), event.founderId(), "FOUNDER", event.approvedBy(), now));
     }
 
-    /** R-10: nobody can join or take over an archived club, so what was waiting is closed (bulk, idempotent). */
+    /**
+     * R-10: nobody can join or take over an archived club, so what was waiting is closed, and its invite links stop
+     * working (#1206, R6D-2); the people waiting are told (R6D-7). Bulk and idempotent.
+     */
     @ApplicationModuleListener
     void on(ClubArchived event) {
+        // #1206: a late delivery (the club restored meanwhile) closes nothing, and never what came after the archival.
+        if (clubs.findById(event.clubId()).map(c -> c.status() != ClubStatus.ARCHIVED).orElse(true)) {
+            return;
+        }
         Instant now = clock.instant();
-        joinRequests.cancelAllPending(event.clubId(), now);
-        invitations.expireAllPending(event.clubId(), now);
+        Instant before = event.occurredAt();
+        var requesters = joinRequests.pendingRequesters(event.clubId(), before);
+        var invitees = invitations.pendingInvitees(event.clubId(), before);
+        joinRequests.cancelAllPending(event.clubId(), before, now);
+        invitations.expireAllPending(event.clubId(), before, now);
+        inviteLinks.revokeAll(event.clubId(), before, now);
+        if (!requesters.isEmpty() || !invitees.isEmpty()) {
+            events.publishEvent(new PendingClosedByArchive(event.clubId(), event.name(), requesters, invitees, now));
+        }
     }
 
     /**
@@ -82,6 +108,12 @@ class ClubLifecycleListener {
         Instant now = clock.instant();
         ClubRole owner = roles.findSystemRoleForUpdate(event.clubId(), SystemRole.OWNER)
             .orElseThrow(() -> new IllegalStateException("Owner role missing for " + event.clubId()));
+        // #1142: approving refuses a blocked requester, but a block can land between the approval and this. Then the
+        // club stays with the owners it had (none: admins' Find an owner), never half handed over, and nothing retries.
+        if (blocks.isBlocked(event.clubId(), event.newOwnerId())) {
+            log.warn("Club {} was revived for someone blocked from it since: its owners are unchanged", event.clubId());
+            return;
+        }
 
         memberships.findActiveWithRole(event.clubId(), owner.id()).stream()
             .filter(m -> !m.userId().equals(event.newOwnerId()))
@@ -106,6 +138,11 @@ class ClubLifecycleListener {
         }
         Instant now = clock.instant();
         joinRequests.findAllPending(event.clubId()).forEach(request -> {
+            if (blocks.isBlocked(event.clubId(), request.userId())) {      // CB-1: blocked, so not let in
+                request.reject(null, now);
+                events.publishEvent(new JoinRequestDecided(request.id(), event.clubId(), request.userId(), false, null, now));
+                return;
+            }
             request.approve(null, now);                                    // system decision
             if (!memberships.existsActive(event.clubId(), request.userId())) {
                 admission.admit(event.clubId(), request.userId(), "APPROVED_REQUEST", now);

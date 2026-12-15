@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO community.pinned_posts (user_id, post_id) VALUES ($1, $2)\n         ON CONFLICT (user_id) DO UPDATE SET post_id = excluded.post_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3765384c5fdc4341f93b7bc72ad8ad1ba1b4afae8508956c23a25ef140dd18f8"
+}

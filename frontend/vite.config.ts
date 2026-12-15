@@ -11,6 +11,8 @@ const storage = process.env.VITE_STORAGE_PROXY ?? "http://localhost:8333";
 
 export default defineConfig({
  plugins: [react(), tailwindcss()],
+ // UP-1: the release this build is for (the image's APP_VERSION build argument), compared with X-Clubroom-Version
+ define: { __CLUBROOM_VERSION__: JSON.stringify(process.env.APP_VERSION ?? "") },
  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
  server: {
    port: 5173,
@@ -34,8 +36,12 @@ export default defineConfig({
        codeSplitting: {
          groups: [
            // E21-S01-T3: the libraries every page needs, in their own file. They change only on upgrades, so a deploy
-           // of app code leaves this file cached (about 165 KB gzipped).
-           { name: "vendor", test: /node_modules[\\/](react|react-dom|scheduler|react-router|@tanstack|@base-ui|@floating-ui)[\\/]/, priority: 2 },
+           // of app code leaves this file cached. Only what the first page loads (#1556's headroom): the parts of Base UI
+           // and Floating UI only lazy pages use (dialogs, menus, popovers) load with those pages.
+           // Its contents now follow what the first page imports: a change that pulls a new Base UI part into the shell
+           // changes vendor's hash (and so its cache) without any upgrade.
+           { name: "vendor", test: /node_modules[\\/](react|react-dom|scheduler|react-router|@tanstack|@base-ui|@floating-ui)[\\/]/,
+             tags: ["$initial"], priority: 2 },
            // The rest of what the first page needs stays one file, rather than splitting into many small shared ones.
            { name: "shell", tags: ["$initial"], priority: 1 },
          ],

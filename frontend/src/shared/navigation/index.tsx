@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { registerDirtyCheck } from "@/shared/lib/unsaved";
 import {
   Link as RouterLink, NavLink as RouterNavLink, Navigate as RouterNavigate, Outlet as RouterOutlet, useBlocker,
   useLocation as useRouterLocation, useNavigate as useRouterNavigate, useOutletContext as useRouterOutletContext,
@@ -12,6 +13,9 @@ import type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavL
  */
 
 export type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, NavState, SearchParamsInit, SetSearchParams } from "./contract";
+
+/** React Router says nothing when the page changes: the shell announces the new title itself (AppLayout). */
+export const routerAnnounces = false;
 
 export function Link(props: LinkProps) {
   return <RouterLink {...props} />;
@@ -64,7 +68,8 @@ export function useLeaveGuard(when: (next?: Location) => boolean): LeaveGuard {
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => { if (latest.current()) event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    const unregister = registerDirtyCheck(() => latest.current());   // EF-1c: the session-ended banner knows too
+    return () => { window.removeEventListener("beforeunload", warn); unregister(); };
   }, []);
   return { blocked: blocker.state === "blocked", proceed: () => blocker.proceed?.(), stay: () => blocker.reset?.() };
 }
@@ -72,4 +77,13 @@ export function useLeaveGuard(when: (next?: Location) => boolean): LeaveGuard {
 /** Whether a page is on its way: a route's code or data loading (E57-S08, the loading bar). */
 export function useNavigationPending(): boolean {
   return useNavigation().state === "loading";
+}
+
+/** P1699-1: goes again to the page on its way (not the one being left), or nothing when no page is on its way. */
+export function useNavigationRetry(): (() => void) | undefined {
+  const navigation = useNavigation();
+  const navigate = useRouterNavigate();
+  const to = navigation.state === "loading" ? navigation.location : undefined;
+  const href = to ? `${to.pathname}${to.search}${to.hash}` : undefined;
+  return useMemo(() => (href ? () => { void navigate(href); } : undefined), [href, navigate]);
 }

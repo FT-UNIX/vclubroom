@@ -1,21 +1,29 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { api } from "@/shared/api/client";
+import { failureLine } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
+import { useNewPassword } from "./newPassword";
 import type { Me } from "./useMe";
-
-const MIN = 10;
+import { logout } from "./logout";
+import { endSessionHere } from "./sessionEnd";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 
 /** E37-S06: after logging in with an admin's temporary password, the person picks their own before anything else. */
 export function ChooseNewPasswordGate({ me }: { me: Me }) {
   const queryClient = useQueryClient();
-  const [next, setNext] = useState("");
-  const [again, setAgain] = useState("");
+  usePageTitle(PAGE_TITLES.setPassword);                              // #958, PW-1: as the reset page
+  const pw = useNewPassword({ next: "own-new", again: "own-again" });
+  // #958: a way out, as the two-factor setup has (#1188: every tab, then a full load of Log in)
+  async function signOut() {
+    await logout().catch(() => undefined);
+    endSessionHere(me.provider !== "LOCAL" || !!me.fortyTwoLogin);
+  }
   const save = useMutation({
-    mutationFn: async () => { await api.PUT("/api/me/sign-in-methods/temporary-password", { body: { newPassword: next } }); },
+    mutationFn: async () => { await api.PUT("/api/me/sign-in-methods/temporary-password", { body: { newPassword: pw.next } }); },
     onSuccess: () => queryClient.setQueryData(["me"], { ...me, passwordChangeRequired: false }),
   });
   return (
@@ -26,20 +34,21 @@ export function ChooseNewPasswordGate({ me }: { me: Me }) {
           <CardDescription>You logged in with a temporary password. Pick your own to continue.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (pw.check()) save.mutate(); }}>
             <Field>
               <FieldLabel htmlFor="own-new">New password</FieldLabel>
-              <Input id="own-new" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+              <Input {...pw.nextInput} />
+              {pw.nextError}
             </Field>
             <Field>
-              <FieldLabel htmlFor="own-again">New password again</FieldLabel>
-              <Input id="own-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+              <FieldLabel htmlFor="own-again">New password, again</FieldLabel>
+              <Input {...pw.againInput} />
+              {pw.againError}
             </Field>
-            {next.length > 0 && next.length < MIN && <p className="text-xs text-destructive">At least {MIN} characters.</p>}
-            {again.length > 0 && again !== next && <p className="text-xs text-destructive">The two passwords differ.</p>}
-            {save.isError && <p role="alert" className="text-sm text-destructive">{save.error.message}</p>}
-            <Button type="submit" className="w-full" disabled={next.length < MIN || again !== next || save.isPending}>Save password</Button>
+            {save.isError && <p role="alert" className="text-sm text-destructive-ink">{failureLine(save.error, "save your password")}</p>}
+            <Button type="submit" className="w-full" busy={save.isPending}>Save password</Button>
           </form>
+          <Button variant="link" className="mt-3 h-auto px-0 pointer-coarse:px-0 text-muted-foreground" onClick={() => void signOut()}>Log out</Button>
         </CardContent>
       </Card>
     </div>

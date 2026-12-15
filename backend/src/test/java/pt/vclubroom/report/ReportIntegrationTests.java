@@ -279,6 +279,46 @@ class ReportIntegrationTests {
         // A moderator who can't read the channel doesn't see what's in it through the queue.
         send(get("/api/clubs/{id}/reports", clubId), mod, "").andExpect(status().isOk())
             .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(hasItem("Treasurer — secret budget talk"))));
+
+        // #1425: nor once the channel is gone: the report shows (to be closed), without the copy taken at report time;
+        // the owner, who reads every space, still has it.
+        jdbcTemplate.update("delete from space.channels where id = ?::uuid", minutes);
+        String row = "$[?(@.targetId == '" + postId + "')]";
+        send(get("/api/clubs/{id}/reports", clubId), mod, "").andExpect(status().isOk())
+            .andExpect(jsonPath(row + ".deleted").value(org.hamcrest.Matchers.contains(true)))
+            .andExpect(jsonPath(row + ".snapshot").value(org.hamcrest.Matchers.contains((Object) null)));
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath(row + ".snapshot.text").value(org.hamcrest.Matchers.contains("Treasurer\n\nsecret budget talk")));
+    }
+
+    /** #1425: like deciding it, nobody sends a report about themselves to the admins. */
+    @Test
+    void nobodySendsAReportAboutThemselvesToTheAdmins() throws Exception {
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", forum), founder, "{\"title\":\"Mine\",\"body\":\"x\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String reportId = JsonPath.read(report(member, "POST", postId).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        send(post("/api/reports/{id}/send-to-admins", reportId), founder, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("REPORT_ABOUT_YOU"));
+    }
+
+    /** #1482: an admin's own reported post is for the other admins, never their own queue, as in every other queue. */
+    @Test
+    void anAdminsOwnReportedPostIsLeftOutOfTheirQueue() throws Exception {
+        User writer = person("Wes Writer", PlatformRole.ADMIN);
+        User other = person("Oda Other", PlatformRole.ADMIN);
+        send(post("/api/clubs/{id}/join", clubId), writer, "{}").andExpect(status().isCreated());
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", forum), writer, "{\"title\":\"Mine\",\"body\":\"hm\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        report(founder, "POST", postId).andExpect(status().isCreated());
+        String row = "$.items[?(@.report.targetId == '" + postId + "')]";
+
+        String theirs = send(get("/api/admin/reports/club-content").param("size", "100"), writer, "").andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<List<Object>>read(theirs, row)).isEmpty();
+        String others = send(get("/api/admin/reports/club-content").param("size", "100"), other, "").andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<List<Object>>read(others, row)).hasSize(1);
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<Number>read(others, "$.totalElements").longValue())
+            .isEqualTo(JsonPath.<Number>read(theirs, "$.totalElements").longValue() + 1);   // the count leaves it out too
     }
 
     /**

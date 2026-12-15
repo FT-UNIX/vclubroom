@@ -67,6 +67,9 @@ pub enum EdgeError {
     /// 401: the session waits for its second factor.
     #[error("second factor pending")]
     SecondFactorPending,
+    /// 401: a login from before the update, past its carry-over (#1610): as Java's `/api/me` answers it.
+    #[error("session ended by the update")]
+    SessionEndedByUpdate,
     /// 401: an unknown, revoked or expired token.
     #[error("invalid token")]
     TokenInvalid,
@@ -91,6 +94,10 @@ pub enum EdgeError {
     /// 429, with `Retry-After`.
     #[error("rate limited")]
     RateLimited(Decision),
+    /// 403: something sensitive, and this session's last proof (a sign-in or a confirmation) is over 10 minutes old
+    /// (#1188, SD-2): `POST /api/me/confirm-identity` first. Java's `IdentityConfirmation` says the same.
+    #[error("sign in again")]
+    SignInAgain,
     /// 500: nginx's headers made no sense (W4: a problem, not `/error`).
     #[error("{0}")]
     BridgeBroken(BridgeFault),
@@ -99,7 +106,22 @@ pub enum EdgeError {
 impl IntoResponse for EdgeError {
     fn into_response(self) -> Response {
         let (problem, extra): (Problem, Option<(header::HeaderName, String)>) = match &self {
-            Self::Unauthenticated => (Problem::new(401, "UNAUTHENTICATED", "Sign in to do this."), None),
+            // #1221: as Java's, so the app offers to log in again whichever backend answered.
+            Self::Unauthenticated => (
+                Problem {
+                    title: "You're not logged in".into(),
+                    ..Problem::new(401, "SESSION_ENDED", "Log in to continue.")
+                },
+                None,
+            ),
+            Self::SessionEndedByUpdate => (
+                Problem::new(
+                    401,
+                    "SESSION_ENDED_BY_UPDATE",
+                    "Clubroom was updated, so everyone needs to log in again once.",
+                ),
+                None,
+            ),
             Self::SecondFactorPending => (
                 Problem::new(
                     401,
@@ -151,6 +173,7 @@ impl IntoResponse for EdgeError {
                 ),
                 Some((header::RETRY_AFTER, decision.retry_after_seconds.to_string())),
             ),
+            Self::SignInAgain => (Problem::new(403, "SIGN_IN_AGAIN", "Confirm it's you first."), None),
             Self::BridgeBroken(fault) => {
                 tracing::error!(%fault, "refusing the request: the sign-in bridge is misconfigured");
                 (Problem::new(500, "INTERNAL_ERROR", "Something went wrong on our side."), None)
@@ -227,5 +250,13 @@ mod tests {
         let (status, headers, body) = render(EdgeError::TokenInvalid).await;
         assert_eq!((status, body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("TOKEN_INVALID")));
         assert_eq!(headers["www-authenticate"], "Bearer error=\"invalid_token\"");
+    }
+
+    /// #1610: a login past the update's carry-over answers as Java's /api/me, so the app says why and offers to log in.
+    #[tokio::test]
+    async fn a_login_ended_by_the_update_is_told_why() {
+        let (status, _, body) = render(EdgeError::SessionEndedByUpdate).await;
+        assert_eq!((status, body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("SESSION_ENDED_BY_UPDATE")));
+        assert_eq!(body["detail"], "Clubroom was updated, so everyone needs to log in again once.");
     }
 }

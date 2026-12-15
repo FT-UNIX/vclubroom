@@ -1,10 +1,12 @@
-import { CheckIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, PlusIcon, XIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import { useFollow, useFollowStats } from "./api";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * Follow or unfollow someone (E32-S07); friends are separate. The two states read apart at a glance (E59-S02 design
@@ -21,9 +23,9 @@ export function FollowButton({ userId, name, following: known }: { userId: strin
   const change = (next: boolean, offerUndo = true) => follow.mutate(next, {
     onSuccess: () => {
       setMine(next);
-      if (!next && offerUndo) toast(`Unfollowed ${name}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => change(true, false) } });
+      if (!next && offerUndo) toast(`Unfollowed ${isolate(name)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => change(true, false) } });
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toastError(e, next ? `follow ${isolate(name)}` : `unfollow ${isolate(name)}`),
   });
   const swap = "pointer-fine:group-hover/follow:hidden pointer-fine:group-focus-visible/follow:hidden";
   return (
@@ -33,6 +35,8 @@ export function FollowButton({ userId, name, following: known }: { userId: strin
         <>
           <CheckIcon aria-hidden="true" className={swap} />
           <span className={swap}>Following</span>
+          {/* PW-A 10 (#1074): touch has no hover to show "Unfollow": the × says a tap undoes it (with Undo after) */}
+          <XIcon aria-hidden="true" className="hidden opacity-70 pointer-coarse:inline" />
           <span className="hidden text-destructive pointer-fine:group-hover/follow:inline pointer-fine:group-focus-visible/follow:inline">Unfollow</span>
         </>
       ) : <><PlusIcon aria-hidden="true" />Follow</>}

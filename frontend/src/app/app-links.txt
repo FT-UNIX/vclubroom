@@ -4,14 +4,20 @@
 # A query string or #anchor on a link isn't part of its pattern.
 /
 /login
+/cant-log-in
 /login/two-factor
+/sign-in-link
 /reset-password
+/confirm-email
 /oauth/consent
+/oauth/error
 /posts/:postId
 /events/:eventId
 /c/:slug
 /c/:slug/settings/requests
 /c/:slug/settings/reports
+/c/:slug/settings/invites
+/c/:slug/settings/ownership
 /c/:slug/goals/:goalId
 /clubs
 /clubs/new
@@ -26,11 +32,17 @@
 /community/reports
 /community/posts/:postId
 /admin/approvals
+# with #club-{clubId}: an admin notice opens at that club's request (#1649)
 /admin/revivals
+# with #request-{requestId}: an admin notice opens at that revival request (#1649)
 /admin/reports
+/admin/audit
 /admin/people/:id
+/admin/settings
 /settings/profile
 /settings/notifications
 /rules
 /settings/security
 /settings/developer
+/settings/apps
+/settings/calendar

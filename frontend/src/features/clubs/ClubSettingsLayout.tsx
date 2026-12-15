@@ -1,5 +1,6 @@
 import { LockIcon } from "lucide-react";
-import { Navigate, NavLink, Outlet, useParams } from "@/shared/navigation";
+import { Link, Navigate, NavLink, Outlet, useLocation, useParams } from "@/shared/navigation";
+import { isolate } from "@/shared/lib/bidi";
 import { can, useJoinRequests, useMyMembership } from "@/features/membership";
 import { Badge } from "@/shared/ui/badge";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -7,17 +8,31 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useCurrentClub } from "./currentClub";
-import { visibleSettingsTabs } from "./settingsTabs";
+import { deniedSettingsTab, visibleSettingsTabs } from "./settingsTabs";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /** /c/:slug/settings/*: one tab per permission the viewer holds, the open tab below. */
 export function ClubSettingsLayout() {
   const club = useCurrentClub();
   const { slug = "" } = useParams();   // the address's: ClubLayout already sent an old one to the club's current
-  const { data: membership } = useMyMembership(club.id ?? "");
+  const membershipQuery = useMyMembership(club.id ?? "");
+  const membership = membershipQuery.data;
   const { data: requests } = useJoinRequests(club.id ?? "", can(membership, "MEMBER_APPROVE"));
+  const { pathname } = useLocation();
 
+  // ES-1 (#1289): a failed load says so, with Try again, instead of spinning forever
+  const failed = failedLoad(membershipQuery, "this club's settings");
+  if (failed) return failed;
   if (!membership) return <FullPageSpinner />;
   const tabs = visibleSettingsTabs(membership);
+  // CM2-4 (#1079): a page opened by its address without the permission says so, with the way back
+  const denied = deniedSettingsTab(pathname, membership);
+  if (denied) {
+    return (
+      <EmptyState icon={LockIcon} title={`You can't manage ${denied.what} in ${isolate(club.name ?? "this club")}.`}
+                  action={<Link to={`/c/${slug}`} className="text-link text-sm underline underline-offset-4">Back to {isolate(club.name ?? "the club")}</Link>} />
+    );
+  }
   if (tabs.length === 0) {
     return <EmptyState icon={LockIcon} title="Nothing to manage here" description="Club settings are for owners and members with a management role." />;
   }

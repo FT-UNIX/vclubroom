@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -39,9 +40,11 @@ public class ClubGroupService {
     private final UserDirectory users;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.group.api.GroupGrants grants;
 
     ClubGroupService(GroupRepository groups, GroupMemberRepository members, ClubAuthorization authorization,
-                     UserDirectory users, ApplicationEventPublisher events, Clock clock) {
+                     UserDirectory users, ApplicationEventPublisher events, Clock clock, pt.vclubroom.group.api.GroupGrants grants) {
+        this.grants = grants;
         this.groups = groups;
         this.members = members;
         this.authorization = authorization;
@@ -57,7 +60,10 @@ public class ClubGroupService {
         List<Group> found = groups.findByScopeAndClubIdOrderByNameAsc(GroupScope.CLUB, clubId);
         Map<UUID, Long> counts = found.isEmpty() ? Map.of() : members.countByGroups(found.stream().map(Group::id).toList())
             .stream().collect(Collectors.toMap(GroupMemberRepository.MemberCount::groupId, GroupMemberRepository.MemberCount::count));
-        return found.stream().map(g -> view(g, counts.getOrDefault(g.id(), 0L))).toList();
+        Set<UUID> mine = found.isEmpty() ? Set.of() : members.findGroupIdsOfUser(actor.userId(), found.stream().map(Group::id).toList());
+        boolean manages = authorization.hasPermission(clubId, actor, ClubPermission.GROUP_MANAGE);
+        return found.stream().map(g -> view(g, counts.getOrDefault(g.id(), 0L), mine.contains(g.id()),
+            manages && grants.holdsWhatItGives(clubId, g.id(), actor))).toList();
     }
 
     @Transactional
@@ -66,7 +72,7 @@ public class ClubGroupService {
         ensureNameFree(clubId, name.trim(), null);
         Group group = groups.save(Group.clubGroup(clubId, name.trim(), uniqueSlug(clubId, name), blankToNull(description),
             actor.userId(), clock.instant()));
-        return view(group, 0);
+        return view(group, 0, false, true);                                // a new group names no space yet
     }
 
     @Transactional
@@ -77,7 +83,8 @@ public class ClubGroupService {
             ensureNameFree(clubId, name.trim(), groupId);
         }
         group.describe(name == null ? null : name.trim(), description == null ? null : blankToNull(description));
-        return view(group, members.countByGroups(List.of(groupId)).stream().mapToLong(GroupMemberRepository.MemberCount::count).sum());
+        return view(group, members.countByGroups(List.of(groupId)).stream().mapToLong(GroupMemberRepository.MemberCount::count).sum(),
+            members.existsByUserInGroups(actor.userId(), List.of(groupId)), grants.holdsWhatItGives(clubId, groupId, actor));
     }
 
     /** Its members go with it (cascade); space removes it from every rule that named it. */
@@ -85,6 +92,7 @@ public class ClubGroupService {
     public void delete(Actor actor, UUID clubId, UUID groupId) {
         authorization.require(clubId, actor, ClubPermission.GROUP_MANAGE);
         Group group = load(clubId, groupId);
+        requireWhatItGives(actor, clubId, groupId);
         groups.delete(group);
         events.publishEvent(new GroupDeleted(group.id(), group.scope(), clubId, clock.instant()));
     }
@@ -108,6 +116,7 @@ public class ClubGroupService {
     public void addMember(Actor actor, UUID clubId, UUID groupId, UUID userId) {
         authorization.require(clubId, actor, ClubPermission.GROUP_MANAGE);
         load(clubId, groupId);
+        requireWhatItGives(actor, clubId, groupId);
         if (!authorization.isActiveMember(clubId, userId)) {
             throw new BusinessRuleException("NOT_A_MEMBER", "Only members of the club can be in its groups.");
         }
@@ -120,7 +129,23 @@ public class ClubGroupService {
     public void removeMember(Actor actor, UUID clubId, UUID groupId, UUID userId) {
         authorization.require(clubId, actor, ClubPermission.GROUP_MANAGE);
         load(clubId, groupId);
+        requireWhatItGives(actor, clubId, groupId);
+        if (!userId.equals(actor.userId())) {
+            authorization.ensureNotAbove(clubId, actor, userId);                // BR-14b, as for removing a member
+        }
         members.deleteById(new GroupMember.Key(groupId, userId));
+    }
+
+    /**
+     * #1519: a group behind a space's rules is changed only by someone who already reads (or writes) what it opens, or
+     * manages spaces: otherwise GROUP_MANAGE would let them add themselves to a private space.
+     */
+    private void requireWhatItGives(Actor actor, UUID clubId, UUID groupId) {
+        if (!grants.holdsWhatItGives(clubId, groupId, actor)) {
+            String name = load(clubId, groupId).name();
+            throw new ForbiddenException("GROUP_GIVES_MORE_THAN_YOU_HAVE",
+                name + " opens spaces you can't see, so only an owner or someone who can see every space it opens can change it.");
+        }
     }
 
     private void requireMember(Actor actor, UUID clubId) {
@@ -131,7 +156,7 @@ public class ClubGroupService {
 
     private Group load(UUID clubId, UUID groupId) {
         return groups.findById(groupId).filter(g -> g.belongsToClub(clubId))
-            .orElseThrow(() -> new NotFoundException("GROUP_NOT_FOUND", "Group not found"));
+            .orElseThrow(() -> new NotFoundException("GROUP_NOT_FOUND", "This group isn't available."));
     }
 
     private void ensureNameFree(UUID clubId, String name, UUID except) {
@@ -157,7 +182,7 @@ public class ClubGroupService {
         return s == null || s.isBlank() ? null : s.trim();
     }
 
-    private static ClubGroupView view(Group g, long memberCount) {
-        return new ClubGroupView(g.id(), g.name(), g.slug(), g.description(), memberCount);
+    private static ClubGroupView view(Group g, long memberCount, boolean mine, boolean canEdit) {
+        return new ClubGroupView(g.id(), g.name(), g.slug(), g.description(), memberCount, mine, canEdit);
     }
 }

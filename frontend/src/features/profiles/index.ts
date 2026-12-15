@@ -2,11 +2,15 @@
 export { BioForm } from "./BioForm";
 export { ClubroomNameForm } from "./ClubroomNameForm";
 export { ProfileLookForm } from "./ProfileLookForm";
+export { ProfileLinksEditor } from "./LazyProfileLinksEditor";   // #1691: on demand
 export { BlockedContent } from "./BlockedContent";
+export { useBlockedIds } from "./api";
 export { BlockedPeople } from "./BlockedPeople";
-export { useBlock, useBlocks, useProfile } from "./api";
+export { useProfile } from "./api";
+export { useBlock, useBlocks } from "./blocks";
 
 export { ProfilePictureForm } from "./ProfilePictureForm";
-export { ProfileLinksEditor } from "./ProfileLinksEditor";
 
 export { FollowList } from "./FollowListPage";
+export { profileTitle } from "./profileTitle";
+export { BLOCK_CONSEQUENCE } from "./blockWords";

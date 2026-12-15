@@ -35,19 +35,24 @@ public class SignInMethodsService {
     private final PasswordEncoder passwords;
     private final LocalAccountService accounts;
     private final SessionRevocationService sessions;
+    private final CredentialRevocation revocation;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     private final PasswordCheck passwordCheck;
 
+    private final ClubroomNameService names;
+
     SignInMethodsService(UserRepository users, PasswordEncoder passwords, LocalAccountService accounts,
-                         SessionRevocationService sessions, ApplicationEventPublisher events, Clock clock,
-                         PasswordCheck passwordCheck) {
+                         SessionRevocationService sessions, CredentialRevocation revocation, ApplicationEventPublisher events,
+                         Clock clock, PasswordCheck passwordCheck, ClubroomNameService names) {
+        this.names = names;
         this.passwordCheck = passwordCheck;
         this.users = users;
         this.passwords = passwords;
         this.accounts = accounts;
         this.sessions = sessions;
+        this.revocation = revocation;
         this.events = events;
         this.clock = clock;
     }
@@ -81,6 +86,7 @@ public class SignInMethodsService {
         Instant now = clock.instant();
         if (!user.fortyTwoLinked()) {
             user.linkFortyTwo(profile, now);
+            names.fortyTwoLinked(user, false);                                 // #1172: its login is freed for it
             events.publishEvent(new SignInMethodChanged(userId, "FORTY_TWO_LINKED", profile.login(), now));
         }
         return new ProvisionedUser(user.id(), user.login(), user.isAdmin(), user.isActive());
@@ -102,19 +108,30 @@ public class SignInMethodsService {
 
     /**
      * Sets a first password (proof: a recent sign-in) or changes it (proof: the current one). Other browsers are logged
-     * out on a change; this one stays.
+     * out on a change, and on a first password unless logOutOthers is false (#1188, SD-1: on by default, since a
+     * forgotten session on a shared computer could otherwise go on); this one stays. With {@code removeAccess} (#1399,
+     * DE-1b) a change also ends their tokens and app access.
      */
     @Transactional
-    public SignInMethods setPassword(UUID userId, String currentPassword, String newPassword, Instant signedInAt, String keptSessionId) {
+    public SignInMethods setPassword(UUID userId, String currentPassword, String newPassword, Instant signedInAt, String keptSessionId,
+                                     boolean logOutOthers, boolean removeAccess) {
         User user = load(userId);
         boolean first = user.passwordHash() == null;
         prove(user, currentPassword, signedInAt);
         Instant now = clock.instant();
         user.changePasswordHash(accounts.encodeForSignInMethods(newPassword), now);   // WEAK_PASSWORD, PASSWORD_TOO_LONG
-        if (!first) {
+        CredentialRevocation.Kept kept = CredentialRevocation.Kept.NOTHING;
+        if (!first || logOutOthers) {
             sessions.revokeAllExcept(userId, keptSessionId);
         }
-        events.publishEvent(new SignInMethodChanged(userId, first ? "PASSWORD_SET" : "PASSWORD_CHANGED", user.ftLogin(), now));
+        if (!first) {
+            kept = removeAccess ? CredentialRevocation.Kept.NOTHING : revocation.kept(userId);
+            if (removeAccess) {
+                revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.CHANGED);
+            }
+        }
+        events.publishEvent(new SignInMethodChanged(userId, first ? "PASSWORD_SET" : "PASSWORD_CHANGED", user.ftLogin(), now, kept.tokens(),
+            kept.apps(), kept.calendarLink()));
         return view(user);
     }
 
@@ -137,7 +154,7 @@ public class SignInMethodsService {
     }
 
     private User load(UUID userId) {
-        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 
     private static SignInMethods view(User user) {
