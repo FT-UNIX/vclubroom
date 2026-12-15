@@ -14,7 +14,7 @@ const ROOTS = ["frontend/src", "web/app", "web/server"];
 
 const NAME = /(?:^|[\s.?!(])(name|displayName|login|clubName|spaceName|requesterName|inviterName|ownerName|firstName|author|goalTitle|channelName|label|title)\s*(?:\?\?[^}]*)?$/;
 // not drawn sentences: attributes, keys, addresses, logs, titles usePageTitle isolates itself
-const NOT_PROSE = /aria-|\btitle=\{|\bkey=|\bid=|data-|className|console\.|new Error|queryKey|usePageTitle|pageTitle|document\.title|href|\bto=|navigate\(|encodeURIComponent|`\/|\$\{[^}]*\}\/|import /;
+const NOT_PROSE = /aria-|\btitle=\{|\bkey=|\bid=|\bhtmlFor=|data-|className|console\.|new Error|queryKey|usePageTitle|pageTitle|document\.title|href|\bto=|navigate\(|encodeURIComponent|`\/|\$\{[^}]*\}\/|import /;
 const COMMENT_ONLY = /^\s*(\/\/|\*|\/\*)/;
 /** A name-like value as a whole JSX expression: `{e.addedBy.displayName ?? e.addedBy.login}`, `{channel.spaceName}`. */
 const JSX_NAME = /(?:^|[\s.?!(])(name|displayName|login|clubName|spaceName|channelName|requesterName|inviterName|ownerName|firstName|author|goalTitle|title)\b(?![(.\w])[^]*$/;
