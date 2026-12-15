@@ -108,7 +108,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   POST_DELETED: null,
   COMMUNITY_TOPIC_EXISTS: null,
   EMOJI_NAME_TAKEN: null,
-  EVENT_CANCELLED: null,
+  EVENT_CANCELLED: "This event is already cancelled.",      // #1432
   FORTY_TWO_ALREADY_LINKED: null,
   GOAL_ENDED: null,
   GOAL_NOT_JOINED: null,
