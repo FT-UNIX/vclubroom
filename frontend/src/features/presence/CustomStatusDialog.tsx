@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useFieldFailures } from "@/shared/ui/fieldFailures";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
@@ -55,7 +56,7 @@ export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: 
           <DialogDescription>Tell people what you're up to. It shows on your profile and next to your name.</DialogDescription>
         </DialogHeader>
         {status ? <StatusForm key={opening} status={status} onClose={close} onChanged={setChanged} />
-          : isError ? <p role="alert" className="text-sm">Couldn't load your status. <Button variant="link" className="h-auto p-0" onClick={() => void refetch()}>Try again</Button></p>
+          : isError ? <p role="alert" className="text-sm">Couldn't load your status. <Button variant="link" className={`h-auto p-0 ${HIT_AREA_44}`} onClick={() => void refetch()}>Try again</Button></p>
           : <div aria-busy="true" className="h-32 animate-pulse rounded-md bg-muted" />}
       </DialogContent>
     </Dialog>

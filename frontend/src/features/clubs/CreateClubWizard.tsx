@@ -1,4 +1,5 @@
 import { CircleCheckIcon } from "lucide-react";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { useUnsaved } from "@/shared/lib/unsaved";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -239,7 +240,7 @@ function PreviewStep({ values, joinPolicy, onEditJoin }: { values: ClubFormValue
         : <p className="text-sm text-muted-foreground">No description yet.</p>}
       <div className="flex items-center justify-between gap-2 text-sm">
         <span>Join: {join}</span>
-        <Button type="button" variant="link" className="h-auto p-0" aria-label="Edit how people join" onClick={onEditJoin}>Edit</Button>
+        <Button type="button" variant="link" className={`h-auto p-0 ${HIT_AREA_44}`} aria-label="Edit how people join" onClick={onEditJoin}>Edit</Button>
       </div>
       <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
         An admin reviews every new club. Until it is approved, only you and the admins can see it.

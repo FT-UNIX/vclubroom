@@ -61,7 +61,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onReject}>Turn down</Button>
-            <Button onClick={onApprove} disabled={approve.isPending}>Approve</Button>
+            <Button onClick={onApprove} busy={approve.isPending}>Approve</Button>{/* AA-4 (#1472): focus stays */}
           </div>
         </div>
       </CardHeader>
