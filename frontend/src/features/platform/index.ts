@@ -6,3 +6,4 @@ export { SiteFooter } from "./SiteFooter";
 
 // The state's icon, word and tone, shared with Admin > Health (E61-S14)
 export { ServiceStateLabel, STATE_WORD } from "./ServiceState";
+export { useJustAfterTheSwitch } from "./useJustAfterTheSwitch";

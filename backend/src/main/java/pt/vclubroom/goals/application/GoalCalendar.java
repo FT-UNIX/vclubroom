@@ -21,8 +21,8 @@ import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.security.Actor;
 
 /**
- * Goals across time (E36-S02): deadlines for the calendars, my Today strip, and the reminder the evening before an item
- * is due (18:00 Lisbon), to joiners who haven't finished it, once per item.
+ * Goals across time (E36-S02): deadlines for the calendars, my Today strip, and the reminder on the morning an item is
+ * due (09:00 Lisbon, NT-T6), to joiners who haven't finished it, once per item.
  */
 @Service
 public class GoalCalendar {
@@ -123,13 +123,14 @@ public class GoalCalendar {
     }
 
     /**
-     * 18:00 Lisbon: for personal goals, items due tomorrow (a club day) go to the joiners who haven't finished them. The
-     * notification's dedup key makes it once per item and person, even if the job runs twice.
+     * 09:00 Lisbon (the design lead, NT-T6: the whole day to check in, clear of GO-4's 20:00 reminder): for personal
+     * goals, items due today (a club day; NT-T6, as the Rust worker) go to the joiners who
+     * haven't finished them. The notification's dedup key makes it once per item and person, even if the job runs twice.
      */
-    @Scheduled(cron = "${app.goals.reminder-cron:0 0 18 * * *}", zone = "Europe/Lisbon")
+    @Scheduled(cron = "${app.goals.reminder-cron:0 0 9 * * *}", zone = "Europe/Lisbon")
     @Transactional
-    public void remindDueTomorrow() {
-        remind(ClubDay.today(clock).plusDays(1));
+    public void remindDueToday() {
+        remind(ClubDay.today(clock));
     }
 
     @Transactional
@@ -149,7 +150,7 @@ public class GoalCalendar {
                 new MapSqlParameterSource("g", i.get("goal_id")).addValue("item", i.get("id")), UUID.class));
             pending = pending.stream().filter(stillMembers::contains).collect(Collectors.toSet());
             if (!pending.isEmpty()) {
-                events.publishEvent(new GoalItemDueSoon(club.id(), club.slug(), (UUID) i.get("goal_id"), (String) i.get("goal_title"),
+                events.publishEvent(new GoalItemDueSoon(club.id(), club.slug(), club.name(), (UUID) i.get("goal_id"), (String) i.get("goal_title"),
                     (UUID) i.get("id"), (String) i.get("title"), due, pending));
             }
         }

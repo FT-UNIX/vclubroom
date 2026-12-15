@@ -41,9 +41,12 @@ public class SignInMethodsService {
 
     private final PasswordCheck passwordCheck;
 
+    private final ClubroomNameService names;
+
     SignInMethodsService(UserRepository users, PasswordEncoder passwords, LocalAccountService accounts,
                          SessionRevocationService sessions, CredentialRevocation revocation, ApplicationEventPublisher events,
-                         Clock clock, PasswordCheck passwordCheck) {
+                         Clock clock, PasswordCheck passwordCheck, ClubroomNameService names) {
+        this.names = names;
         this.passwordCheck = passwordCheck;
         this.users = users;
         this.passwords = passwords;
@@ -83,6 +86,7 @@ public class SignInMethodsService {
         Instant now = clock.instant();
         if (!user.fortyTwoLinked()) {
             user.linkFortyTwo(profile, now);
+            names.fortyTwoLinked(user, false);                                 // #1172: its login is freed for it
             events.publishEvent(new SignInMethodChanged(userId, "FORTY_TWO_LINKED", profile.login(), now));
         }
         return new ProvisionedUser(user.id(), user.login(), user.isAdmin(), user.isActive());

@@ -62,7 +62,7 @@ export function ClubHome() {
       {open && club.id && (
         <section aria-labelledby="next-heading">
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 id="next-heading" className="font-display text-[26px] leading-none font-normal">Next events</h2>
+            <h2 id="next-heading" className="font-display text-[1.625rem] leading-none font-normal">Next events</h2>
             <Link to={`/c/${club.slug}/events`} className="text-sm font-semibold text-link hover:underline">All events</Link>
           </div>
           <UpcomingEvents clubId={club.id}
@@ -71,7 +71,7 @@ export function ClubHome() {
       )}
       {open && club.id && (
         <section aria-labelledby="feed-heading" className="space-y-3">
-          <h2 id="feed-heading" className="font-display text-[26px] leading-none font-normal">Latest posts</h2>
+          <h2 id="feed-heading" className="font-display text-[1.625rem] leading-none font-normal">Latest posts</h2>
           <ClubFeed clubId={club.id} era={null} channelLabel={channelLabel}
             empty={{ title: "No posts yet", description: "Posts from the club's channels show up here." }} />
         </section>
@@ -89,7 +89,7 @@ function BusyNow({ clubId, slug }: { clubId: string; slug: string }) {
   return (
     <section aria-labelledby="busy-heading">
       <div className="mb-2 flex items-baseline justify-between">
-        <h2 id="busy-heading" className="font-display text-[26px] leading-none font-normal">Busy now</h2>
+        <h2 id="busy-heading" className="font-display text-[1.625rem] leading-none font-normal">Busy now</h2>
         <Link to={`/c/${slug}/channels`} className="text-sm font-semibold text-link hover:underline">All channels</Link>
       </div>
       <ul className="divide-y">
