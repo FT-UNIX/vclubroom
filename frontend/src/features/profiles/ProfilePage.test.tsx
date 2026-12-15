@@ -44,7 +44,13 @@ describe("ProfilePage", () => {
     expect(await screen.findByText("This account isn't active.")).toBeTruthy();
     cleanup();
     renderAt("ghost", new ApiError(404, { status: 404, code: "USER_NOT_FOUND" }));
-    expect(await screen.findByText("Nobody by that name")).toBeTruthy();
+    expect(await screen.findByText("This profile isn't available.")).toBeTruthy();   // PF-1: never "Nobody by that name"
+    expect(screen.queryByText(/ghost/)).toBeNull();
+    expect(screen.getByRole("link", { name: "← People" }).getAttribute("href")).toBe("/people");
+    cleanup();
+    renderAt("ada", {});                                                                // PF-2: no person in the answer
+    expect(await screen.findByText(/Couldn't load this profile/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
   });
 
   it("blocks someone from the … menu after a confirmation that says what it does (E25-S01)", async () => {
@@ -55,7 +61,7 @@ describe("ProfilePage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "More for Ada Lopes" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Block Ada Lopes" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/They aren't told/)).toBeTruthy();
+    expect(within(dialog).getByText(/You'll stop being friends and stop following each other\./)).toBeTruthy();   // PB-1
     fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/blocks/{userId}", { params: { path: { userId: "u1" } } }));
   });
