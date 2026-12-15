@@ -6,6 +6,7 @@ import {
 import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { Textarea } from "@/shared/ui/textarea";
 import { ConfirmCancelled, failureLine } from "@/shared/api/errors";
+import { useDiscardGuard } from "./discardGuard";
 
 /**
  * A reason the dialog asks for. A required one gets "(required)" after its label; confirming without it marks the
@@ -36,7 +37,7 @@ export const AUDIT_REASON: ConfirmReason = {
  * it succeeds, and shows the error inside itself otherwise, so the toast isn't hidden behind the modal.
  */
 export function ConfirmDialog({
-  open, title, description, confirmLabel, action, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
+  changed = false, open, title, description, confirmLabel, action, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
   onConfirm, onClose, reason, withReason = false, children, validate, known, blocked,
 }: {
   open: boolean;
@@ -66,6 +67,8 @@ export function ConfirmDialog({
   children?: ReactNode;
   /** Checks the content first; false stops quietly, the content showing its own error at its field. */
   validate?: () => boolean;
+  /** PT-33 (#1638): the content (`children`) holds input that changed: closing asks "Discard changes?" first. */
+  changed?: boolean;
 }) {
   const asked = reason ?? (withReason ? AUDIT_REASON : undefined);
   const [busy, setBusy] = useState(false);
@@ -113,8 +116,16 @@ export function ConfirmDialog({
     }
   }
 
+  // PT-33 (#1638): a confirm closes on Esc and outside click, but a typed reason isn't dropped without asking
+  const typed = changed || (!!asked && text.trim() !== "");
+  const guard = useDiscardGuard({ changed: typed && !busy, line: "The reason you typed will be lost.", close });
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
+    <>
+    <Dialog open={open} onOpenChange={(next, details) => {
+      if (next) return;
+      if (details?.reason === "outside-press" && typed) return;                     // a typed reason: like a form
+      guard.requestClose();
+    }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -144,7 +155,7 @@ export function ConfirmDialog({
         {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive-ink">{error}</p>}
         <DialogFooter>
           {/* AX-2 (#1146, R3B-34): busy, not disabled, so focus stays on the pressed button and its label is heard */}
-          <Button variant="ghost" busy={busy} onClick={close}>{cancelLabel}</Button>
+          <Button variant="ghost" busy={busy} onClick={() => { if (!busy) guard.requestClose(); }}>{cancelLabel}</Button>
           <Button variant={tone === "danger" ? "destructive" : "default"} busy={busy} {...(blocked ? { "aria-disabled": true } : {})}
                   onClick={() => void confirm()}>
             {busy ? busyLabel : confirmLabel}
@@ -152,6 +163,8 @@ export function ConfirmDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    {guard.confirm}
+    </>
   );
 }
 

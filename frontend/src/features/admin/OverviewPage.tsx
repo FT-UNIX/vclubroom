@@ -68,7 +68,8 @@ export function OverviewPage() {
               return (
                 <li key={c.key} role="alert" className="flex h-full flex-col justify-between gap-2 rounded-xl border border-dashed p-4 text-sm">
                   <span>Couldn't check {c.what}.</span>
-                  <Button variant="outline" size="sm" disabled={retrying} onClick={() => c.queries.forEach((q) => { if (q.isError) void q.refetch(); })}>
+                  {/* HF-5 (PT-30): stays focusable while it tries */}
+                  <Button variant="outline" size="sm" aria-disabled={retrying || undefined} onClick={() => { if (!retrying) c.queries.forEach((q) => { if (q.isError) void q.refetch(); }); }}>
                     {retrying ? "Trying again…" : "Try again"}
                   </Button>
                 </li>
@@ -78,7 +79,7 @@ export function OverviewPage() {
             return (
               <li key={c.key}>
                 <Link to={c.to} className={cn("block h-full rounded-xl border bg-card p-4 hover:bg-muted/50")}>
-                  <span className="block font-display text-[44px] leading-none">{c.n}</span>
+                  <span className="block font-display text-[2.75rem] leading-none">{c.n}</span>
                   <span className="block text-sm font-semibold">{c.n === 1 ? c.one : c.many}</span>
                 </Link>
               </li>

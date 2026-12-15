@@ -84,7 +84,7 @@ public class CommentService {
         post.commentAdded(now);
 
         events.publishEvent(new CommentAdded(comment.id(), postId, comment.parentId(), post.clubId(), post.spaceId(),
-            actor.userId(), post.authorId(), parent == null ? null : parent.authorId(), comment.excerpt(), now));
+            actor.userId(), post.authorId(), parent == null ? null : parent.authorId(), comment.excerpt(), now, post.title()));
         Map<String, Object> pushed = new HashMap<>();
         pushed.put("postId", postId);
         pushed.put("commentId", comment.id());

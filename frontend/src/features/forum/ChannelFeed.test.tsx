@@ -116,6 +116,9 @@ describe("ChannelFeed", () => {
     await waitFor(() => expect(document.activeElement?.id).toBe("comment-k2"));
     expect(screen.getByText("Second")).toBeTruthy();
     expect(document.getElementById("comment-k2")!.hasAttribute("data-jump-target")).toBe(true);
+    // KB-1: the focused comment is an article named by its author (and time), so a screen reader says whose it is
+    expect(document.activeElement?.getAttribute("role")).toBe("article");
+    expect(screen.getByRole("article", { name: /^Eve/ }).id).toBe("comment-k2");
   });
 
   it("says a comment from a notification isn't available when it's gone (NM-1, #981)", async () => {
