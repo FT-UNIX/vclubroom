@@ -1415,6 +1415,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/spaces/{spaceId}/access-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** #1146, hand-written until the backend's snapshot: how many members a narrower read rule would leave out */
+        get: operations["spaceAccessPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/spaces/{spaceId}/archive": {
         parameters: {
             query?: never;
@@ -6755,6 +6772,11 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    spaceAccessPreview: {
+        parameters: { query: { readRule: string; groups?: string; }; header?: never; path: { spaceId: string; }; cookie?: never; };
+        requestBody?: never;
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": { losing: number; }; }; }; };
+    };
     loginStatus: {
         parameters: {
             query?: never;
