@@ -100,8 +100,13 @@ fn details_are_plain_words() {
         let ticket = ana.browser.get("/api/support/tickets/987654321").await;
         ticket.problem(404, "TICKET_NOT_FOUND");
         assert_eq!(ticket.body["detail"], "This request isn't available.");
-        let nobody = ana.browser.get(&format!("/api/users/{}/followers", uuid::Uuid::nil())).await;
+        // a plain lookup by id: following someone who isn't there
+        let nobody = ana.browser.put(&format!("/api/users/{}/follow", uuid::Uuid::nil()), json!({})).await;
         nobody.problem(404, "USER_NOT_FOUND");
         assert_eq!(nobody.body["detail"], "We couldn't find that person.");
+        // a part of a profile (PF-1) keeps the profile's own words
+        let profile = ana.browser.get(&format!("/api/users/{}/followers", uuid::Uuid::nil())).await;
+        profile.problem(404, "USER_NOT_FOUND");
+        assert_eq!(profile.body["detail"], "This profile isn't available.");
     });
 }
