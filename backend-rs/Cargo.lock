@@ -1397,9 +1397,11 @@ dependencies = [
 name = "identity"
 version = "0.1.0"
 dependencies = [
+ "jiff 0.2.46",
  "platform",
  "serde",
  "sqlx",
+ "time",
  "tokio",
  "uuid",
 ]
@@ -2838,6 +2840,7 @@ dependencies = [
  "goals",
  "history",
  "http-body-util",
+ "identity",
  "media",
  "messages",
  "mimalloc",

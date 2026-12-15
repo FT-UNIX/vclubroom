@@ -39,21 +39,31 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
-        // #1486: `admin leaked-invites [--revoke]`, beside #1338's `admin reset-two-factor <login>` (one shape for
-        // deploy/clubroom)
-        Some("admin") => match args.collect::<Vec<_>>().as_slice() {
-            [command] if command == "leaked-invites" => leaked_invites(false),
-            [command, flag] if command == "leaked-invites" && flag == "--revoke" => leaked_invites(true),
-            _ => {
-                eprintln!("usage: `admin leaked-invites [--revoke]`");
-                ExitCode::from(2)
+        // #1338 (FA-2): `admin reset-two-factor <login>`, the break-glass for a sole admin's lost second factor; #1486:
+        // `admin leaked-invites [--revoke]` (one shape for deploy/clubroom)
+        Some("admin") => {
+            let rest: Vec<String> = args.collect();
+            match rest.as_slice() {
+                [command] if command == "leaked-invites" => leaked_invites(false),
+                [command, flag] if command == "leaked-invites" && flag == "--revoke" => leaked_invites(true),
+                [command, ..] if command == "leaked-invites" => {
+                    eprintln!("usage: `admin leaked-invites [--revoke]`");
+                    ExitCode::from(2)
+                }
+                _ => match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    Ok(runtime) => runtime.block_on(server::setup::run(&rest)),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        ExitCode::FAILURE
+                    }
+                },
             }
-        },
+        }
         Some("strip-metadata") => strip_metadata(),
         Some(other) => {
             eprintln!(
-                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, `strip-metadata`, or \
-                 `admin leaked-invites [--revoke]`"
+                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, `strip-metadata`, \
+                 `admin reset-two-factor <login>` or `admin leaked-invites [--revoke]`"
             );
             ExitCode::from(2)
         }

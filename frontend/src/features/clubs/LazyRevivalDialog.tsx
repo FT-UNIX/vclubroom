@@ -7,7 +7,7 @@ import type { Club } from "./api";
 // club page; preloaded on hover and focus, and a form that doesn't load says so (lazyDialog)
 const Form = lazyDialog(() => import("./RevivalDialog").then((m) => m.RevivalForm));
 
-/** "Request a revival" on an archived club (D-14): the button, and its form once pressed. */
+/** "Ask to revive…" on an archived club (D-14): the button, and its form once pressed. */
 export function RevivalDialog({ club }: { club: Club }) {
   const [open, setOpen] = useState(false);
   const loading = Form.useLoading(open);
@@ -15,7 +15,7 @@ export function RevivalDialog({ club }: { club: Club }) {
     <>
       <Button variant="outline" size="sm" className="mt-2" busy={loading} onClick={() => setOpen(true)}
               onPointerEnter={() => void Form.preload().catch(() => undefined)} onFocus={() => void Form.preload().catch(() => undefined)}>
-        Request a revival
+        Ask to revive…
       </Button>
       <Form.Dialog club={club} open={open} onClose={() => setOpen(false)} />
     </>

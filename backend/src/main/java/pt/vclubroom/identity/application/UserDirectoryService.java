@@ -211,8 +211,9 @@ public class UserDirectoryService implements UserDirectory {
 
     private MeResponse me(User u) {
         boolean setupRequired = u.isAdmin() && twoFactor.adminNeedsSetup(u.id());
+        boolean soleAdmin = u.isAdmin() && u.isActive() && users.findIdsByRole(PlatformRole.ADMIN).equals(List.of(u.id()));
         return new MeResponse(u.id(), u.handle(), u.displayName(), u.email(), u.avatarUrl(),
             u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin(), u.passwordMustChange(),
-            updateCardDue(u));
+            u.adminSetup(), soleAdmin, u.emailConfirmed(), updateCardDue(u));
     }
 }
