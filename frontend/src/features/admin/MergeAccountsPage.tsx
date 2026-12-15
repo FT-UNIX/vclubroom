@@ -81,6 +81,7 @@ export function MergeAccountsPage() {
   const mergeIn = mergeInId ? preview?.mergeIn : undefined;
   const moves = mergeInId ? preview?.moves ?? [] : [];
   const [tried, setTried] = useState(false);                     // AJ-2: Merge pressed with something in the way
+  const [missing, setMissing] = useState(false);
   const blockers = mergeInId ? preview?.blockers ?? [] : [];
 
   if (error instanceof ApiError && error.status === 404) {
@@ -94,6 +95,12 @@ export function MergeAccountsPage() {
     if (blockers.length > 0) {
       setTried(true);
       requestAnimationFrame(() => document.getElementById("merge-blockers")?.focus());
+      return;
+    }
+    // #1702 (PT-30): a missing reason or confirm is said at its field
+    if (!reason.trim() || !matches) {
+      setMissing(true);
+      document.getElementById(!reason.trim() ? "merge-reason" : "merge-confirm")?.focus();
       return;
     }
     if (textLength(reason.trim()) > 300) { setLong(true); document.getElementById("merge-reason")?.focus(); return; }   // FM-1
@@ -145,16 +152,19 @@ export function MergeAccountsPage() {
                   <label htmlFor="merge-reason">Reason (only admins see it)</label>
                   <textarea id="merge-reason" rows={2} placeholder="A Help request number, say T-214" value={reason}
                             onChange={(e) => setReason(e.target.value)}
-                            aria-invalid={(long && textLength(reason.trim()) > 300) || undefined}
-                            aria-describedby={[counterShown(textLength(reason.trim()), 300) && "merge-reason-count", long && textLength(reason.trim()) > 300 && "merge-reason-error", "merge-reason-hint"].filter(Boolean).join(" ")}
+                            aria-invalid={(long && textLength(reason.trim()) > 300) || (missing && !reason.trim()) || undefined}
+                            aria-describedby={[missing && !reason.trim() && "merge-reason-missing", counterShown(textLength(reason.trim()), 300) && "merge-reason-count", long && textLength(reason.trim()) > 300 && "merge-reason-error", "merge-reason-hint"].filter(Boolean).join(" ")}
                             className="rounded-md border bg-background px-2 py-1 placeholder:text-muted-foreground" />
                   <CharacterCount id="merge-reason-count" length={textLength(reason.trim())} limit={300} />
                   {long && textLength(reason.trim()) > 300 && <span id="merge-reason-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(reason.trim()), 300)}</span>}
+                  {missing && !reason.trim() && <span id="merge-reason-missing" className="text-xs font-medium text-destructive-ink">Fill this in.</span>}
                   <span id="merge-reason-hint" className="text-xs text-muted-foreground">Goes in the audit log.</span>
                 </div>
                 <div className="grid gap-1 text-sm">
                   <label htmlFor="merge-confirm">Type <span className="rounded bg-muted px-1 font-mono text-sm">{keep.handle}</span> to confirm</label>
-                  <Input id="merge-confirm" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} className="max-w-xs" />
+                  <Input id="merge-confirm" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} className="max-w-xs"
+                         aria-invalid={(missing && !matches) || undefined} aria-describedby={missing && !matches ? "merge-confirm-error" : undefined} />
+                  {missing && !matches && <span id="merge-confirm-error" className="text-xs font-medium text-destructive-ink">Type @{keep.handle} to confirm.</span>}
                 </div>
                 {/* AJ-2: what's in the way, above the button; an alert once Merge was pressed */}
                 {blockers.length > 0 && (
@@ -168,7 +178,7 @@ export function MergeAccountsPage() {
                   </div>
                 )}
                 <Button variant="destructive" className="bg-destructive text-on-destructive hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
-                        disabled={blockers.length === 0 && (!matches || !reason.trim())} busy={merge.isPending} onClick={() => void confirm()}>
+                        busy={merge.isPending} onClick={() => { if (!merge.isPending) void confirm(); }}>
                   Merge @{mergeIn.handle} into @{keep.handle}
                 </Button>
               </CardContent>

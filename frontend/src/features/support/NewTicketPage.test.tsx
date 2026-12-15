@@ -51,7 +51,9 @@ describe("NewTicketPage", () => {
     vi.mocked(api.POST).mockResolvedValue({ data: { number: 17, ref: "T-17" } } as never);
     renderPage();
 
-    expect(send().disabled).toBe(true);
+    fireEvent.click(send());                                                            // #1702: what's missing, at its field
+    expect(screen.getByText("Choose what it's about.")).toBeTruthy();
+    expect(screen.getAllByText("Fill this in.")).toHaveLength(2);
     fireEvent.click(screen.getByRole("radio", { name: /Something doesn't work/ }));
     fill("Title", "The Join button does nothing");
     fill("Details", "I click it and nothing happens.");
