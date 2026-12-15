@@ -16,6 +16,20 @@ import { supportKeys } from "./keys";
 export { supportKeys };
 
 /** My tickets, newest first. */
+/**
+ * RQ-1 (#1464, HR-1): whether a request of mine waits on me or has an answer I haven't read: the account menu's
+ * Help & feedback carries a dot then. Asked only while the menu is open.
+ */
+export function useHelpWaiting(enabled = true): boolean {
+  const { data } = useQuery({
+    queryKey: supportKeys.mine,
+    queryFn: async () => (await api.GET("/api/support/tickets")).data ?? [],
+    select: (tickets) => tickets.some((t) => t.status === "WAITING_ON_REPORTER" || !!(t as { unread?: boolean }).unread),
+    enabled,
+  });
+  return data === true;
+}
+
 export function useMyTickets() {
   return useQuery({
     queryKey: supportKeys.mine,

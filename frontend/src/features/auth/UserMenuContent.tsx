@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useHelpWaiting } from "@/features/support";
 import { DownloadIcon, LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useLocation } from "@/shared/navigation";
+import { Link } from "@/shared/navigation";
 import { BusyDateDialog, CustomStatusDialog, StatusMenuItems, useMyPresence } from "@/features/presence";
 import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
 import {
@@ -13,7 +14,6 @@ import { showLogoutFailed } from "./logoutFailed";
 import { endSessionHere } from "./sessionEnd";
 import type { Me } from "./useMe";
 import { ACCOUNT_TRIGGER_CLASS, AccountAvatar } from "./UserMenu";
-import { pageForReport } from "@/shared/lib/pageForReport";
 import { LogoutChoice } from "./LogoutChoice";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { confirmed } from "@/shared/lib/confirmIdentity";
@@ -27,7 +27,7 @@ import { hasPushHere } from "@/shared/lib/forgetPushDevice";
  * Loaded on first use (UserMenu.tsx, E43-S03b); `defaultOpen` opens it at once when that use was a click.
  */
 export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boolean }) {
-  const location = useLocation();
+  const helpWaiting = useHelpWaiting();
   const queryClient = useQueryClient();
   const name = me.displayName || me.login || "Me";
   const [editingStatus, setEditingStatus] = useState(false);
@@ -117,8 +117,10 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
         <DropdownMenuItem render={<Link to="/settings" />}>
           <SettingsIcon /> Settings
         </DropdownMenuItem>
-        <DropdownMenuItem render={<Link to={`/support/new?from=${encodeURIComponent(pageForReport(location.pathname, location.search))}`} />}>
+        {/* RQ-1 (#1464, HR-1): the hub, whose common questions answer most things before a request; a dot when one waits */}
+        <DropdownMenuItem render={<Link to="/support" />} aria-label={helpWaiting ? "Help & feedback, new answer" : undefined}>
           <LifeBuoyIcon /> Help & feedback
+          {helpWaiting && <span aria-hidden="true" className="ml-auto size-2 rounded-full bg-destructive" />}
         </DropdownMenuItem>
         {me.admin && (
           <DropdownMenuItem render={<Link to="/admin" />}>

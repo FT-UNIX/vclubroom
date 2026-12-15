@@ -1,4 +1,6 @@
 import { ArrowLeftIcon } from "lucide-react";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { BackLink } from "@/shared/ui/BackLink";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "@/shared/navigation";
@@ -104,6 +106,9 @@ export function TicketPage() {
   const sentLine = useRef<HTMLParagraphElement>(null);
   const shown = !!ticket;
   useEffect(() => { if (sent && shown) sentLine.current?.focus(); }, [sent, shown]);   // HR-3: focus goes to it
+  // RQ-6 (#1464): "{title} · Help & feedback · Clubroom", as the Next app's generateMetadata; a page that isn't
+  // there names itself (NotFoundState), so this one only falls back
+  usePageTitle(ticket ? ticket.title ?? requestRef(ticket.number) : null, PAGE_TITLES.support, { fallback: !ticket });
 
   // Q399-7: offline (the load waits) or any failure but 404 and 403 is a failed load, with Try again
   const gone = error instanceof ApiError && (error.status === 404 || error.status === 403);
@@ -144,18 +149,28 @@ export function TicketPage() {
                     actions={<TicketStatusBadge {...status} />} />
         {/* HR-10: the status line is the page's status region */}
         <p role="status" className={cn("text-sm", waiting ? "font-medium" : "text-muted-foreground")}>{status.line}</p>
+        {/* RQ-5 (#1464): on a phone the box isn't focused for you (the keyboard would hide the answer): a way to it,
+            outside the status region so the line it says stays the same */}
+        {waiting && ticket.canReply && (
+          <a href="#reply" className="hidden min-h-11 items-center text-sm text-link underline underline-offset-4 pointer-coarse:inline-flex"
+             onClick={(event) => { event.preventDefault(); const box = document.getElementById("reply"); box?.scrollIntoView({ block: "center" }); box?.focus(); }}>Answer</a>
+        )}
       </div>
       <div className="mt-6 max-w-3xl space-y-6">
-        <div className="space-y-3">
-          <p className="whitespace-pre-wrap rounded-lg border p-4 text-sm">{ticket.description}</p>
-          {ticket.pageUrl && <p className="text-sm text-muted-foreground">Page: <Link to={ticket.pageUrl} className="text-link underline underline-offset-4">{ticket.pageUrl}</Link></p>}
-        </div>
         <section aria-labelledby="conversation-heading" className="space-y-3">
           <h2 id="conversation-heading" className="text-lg font-semibold">Conversation</h2>
-          {ticket.messages?.length === 0 && <p className="text-sm text-muted-foreground">No answers yet. We'll let you know when we write.</p>}
           <ul className="space-y-3">
+            {/* RQ-7 (#1464): what I wrote is the conversation's first item, "You · sent …" */}
+            <li className="space-y-1 rounded-lg border p-3">
+              <p className="text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">You</span>{ticket.createdAt && ` · ${formatDateTime(ticket.createdAt)}`}
+              </p>
+              <p dir="auto" className="whitespace-pre-wrap text-sm wrap-anywhere">{ticket.description}</p>
+              {ticket.pageUrl && <p className="text-xs text-muted-foreground">Page: <Link to={ticket.pageUrl} className="text-link underline underline-offset-4">{ticket.pageUrl}</Link></p>}
+            </li>
             {ticket.messages?.map((m) => <MessageItem key={m.id} message={m} />)}
           </ul>
+          {ticket.messages?.length === 0 && <p className="text-sm text-muted-foreground">No answers yet. We'll let you know when we write.</p>}
           {isClosed(ticket.status) ? <Closed request={ticket} />
             : ticket.canReply && <ReplyForm label={waiting ? "Your answer" : "Your reply"} focus={waiting} pending={reply.isPending} send={send} />}
         </section>
