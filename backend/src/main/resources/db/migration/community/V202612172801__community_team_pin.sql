@@ -17,6 +17,7 @@ begin
 end
 $$;
 
+-- java-rollback-safe: it runs after Java's update and only deletes from team_pin (new here, unmapped by Java): no Java write can fail
 create trigger posts_end_team_pin after update of deleted_at, hidden_at on community.posts
     for each row when (new.deleted_at is not null or new.hidden_at is not null)
     execute function community.end_team_pin();
