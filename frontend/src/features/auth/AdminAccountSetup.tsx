@@ -126,7 +126,7 @@ export function AdminAccountSetup({ me }: { me: Me }) {
               <Button type="submit" className="max-[480px]:w-full" busy={save.isPending}>
                 {save.isPending ? "Saving…" : "Save and continue"}
               </Button>
-              <Button type="button" variant="link" className="h-auto px-0 text-muted-foreground" onClick={logOut}>Log out</Button>
+              <Button type="button" variant="link" className="h-auto px-0 pointer-coarse:px-0 text-muted-foreground" onClick={logOut}>Log out</Button>
             </div>
           </form>
         </CardContent>
