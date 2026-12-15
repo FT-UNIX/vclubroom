@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
-import { clearSessionEnded, markSessionEnded } from "@/shared/lib/sessionEnded";
+import { clearSessionEnded, markSessionEnded, noteFreshEndedByUpdate } from "@/shared/lib/sessionEnded";
 import { forgetKeptMe, keepMe, keptMe } from "@/shared/lib/sessionTabs";
 import type { components } from "@/shared/api/schema";
 
@@ -43,7 +43,10 @@ export function useMe() {
           // server answers 401 to goes to Log in, as before (#1136)
           const state = client.getQueryState<Me | null>(["me"]);
           const known = state?.dataUpdatedAt ? state.data : undefined;
-          if (known) { markSessionEnded(); return known; }
+          // SWW-2, SWW-3 (#1611): the 1.5.0 cut ended it: the banner and Log in say so, for an open tab or a fresh visit
+          const byUpdate = error.code === "SESSION_ENDED_BY_UPDATE";
+          if (known) { markSessionEnded(byUpdate ? "update" : null); return known; }
+          if (byUpdate) noteFreshEndedByUpdate();
           return null;
         }
         throw error;
