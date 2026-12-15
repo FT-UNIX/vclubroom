@@ -330,8 +330,10 @@ impl Type {
     pub const fn push_default(self) -> bool {
         matches!(
             self,
-            // NT-7 (#1125): reports are grouped per thing and round, so their push turns on with the grouping
+            // NT-7 (#1125): reports are grouped per thing and round, so their push turns on with the grouping; #1743:
+            // so does the 2 h escalation to admins (one per round), held back by Busy like any other
             Self::ReportReceived
+                | Self::ReportWaiting
                 | Self::NewDirectMessage
                 | Self::DirectMessageMention
                 | Self::GroupInvited
@@ -420,7 +422,7 @@ mod tests {
         assert_eq!(Type::ReportDismissed.group(), Group::Moderation);
         assert_eq!(Type::ReportWaiting.group(), Group::Admin);
         assert!(Type::ReportWaiting.shown_to(true, false) && !Type::ReportWaiting.shown_to(false, true));
-        assert!(!Type::ReportWaiting.locked() && !Type::ReportWaiting.push_default());
+        assert!(!Type::ReportWaiting.locked() && Type::ReportWaiting.push_default()); // #1743
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
         assert_eq!(Type::AdminRightsChanged.name(), "ADMIN_RIGHTS_CHANGED");
         assert!(Type::AdminRightsChanged.shown_to(true, false) && !Type::AdminRightsChanged.shown_to(false, true));
@@ -460,7 +462,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (31, 9)); // NT-7 grouped reports, #1096 replies, #1080 restores, #1165 sign-in paused, #1399 access
+        assert_eq!((on, never.len()), (32, 9)); // NT-7 grouped reports, #1743 their escalation, #1096 replies, #1080 restores, #1165 sign-in paused, #1399 access
         // removed, R9A-10/11 admin changes and #1070 role changes push; #1142 club removal, #1363 42 app, #1070 a disabled
         // account, #1338 two address notices, #1486 an invite link turned off: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
