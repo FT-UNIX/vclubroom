@@ -35,8 +35,9 @@ export function CommunityTab() {
   const chat = useInChatLayout();                                 // E58-S01: a topic's room fills the height left
   const navigate = useNavigate();
   return (
-    <div className={cn("max-w-2xl", chat ? cn(FILL, "w-full max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
-      {!chat && <PeopleMovedHint />}
+    // NS-1 (#1728): data-chat-* let theme.css lay a room out like this before React knows it's one
+    <div data-chat-fill="room" className={cn("max-w-2xl", chat ? cn(FILL, "w-full max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
+      {!chat && <div data-chat-hide="" className="contents"><PeopleMovedHint /></div>}
       <PostsAndChat onPeople={() => navigate("/people")} />
     </div>
   );

@@ -566,6 +566,19 @@ html[data-short] [data-app-frame]:has([data-chat-frame]) {
 [data-app-frame]:has([data-chat-frame]) [data-chat-fill="gap"] > * {
   margin-block: 0;
 }
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill="room"] {
+  width: 100%;
+}
+/* Community's title gives a room its height on phones and short screens (screen readers keep it) */
+@media (max-width: 39.99rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-chat-sr] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0; }
+}
+@media (max-height: 32.5rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-chat-sr] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0; }
+}
+html[data-short] [data-app-frame]:has([data-chat-frame]) [data-chat-sr] {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0;
+}
 [data-app-frame]:has([data-chat-frame]) [data-chat-grid] {
   flex: 1 1 0%;
   grid-template-rows: minmax(0, 1fr);
