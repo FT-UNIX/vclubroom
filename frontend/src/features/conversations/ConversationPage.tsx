@@ -2,6 +2,10 @@ import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
 import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { isolate, personName } from "@/shared/lib/bidi";
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useBlock, useBlockedIds } from "@/features/profiles";
+import { toastError } from "@/shared/ui/toastError";
+import { conversationKeys } from "./keys";
 import { forgetOpened, wasOpened } from "./openedHere";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -53,6 +57,7 @@ export function ConversationPage() {
   // FV-3 (#1741): the composer takes focus only when the person opened this conversation from here
   const openedHere = useMemo(() => wasOpened(id), [id]);
   useEffect(() => { forgetOpened(id); }, [id]);
+  const blocked = useBlockedIds();
 
   // Where I had stopped, captured once per conversation before anything marks it read.
   useEffect(() => {
@@ -82,6 +87,8 @@ export function ConversationPage() {
     <Link to="/messages" aria-label="All messages" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ml-2 shrink-0 lg:hidden")}><ArrowLeftIcon /></Link>
   );
   const group = conversation.kind === "GROUP";
+  // DP-1 (#1739): a 1:1 with someone I blocked says so, with Unblock; archived or left ones keep the general note
+  const blockedPerson = !group && !conversation.canWrite ? others.find((p) => blocked.has(p.id ?? "")) : undefined;
   // one h1 per screen (design review): beside the list, "Messages" is the h1 and this an h2; on its own, this is the h1
   const level = besideList ? 2 : 1;
   const Heading = level === 1 ? "h1" : "h2";
@@ -158,7 +165,9 @@ export function ConversationPage() {
                     // errors: the thread shows "Not sent" with Retry
                     return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id }).then((sent) => { setSentHere(true); return sent; });
                   },
-                } : { note: "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
+                } : { note: blockedPerson
+                  ? <BlockedNote person={blockedPerson} conversationId={id} />
+                  : "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
                 typing={{ names: typing.names }}
                 // F345-12: only above a composer someone can write in (never blocked, archived or read-only)
                 aboveComposer={conversation.canWrite ? <>{busyLine}{offer}</> : undefined}
@@ -172,6 +181,24 @@ export function ConversationPage() {
                 loading={messages.isPending}
                 focusComposer={openedHere && !!conversation.canWrite}
                 empty="No messages yet. Say hi." />
+  );
+}
+
+/** DP-1 (#1739): why I can't write to someone I blocked, and the way back. Unblocking reopens the conversation. */
+function BlockedNote({ person, conversationId }: { person: NonNullable<Conversation["people"]>[number]; conversationId: string }) {
+  const unblock = useBlock();
+  const queryClient = useQueryClient();
+  return (
+    <>
+      You blocked {isolate(personName(person))}. They can't message you or add you to groups.{" "}
+      <Button variant="outline" size="sm" className="ml-1 align-baseline" busy={unblock.isPending}
+              onClick={() => unblock.mutate({ userId: person.id ?? "", block: false }, {
+                onSuccess: () => queryClient.invalidateQueries({ queryKey: conversationKeys.one(conversationId) }),
+                onError: (error) => toastError(error, "unblock them"),
+              })}>
+        Unblock
+      </Button>
+    </>
   );
 }
 

@@ -342,11 +342,11 @@ export function ChatThread<M extends ThreadMessage>({
         <div className="py-8 text-center text-sm text-muted-foreground">{empty}</div>
       ) : (
         <ChatMessages placed={placed} keyOf={keyOf}>
-          {({ item: row, first }) => {
+          {({ item: row, first, last }) => {
             if (row.kind === "pending") {
               const { item } = row;
               return (
-                <MessageRow author={me} createdAt={item.createdAt} first={first} mine above={item.payload.replyTo && quote({ replyTo: item.payload.replyTo })}
+                <MessageRow author={me} createdAt={item.createdAt} first={first} last={last} mine above={item.payload.replyTo && quote({ replyTo: item.payload.replyTo })}
                             status={item.error === undefined ? { sending: true }
                               : { error: item.error, onRetry: writing ? () => outbox.retry(item.nonce) : undefined, onDiscard: () => outbox.discard(item.nonce) }}>
                   {item.payload.body && <p dir="auto" className="break-words whitespace-pre-wrap"><MessageText body={item.payload.body} mentions={writing?.people} myId={me?.id} /></p>}
@@ -361,7 +361,7 @@ export function ChatThread<M extends ThreadMessage>({
             if (platform) return platform;
             const mine = isMine(message);
             return (
-              <ThreadItem message={message} first={first} mine={mine} author={nameOf(message)} myId={me?.id} above={quote(message)}
+              <ThreadItem message={message} first={first} last={last} mine={mine} author={nameOf(message)} myId={me?.id} above={quote(message)}
                           canEdit={!!edit?.can(message)} save={edit ? (body) => edit.save(message, body) : undefined}
                           react={react && ((emoji, add) => react(message, emoji, add))}
                           onReply={writing?.replies ? () => {
@@ -418,8 +418,8 @@ function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMes
   return <button type="button" onClick={jump} className={`${look} hover:bg-muted`}>{text}</button>;
 }
 
-function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, react, onReply, onDelete, deleteLabel, onReport }: {
-  message: ThreadMessage; first: boolean; mine: boolean; author: string; myId?: string; above?: ReactNode;
+function ThreadItem({ message, first, last, mine, author, myId, above, canEdit, save, react, onReply, onDelete, deleteLabel, onReport }: {
+  message: ThreadMessage; first: boolean; last: boolean; mine: boolean; author: string; myId?: string; above?: ReactNode;
   canEdit: boolean; save?: (body: string) => Promise<unknown>;
   react?: (emoji: string, add: boolean) => Promise<unknown>;
   onReply?: () => void; onDelete?: () => void; deleteLabel: string; onReport?: () => void;
@@ -464,7 +464,7 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
 
   return (
     <BlockedContent authorId={message.author?.id} blocked={message.fromBlocked} kind="message" listItem>
-      <MessageRow id={`message-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine} above={above}
+      <MessageRow id={`message-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} last={last} mine={mine} above={above}
                   actions={draft === null ? {
                     label: `Message from ${mine ? "you" : author}`, author,   // rtl-ok: the row's accessible label
                     react: toggle && { mine: message.myReactions, onToggle: toggle },

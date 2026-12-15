@@ -293,4 +293,25 @@ describe("races (WA-7, #1168)", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();               // the failed one can still go
   });
+
+  it("shows a phone the time of each group's last message, and of any message tapped (HV-1, #1389)", () => {
+    const coarse = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query === "(pointer: coarse)", media: query, addEventListener() {}, removeEventListener() {} })) as never;
+    try {
+      render(<Thread messages={[
+        { id: 1, author: carol, body: "one", createdAt: at(1) }, { id: 2, author: carol, body: "two", createdAt: at(2) },
+        { id: 3, author: carol, body: "three", createdAt: at(3) },
+      ]} />);
+      const times = [...document.querySelectorAll<HTMLElement>("[data-time]")];        // the compact rows' gutters
+      expect(times).toHaveLength(2);
+      expect(times[0]!.className).not.toContain("pointer-coarse:opacity-100");           // the middle one: on tap only
+      expect(times[1]!.className).toContain("pointer-coarse:opacity-100");               // the group's last
+      fireEvent.click(screen.getByText("two"));
+      expect(times[0]!.className).toMatch(/(^| )opacity-100( |$)/);
+      fireEvent.click(screen.getByText("two"));
+      expect(times[0]!.className).not.toMatch(/(^| )opacity-100( |$)/);
+    } finally {
+      window.matchMedia = coarse;
+    }
+  });
 });

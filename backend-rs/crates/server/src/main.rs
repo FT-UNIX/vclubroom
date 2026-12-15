@@ -163,9 +163,6 @@ async fn run(roles: Roles) -> Result<(), String> {
     let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
     let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
     support::configure(var); // #1546: the key "Can't log in" hashes addresses with
-    // Pushes wait longer for Redis than a request's rate limit may.
-    let realtime_redis = platform::kv::connect_lazy(&redis_config, Duration::from_secs(3))
-        .map_err(|e| format!("bad Redis settings: {e}"))?;
     let redis = platform::kv::connect_lazy(&redis_config, Duration::from_millis(500))
         .map_err(|e| format!("bad Redis settings: {e}"))?;
     let state = AppState {
@@ -195,6 +192,8 @@ async fn run(roles: Roles) -> Result<(), String> {
         .map_err(|e| format!("couldn't listen on port {port}: {e}"))?;
     tracing::info!(port, version = %state.version, %roles, "backend-rs listening");
     let pool = state.pool.clone();
+    // #1610 (U-321): every role says when its release line first started; the first to get there wins
+    tokio::spawn(ops::release::record_first_start(pool.clone(), state.version.clone()));
     let (stop, stopping) = tokio::sync::watch::channel(false);
     let stopped = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
         let _ = rx.wait_for(|s| *s).await;
@@ -211,40 +210,8 @@ async fn run(roles: Roles) -> Result<(), String> {
         spawn_media(&mut tasks, &pool, objects, &outbox, signals, &stopping)?;
     }
     spawn_senders(&mut tasks, &roles, &pool, var, &stopping);
-    // The worker role's tasks. Each is safe on several instances at once.
     if roles.has(Role::Worker) {
-        let handlers = server::events::Handlers {
-            pool: pool.clone(),
-            redis: realtime_redis,
-            channel: platform::realtime::channel_from_vars(var),
-            files: state.public_files.clone(),
-            max_attempts: outbox.max_attempts,
-        };
-        tasks.spawn(platform::outbox::consume(
-            pool.clone(),
-            platform::outbox::Target::Rust,
-            outbox.clone(),
-            move |delivery| {
-                let handlers = handlers.clone();
-                async move { handlers.dispatch(delivery).await }
-            },
-            stopped(stopping.clone()),
-        ));
-        tasks.spawn(platform::outbox::clean_up_periodically(pool.clone(), outbox, stopped(stopping.clone())));
-        tasks.spawn(social::status::end_expired_busy_periodically(pool.clone(), stopped(stopping.clone())));
-        tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
-        tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
-        tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
-        tasks.spawn(clubs::ownership::expire_periodically(pool.clone(), stopped(stopping.clone()))); // #596 D (R-11)
-        // #598 F2: the support sync, on the network the worker shares with the tracker only
-        let tracker = support::tracker::Tracker::from_vars(var)?;
-        let sync = support::sync::Sync::new(tracker, &platform::state::public_url(var));
-        tasks.spawn(support::sync::sync_periodically(pool.clone(), sync, stopped(stopping.clone())));
-        tasks.spawn(admin::audit_log::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #598 F1
-        tasks.spawn(social::activity::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #1634
-        tracing::info!(
-            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune, the support sync"
-        );
+        spawn_worker(&mut tasks, &pool, &redis_config, &state.public_files, var, outbox, &stopping)?;
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
     axum::serve(listener, router(state, &roles).into_make_service_with_connect_info::<std::net::SocketAddr>())
@@ -257,6 +224,58 @@ async fn run(roles: Roles) -> Result<(), String> {
     let _ = tokio::time::timeout(Duration::from_secs(10), tasks.join_all()).await;
     pool.close().await;
     tracing::info!("stopped");
+    Ok(())
+}
+
+/// The worker role's tasks. Each is safe on several instances at once.
+fn spawn_worker(
+    tasks: &mut tokio::task::JoinSet<()>,
+    pool: &platform::db::PgPool,
+    redis_config: &platform::kv::RedisConfig,
+    files: &platform::storage::PublicFiles,
+    var: impl Fn(&str) -> Option<String>,
+    outbox: platform::outbox::OutboxConfig,
+    stopping: &tokio::sync::watch::Receiver<bool>,
+) -> Result<(), String> {
+    let stopped = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
+        let _ = rx.wait_for(|s| *s).await;
+    };
+    // Pushes wait longer for Redis than a request's rate limit may.
+    let realtime_redis = platform::kv::connect_lazy(redis_config, Duration::from_secs(3))
+        .map_err(|e| format!("bad Redis settings: {e}"))?;
+    let handlers = server::events::Handlers {
+        pool: pool.clone(),
+        redis: realtime_redis,
+        channel: platform::realtime::channel_from_vars(&var),
+        files: files.clone(),
+        max_attempts: outbox.max_attempts,
+    };
+    tasks.spawn(platform::outbox::consume(
+        pool.clone(),
+        platform::outbox::Target::Rust,
+        outbox.clone(),
+        move |delivery| {
+            let handlers = handlers.clone();
+            async move { handlers.dispatch(delivery).await }
+        },
+        stopped(stopping.clone()),
+    ));
+    tasks.spawn(platform::outbox::clean_up_periodically(pool.clone(), outbox, stopped(stopping.clone())));
+    tasks.spawn(social::status::end_expired_busy_periodically(pool.clone(), stopped(stopping.clone())));
+    tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
+    tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
+    tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
+    tasks.spawn(clubs::ownership::expire_periodically(pool.clone(), stopped(stopping.clone()))); // #596 D (R-11)
+    // #598 F2: the support sync, on the network the worker shares with the tracker only
+    let tracker = support::tracker::Tracker::from_vars(&var)?;
+    let sync = support::sync::Sync::new(tracker, &platform::state::public_url(&var));
+    tasks.spawn(support::sync::sync_periodically(pool.clone(), sync, stopped(stopping.clone())));
+    tasks.spawn(admin::audit_log::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #598 F1
+    tasks.spawn(social::activity::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #1634
+    tasks.spawn(moderation::reports::escalation::escalate_periodically(pool.clone(), stopped(stopping.clone()))); // #1125
+    tracing::info!(
+        "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune, the support sync, reports' escalation"
+    );
     Ok(())
 }
 

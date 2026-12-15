@@ -16,6 +16,7 @@ pub mod inbox;
 pub mod preferences;
 pub mod push;
 pub mod removal;
+pub mod settle;
 pub mod titles;
 pub mod types;
 pub mod webpush;
@@ -35,7 +36,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub use dispatch::{Draft, Request, request};
+pub use dispatch::{Draft, Request, request, request_rewrite};
 pub use types::{Group, Type};
 
 /// This area's routes for the `api` role: the notifications area for tokens (Java's `ApiScopes`).

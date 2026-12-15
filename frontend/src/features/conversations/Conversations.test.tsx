@@ -379,6 +379,27 @@ describe("ConversationPage (E27-S02)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText(/You can't send messages here any more/)).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unblock" })).toBeNull();          // not blocked: the general note
+  });
+
+  it("says I blocked them, with Unblock, when that's why I can't write (DP-1, #1739)", async () => {
+    backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false },
+      "/api/me/blocks": [{ person: bob, blockedAt: "2026-12-01T08:00:00Z" }] });
+    let unblocked!: () => void;
+    vi.mocked(api.DELETE).mockReturnValue(new Promise((resolve) => { unblocked = () => resolve({ data: undefined } as never); }) as never);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText(/You blocked Bob\. They can't message you or add you to groups\./)).toBeTruthy();
+    expect(screen.queryByText(/You can't send messages here any more/)).toBeNull();
+    const unblock = screen.getByRole("button", { name: "Unblock" });
+    fireEvent.click(unblock);
+    await waitFor(() => expect(unblock.getAttribute("aria-busy")).toBe("true"));       // busy, and it keeps focus
+    expect(api.DELETE).toHaveBeenCalledWith("/api/me/blocks/{userId}", { params: { path: { userId: "u-bob" } } });
+    const asked = vi.mocked(api.GET).mock.calls.length;
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/blocks" ? []
+      : path === "/api/conversations/{conversationId}" ? conversation : (answers as Record<string, unknown>)[path] })) as never);
+    unblocked();
+    await waitFor(() => expect(vi.mocked(api.GET).mock.calls.length).toBeGreaterThan(asked));   // the conversation is asked again
+    expect(await screen.findByRole("textbox", { name: "Write a message" })).toBeTruthy();       // and can be written to
   });
 });
 
