@@ -292,6 +292,9 @@ done
 
 - One folder per module (`db/migration/<module>/`), version = timestamp `V<yyyyMMddHHmm>__<description>.sql` (no collisions between three people).
 - **Never edit a migration that is already merged.** Add a new one. Wipe your local DB if needed: `docker compose … down -v`.
+- **Expand, then contract** (#1604): a release's migrations only add (tables, nullable columns, wider constraints), because a failed deploy or a rollback runs the previous release on the newer schema. Dropping, renaming or changing a column's type comes in a later release, once no deployed version uses the old shape, and that migration says so in a `-- contract: #<issue>` line; CI refuses one without it.
+- **A migration that can't run in a transaction** (`CREATE INDEX CONCURRENTLY`, …) goes alone in its release: if it fails halfway, nothing else is waiting behind it.
+- **Who runs them:** in production the `migrate` image (`deploy/migrate`, Flyway with these files and `deploy/flyway.toml`) migrates before the backends start, and Java only validates (`APP_SCHEMA_MIGRATE=false`). Tests and development still migrate in Java. Change `deploy/flyway.toml` and `spring.flyway` in `application.yml` together: a test checks they agree.
 
 ### 6.5 Module ownership and boundaries
 
@@ -327,7 +330,7 @@ Work is planned in **release milestones** in Forgejo (`v1.1.0`, `v1.2.0`, …): 
 
 The demo server keeps its own clone and deploys with `deploy/deploy.sh`, as described in [09-deployment §11.2](https://github.com/FT-UNIX/vclubroom-docs/blob/main/docs/09-deployment.md) in the docs repository.
 
-- **A release:** push its tag (`git tag v1.2.0 && git push origin v1.2.0`). The *Release images* workflow builds the backend and proxy images for that tag and pushes them to GitHub's container registry (`ghcr.io/ft-unix/vclubroom-backend:v1.2.0`, `…-proxy:v1.2.0`). A version's images are built once: to change a release, tag a new version.
-- **On the server:** `deploy/deploy.sh v1.2.0` backs up the data, pulls that version's images, and waits for the backends to report healthy; if they don't, it puts the previous version back by itself. `deploy/deploy.sh rollback` returns to the previous version, and `deploy/deploy.sh status` shows what's live and the last deploys. A new major version needs `--major`, after its review.
+- **A release:** push its tag (`git tag v1.2.0 && git push origin v1.2.0`). The *Release images* workflow builds the backend, proxy and migrate images for that tag and pushes them to GitHub's container registry (`ghcr.io/ft-unix/vclubroom-backend:v1.2.0`, `…-proxy:v1.2.0`). A version's images are built once: to change a release, tag a new version.
+- **On the server:** `deploy/deploy.sh v1.2.0` backs up the data, pulls that version's images, migrates the database (#1604), and waits for the backends to report healthy; if they don't, it puts the previous version back by itself. `deploy/deploy.sh rollback` returns to the previous version, and `deploy/deploy.sh status` shows what's live and the last deploys. A new major version needs `--major`, after its review.
 - **Going back must stay possible:** a release only adds to the database (new tables, new nullable columns). Removing or renaming waits for a later release, once no deployed version uses the old shape. Flyway never undoes a migration, so the previous version has to run on the newer schema.
 - **Without a release:** `deploy/deploy.sh` alone still builds and deploys the latest `main` on the server. Merge to `main` first, then run it there.

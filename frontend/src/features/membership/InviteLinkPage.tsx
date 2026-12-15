@@ -1,4 +1,5 @@
 import { CopyIcon, LinkIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { rememberReturnTo, useMe } from "@/features/auth";
@@ -15,7 +16,6 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useInviteLinkPreview, useJoinThroughInviteLink, usePublicInvite } from "./api";
 import { joinedLine } from "./JoinButton";
 import { copyText } from "@/shared/lib/copyText";
-import { isolate } from "@/shared/lib/bidi";
 
 /** A link's states that no longer let anyone in, and the join errors that mean the same (G-2). */
 const DEAD = ["EXPIRED", "USED_UP", "REVOKED"];
@@ -73,7 +73,7 @@ function MemberInvite({ token }: { token: string }) {
   const join = useJoinThroughInviteLink(token);
   const navigate = useNavigate();
   const [diedMeanwhile, setDiedMeanwhile] = useState(false);     // G-2: the link stopped working while the page was open
-  const [joinFailed, setJoinFailed] = useState(false);
+  const [joinFailed, setJoinFailed] = useState<string | false>(false);
   const state = invite?.state ?? "ACTIVE";
   // G-1: a member is told they're in whatever the link's state, so an old pinned link never reads as "dead" to them
   const dead = diedMeanwhile || (!invite?.alreadyMember && DEAD.includes(state)) || !invite?.clubName;
@@ -125,11 +125,12 @@ function MemberInvite({ token }: { token: string }) {
                   const code = e instanceof ApiError ? e.code ?? "" : "";
                   if (DEAD_CODES.includes(code)) setDiedMeanwhile(true);
                   else if (code === "ALREADY_MEMBER") navigate(clubPage, { replace: true });
-                  else setJoinFailed(true);
+                  // AM-8 (#1142): an invite link doesn't let someone blocked from the club back in
+                  else setJoinFailed(code === "CLUB_BLOCKED" ? `You can't join ${isolate(club.name ?? "this club")}.` : "Couldn't join. Try again.");
                 },
               });
             }}>{join.isPending || join.isSuccess ? "Joining…" : `Join ${isolate(club.name)}`}</Button>
-            {joinFailed && <p role="alert" className="text-destructive-ink">Couldn't join. Try again.</p>}
+            {joinFailed && <p role="alert" className="text-destructive-ink">{joinFailed}</p>}
           </>
         )}
     </InviteCard>

@@ -79,6 +79,7 @@ export function useMemberSummary(clubId: string) {
     queryKey: membershipKeys.summary(clubId),
     queryFn: async () =>
       (await api.GET("/api/clubs/{clubId}/member-summary", { params: { path: { clubId } } })).data as MemberSummary,
+    enabled: !!clubId,
   });
 }
 
@@ -104,16 +105,17 @@ export function useJoinRequests(clubId: string, enabled = true) {
 }
 
 /** Who is in the club (members only), owners first, 50 per page; query searches names and logins. */
-export function useMembers(clubId: string, query: string) {
+export function useMembers(clubId: string, query: string, roleId?: string) {
   const q = query.trim();
   return useInfiniteQuery({
-    queryKey: membershipKeys.members(clubId, q),
+    queryKey: [...membershipKeys.members(clubId, q), roleId ?? ""],
     queryFn: async ({ pageParam }) => (await api.GET("/api/clubs/{clubId}/members", {
-      params: { path: { clubId }, query: { query: q || undefined, page: pageParam, size: 50 } },
+      params: { path: { clubId }, query: { query: q || undefined, roleId: roleId || undefined, page: pageParam, size: 50 } },
     })).data!,
     initialPageParam: 0,
     getNextPageParam: (last) => ((last.page ?? 0) + 1) * (last.size ?? 50) < (last.totalElements ?? 0) ? (last.page ?? 0) + 1 : undefined,
     placeholderData: keepPreviousData,
+    enabled: !!clubId,
   });
 }
 
