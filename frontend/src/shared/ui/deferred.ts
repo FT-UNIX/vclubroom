@@ -1,4 +1,5 @@
 import { use } from "react";
+import { clearPress } from "./lightTrigger";
 
 /**
  * A module loaded on first use, read synchronously once it's there (E43-S15). `use()` suspends only until the first
@@ -15,6 +16,7 @@ export function deferredModule<T>(initialLoad: () => Promise<T>) {
         // #1693: marked as React's use() reads a settled promise, so once loaded it returns at once, never suspending
         promise.status = "fulfilled";
         promise.value = loaded;
+        clearPress();
         return loaded;
       }, (error: unknown) => {
         // a failed chunk stays failed until someone asks again (forget): React re-renders a part that threw, and a

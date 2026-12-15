@@ -31,6 +31,26 @@ describe("why a load failed (#1699, SG-1)", () => {
     expect(await whyLoadFailed(looksStale())).toBe("other");
   });
 
+  it("asks the server once for failures around the same moment, and a check that times out is an ordinary failure", async () => {
+    const ask = server("1.5.1");
+    setVersionCheckForTests({ build: "1.5.0", ask });
+    expect(await Promise.all([whyLoadFailed(looksStale()), whyLoadFailed(looksStale()), whyLoadFailed(looksStale())]))
+      .toEqual(["stale", "stale", "stale"]);
+    expect(await whyLoadFailed(looksStale())).toBe("stale");
+    expect(ask).toHaveBeenCalledTimes(1);                                // in flight, then the answer, for 10 s
+    setVersionCheckForTests({ build: "1.5.0", ask: vi.fn(async () => { throw new DOMException("timed out", "TimeoutError"); }) });
+    expect(await whyLoadFailed(looksStale())).toBe("other");
+  });
+
+  it("the error page shows the failed-load words while it asks, never a blank page, then the update if it changed", async () => {
+    let answer!: (response: Response) => void;
+    setVersionCheckForTests({ build: "1.5.0", ask: () => new Promise<Response>((resolve) => { answer = resolve; }) });
+    render(<TestRouter><ErrorView error={looksStale()} onRetry={vi.fn()} /></TestRouter>);
+    expect(screen.getByText("Couldn't load this page")).toBeTruthy();
+    await act(async () => { answer(new Response("{}", { status: 401, headers: { "X-Clubroom-Version": "1.6.0" } })); });
+    expect(await screen.findByText("Clubroom was updated.")).toBeTruthy();
+  });
+
   it("an on-demand part's failure: a toast for the same version, the update bar for a new one", async () => {
     // the real sonner (deferredBoundary holds it, see deferredFailure.test)
     const { toast } = await vi.importActual<typeof import("sonner")>("sonner");

@@ -119,12 +119,23 @@ export type LoadFailureKind = "offline" | "stale" | "other";
 let versionCheck = {
   build: BUILD_VERSION,
   // any API answer carries X-Clubroom-Version, a 401 too; /api/me is the lightest every tab already makes
-  ask: () => fetch("/api/me", { credentials: "same-origin", cache: "no-store" }),
+  ask: () => fetch("/api/me", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(3000) }),
 };
 
 /** For tests: this build's version and how the server's is asked for. */
 export function setVersionCheckForTests(next: Partial<typeof versionCheck>) {
   versionCheck = { ...versionCheck, ...next };
+  asked = undefined;
+}
+
+/** The server's version, asked once for every failure around the same moment: the answer is reused for 10 s. */
+let asked: { promise: Promise<string | null>; at: number } | undefined;
+function serverVersion(): Promise<string | null> {
+  if (asked && Date.now() - asked.at < 10_000) return asked.promise;
+  const promise = versionCheck.ask().then((response) => response.headers.get("X-Clubroom-Version"));
+  asked = { promise, at: Date.now() };
+  promise.catch(() => { if (asked?.promise === promise) asked = undefined; });   // a failed check is asked again
+  return promise;
 }
 
 const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -141,7 +152,7 @@ export async function whyLoadFailed(error: unknown): Promise<LoadFailureKind> {
   const mine = parse(versionCheck.build);
   if (!mine) return "stale";
   try {
-    const server = parse((await versionCheck.ask()).headers.get("X-Clubroom-Version"));
+    const server = parse(await serverVersion());                   // 3 s at most: a timeout reads as an ordinary failure
     return server && server.join(".") !== mine.join(".") ? "stale" : "other";
   } catch {
     return offline() ? "offline" : "other";

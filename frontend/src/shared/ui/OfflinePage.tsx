@@ -3,8 +3,9 @@ import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Button } from "./button";
 import { EmptyState } from "./EmptyState";
 
-/** PT-9: how long after the connection comes back the page tries again by itself. */
-export const BACK_ONLINE_RETRY_MS = 1000;
+import { BACK_ONLINE_RETRY_MS } from "@/shared/lib/loadFailure";
+
+export { BACK_ONLINE_RETRY_MS };
 
 /**
  * PT-9 (#1699), case 1: a page that couldn't load because the browser is offline. Said politely (a status, not an

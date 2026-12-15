@@ -1,5 +1,5 @@
 import { type ComponentProps, type ComponentType, useEffect, useState } from "react";
-import { isStaleCodeError, noteStaleCode } from "@/shared/lib/appUpdate";
+import { noteStaleCode, whyLoadFailed } from "@/shared/lib/appUpdate";
 import { reloadForUpdate } from "@/shared/lib/useAppUpdate";
 import { Button } from "@/shared/ui/button";
 import { Loading } from "@/shared/ui/Loading";
@@ -33,9 +33,12 @@ export function Comments(props: Props) {
     if (Loaded) return;
     let live = true;
     load().then((comments) => { if (live) setLoaded(() => comments); }, (error: unknown) => {
-      if (!live) return;
-      if (isStaleCodeError(error)) { noteStaleCode(); setFailed("stale"); }
-      else setFailed(typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : "other");
+      // P1699-3: the update only when the server's version really changed (whyLoadFailed)
+      void whyLoadFailed(error).then((why) => {
+        if (!live) return;
+        if (why === "stale") noteStaleCode();
+        setFailed(why);
+      });
     });
     return () => { live = false; };
   }, [Loaded, attempt]);

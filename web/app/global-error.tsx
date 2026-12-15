@@ -3,13 +3,13 @@ import "@/app/theme.css";
 import { useEffect, useState } from "react";
 import { type LoadFailureKind, whyLoadFailed } from "@/shared/lib/appUpdate";
 import { reloadSoon } from "@/shared/lib/reloadSoon";
-import { isLoadFailure } from "@/shared/ui/deferredBoundary";
-import { BACK_ONLINE_RETRY_MS } from "@/shared/ui/OfflinePage";
+// the tiny module, not deferredBoundary or OfflinePage: no toasts or components in the root bundle
+import { BACK_ONLINE_RETRY_MS, isLoadFailure } from "@/shared/lib/loadFailure";
 
 type Kind = LoadFailureKind | "crash";
 
 /** W-2 (#1699, PT-9): the root layout's failure, told apart as the shell's error page tells it apart. */
-function useKind(error: Error): Kind | null {
+function useKind(error: Error): Kind {
   const offlineNow = typeof navigator !== "undefined" && navigator.onLine === false;
   const load = isLoadFailure(error);
   const [why, setWhy] = useState<LoadFailureKind | null>(null);
@@ -21,7 +21,7 @@ function useKind(error: Error): Kind | null {
   }, [error, offlineNow, load]);
   if (offlineNow) return "offline";
   if (!load) return "crash";
-  return why;
+  return why ?? "other";                                           // while the version is asked: never a blank page
 }
 
 const WORDS: Record<Kind, { title: string; line: string; tab: string }> = {
@@ -46,26 +46,24 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
     window.addEventListener("online", back, { once: true });
     return () => { window.removeEventListener("online", back); clearTimeout(timer); };
   }, [kind]);
-  const words = kind ? WORDS[kind] : null;
+  const words = WORDS[kind];
   return (
     <html lang="en">
-      <head><title>{words ? `${words.tab} · Clubroom` : "Clubroom"}</title></head>
+      <head><title>{`${words.tab} · Clubroom`}</title></head>
       <body className="flex min-h-svh items-center justify-center bg-background p-6 text-foreground">
-        {words && (
-          <main role={kind === "offline" ? "status" : undefined} className="flex max-w-md flex-col items-center gap-3 text-center">
-            <img src={kind === "offline" ? "/duck/nap.svg" : "/logo.svg"} alt="" className="size-12 [image-rendering:pixelated]" />
-            <h1 className="font-display text-[1.75rem] leading-none">{words.title}</h1>
-            <p className="text-sm text-muted-foreground">{words.line}</p>
-            <p className="flex gap-2">
-              {/* FUB-3: Reload keeps unsent chat messages as drafts first (reloadSoon), like the bar's */}
-              {kind === "stale"
-                ? <button type="button" onClick={reloadSoon} className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground">Reload</button>
-                : <a href="" className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground">Try again</a>}
-              {kind === "crash" && <a href="/status" className="rounded-md border px-3 py-2 text-sm">Status</a>}
-            </p>
-            {kind === "crash" && error.digest && <p className="text-xs text-muted-foreground">Error ID <span className="font-mono select-all">{error.digest}</span></p>}
-          </main>
-        )}
+        <main role={kind === "offline" ? "status" : undefined} className="flex max-w-md flex-col items-center gap-3 text-center">
+          <img src={kind === "offline" ? "/duck/nap.svg" : "/logo.svg"} alt="" className="size-12 [image-rendering:pixelated]" />
+          <h1 className="font-display text-[1.75rem] leading-none">{words.title}</h1>
+          <p className="text-sm text-muted-foreground">{words.line}</p>
+          <p className="flex gap-2">
+            {/* FUB-3: Reload keeps unsent chat messages as drafts first (reloadSoon), like the bar's */}
+            {kind === "stale"
+              ? <button type="button" onClick={reloadSoon} className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground">Reload</button>
+              : <a href="" className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground">Try again</a>}
+            {kind === "crash" && <a href="/status" className="rounded-md border px-3 py-2 text-sm">Status</a>}
+          </p>
+          {kind === "crash" && error.digest && <p className="text-xs text-muted-foreground">Error ID <span className="font-mono select-all">{error.digest}</span></p>}
+        </main>
       </body>
     </html>
   );

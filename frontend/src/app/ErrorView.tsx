@@ -20,7 +20,6 @@ import { OfflinePage } from "@/shared/ui/OfflinePage";
 export function ErrorView({ errorId, onRetry, error }: { errorId?: string; onRetry: () => void; error?: unknown }) {
   const why = usePageFailureKind(error);
   if (why === "offline") return <OfflinePage onRetry={onRetry} />;
-  if (why === null) return null;                                   // a moment while the server's version is asked
   // UP-1 (EF-4): the page's code file is gone after a deploy, so trying again can't work; reloading gets the new one
   if (why === "stale") {
     return (
@@ -73,9 +72,10 @@ function ErrorId({ id }: { id: string }) {
 
 /**
  * #1699: why the page failed. Offline and a crash (anything but a failed load) are known at once; a failed load waits
- * for the server's version (whyLoadFailed) to tell a deploy from the network.
+ * for the server's version (whyLoadFailed, 3 s at most) to tell a deploy from the network: meanwhile it reads as an
+ * ordinary failed load, never a blank page, and turns into the update page if the version changed.
  */
-function usePageFailureKind(error: unknown): LoadFailureKind | "crash" | null {
+function usePageFailureKind(error: unknown): LoadFailureKind | "crash" {
   const offlineNow = typeof navigator !== "undefined" && navigator.onLine === false;
   const load = isLoadFailure(error);
   const [why, setWhy] = useState<LoadFailureKind | null>(null);
@@ -87,5 +87,5 @@ function usePageFailureKind(error: unknown): LoadFailureKind | "crash" | null {
   }, [error, offlineNow, load]);
   if (offlineNow) return "offline";
   if (!load) return "crash";
-  return why;
+  return why ?? "other";
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { SLOW_MS, SlowLine } from "./FullPageSpinner";
-import { useNavigationPending } from "@/shared/navigation";
+import { useNavigationPending, useNavigationRetry } from "@/shared/navigation";
 
 /** Fast page changes shouldn't flicker a bar: it shows only once one has taken this long. */
 export const PROGRESS_DELAY_MS = 150;
@@ -12,6 +12,7 @@ export const PROGRESS_DELAY_MS = 150;
  */
 export function NavigationProgress() {
   const pending = useNavigationPending();
+  const retry = useNavigationRetry();
   const [shown, setShown] = useState(false);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -35,7 +36,8 @@ export function NavigationProgress() {
       <div role="status" className="absolute inset-x-0 top-full flex justify-center empty:hidden">
         {slow && (
           <div className="mt-1 flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 shadow-sm">
-            <SlowLine onRetry={() => window.location.reload()} />
+            {/* P1699-1: Try again goes to the page on its way; the URL still shows the one being left */}
+            <SlowLine onRetry={retry ?? (() => window.location.reload())} />
           </div>
         )}
       </div>
