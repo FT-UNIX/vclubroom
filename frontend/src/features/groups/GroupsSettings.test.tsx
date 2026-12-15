@@ -143,4 +143,17 @@ describe("GroupsSettings", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("New group name"));
     expect(api.POST).not.toHaveBeenCalled();
   });
+
+  it("says a taken name at the field, keeping it, never \"Someone changed this\" (#1674 RG-1, #1704)", async () => {
+    backend(["GROUP_MANAGE"]);
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "GROUP_NAME_TAKEN", detail: "A group with this name already exists." }));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("New group name", {}, { timeout: 3000 }), { target: { value: "Board" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+    expect(await screen.findByText("There's already a group with this name.")).toBeTruthy();
+    const field = screen.getByLabelText("New group name") as HTMLInputElement;
+    expect(field.value).toBe("Board");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
 });
