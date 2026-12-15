@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { CantLogInPage } from "./CantLogInPage";
+import { ForgotPasswordPage } from "./PasswordResetPages";
 import { ChooseNewPasswordGate } from "./ChooseNewPasswordGate";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn(), PUT: vi.fn() } }));
@@ -84,4 +85,21 @@ describe("Can't log in's failures in our words (SX-1, #1676)", () => {
       .toBe("You've already sent 3 requests today. We'll answer them by email.");
   });
 });
+});
+
+describe("Can't log in with a forgotten password (CL-1, #1666)", () => {
+  it("offers the self-service reset first, carrying what was typed, and keeps the request below", async () => {
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/cant-log-in?what=FORGOT_PASSWORD"><CantLogInPage /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("You can reset it yourself in a minute: we email you a link.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Email we can reach you at"), { target: { value: "ana@example.test" } });
+    expect(screen.getByRole("link", { name: "Reset your password" }).getAttribute("href")).toBe("/forgot-password?who=ana%40example.test");
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();                     // the request stays below
+    fireEvent.click(screen.getByRole("radio", { name: "Something else" }));
+    expect(screen.queryByText("You can reset it yourself in a minute: we email you a link.")).toBeNull();
+  });
+
+  it("starts Forgot your password from what Can't log in carried", () => {
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/forgot-password?who=ana%40example.test"><ForgotPasswordPage /></TestRouter></QueryClientProvider>);
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("ana@example.test");
+  });
 });

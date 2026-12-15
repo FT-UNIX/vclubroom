@@ -166,7 +166,7 @@ export function ConversationPage() {
                 remove={{ can: mine, run: (m) => change.mutateAsync({ messageId: m.id ?? 0 }) }}
                 report="DIRECT_MESSAGE"
                 focusComposer={list.length === 0 && !!conversation.canWrite}
-                empty="No messages yet. Say hi." />
+                empty="No messages yet. Say hello." />
   );
 }
 
