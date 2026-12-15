@@ -506,6 +506,7 @@ async fn leaderboard_ranks_ties_and_leaves_out_people_across_a_block() {
         .unwrap(); // Ana's streak is 2, the others' 1
     let board = g::leaderboard(&mut c, w.rui, goal.id, NOW).await.unwrap();
     assert_eq!(board.top.iter().map(|e| e.rank).collect::<Vec<_>>(), [Some(1), Some(2), Some(2)], "a tie shares 2");
+    assert_eq!(board.not_checked_in, 0);
     sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
         .bind(w.ana.user)
         .bind(w.rui.user)
@@ -515,4 +516,50 @@ async fn leaderboard_ranks_ties_and_leaves_out_people_across_a_block() {
     let theirs = g::leaderboard(&mut c, w.rui, goal.id, NOW).await.unwrap();
     assert!(theirs.top.iter().all(|e| e.person.as_ref().is_none_or(|p| p.id != w.ana.user)), "Ana isn't shown to Rui");
     assert_eq!(theirs.top.iter().map(|e| e.rank).collect::<Vec<_>>(), [Some(2), Some(2)], "rank 1 skipped, not reused");
+    // #1750: Rui takes his check-in back, so he has no streak: off the board, counted ("1 person hasn't checked in yet")
+    g::check_in(&mut c, w.rui, goal.id, false, NOW).await.unwrap();
+    let owners = g::leaderboard(&mut c, w.owner, goal.id, NOW).await.unwrap();
+    assert_eq!((owners.top.len(), owners.not_checked_in), (2, 1));
+    let his = g::leaderboard(&mut c, w.rui, goal.id, NOW).await.unwrap();
+    assert_eq!(his.not_checked_in, 0, "his own row says it for him");
+}
+
+/// #1750: the switch joins a goal that isn't a challenge before its first tick; Share always says "<name> finished
+/// <goal>" (never a shared goal's "ticked the last item"), for anyone credited; an archived club shares nothing.
+#[tokio::test]
+async fn the_switch_joins_before_the_first_tick_and_share_says_who_finished() {
+    let Some(w) = world().await else { return };
+    let mut c = w.conn().await;
+    let personal = w.goal("PERSONAL", &[None]).await;
+    let off = refused(g::announce_finishes(&mut c, w.ana, personal.id, false, NOW).await);
+    let p = off.problem();
+    assert_eq!((p.code.as_str(), p.detail.as_deref()), ("GOAL_NOT_JOINED", Some("Join this goal first.")));
+    let on = g::announce_finishes(&mut c, w.ana, personal.id, true, NOW).await.unwrap();
+    assert!(on.joined && on.announce_my_finishes, "joined quietly, with the switch on");
+    g::tick(&mut c, w.ana, personal.items[0].id, true, NOW).await.unwrap();
+    let said = w.events(events::FINISHED).await;
+    assert_eq!(said.len(), 1, "announced by her choice, made before");
+    assert_eq!(
+        (said[0]["by"].as_str(), &said[0]["shared"]),
+        (Some(w.ana.user.to_string().as_str()), &Value::Bool(false))
+    );
+
+    let shared = w.goal("SHARED", &[None, None]).await;
+    for who in [w.ana, w.rui] {
+        g::join(&mut c, who, shared.id, true, NOW).await.unwrap();
+    }
+    g::tick(&mut c, w.ana, shared.items[0].id, true, NOW).await.unwrap();
+    g::tick(&mut c, w.rui, shared.items[1].id, true, NOW).await.unwrap();
+    let of = |all: Vec<Value>| all.into_iter().filter(|e| e["goalId"] == shared.id.to_string()).collect::<Vec<_>>();
+    assert!(of(w.events(events::FINISHED).await).is_empty(), "finished together; nobody chose to say so");
+    g::share_finish(&mut c, w.ana, shared.id, NOW).await.unwrap(); // credited, though Rui ticked the last item
+    let told = of(w.events(events::FINISHED).await);
+    assert_eq!(told.len(), 1);
+    assert_eq!(
+        (told[0]["by"].as_str(), &told[0]["shared"]),
+        (Some(w.ana.user.to_string().as_str()), &Value::Bool(false))
+    );
+
+    sqlx::query("UPDATE club.clubs SET status = 'ARCHIVED' WHERE id = $1").bind(w.club).execute(&w.pool).await.unwrap();
+    assert_eq!(refused(g::share_finish(&mut c, w.rui, shared.id, NOW).await), Refusal::Ended, "an archived club");
 }

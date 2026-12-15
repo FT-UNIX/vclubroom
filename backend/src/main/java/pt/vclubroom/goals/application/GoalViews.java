@@ -34,7 +34,8 @@ public final class GoalViews {
     public record LeaderboardEntry(Integer rank, UserSummary person, int currentStreak, int longestStreak, boolean me) { }
 
     /** Top 5 of those who show themselves, plus me if I'm not among them; hidden: whether I hide myself. */
-    public record Leaderboard(List<LeaderboardEntry> top, LeaderboardEntry me, boolean hidden) { }
+    public record Leaderboard(List<LeaderboardEntry> top, LeaderboardEntry me, boolean hidden,
+                              int notCheckedIn) { }   // #1097: the others at 0, off the board; Rust serves goals, Java says 0
 
     /**
      * A challenge as I see it (E36-S02): whether I checked in this period, how many joiners did, my streaks, and the

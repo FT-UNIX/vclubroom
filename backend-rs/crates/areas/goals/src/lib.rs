@@ -41,6 +41,8 @@ pub enum Refusal {
     LeaderboardChallengesOnly,
     LeaderboardOff,
     NotJoined,
+    /// A goal that isn't a challenge (the design lead's words for it).
+    GoalNotJoined,
     /// #1097: the goal's managers don't allow finishes in chat: the club's name.
     AnnounceOff(String),
     /// #1097: Share needs a finish to share.
@@ -78,7 +80,9 @@ impl Refusal {
             }
             Self::LeaderboardOff => (422, "GOAL_LEADERBOARD_OFF", "This challenge has no leaderboard."),
             Self::NotJoined => (422, "GOAL_NOT_JOINED", "Join this challenge first."),
+            Self::GoalNotJoined => (422, "GOAL_NOT_JOINED", "Join this goal first."),
             Self::AnnounceOff(club) => {
+                let club = if club.is_empty() { "This club" } else { club.as_str() };
                 return Problem::new(
                     422,
                     "GOAL_ANNOUNCE_OFF",
@@ -408,5 +412,13 @@ mod tests {
         assert!(flag(Some("TRUE"), "a").unwrap() && flag(Some("on"), "a").unwrap() && flag(Some("1"), "a").unwrap());
         assert!(!flag(None, "a").unwrap() && !flag(Some("no"), "a").unwrap());
         assert_eq!(flag(Some("maybe"), "a").unwrap_err().0.code, "INVALID_PARAMETER");
+    }
+
+    /// #1750: `GOAL_ANNOUNCE_OFF` names the club, or says "This club" when it has no name to give.
+    #[test]
+    fn announce_off_names_the_club_or_this_club() {
+        let words = |club: &str| Refusal::AnnounceOff(club.to_owned()).problem().detail;
+        assert_eq!(words("Robot Lab").as_deref(), Some("Robot Lab doesn't share finishes in chat any more."));
+        assert_eq!(words("").as_deref(), Some("This club doesn't share finishes in chat any more."));
     }
 }

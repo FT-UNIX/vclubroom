@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use contract::{Answer, Client, Person, RUN, cast, person, run};
+use contract::{Answer, Client, Mode, Person, RUN, SETTINGS, cast, person, run};
 use reqwest::Method;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
@@ -359,10 +359,18 @@ fn calendars_and_today_follow_what_i_joined() {
 fn finishing_announces_in_chat_and_earns_badges() {
     run(async {
         let p = people().await;
-        let (owner, member) = (&p.gwen, &p.gil);
-        let club = club(owner, &[member]).await;
+        let (owner, member, sharer) = (&p.gwen, &p.gil, &p.gus);
+        let club = club(owner, &[member, sharer]).await;
         let g = goal(&owner.browser, &club, "PERSONAL", &[Some(&date_in(10))]).await;
-        put(&member.browser, &format!("/api/goal-items/{}/done", id(&g["items"][0]))).await.status(200);
+        let item = format!("/api/goal-items/{}/done", id(&g["items"][0]));
+        if SETTINGS.mode == Mode::Routed {
+            // #1097 (CG-6): Rust announces a finish only by its person's choice, made before (the switch, which joins
+            // a goal that isn't a challenge) or after (Share). Java announced every finish.
+            let on = put(&member.browser, &format!("/api/goals/{}/announce-finishes", id(&g))).await;
+            on.status(200);
+            assert_eq!(on.body["announceMyFinishes"], true, "{}", on.body);
+        }
+        put(&member.browser, &item).await.status(200);
 
         let spaces = member.browser.get(&format!("/api/clubs/{club}/spaces")).await;
         let chat = spaces
@@ -375,18 +383,29 @@ fn finishing_announces_in_chat_and_earns_badges() {
             .and_then(|ch| ch["id"].as_str())
             .expect("the club's chat channel")
             .to_owned();
-        let mut announced = false;
-        for _ in 0..50 {
-            let messages = member.browser.get(&format!("/api/channels/{chat}/messages")).await;
-            announced = messages.body["items"].as_array().is_some_and(|m| {
-                m.iter().any(|m| m["systemKind"] == "GOAL_FINISHED" && m["author"]["id"] == member.id.as_str())
-            });
-            if announced {
-                break;
+        let announced = |who: &'static Person| {
+            let chat = chat.clone();
+            async move {
+                for _ in 0..50 {
+                    let messages = who.browser.get(&format!("/api/channels/{chat}/messages")).await;
+                    let found = messages.body["items"].as_array().is_some_and(|m| {
+                        m.iter().any(|m| m["systemKind"] == "GOAL_FINISHED" && m["author"]["id"] == who.id.as_str())
+                    });
+                    if found {
+                        return true;
+                    }
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+                false
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+        };
+        assert!(announced(member).await, "the chat announcement of the finished goal");
+        if SETTINGS.mode == Mode::Routed {
+            put(&sharer.browser, &item).await.status(200);
+            let posted = sharer.browser.post(&format!("/api/goals/{}/finish/share", id(&g)), json!({})).await;
+            posted.status(204);
+            assert!(announced(sharer).await, "a finish shared after the fact");
         }
-        assert!(announced, "the chat announcement of the finished goal");
 
         let theirs = owner.browser.get(&format!("/api/users/{}/badges", member.id)).await;
         theirs.status(200).matches_schema("/api/users/{userId}/badges");

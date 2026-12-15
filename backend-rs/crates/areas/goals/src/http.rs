@@ -127,6 +127,10 @@ pub struct Leaderboard {
     pub top: Vec<LeaderboardEntry>,
     pub me: Option<LeaderboardEntry>,
     pub hidden: bool,
+    /// #1097: the others on the board who haven't checked in yet (no streak at all), left off it: "8 people haven't
+    /// checked in yet." Hidden people aren't counted; I'm not either (my own row says it).
+    #[serde(rename = "notCheckedIn")]
+    pub not_checked_in: i32,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

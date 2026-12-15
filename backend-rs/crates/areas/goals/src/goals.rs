@@ -474,7 +474,9 @@ pub async fn leaderboard(
             .then(a.joined_at.cmp(&b.joined_at))
     });
     let rank = ranks(&ranked);
-    ranked.truncate(rank.iter().take_while(|r| r.is_some()).count()); // nobody at 0 on the board
+    let on_board = rank.iter().take_while(|r| r.is_some()).count();
+    let not_checked_in = count(ranked[on_board..].iter().filter(|r| r.user != actor.user).count());
+    ranked.truncate(on_board); // nobody at 0 on the board
     let mine = rows.iter().find(|r| r.user == actor.user);
     // GA-2: people blocked either way aren't shown; ranks stay as everyone sees them, so one may skip (PP-2).
     let blocked = identity::blocked_either_way(&mut *conn, actor.user).await?;
@@ -500,7 +502,7 @@ pub async fn leaderboard(
         longest_streak: r.streaks.longest,
         me: true,
     });
-    Ok(Leaderboard { top, me, hidden: mine.is_some_and(|r| r.hidden) })
+    Ok(Leaderboard { top, me, hidden: mine.is_some_and(|r| r.hidden), not_checked_in })
 }
 
 /// #1097 (CG-6): "Announce my finishes" on a goal I joined, on or off.
@@ -513,6 +515,10 @@ pub async fn announce_finishes(
 ) -> Result<GoalView, Error> {
     let goal = find(conn, id).await?;
     require_member(conn, actor, goal.club_id).await?;
+    if on && !goal.is_challenge() {
+        // a goal that isn't a challenge is joined at its first tick: the switch works before it (#1750)
+        join_quietly(conn, id, actor.user, now).await?;
+    }
     let changed = sqlx::query!(
         "UPDATE goals.joins SET announce_finishes = $3 WHERE goal_id = $1 AND user_id = $2",
         id,
@@ -523,7 +529,7 @@ pub async fn announce_finishes(
     .await?
     .rows_affected();
     if changed == 0 {
-        return Err(Refusal::NotJoined.into());
+        return Err(if goal.is_challenge() { Refusal::NotJoined } else { Refusal::GoalNotJoined }.into());
     }
     get(conn, actor, id, now).await
 }
@@ -533,9 +539,14 @@ pub async fn announce_finishes(
 pub async fn share_finish(conn: &mut PgConnection, actor: Actor, id: Uuid, now: OffsetDateTime) -> Result<(), Error> {
     let goal = find(conn, id).await?;
     require_member(conn, actor, goal.club_id).await?;
+    // an archived club changes nothing (as every goal write); an ended goal in an active club can still share
+    let club = match clubs::find(&mut *conn, goal.club_id).await? {
+        None => return Err(Refusal::ClubNotFound.into()),
+        Some(c) if !c.is_active() => return Err(Refusal::Ended.into()),
+        Some(c) => c,
+    };
     if !goal.announce_finish {
-        let club = clubs::find(&mut *conn, goal.club_id).await?.map(|c| c.name).unwrap_or_default();
-        return Err(Refusal::AnnounceOff(club).into());
+        return Err(Refusal::AnnounceOff(club.name).into());
     }
     let finished = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM goals.finishes WHERE goal_id = $1 AND user_id = $2) AS "f!""#,
@@ -547,7 +558,8 @@ pub async fn share_finish(conn: &mut PgConnection, actor: Actor, id: Uuid, now: 
     if !finished {
         return Err(Refusal::NotFinished.into());
     }
-    crate::achievements::announce(conn, &goal, actor.user, goal.is_shared(), now).await?;
+    // "<name> finished <goal>", true of anyone credited; never the shared goal's "ticked the last item" (#1750)
+    crate::achievements::announce(conn, &goal, actor.user, false, now).await?;
     Ok(())
 }
 
@@ -659,6 +671,7 @@ async fn context(conn: &mut PgConnection, me: Uuid, goals: &[Goal], today: Date)
             c.my_checkins.entry(row.goal_id).or_default().insert(row.period);
         }
         for g in goals.iter().filter(|g| g.is_challenge()) {
+            let today = as_of(g, today);
             let n = sqlx::query_scalar!(
                 r#"SELECT count(*)::int AS "n!" FROM goals.checkins c
                    JOIN goals.joins j ON j.goal_id = c.goal_id AND j.user_id = c.user_id
@@ -711,6 +724,12 @@ fn item_view(c: &Context, i: &Item, personal: bool, me: Uuid) -> ItemView {
             ticked_at: i.done_at,
         }
     }
+}
+
+/// The club day a challenge is read on: today, or the day it ended, so an ended challenge's card matches its frozen
+/// board (#1097).
+fn as_of(g: &Goal, today: Date) -> Date {
+    g.archived_at.map_or(today, days::club_day)
 }
 
 fn challenge(c: &Context, g: &Goal, today: Date) -> Challenge {
@@ -767,7 +786,7 @@ async fn views(
             can_manage,
             items,
             cadence: g.cadence.clone(),
-            challenge: g.is_challenge().then(|| challenge(&c, g, today)),
+            challenge: g.is_challenge().then(|| challenge(&c, g, as_of(g, today))),
             leaderboard: g.leaderboard,
             announce_finish: g.announce_finish,
             announce_my_finishes: c.announcing.contains(&g.id),

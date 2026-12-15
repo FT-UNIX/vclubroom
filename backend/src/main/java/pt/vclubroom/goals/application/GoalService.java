@@ -377,7 +377,7 @@ public class GoalService {
             me = new GoalViews.LeaderboardEntry(mine.hidden() ? null : index + 1, people.get(mine.user()), mine.streaks().current(),
                 mine.streaks().longest(), true);
         }
-        return new GoalViews.Leaderboard(top, me, mine != null && mine.hidden());
+        return new GoalViews.Leaderboard(top, me, mine != null && mine.hidden(), 0);
     }
 
     /** Hide myself from (or show myself on) a challenge's leaderboard. */
