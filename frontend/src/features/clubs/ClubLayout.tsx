@@ -25,6 +25,7 @@ const ArchivedActions = lazy(() => import("./ArchivedBanner").then((m) => ({ def
 import { visibleSettingsTabs } from "./settingsTabs";
 import { settingsTitle } from "./settingsTabs";
 import { NoChannels } from "./NoChannels";
+import { isolate } from "@/shared/lib/bidi";
 
 type Viewer = { membership: MembershipView | undefined; admin: boolean };
 
@@ -90,7 +91,7 @@ export function ClubLayout() {
       {/* PW-69 (#1074): a chat channel carries its back link in its own header row (ChannelPage), one bar, not two */}
       {inChannel && !chat && (
         <Link to={`/c/${slug}/channels`} className={cn("-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground", !shortChat && "md:hidden")}>
-          <ChevronLeftIcon aria-hidden="true" className="size-4" />{club.name} · Channels
+          <ChevronLeftIcon aria-hidden="true" className="size-4" />{isolate(club.name)} · Channels
         </Link>
       )}
       {/* CM2-7 (#1206): where a channel hides the club's banner (phones, and short screens), it says why it's read-only */}

@@ -200,7 +200,7 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{role ? `Edit ${role.name}` : "New role"}</DialogTitle>
+          <DialogTitle>{role ? `Edit ${isolate(role.name)}` : "New role"}</DialogTitle>
           <DialogDescription>
             {system ? "Every member holds this role: what you allow here, every member may do." : "Give it a name, a colour and what it may do."}
           </DialogDescription>

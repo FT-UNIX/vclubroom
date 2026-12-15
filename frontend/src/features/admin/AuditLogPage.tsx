@@ -1,4 +1,5 @@
 import { ScrollTextIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { formatDateTime, fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
@@ -96,7 +97,7 @@ export function AuditLogPage() {
 
   return (
     <>
-      <PageHeader title={person ? `Audit log · ${names?.get(person) ?? "…"}` : "Audit log"} level={2}
+      <PageHeader title={person ? `Audit log · ${isolate(names?.get(person) ?? "…")}` : "Audit log"} level={2}
                   description="What admins did: who, what, to what and when. Entries are kept for a year." />
       {person && (
         <p className="mb-3 text-sm">

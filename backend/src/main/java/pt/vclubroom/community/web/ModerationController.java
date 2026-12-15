@@ -44,7 +44,10 @@ class ModerationController {
     @PostMapping("/api/community/messages/{messageId}/remove")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removeRoomMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId) {
-        moderation.removeRoomMessage(me.actor(), messageId);
+        moderation.removeRoomMessage(me.actor(), messageId).ifPresent(author -> {    // #1531: after the reports' decisions commit
+            throw new pt.vclubroom.shared.error.ConflictException("ALREADY_DELETED",
+                author + " already deleted this, so there's nothing to remove.");
+        });
     }
 
     @GetMapping("/api/admin/community/moderators")

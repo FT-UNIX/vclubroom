@@ -10,7 +10,9 @@ public record TicketView(long number, String ref, TicketType type, String title,
                          TicketStatus status, Instant createdAt, Instant updatedAt) {
 
     static TicketView of(Ticket t) {
-        return new TicketView(t.number(), t.ref(), t.type(), t.title(), t.description(), t.pageUrl(), t.status(),
+        return new TicketView(t.number(), t.ref(), t.type(), t.title(), t.description(),
+            t.pageUrl() == null ? null : IssueText.pageForReport(t.pageUrl()),   // #1486: older pages lose their keys too
+            t.status(),
             t.createdAt(), t.updatedAt());
     }
 }

@@ -84,7 +84,7 @@ export function MembersPage() {
   /** Why a manager sees no buttons on a row (R2C-1, CS-U1): someone who can do more, or as much. */
   const hint = (member: Member) => {
     if (!(canAssign || canRemove) || member.owner || member.userId === me?.id || membership?.owner || !roles) return null;
-    const first = (member.displayName ?? member.login ?? "They").split(" ")[0];
+    const first = isolate((member.displayName ?? member.login ?? "They").split(" ")[0]);
     const noRoles = canAssign && !assignable(member);
     const noRemove = canRemove && !removable(member);
     if (!noRoles && !noRemove) return null;
