@@ -25,7 +25,7 @@ function Frame({ title, description, children }: { title: string; description: s
     <div className="mx-auto max-w-sm py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">{title}</CardTitle>
+          <CardTitle className="text-xl"><h1>{title}</h1></CardTitle>   {/* A2-38: a real heading */}
           <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">{children}</CardContent>

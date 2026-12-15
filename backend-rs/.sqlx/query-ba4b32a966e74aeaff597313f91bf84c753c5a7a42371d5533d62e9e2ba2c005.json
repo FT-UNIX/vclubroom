@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM social.activities a WHERE\n              (a.kind = 'POSTED' AND NOT EXISTS (SELECT 1 FROM forum.posts p WHERE p.id = a.target_id AND p.status = 'PUBLISHED'))\n           OR (a.kind = 'SCHEDULED_EVENT'\n               AND NOT EXISTS (SELECT 1 FROM calendar.events e WHERE e.id = a.target_id AND e.status = 'SCHEDULED'))\n           OR (a.kind = 'JOINED_CLUB'\n               AND NOT EXISTS (SELECT 1 FROM membership.memberships m WHERE m.id = a.target_id AND m.status = 'ACTIVE'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "ba4b32a966e74aeaff597313f91bf84c753c5a7a42371d5533d62e9e2ba2c005"
+}

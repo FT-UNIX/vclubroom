@@ -2966,10 +2966,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
  "image",
  "jiff 0.2.46",
+ "media",
  "platform",
  "redis",
  "serde",

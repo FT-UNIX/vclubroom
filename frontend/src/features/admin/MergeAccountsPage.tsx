@@ -83,7 +83,8 @@ export function MergeAccountsPage() {
   const blockers = mergeInId ? preview?.blockers ?? [] : [];
 
   if (error instanceof ApiError && error.status === 404) {
-    return <p role="alert">There's no such account. <Link to="/admin/people" className="text-link underline underline-offset-4">Back to People</Link></p>;
+    // #1111 (NX-3): the shared "isn't available" line
+    return <p role="alert">This account isn't available. <Link to="/admin/people" className="text-link underline underline-offset-4">← People</Link></p>;
   }
 
   async function confirm() {
@@ -272,7 +273,7 @@ function DryRun({ keep, mergeIn, moves }: { keep: Side; mergeIn: Side; moves: Me
     <div className="space-y-3 text-sm">
       <p><span className="font-medium">Moves to @{keep.handle}:</span> {lines.length > 0 ? lines.join(", ") : "nothing but the account itself"}.</p>
       {restrictions.length > 0 && (
-        <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
+        <p className="rounded-lg border border-warning/40 bg-warning/5 p-3">
           <span className="font-medium">Restrictions that carry over:</span> {restrictions.join("; ")}.
         </p>
       )}

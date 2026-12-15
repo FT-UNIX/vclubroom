@@ -14,6 +14,8 @@ import { logout } from "./logout";
 import { endSessionHere } from "./sessionEnd";
 import { resumesOnServer } from "./returnTo";
 
+const WRONG_CODE = ["TWO_FACTOR_CODE_WRONG", "TWO_FACTOR_RECOVERY_CODE_WRONG"];
+
 /** Whether this browser's sign-in waits for a code (E23-S02). */
 export function useSecondFactorWaiting(enabled = true) {
   return useQuery({
@@ -92,7 +94,8 @@ export function SecondFactorPage() {
         return;
       }
       // FC2-7: never an exception's own message. A wrong or locked code is the server's own line (it counts the minutes)
-      setError(caught instanceof ApiError && (caught.status === 400 || caught.status === 422) && caught.problem?.detail
+      // SX-2 (#1676): the server's line only for a wrong code (it counts the tries); anything else in our words
+      setError(caught instanceof ApiError && WRONG_CODE.includes(caught.code ?? "") && caught.problem?.detail
         ? caught.problem.detail : "That code didn't work. Try again.");
       // PW-C: what was typed stays, selected, so a typo is fixed and a new code typed straight over it
       requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
@@ -112,7 +115,7 @@ export function SecondFactorPage() {
     <div className="mx-auto max-w-sm py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Two-factor login</CardTitle>
+          <CardTitle className="text-xl"><h1>Two-factor login</h1></CardTitle>   {/* A2-38: a real heading */}
           <CardDescription>
             {recovery ? "Enter one of your recovery codes. Each one works once." : "Enter the 6-digit code from your authenticator app."}{" "}
             Enter the code within 5 minutes.

@@ -144,6 +144,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   NOT_LOCAL_ACCOUNT: null,
   NO_UPLOADED_PICTURE: null,
   RSVP_CLOSED: "Answers are closed for this event.",
+  CANT_LOG_IN_LIMIT: null,                                         // SX-1 (#1676): the server's own line about the limit
   TICKET_CLOSED: "This request is closed. If you still need help, send a new one.",
   USER_NOT_FOUND: "We couldn't find that person.",
   ACCOUNT_DELETED: null,
