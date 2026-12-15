@@ -20,9 +20,9 @@ export type ReleaseNotesText = {
  * fails the test instead of quietly hiding or showing a line.
  */
 export const GUARDS: readonly string[] = [
-  "#375", "#1128", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1378", "#1393",
-  "#1405", "#1436", "#1468", "#1512", "#1519", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628",
-  "#1630", "#1639", "#1646", "#1405-server", "U-242", "U-243",
+  "#375", "#1128", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1338", "#1378",
+  "#1393", "#1405", "#1436", "#1468", "#1512", "#1519", "#1541", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593",
+  "#1614", "#1628", "#1630", "#1639", "#1646", "#1684", "#1702", "#1722", "#1405-server", "U-242", "U-243",
 ];
 
 /**
@@ -30,8 +30,9 @@ export const GUARDS: readonly string[] = [
  * push to main; the release lead runs it with --strict at the tag.
  */
 export const SHIPPED: readonly string[] = [
-  "#375", "#1128", "#1142", "#1190", "#1251", "#1378", "#1405", "#1436", "#1468", "#1519", "#1549", "#1556", "#1565",
-  "#1591", "#1593", "#1614", "#1628", "#1646", "#1405-server", "U-242", "U-243",
+  "#375", "#1128", "#1142", "#1190", "#1251", "#1338", "#1378", "#1393", "#1405", "#1436", "#1468", "#1512", "#1519",
+  "#1541", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628", "#1639", "#1646", "#1684", "#1722",
+  "#1405-server", "U-242", "U-243",
 ];
 
 /** JS-3: the session end (cut + 7 days); "Logged out once?" shows from then for 14 days. Set at the tag. */
@@ -98,7 +99,10 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Notifications clear themselves.** Reading a message, post or event removes its notifications from your phone, and Mark all as read clears them all.", needs: ["#1378"] },
         { md: "**Friends see how long you're Busy.** Your friends see \"Busy until 18:00\", and someone writing to you is told their message waits until then.", needs: ["#1190"] },
         { md: "**Dates read the same everywhere.** \"Mon 19 Oct, 18:00\", in Lisbon time and 24-hour, with the year only when it isn't this year.", needs: ["#1233"] },
-        { md: "**Names in any alphabet.** Names written right to left, like Arabic or Hebrew, no longer scramble the sentence around them.", needs: ["#1639"] },
+        { md: "**Names in any language.** Arabic, Hebrew and emoji-only names no longer scramble the sentences around them.", needs: ["#1639"] },
+        { md: "**Club links work logged out.** A link to a club opened without logging in shows the club's public page, and Log in brings you back to where the link pointed.", needs: ["#1541"] },
+        { md: "**Large text, all the way.** With a bigger text size, names wrap instead of being cut, list rows make room for them, and the top bar keeps the bell and your account on screen.", needs: ["#1684", "#1722"] },
+        { md: "**Buttons say what's missing.** Instead of greying out, a button you press tells you what to fill in, and shows when it's working.", needs: ["#1702"] },
       ],
     },
     {
@@ -126,6 +130,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Other admins are told.** When an admin makes or removes an admin, or disables an admin's account, the other admins get a notice with the reason.", needs: ["#1251"] },
         { md: "**Disabling pauses access.** A disabled account's personal tokens and connected apps stop working, and work again if the account is enabled. Disabling an admin also ends their admin rights; enabling brings them back as a member.", needs: ["#1251", "U-242", "U-243"] },
         { md: "**Guests in People.** Admin › People has a Guest filter for students from other campuses.", needs: ["#1194"] },
+        { md: "**The first admin sets up their own account,** with their own password, an email and two-factor login, before anything else.", needs: ["#1338"] },
         { md: "**Login links ask first.** A login link you send asks the person before it logs them in." },
         { md: "**Temporary passwords** open only the change-password screen." },
         { md: "**Password resets can't be blocked for everyone** by one person on the campus network." },
