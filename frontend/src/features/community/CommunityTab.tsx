@@ -69,7 +69,9 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
   const [following, setFollowing] = useState(false);              // E32-S07: only people I follow
   const current = topics?.find((t) => t.slug === topic);
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
-  const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
+  // #1669 (TP-1/TP-2 review): a post once, where it first shows: if the team's pin changes between page 1 and page 2,
+  // the post that was pinned comes again further down
+  const posts = uniqueById(data?.pages.flatMap((p) => p?.items ?? []) ?? []);
   const inRoom = !!current && view === "chat";
   // TL-08 (#1089): a room on a short screen gets the phone's one-row bar at every width, so the chat keeps the height
   const short = useShortScreen();
@@ -177,4 +179,15 @@ function RoomBar({ topics, current, onTopic, onPosts, onPeople, everywhere = fal
       </BottomSheet>
     </div>
   );
+}
+
+/** The posts in order, each id once (the first time it comes). */
+export function uniqueById<T extends { id?: string }>(posts: T[]): T[] {
+  const seen = new Set<string>();
+  return posts.filter((post) => {
+    if (!post.id) return true;
+    if (seen.has(post.id)) return false;
+    seen.add(post.id);
+    return true;
+  });
 }
