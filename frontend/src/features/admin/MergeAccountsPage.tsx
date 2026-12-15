@@ -106,7 +106,7 @@ export function MergeAccountsPage() {
     if (textLength(reason.trim()) > 300) { setLong(true); document.getElementById("merge-reason")?.focus(); return; }   // FM-1
     try {
       await merge.mutateAsync({ keepId, mergeInId: mergeIn.id, confirmLogin: typed.trim(), reason: reason.trim() });
-      toast.success(`@${mergeIn.handle} was merged into @${keep.handle}`);
+      toast.success(`@${mergeIn.handle} was merged into @${keep.handle}.`);   // TO-2 (#1586)
       navigate(`/admin/people?q=${encodeURIComponent(keep.login)}`);
     } catch (e) {
       toastError(e, "merge the accounts");                         // TO-1 (#1586)
