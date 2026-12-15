@@ -61,16 +61,18 @@ export function AppLayout() {
         {/* SA-2: the bar grows under the notch, its content stays below it and inside the sides */}
         {/* TL-03/04 (#1089): on a short screen it scrolls away instead of keeping a third of the height */}
         <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur short:static">
-          <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))] sm:gap-2">
+          {/* LT-1 (#1684, WCAG 1.4.10): at large text the bar wraps instead of pushing the bell and the account off screen */}
+          <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))] sm:gap-2 large-text:h-auto large-text:min-h-14 large-text:flex-wrap large-text:py-1">
             <Link to="/" aria-label="Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
               <img src="/logo.svg" alt="" className="size-8 [image-rendering:pixelated]" />
-              <span className="font-display text-2xl leading-none font-normal">Clubroom</span>
+              {/* the link's name says Clubroom; at large text the word gives its room to the bell and the account */}
+              <span className="font-display text-2xl leading-none font-normal large-text:hidden">Clubroom</span>
             </Link>
             {me ? (
               // U-151 A (TZ-1): from 1024 px the six main places in the top bar, mine | other people (PM-1, E59-S10); below
               // that the bottom tabs, and the top bar is the logo, the bell and the account. The divider is decoration.
               // Hidden, not unmounted: Messages keeps the conversations' live connection.
-              <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
+              <nav className="hidden items-center gap-1 lg:flex large-text:flex-wrap" aria-label="Main">
                 <NavLink to="/" end className={navLinkClass}>Home</NavLink>
                 <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
                 <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>
@@ -80,12 +82,13 @@ export function AppLayout() {
                 <PeopleNavLink className={navLinkClass} live={live} />
               </nav>
             ) : (
-              <nav className="flex items-center" aria-label="Main">
+              <nav className="flex min-w-0 items-center" aria-label="Main">
                 <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
               </nav>
             )}
             <div className="ml-auto flex items-center gap-1">
-              {me ? (
+              {/* LT-4 (#1684): once the session ended, no account (or its Online dot): the banner's Log in is the way on */}
+              {me && ended ? null : me ? (
                 <>
                   {live && <NotificationBell />}
                   <UserMenu me={me} />

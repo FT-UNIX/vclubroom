@@ -78,4 +78,35 @@ describe("ProfilePage", () => {
     expect(await screen.findByRole("menuitem", { name: "Report Ada Lopes" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Report picture" })).toBeNull();           // initials: nothing to report
   });
+
+  /** The profile, who I blocked and Ada's pinned post, each from its own endpoint. */
+  function renderWith({ blocked = [] as string[], pinned = null as object | null } = {}) {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/me/blocks" ? blocked.map((id) => ({ person: { id } }))
+        : path === "/api/users/{userId}/pinned-community-post" ? pinned
+          : path.startsWith("/api/users/{userId}") || path.startsWith("/api/me") ? null
+            : { person: ada, clubs: [{ id: "c2", slug: "climb", name: "Climbing", owner: false, shared: true }] },
+    })) as never);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/u/ada" path="/u/:login"><ProfilePage /></TestRouter></QueryClientProvider>);
+  }
+
+  it("shows someone I blocked only by name, picture and login, with Unblock (PR-a, PS-B, #1713)", async () => {
+    renderWith({ blocked: ["u1"], pinned: { id: "p1", body: "My best game", replyCount: 2, topic: { name: "Chess" } } });
+    expect(await screen.findByText("You blocked Ada Lopes.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unblock" })).toBeTruthy();
+    expect(screen.getByText("@ada")).toBeTruthy();
+    expect(screen.queryByText(/Chess and climbing/)).toBeNull();
+    expect(screen.queryByText(/Here since/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "Clubs" })).toBeNull();
+    expect(screen.queryByText("My best game")).toBeNull();
+  });
+
+  it("counts a pinned post's replies in words, and a pictures-only post isn't an empty card (PR-b, PR-c)", async () => {
+    renderWith({ pinned: { id: "p1", body: "", media: [], replyCount: 1, topic: { name: "Chess" } } });
+    expect(await screen.findByText("A post with pictures")).toBeTruthy();
+    expect(screen.getByText("Chess · 1 reply")).toBeTruthy();
+    cleanup();
+    renderWith({ pinned: { id: "p1", body: "Hi", replyCount: 0, topic: { name: "Chess" } } });
+    expect(await screen.findByText("Chess · No replies")).toBeTruthy();
+  });
 });

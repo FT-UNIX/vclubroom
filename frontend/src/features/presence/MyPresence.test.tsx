@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { setIdle } from "./idle";
-import { MyPresenceBadge, MyStatusLive } from "./MyPresence";
+import { MyPresenceBadge, myState, MyStatusLive } from "./MyPresence";
 import { PresenceDot } from "./PresenceDot";
 import { StatusMenuItems } from "./StatusMenuItems";
 
@@ -67,5 +67,11 @@ describe("presence shapes (E44-S01, ST-2)", () => {
     const shape = (name: string) => screen.getByRole("img", { name }).querySelector("svg")!.innerHTML.replace(/class="[^"]*"/g, "");
     const shapes = ["Online", "Away", "Busy", "Offline"].map(shape);
     expect(new Set(shapes).size).toBe(4);
+  });
+
+  it("shows me Offline while this device is offline, whatever I chose (LT-6, PR-1)", () => {
+    expect(myState({ mode: "BUSY" } as never, false, false)).toEqual({ state: "OFFLINE", label: "Offline: no connection", name: "Offline" });
+    expect(myState(undefined, false, false)).toEqual({ state: "OFFLINE", label: "Offline: no connection", name: "Offline" });
+    expect(myState(undefined, false, true).state).toBe("ONLINE");
   });
 });
