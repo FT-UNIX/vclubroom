@@ -8,7 +8,7 @@ import { useBlockedIds } from "./blocks";
  * else, and the author isn't told.
  */
 export function BlockedContent({ authorId, blocked: flagged = false, kind, listItem = false, children }: {
-  authorId?: string; kind: "post" | "comment" | "message";
+  authorId?: string; kind: "post" | "comment" | "reply" | "message";
   /** The server already knows (#1203, a group's messages): collapsed whatever my block list says. */
   blocked?: boolean;
   /** Inside a list (E58-S01, a chat's messages): the line stands in for an `<li>`. */

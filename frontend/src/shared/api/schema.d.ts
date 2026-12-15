@@ -604,6 +604,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/community/posts/{postId}/restore": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get?: never;
+        put?: never;
+        /** #1080 (hand-written until the backend's snapshot) */
+        post: operations["restoreCommunityPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/community/posts/{postId}/remove": {
         parameters: {
             query?: never;
@@ -5187,6 +5199,21 @@ export interface components {
             /** Format: uuid */
             quoteOf?: string;
         };
+        /** #1080 (hand-written until the backend's snapshot) */
+        CommunityRemoval: {
+            reason?: string;
+            note?: string;
+        };
+        /** #1080 (hand-written until the backend's snapshot): purged once the 90 days are past; its text is gone */
+        CommunityRemovalView: {
+            /** @description null when the remover's account is gone */
+            removedBy?: components["schemas"]["UserSummary"] | null;
+            /** Format: date-time */
+            removedAt?: string;
+            reason?: string | null;
+            note?: string | null;
+            purged?: boolean;
+        };
         CommunityPostView: {
             /** Format: uuid */
             id?: string;
@@ -5214,6 +5241,8 @@ export interface components {
             /** Format: int64 */
             repostCount?: number;
             repostedByMe?: boolean;
+            /** @description #1080 MO-14 (hand-written until the backend's snapshot): for moderators and admins, who removed it and why */
+            removal?: components["schemas"]["CommunityRemovalView"] | null;
         };
         CommunityPage: {
             items?: components["schemas"]["CommunityPostView"][];
@@ -8166,6 +8195,30 @@ export interface operations {
             };
         };
     };
+    restoreCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     removeCommunityPost: {
         parameters: {
             query?: never;
@@ -8175,7 +8228,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** #1080 (hand-written until the backend's snapshot): the reason and note the author is told */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CommunityRemoval"];
+            };
+        };
         responses: {
             /** @description OK */
             204: {
