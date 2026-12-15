@@ -21,8 +21,8 @@ export type ReleaseNotesText = {
  */
 export const GUARDS: readonly string[] = [
   "#375", "#1128", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1378", "#1393",
-  "#1405", "#1468", "#1512", "#1519", "#1549", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628", "#1630",
-  "#1639", "#1405-server", "U-242", "U-243",
+  "#1405", "#1436", "#1468", "#1512", "#1519", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628",
+  "#1630", "#1639", "#1646", "#1405-server", "U-242", "U-243",
 ];
 
 /**
@@ -30,8 +30,8 @@ export const GUARDS: readonly string[] = [
  * push to main; the release lead runs it with --strict at the tag.
  */
 export const SHIPPED: readonly string[] = [
-  "#375", "#1128", "#1190", "#1251", "#1405", "#1519", "#1549", "#1565", "#1591", "#1593", "#1614", "#1628",
-  "#1405-server", "U-242", "U-243",
+  "#375", "#1128", "#1142", "#1190", "#1251", "#1378", "#1405", "#1436", "#1468", "#1519", "#1549", "#1556", "#1565",
+  "#1591", "#1593", "#1614", "#1628", "#1646", "#1405-server", "U-242", "U-243",
 ];
 
 /** JS-3: the session end (cut + 7 days); "Logged out once?" shows from then for 14 days. Set at the tag. */
@@ -56,6 +56,9 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Groups respect people who leave.** If you left a group, nobody can add you back; they can invite you, and you choose Join or No thanks. People added to a group see messages from when they joined." },
         { md: "**Blocks reach further.** People you've blocked can't add you to groups or invite you to own a club, and you don't see each other in search, typing indicators, attendee lists or Community rooms." },
         { md: "**One login per browser.** Log out in one tab and every tab logs out, so two people never mix on a shared computer." },
+        { md: "**Nothing left behind.** When you log out or your login ends, this browser forgets the messages and pages Clubroom kept for you, and stops receiving new ones.", needs: ["#1436"] },
+        { md: "**Larger text fits.** With a bigger text size, the tab bar stays on one row and the message box no longer covers the chat. In a chat, the first Tab offers \"Skip to the message box\".", needs: ["#1646"] },
+        { md: "**A faster first visit.** The first page you open downloads less, so Clubroom starts sooner on a slow connection.", needs: ["#1556"] },
         { md: "**You can always see where you are.** The keyboard focus ring now shows on every button and field, also in Windows high-contrast mode." },
         { md: "**Going, Maybe, Can't go.** Event answers use plain words, and your answer says what it means." },
         { md: "**Busy for longer.** Busy can last until tomorrow at 18:00 or until a day you pick, up to 14 days. Home reminds you while it's on, and the Busy banner lists what still comes through." },

@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT count(*) FROM social.follows f WHERE f.followee_id = $2 AND NOT f.follower_id = ANY($3)\n                     AND (f.follower_id = $1\n                          OR coalesce((SELECT fp.list_visibility FROM social.follow_privacy fp WHERE fp.user_id = f.follower_id), 'EVERYONE') = 'EVERYONE'\n                          OR (coalesce((SELECT fp.list_visibility FROM social.follow_privacy fp WHERE fp.user_id = f.follower_id), 'EVERYONE') = 'FOLLOWED'\n                              AND EXISTS (SELECT 1 FROM social.follows fv WHERE fv.follower_id = f.follower_id AND fv.followee_id = $1))))\n                  AS \"followers!\",\n                  (SELECT count(*) FROM social.follows f WHERE f.follower_id = $2 AND NOT f.followee_id = ANY($3)\n                     AND (f.followee_id = $1\n                          OR coalesce((SELECT fp.list_visibility FROM social.follow_privacy fp WHERE fp.user_id = f.followee_id), 'EVERYONE') = 'EVERYONE'\n                          OR (coalesce((SELECT fp.list_visibility FROM social.follow_privacy fp WHERE fp.user_id = f.followee_id), 'EVERYONE') = 'FOLLOWED'\n                              AND EXISTS (SELECT 1 FROM social.follows fv WHERE fv.follower_id = f.followee_id AND fv.followee_id = $1))))\n                  AS \"following!\",\n                  EXISTS (SELECT 1 FROM social.follows WHERE follower_id = $1 AND followee_id = $2) AS \"mine!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "followers!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "following!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "mine!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "960e6a42f5ece4223b5456e0967afeba08d9b909217d7e196222e5112ead007f"
+}

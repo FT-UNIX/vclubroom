@@ -4,10 +4,15 @@
 
 pub mod groups;
 pub mod http;
+pub mod manage;
 pub mod roles;
 pub mod spaces;
+pub mod spaces_http;
 
-pub use http::routes;
+/// The clubs area's routes: spaces and channels (#596 slice A), roles and groups (slice C).
+pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
+    spaces_http::routes().merge(http::routes())
+}
 
 use std::collections::{HashMap, HashSet};
 
@@ -153,6 +158,7 @@ pub enum Permission {
     EventManage,
     /// Approving joins and making invite links.
     MemberApprove,
+    SpaceManage,
 }
 
 impl Permission {
@@ -164,6 +170,7 @@ impl Permission {
             Self::ContentModerate => "CONTENT_MODERATE",
             Self::EventManage => "EVENT_MANAGE",
             Self::MemberApprove => "MEMBER_APPROVE",
+            Self::SpaceManage => "SPACE_MANAGE",
         }
     }
 }

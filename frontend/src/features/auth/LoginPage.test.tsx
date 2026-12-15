@@ -135,6 +135,15 @@ describe("LoginPage", () => {
     expect(await screen.findByText("Something went wrong on our side. Try again.")).toBeTruthy();
   });
 
+  it("in the tab an ended page opened, closes itself or says to go back (EF-1c, #1582)", async () => {
+    const close = vi.fn();
+    vi.stubGlobal("close", close);
+    renderLogin("/login?ended=1&popup=1", { id: "u1", login: "admin", provider: "LOCAL" });
+    expect(await screen.findByText("You're logged in. Go back to your other tab.")).toBeTruthy();
+    expect(close).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("goes back with the address's #part, which the redirect left on Log in's own address (PW-2, #1613)", async () => {
     renderLogin("/login?returnTo=%2Fclubs%2Fnew#rules", { id: "u1", login: "admin", provider: "LOCAL" });
     expect(await screen.findByText("club wizard at #rules")).toBeTruthy();

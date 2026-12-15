@@ -110,7 +110,7 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
                      onChange={(e) => setDate(e.target.value)} />
             )}
             {expiry === "never" && (
-              <p role="note" className="text-sm text-amber-700 dark:text-amber-400">
+              <p role="note" className="text-sm text-warning-ink">
                 A token that never expires works until you revoke it, even if it leaks. Prefer an expiry, and make a new
                 token when it ends.
               </p>

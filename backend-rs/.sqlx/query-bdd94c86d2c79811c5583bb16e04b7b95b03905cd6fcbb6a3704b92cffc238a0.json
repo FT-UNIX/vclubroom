@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE social.friend_requests SET cancelled_at = $1\n         WHERE id = $2 AND sender_id = $3 AND declined_at IS NOT NULL AND cancelled_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bdd94c86d2c79811c5583bb16e04b7b95b03905cd6fcbb6a3704b92cffc238a0"
+}

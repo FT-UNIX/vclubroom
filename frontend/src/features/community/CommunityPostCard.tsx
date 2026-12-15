@@ -91,7 +91,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
             <Button variant="ghost" size="sm" aria-pressed={!!post.repostedByMe} disabled={repost.isPending}
                     aria-label={post.repostedByMe ? `Undo repost (${post.repostCount ?? 0})` : `Repost (${post.repostCount ?? 0})`}
                     onClick={() => repost.mutate({ postId: post.id ?? "", repost: !post.repostedByMe }, { onError: (e) => toastError(e, post.repostedByMe ? "undo the repost" : "repost") })}
-                    className={post.repostedByMe ? "text-emerald-600" : undefined}>
+                    className={post.repostedByMe ? "text-live-ink" : undefined}>   {/* IV19-3 */}
               <Repeat2Icon aria-hidden="true" className="size-3.5" /> {post.repostCount ? post.repostCount : ""}
             </Button>
             <Button ref={quoteButton} variant="ghost" size="sm" aria-label="Quote" onClick={() => setQuoting((q) => !q)}>

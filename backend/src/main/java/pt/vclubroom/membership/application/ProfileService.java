@@ -43,10 +43,15 @@ public class ProfileService {
         this.clubs = clubs;
     }
 
+    /** #1630 (NX-3): the one answer for a profile someone can't see: missing, or merged away. */
+    static NotFoundException unavailable() {
+        return pt.vclubroom.identity.api.ProfileAccess.notAvailable();
+    }
+
     @Transactional(readOnly = true)
     public Profile byLogin(Actor viewer, String login) {
-        UserProfile person = users.profileByLogin(login)
-            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "Nobody has that login."));
+        // #1630 (PF-1, NX-3): missing and merged away answer alike; a block doesn't hide a profile (U-152 A)
+        UserProfile person = users.profileByLogin(login).orElseThrow(ProfileService::unavailable);
         if (!person.active()) {
             return new Profile(person, List.of());                       // a disabled account shows nothing more
         }
