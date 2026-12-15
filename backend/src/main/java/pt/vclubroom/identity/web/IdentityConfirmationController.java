@@ -53,6 +53,7 @@ class IdentityConfirmationController {
         confirmation.confirm(me.userId(), proof == null ? null : proof.password(), proof == null ? null : proof.code(),
             fortyTwoAt(http));
         http.getSession().setAttribute(SecondFactorSessions.CONFIRMED_AT, clock.instant());
+        pt.vclubroom.identity.infrastructure.security.SessionClockFilter.handOff(http.getSession());   // #1610: a new proof
     }
 
     record LoggedOut(int loggedOut) { }

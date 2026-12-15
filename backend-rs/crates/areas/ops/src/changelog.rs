@@ -192,3 +192,53 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+/// #1611 SWW-4: when logins carried over from before the 1.5.0 cut-over end, the cut-over (`CLUBROOM_CUTOVER_AT`, as
+/// Java reads it) + 7 days; None while it's unset, and (FP-1) until the cut-over has passed at `now`, so a cut-over
+/// set ahead of time isn't published on the public, cached changelog. The setting is read once; the comparison is
+/// each request's. A malformed value stops Java's start, so a deploy rolls back; here it's logged and read as unset.
+#[must_use]
+pub fn sessions_end_at(now: OffsetDateTime) -> Option<OffsetDateTime> {
+    static AT: std::sync::OnceLock<Option<OffsetDateTime>> = std::sync::OnceLock::new();
+    ends_at(*AT.get_or_init(|| cutover(std::env::var("CLUBROOM_CUTOVER_AT").ok().as_deref())), now)
+}
+
+fn ends_at(cutover: Option<OffsetDateTime>, now: OffsetDateTime) -> Option<OffsetDateTime> {
+    cutover.filter(|at| now >= *at).map(|at| at + time::Duration::days(7))
+}
+
+fn cutover(raw: Option<&str>) -> Option<OffsetDateTime> {
+    let raw = raw.map(str::trim).filter(|r| !r.is_empty())?;
+    match OffsetDateTime::parse(raw, &time::format_description::well_known::Rfc3339) {
+        Ok(at) => Some(at),
+        Err(e) => {
+            tracing::error!(error = %e, "CLUBROOM_CUTOVER_AT isn't an instant like 2026-12-20T10:00:00Z");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod cutover_tests {
+    use super::{cutover, ends_at};
+    use time::macros::datetime;
+
+    #[test]
+    fn carried_over_logins_end_seven_days_after_the_cutover() {
+        assert_eq!(cutover(None), None);
+        assert_eq!(cutover(Some("  ")), None);
+        assert_eq!(cutover(Some("next friday")), None);
+        let at = cutover(Some(" 2026-12-20T10:00:00Z "));
+        assert_eq!(at, Some(datetime!(2026-12-20 10:00 UTC)));
+        assert_eq!(ends_at(at, datetime!(2026-12-20 10:00 UTC)), Some(datetime!(2026-12-27 10:00 UTC)));
+        assert_eq!(ends_at(at, datetime!(2026-12-21 08:00 UTC)), Some(datetime!(2026-12-27 10:00 UTC)));
+    }
+
+    /// FP-1: set ahead of time, nothing shows until the moment comes.
+    #[test]
+    fn nothing_shows_before_the_cutover() {
+        let at = cutover(Some("2026-12-20T10:00:00Z"));
+        assert_eq!(ends_at(at, datetime!(2026-12-20 09:59:59 UTC)), None);
+        assert_eq!(ends_at(None, datetime!(2026-12-30 10:00 UTC)), None);
+    }
+}
