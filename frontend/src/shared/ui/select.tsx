@@ -39,16 +39,21 @@ function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
   // controlled one is handed back closed, and isn't reopened by itself until its owner opens it again
   const [attempt, setAttempt] = useState(0)
   const [failedOpen, setFailedOpen] = useState(false)
-  if (failedOpen && !props.open) setFailedOpen(false)
+  // a controlled one is cleared once its owner has it closed; an uncontrolled one by the next press (open below)
+  if (failedOpen && props.open !== undefined && !props.open) setFailedOpen(false)
   const failed = () => {
     setUsed(false)
     setAttempt((n) => n + 1)
-    if (props.open) { setFailedOpen(true); props.onOpenChange?.(false, { reason: "none", event: new Event("error"), cancel: () => {}, isCanceled: false } as never) }
+    // the code review: a defaultOpen root too, or it would load, fail and load again forever
+    if (props.open || props.defaultOpen) setFailedOpen(true)
+    if (props.open) { props.onOpenChange?.(false, { reason: "none", event: new Event("error"), cancel: () => {}, isCanceled: false } as never) }
   }
   if (!used && !failedOpen && (props.open || props.defaultOpen)) setUsed(true)
   const value = props.value !== undefined ? props.value : props.defaultValue
   const label = labelOf(props.items as Items, value)
   const open = () => startTransition(() => {
+    real.forget()
+    setFailedOpen(false)
     setUsed(true)
     if (props.open !== undefined) askToOpen(props.onOpenChange)
   })

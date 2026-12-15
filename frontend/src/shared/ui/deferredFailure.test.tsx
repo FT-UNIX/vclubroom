@@ -61,3 +61,48 @@ describe("an on-demand part whose code doesn't load (the headroom review, #1697)
     vi.unstubAllGlobals();
   });
 });
+
+describe("a defaultOpen menu whose code never loads (the code review of af076755)", () => {
+  it("shows its trigger, tries once and says so once, instead of retrying in a loop", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = toastError();
+    const { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, setMenuImportForTests } = await import("./dropdown-menu");
+    let tries = 0;
+    setMenuImportForTests(() => { tries++; return Promise.reject(new TypeError("Failed to fetch")); });
+    try {
+      await act(async () => {
+        render(
+          <DropdownMenu defaultOpen>
+            <DropdownMenuTrigger>Account menu</DropdownMenuTrigger>
+            <DropdownMenuContent><DropdownMenuItem>Settings</DropdownMenuItem></DropdownMenuContent>
+          </DropdownMenu>,
+        );
+      });
+      await waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+      await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+      expect(tries).toBe(1);
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: "Account menu" })).toBeTruthy();
+    } finally {
+      setMenuImportForTests(() => import("./dropdown-menu-real"));
+    }
+  });
+});
+
+describe("a bug inside an on-demand part (the code review of af076755)", () => {
+  it("goes on to the page's error boundary, never read as a load failure", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = toastError();
+    const { Component } = await import("react");
+    class Page extends Component<{ children: React.ReactNode }, { crashed: boolean }> {
+      state = { crashed: false };
+      static getDerivedStateFromError() { return { crashed: true }; }
+      render() { return this.state.crashed ? <p>the error page</p> : this.props.children; }
+    }
+    const Broken = lazyDialog<{ open: boolean; onClose: () => void }>(() => Promise.resolve(() => { throw new Error("a bug"); }));
+    await act(async () => { render(<Page><Broken.Dialog open onClose={vi.fn()} /></Page>); });
+    expect(await screen.findByText("the error page")).toBeTruthy();
+    expect(error).not.toHaveBeenCalled();
+    expect(appUpdateState().behind).toBe(false);
+  });
+});
