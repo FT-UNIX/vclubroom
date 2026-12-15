@@ -19,6 +19,7 @@ pub mod lookups;
 pub mod posts;
 pub mod reactions;
 pub mod reads;
+pub mod team_pin;
 
 use axum::Json;
 use axum::extract::State;
@@ -223,6 +224,7 @@ pub fn routes() -> ApiRoutes<AppState> {
         .put("/api/comments/{commentId}/reactions/{code}", ForumWrite, react_to_comment)
         .delete("/api/comments/{commentId}/reactions/{code}", ForumWrite, unreact_to_comment)
         .merge(community::routes())
+        .merge(team_pin::routes())
 }
 
 type Answer<T> = Result<Json<T>, ApiProblem>;

@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+admin.workspace = true   # the team pin's audit (#1669)
 axum = { workspace = true, features = ["json", "query"] }
 base64.workspace = true
 clubs.workspace = true

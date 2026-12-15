@@ -451,6 +451,9 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/community/posts/{postId}/repost", session),
             ("PUT", "/api/me/pinned-community-post", session),
             ("GET", "/api/users/{userId}/pinned-community-post", session),
+            ("GET", "/api/admin/community/team-pin", Access::Admin), // the team pin (#1669)
+            ("PUT", "/api/admin/community/posts/{postId}/team-pin", Access::Admin),
+            ("DELETE", "/api/admin/community/posts/{postId}/team-pin", Access::Admin),
             ("GET", "/api/conversations", session), // messages (E61-S09a): session only, as Java
             ("POST", "/api/conversations", session),
             ("GET", "/api/conversations/invites", session),
