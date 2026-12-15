@@ -100,7 +100,8 @@ impl ObjectStore {
     }
 
     /// A PUT URL browsers can upload to for `ttl`, with the content type signed in (Java's presigner signs it and
-    /// `host`). `now` is when it's signed.
+    /// `host`), and the length too (#1512): the link writes exactly the declared size, never more. `now` is when it's
+    /// signed.
     ///
     /// # Errors
     /// A bucket name that can't be in a URL.
@@ -109,12 +110,14 @@ impl ObjectStore {
         bucket: &str,
         key: &str,
         content_type: &str,
+        size_bytes: i64,
         ttl: Duration,
         now: OffsetDateTime,
     ) -> Result<PresignedUpload, StorageError> {
         let bucket = self.bucket(&self.public, bucket)?;
         let mut put = bucket.put_object(Some(&self.credentials), key);
         put.headers_mut().insert("content-type", content_type.to_owned());
+        put.headers_mut().insert("content-length", size_bytes.to_string());
         let at =
             jiff::Timestamp::from_second(now.unix_timestamp()).map_err(|e| StorageError::Address(e.to_string()))?;
         let url = put.sign_with_time(ttl, &at);
@@ -123,6 +126,7 @@ impl ObjectStore {
             None => self.public.host_str().unwrap_or_default().to_owned(),
         };
         let headers = BTreeMap::from([
+            ("content-length".to_owned(), vec![size_bytes.to_string()]),
             ("content-type".to_owned(), vec![content_type.to_owned()]),
             ("host".to_owned(), vec![host]),
         ]);
@@ -205,6 +209,44 @@ impl ObjectStore {
         Ok(bytes)
     }
 
+    /// Writes `body` under `key`, replacing what's there (#1468: an upload without its metadata).
+    ///
+    /// # Errors
+    /// Storage can't be reached or refuses.
+    pub async fn put(&self, bucket: &str, key: &str, content_type: &str, body: Vec<u8>) -> Result<(), StorageError> {
+        let bucket = self.bucket(&self.internal, bucket)?;
+        let mut put = bucket.put_object(Some(&self.credentials), key);
+        put.headers_mut().insert("content-type", content_type.to_owned());
+        let url = put.sign(Duration::from_secs(60));
+        let answer = self.http.put(url).header("content-type", content_type).body(body).send().await?;
+        match answer.status().as_u16() {
+            s if (200..300).contains(&s) => Ok(()),
+            s => Err(StorageError::Status(s)),
+        }
+    }
+
+    /// Copies `from` to `to` inside the bucket, in storage (#1512: a completed upload's final key, which its upload
+    /// link can't write to). Type and contents as they are.
+    ///
+    /// # Errors
+    /// Storage can't be reached or refuses (404 when `from` is gone).
+    pub async fn copy(&self, bucket: &str, from: &str, to: &str) -> Result<(), StorageError> {
+        let source = format!("/{bucket}/{from}");
+        let bucket = self.bucket(&self.internal, bucket)?;
+        let mut put = bucket.put_object(Some(&self.credentials), to);
+        put.headers_mut().insert("x-amz-copy-source", source.clone());
+        let url = put.sign(Duration::from_secs(60));
+        let answer = self.http.put(url).header("x-amz-copy-source", source).send().await?;
+        let status = answer.status().as_u16();
+        // S3 can answer 200 and still say it failed, in the body
+        let body = answer.text().await?;
+        match status {
+            s if (200..300).contains(&s) && !body.contains("<Error>") => Ok(()),
+            s if (200..300).contains(&s) => Err(StorageError::Status(500)),
+            s => Err(StorageError::Status(s)),
+        }
+    }
+
     /// Removes `key` (gone already is fine).
     ///
     /// # Errors
@@ -269,15 +311,16 @@ mod tests {
     fn an_upload_is_signed_for_the_public_address_with_its_type() {
         let at = datetime!(2026-12-08 10:00:00.5 UTC);
         let up = store()
-            .presign_upload("media-public", "emoji/2026/12/x", "image/png", Duration::from_secs(600), at)
+            .presign_upload("media-public", "emoji/2026/12/x", "image/png", 2048, Duration::from_secs(600), at)
             .unwrap();
         let url = Url::parse(&up.url).unwrap();
         assert_eq!((url.host_str(), url.path()), (Some("club.example"), "/media-public/emoji/2026/12/x"));
         let query: BTreeMap<_, _> = url.query_pairs().collect();
-        assert_eq!(query["X-Amz-SignedHeaders"], "content-type;host");
+        assert_eq!(query["X-Amz-SignedHeaders"], "content-length;content-type;host"); // #1512: the size too
         assert_eq!(query["X-Amz-Expires"], "600");
         assert_eq!(query["X-Amz-Date"], "20261208T100000Z");
         assert_eq!(up.headers["content-type"], ["image/png"]);
+        assert_eq!(up.headers["content-length"], ["2048"]);
         assert_eq!(up.headers["host"], ["club.example"]);
         assert_eq!(up.expires_at, datetime!(2026-12-08 10:10:00 UTC));
     }
@@ -304,7 +347,7 @@ mod tests {
     #[test]
     fn a_port_is_part_of_the_signed_host() {
         let store = ObjectStore::new("http://s:8333", "http://127.0.0.1:18080", "us-east-1", "k", "s").unwrap();
-        let up = store.presign_upload("b", "k", "video/mp4", Duration::from_secs(60), OffsetDateTime::UNIX_EPOCH);
+        let up = store.presign_upload("b", "k", "video/mp4", 1, Duration::from_secs(60), OffsetDateTime::UNIX_EPOCH);
         assert_eq!(up.unwrap().headers["host"], ["127.0.0.1:18080"]);
     }
 }

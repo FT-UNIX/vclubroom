@@ -3,6 +3,9 @@
 #   ghcr.io/<owner>/vclubroom-backend:v1.2.0
 #   ghcr.io/<owner>/vclubroom-backend-rs:v1.2.0
 #   ghcr.io/<owner>/vclubroom-proxy:v1.2.0
+#   ghcr.io/<owner>/vclubroom-migrate:v1.2.0   the database migrations (#1604), run by deploy.sh before the backends.
+#     Kept off Halite Deploy's project image list on purpose: listing it there would hide every older version from
+#     its rollback (Deploy's owner, 2026-12-14). deploy.sh pulls it with the others.
 # The tagged commit has already passed CI on its way into main or a release branch, so this job only builds.
 # Tags are never overwritten here: moving a tag would change what an already-deployed version means.
 name: Release images
@@ -38,6 +41,9 @@ jobs:
           - image: frontend                      # the Next.js app (E43): pages from Node, behind the "next" profile until E43-S08
             context: .
             dockerfile: web/Dockerfile
+          - image: migrate                       # the database migrations (#1604): Flyway with Java's files and settings
+            context: .
+            dockerfile: deploy/migrate/Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

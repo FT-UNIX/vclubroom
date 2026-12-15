@@ -55,7 +55,10 @@ describe("OwnershipPanel", () => {
     renderPanel();
 
     expect(await screen.findByText("You")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Transfer ownership" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Transfer ownership" }));                     // OW-2: says why, at the picker
+    expect(screen.getByText("Choose someone first.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search members" }));
+    expect(api.POST).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search members" }), { target: { value: "sam" } });
     fireEvent.click(await screen.findByRole("button", { name: /Sam Student/ }));
     fireEvent.click(screen.getByRole("button", { name: "Transfer ownership" }));
@@ -65,13 +68,13 @@ describe("OwnershipPanel", () => {
     expect(toast.success).toHaveBeenCalledWith("Invitation sent to Sam Student.");
   });
 
-  it("lists pending invitations with a way to revoke them", async () => {
+  it("lists pending invitations with a way to withdraw them (OW-1)", async () => {
     backend({ invitations: [{ id: "i1", invitee: sam, transfer: true, expiresAt: "2026-10-25T10:00:00Z" }] });
     renderPanel();
 
     expect(await screen.findByText("Waiting for an answer")).toBeTruthy();
     expect(screen.getByText("Transfer")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/ownership-invitations/{invitationId}",
       { params: { path: { invitationId: "i1" } } }));
   });
@@ -80,7 +83,9 @@ describe("OwnershipPanel", () => {
     backend();
     renderPanel();
 
-    expect(await screen.findByText(/You are the only owner/)).toBeTruthy();
+    expect(await screen.findByText("You're the only owner. Invite a co-owner or transfer ownership first, so the club keeps an owner.")).toBeTruthy();
+    expect(screen.getByText(/^Owners can't remove each other\. Ask Clubroom admins\./)).toBeTruthy();   // OW-6
+    expect(screen.getByRole("link", { name: "Help & feedback" })).toBeTruthy();
     expect((screen.getByRole("button", { name: "Step down as owner" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -93,6 +98,6 @@ describe("OwnershipPanel", () => {
 
     expect(await screen.findByText("club home")).toBeTruthy();
     expect(api.POST).toHaveBeenCalledWith("/api/clubs/{clubId}/owners/me/step-down", { params: { path: { clubId: "c1" } } });
-    expect(toast.success).toHaveBeenCalledWith("You are no longer an owner of Rowing Club.");
+    expect(toast.success).toHaveBeenCalledWith("You're no longer an owner of Rowing Club.");
   });
 });
