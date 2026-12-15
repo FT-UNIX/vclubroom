@@ -40,7 +40,9 @@ function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
   const [attempt, setAttempt] = useState(0)
   const [failedOpen, setFailedOpen] = useState(false)
   // a controlled one is cleared once its owner has it closed; an uncontrolled one by the next press (open below)
-  if (failedOpen && props.open !== undefined && !props.open) setFailedOpen(false)
+  // the code review: a controlled one is reopened by its owner (open = true), never by the light trigger, so its
+  // failed load is forgotten here, once the owner has it closed; forget() does nothing unless the last load failed
+  if (failedOpen && props.open !== undefined && !props.open) { real.forget(); setFailedOpen(false) }
   const failed = () => {
     setUsed(false)
     setAttempt((n) => n + 1)
