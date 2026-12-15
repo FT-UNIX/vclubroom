@@ -185,7 +185,7 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
       <MessageButton userId={person.id!} friend name={name} className="max-sm:hidden" />
       <MessageButton userId={person.id!} friend iconOnly name={name} className="sm:hidden" />
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${name}`} className="size-9 pointer-coarse:size-11" />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${isolate(name)}`} className="size-9 pointer-coarse:size-11" />}>
           <EllipsisIcon aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
