@@ -29,7 +29,13 @@ export function PostComposer({ channelId }: { channelId: string }) {
     ids: { body: fieldId },
   });
 
+  // IV6-1 (#1384): Post stays pressable; pressed with nothing to post, it says so under the box
+  const [emptyTried, setEmptyTried] = useState(false);
+  const bodyError = emptyTried && empty ? "Write something or attach a file." : failures.errors.body;
+
   function publish() {
+    if (create.isPending || uploading) return;
+    if (empty) { setEmptyTried(true); document.getElementById(fieldId)?.focus(); return; }
     create.mutate({ body, mediaIds, draft: `post.${channelId}` }, {
       onSuccess: () => {
         setBody("");
@@ -50,13 +56,13 @@ export function PostComposer({ channelId }: { channelId: string }) {
           placeholder="Share something with the club… (Markdown works)"
           rows={3}
           value={body}
-          onChange={(event) => { setBody(event.target.value); failures.clear("body"); }}
+          onChange={(event) => { setBody(event.target.value); setEmptyTried(false); failures.clear("body"); }}
           id={fieldId}
-          aria-invalid={!!failures.errors.body || undefined}
-          aria-describedby={failures.errors.body ? `${fieldId}-error` : undefined}
+          aria-invalid={!!bodyError || undefined}
+          aria-describedby={bodyError ? `${fieldId}-error` : undefined}
         />
         {emoji.list}
-        {failures.errors.body && <p id={`${fieldId}-error`} className="text-xs font-medium text-destructive-ink">{failures.errors.body}</p>}
+        {bodyError && <p id={`${fieldId}-error`} className="text-xs font-medium text-destructive-ink">{bodyError}</p>}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <MediaPicker
             key={pickerKey}
@@ -66,7 +72,7 @@ export function PostComposer({ channelId }: { channelId: string }) {
               setUploading(busy);
             }}
           />
-          <Button onClick={publish} disabled={empty || uploading || create.isPending}>
+          <Button onClick={publish} busy={uploading || create.isPending}>
             {uploading ? "Uploading…" : "Post"}
           </Button>
         </div>

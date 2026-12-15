@@ -414,9 +414,12 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
     if (row) { row.tabIndex = -1; row.focus(); }
   }, [draft, saving, message.id]);
 
+  // IV6-1 (#1384): Save stays pressable; an emptied message says so at the field (deleting is the menu's Delete)
+  const [emptied, setEmptied] = useState(false);
   function commit() {
     const body = draft?.trim();
-    if (!body || busy.current || !save) return;
+    if (!body) { setEmptied(true); return; }
+    if (busy.current || !save) return;
     busy.current = true;
     setSaving(true);
     save(withTokens(body, message.mentions ?? []))
@@ -442,14 +445,16 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
             <div className="space-y-1">
               {/* E58-S04: the composer's keys; Enter saves, Shift+Enter is a new line, Esc cancels */}
               <Textarea {...emoji.fieldProps} aria-label="Edit your message" rows={2} autoFocus value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
+                        aria-invalid={emptied || undefined} aria-describedby={emptied ? `edit-${message.id}-error` : undefined}
+                        onChange={(event) => { setDraft(event.target.value); setEmptied(false); }}
                         onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: commit, onEscape: endEdit }); }} />
               {emoji.list}
+              {emptied && <p id={`edit-${message.id}-error`} className="text-xs font-medium text-destructive-ink">Write something, or delete the message instead.</p>}
             </div>
             <div className="flex gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={endEdit}>Cancel</Button>
               {/* CK-4 (FC2-5): aria-disabled while saving, so focus stays on Save; commit ignores presses meanwhile */}
-              <Button type="submit" size="sm" disabled={!draft.trim()} aria-disabled={saving || undefined}>Save</Button>
+              <Button type="submit" size="sm" busy={saving}>Save</Button>
             </div>
           </form>
         ) : (

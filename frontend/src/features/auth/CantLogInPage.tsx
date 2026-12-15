@@ -1,4 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
+import { focusFirstInvalid } from "@/shared/lib/focusFirstInvalid";
+import { useHydrated } from "@/shared/lib/useHydrated";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useState } from "react";
@@ -36,6 +38,11 @@ export function CantLogInPage() {
   const send = useMutation({ mutationFn: async () => { await api.POST("/api/public/support/cant-log-in", { body: form }); } });
   // SU-1 (#1717): an address the browser takes ("ana@student") but we can't answer is said at its field, which takes focus
   const emailMissing = send.error instanceof ApiError && send.error.code === "EMAIL_MISSING";
+  // CL-2 (#1666), IV6-1 (#1384): Send stays pressable; without an email it says so at the field, which takes focus
+  const [noEmail, setNoEmail] = useState(false);
+  const emailLine = noEmail ? "Enter an email address, like ana@example.com." : emailMissing ? "Enter an email we can answer, like ana@example.com." : null;
+  // the Next app's server HTML: no Send until React runs, or a press would reload the page with the form in the address
+  const hydrated = useHydrated();
   return (
     <div className="mx-auto max-w-md py-10">
       <Card>
@@ -54,6 +61,8 @@ export function CantLogInPage() {
           ) : (
             <form className="space-y-3" onSubmit={(e) => {
               e.preventDefault();
+              if (send.isPending) return;
+              if (!form.email.trim()) { setNoEmail(true); focusFirstInvalid(e.currentTarget); return; }
               if (textLength(form.proof) > 2000) { setLong(true); document.getElementById("cli-proof")?.focus(); return; }   // FM-1
               send.mutate(undefined, {
                 onError: (error) => { if (error instanceof ApiError && error.code === "EMAIL_MISSING") document.getElementById("cli-email")?.focus(); },
@@ -73,10 +82,10 @@ export function CantLogInPage() {
               </Field>
               <Field>
                 <FieldLabel htmlFor="cli-email">Email we can reach you at</FieldLabel>
-                <Input id="cli-email" type="email" required autoComplete="email" value={form.email} maxLength={320}
-                       aria-invalid={emailMissing || undefined} aria-describedby={emailMissing ? "cli-email-error" : undefined}
-                       onChange={(e) => { if (emailMissing) send.reset(); set("email")(e); }} />
-                {emailMissing && <p id="cli-email-error" role="alert" className="text-xs font-medium text-destructive-ink">Enter an email we can answer, like ana@example.com.</p>}
+                <Input id="cli-email" type="email" autoComplete="email" value={form.email} maxLength={320}
+                       aria-invalid={!!emailLine || undefined} aria-describedby={emailLine ? "cli-email-error" : undefined}
+                       onChange={(e) => { if (emailMissing) send.reset(); setNoEmail(false); set("email")(e); }} />
+                {emailLine && <p id="cli-email-error" role="alert" className="text-xs font-medium text-destructive-ink">{emailLine}</p>}
                 <p className="text-xs text-muted-foreground">We only use it to answer this request.</p>
               </Field>
               <RadioFieldset legend="What happened" value={form.what} onValueChange={(what) => setForm({ ...form, what: what as string })}>
@@ -96,7 +105,7 @@ export function CantLogInPage() {
                   {failureLine(send.error, "send your request")}
                 </p>
               )}
-              <Button type="submit" className="w-full" disabled={!form.email.trim() || send.isPending}>Send</Button>
+              <Button type="submit" className="w-full" disabled={!hydrated} busy={send.isPending}>Send</Button>
             </form>
           )}
         </CardContent>

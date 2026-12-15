@@ -22,7 +22,9 @@ describe("Recovery through support (E37-S06)", () => {
   it("someone who can't log in sends a ticket and is told we'll email them", async () => {
     vi.mocked(api.POST).mockResolvedValue({ data: { ticket: "T-9" } } as never);
     wrap(<CantLogInPage />);
-    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));                  // CL-2 (#1666): pressable, said at the field
+    expect(await screen.findByText("Enter an email address, like ana@example.com.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Your 42 login (if you have one)"), { target: { value: "alogin" } });
     fireEvent.change(screen.getByLabelText("Email we can reach you at"), { target: { value: "ana@example.test" } });
     fireEvent.click(screen.getByRole("radio", { name: "I forgot my password" }));
