@@ -35,6 +35,11 @@ import { lazyDialog } from "@/shared/ui/lazyDialog";
 const Remove = lazyDialog(() => import("./MemberDialogs").then((m) => m.RemoveMemberDialog));
 const Block = lazyDialog(() => import("./MemberDialogs").then((m) => m.BlockMemberDialog));
 const Assign = lazyDialog(() => import("./MemberDialogs").then((m) => m.AssignRolesDialog));
+/** HR-2: a trigger warms its dialog when pointed at or focused. */
+const warm = (dialog: { preload: () => Promise<unknown> }) => ({
+  onPointerEnter: () => void dialog.preload().catch(() => undefined),
+  onFocus: () => void dialog.preload().catch(() => undefined),
+});
 
 export function MembersPage() {
   const club = useOutletContext<{ id?: string; name?: string; status?: string; joinPolicy?: string; slug?: string; hidden?: boolean }>();
@@ -57,6 +62,10 @@ export function MembersPage() {
   const [removing, setRemoving] = useState<Member | null>(null);
   const [blocking, setBlocking] = useState<Member | null>(null);
   const [assigning, setAssigning] = useState<Member | null>(null);
+  // HR-2 (PT-30): the row's button shows busy while its dialog's code is still coming
+  const removeLoading = Remove.useLoading(removing !== null);
+  const blockLoading = Block.useLoading(blocking !== null);
+  const assignLoading = Assign.useLoading(assigning !== null);
   const { data: me } = useMe();
   // #1079 review: nothing changes in a club that isn't active (archived, pending), and nobody acts on their own row
   const active = club.status === undefined || club.status === "ACTIVE";
@@ -148,18 +157,21 @@ export function MembersPage() {
               </div>
               {hint(member) && <span className="text-xs text-muted-foreground">{hint(member)}</span>}
               {assignable(member) && (
-                <Button variant="ghost" size="sm" aria-label={`Roles of ${isolate(member.displayName)}`} onClick={() => setAssigning(member)}>
+                <Button variant="ghost" size="sm" aria-label={`Roles of ${isolate(member.displayName)}`} {...warm(Assign)}
+                        busy={assignLoading && assigning?.userId === member.userId} onClick={() => setAssigning(member)}>
                   Roles…
                 </Button>
               )}
               {removable(member) && (
-                <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(member.displayName)}`} onClick={() => setRemoving(member)}>
+                <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(member.displayName)}`} {...warm(Remove)}
+                        busy={removeLoading && removing?.userId === member.userId} onClick={() => setRemoving(member)}>
                   Remove…
                 </Button>
               )}
               {removable(member) && (
                 // U-160 A (#1185): next to Remove; keeps them out until someone unblocks them
-                <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Remove and block ${isolate(member.displayName)}`} onClick={() => setBlocking(member)}>
+                <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Remove and block ${isolate(member.displayName)}`} {...warm(Block)}
+                        busy={blockLoading && blocking?.userId === member.userId} onClick={() => setBlocking(member)}>
                   Remove and block…
                 </Button>
               )}

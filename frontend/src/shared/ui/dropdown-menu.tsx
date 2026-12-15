@@ -1,6 +1,7 @@
 import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { type ComponentProps, type ComponentType, createContext, startTransition, Suspense, useContext, useState } from "react"
 import { deferredModule } from "./deferred"
+import { DeferredBoundary } from "./deferredBoundary"
 import { askToOpen, lightChildren, lightTrigger } from "./lightTrigger"
 import type * as Real from "./dropdown-menu-real"
 
@@ -20,9 +21,19 @@ const MenuState = createContext<{ live: boolean; open: () => void }>({ live: tru
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
   const [used, setUsed] = useState(false)
-  if (!used && (props.open || props.defaultOpen)) setUsed(true)   // a controlled or default-open menu: real at once
+  // the headroom review: a load that fails shows the closed, light form again and says so (DeferredBoundary); a
+  // controlled one is handed back closed, and isn't reopened by itself until its owner opens it again
+  const [attempt, setAttempt] = useState(0)
+  const [failedOpen, setFailedOpen] = useState(false)
+  if (failedOpen && !props.open) setFailedOpen(false)
+  const failed = () => {
+    setUsed(false)
+    setAttempt((n) => n + 1)
+    if (props.open) { setFailedOpen(true); props.onOpenChange?.(false, { reason: "none", event: new Event("error"), cancel: () => {}, isCanceled: false } as never) }
+  }
+  if (!used && !failedOpen && (props.open || props.defaultOpen)) setUsed(true)   // a controlled or default-open menu: real at once
   const light = <MenuState value={{ live: false, open: () => startTransition(() => { setUsed(true); if (props.open !== undefined) askToOpen(props.onOpenChange) }) }}>{lightChildren(props.children)}</MenuState>
-  return <Suspense fallback={light}>{used ? <LiveMenu {...props} /> : light}</Suspense>
+  return <DeferredBoundary key={attempt} fallback={light} onFailed={failed}><Suspense fallback={light}>{used ? <LiveMenu {...props} /> : light}</Suspense></DeferredBoundary>
 }
 
 function LiveMenu(props: MenuPrimitive.Root.Props) {

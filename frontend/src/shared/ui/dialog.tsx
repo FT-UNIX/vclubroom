@@ -1,6 +1,7 @@
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { type ComponentProps, type ComponentType, createContext, startTransition, Suspense, useContext, useState } from "react"
 import { deferredModule } from "./deferred"
+import { DeferredBoundary } from "./deferredBoundary"
 import { askToOpen, lightChildren, lightTrigger } from "./lightTrigger"
 import { useBackLayer } from "./backLayer"
 import type * as Real from "./dialog-real"
@@ -18,9 +19,19 @@ const DialogState = createContext<{ live: boolean; open: () => void }>({ live: t
 
 function Dialog(props: DialogPrimitive.Root.Props) {
   const [used, setUsed] = useState(false)
-  if (!used && (props.open || props.defaultOpen)) setUsed(true)
+  // the headroom review: a load that fails shows the closed, light form again and says so (DeferredBoundary); a
+  // controlled one is handed back closed, and isn't reopened by itself until its owner opens it again
+  const [attempt, setAttempt] = useState(0)
+  const [failedOpen, setFailedOpen] = useState(false)
+  if (failedOpen && !props.open) setFailedOpen(false)
+  const failed = () => {
+    setUsed(false)
+    setAttempt((n) => n + 1)
+    if (props.open) { setFailedOpen(true); props.onOpenChange?.(false, { reason: "none", event: new Event("error"), cancel: () => {}, isCanceled: false } as never) }
+  }
+  if (!used && !failedOpen && (props.open || props.defaultOpen)) setUsed(true)
   const light = <DialogState value={{ live: false, open: () => startTransition(() => { setUsed(true); if (props.open !== undefined) askToOpen(props.onOpenChange) }) }}>{lightChildren(props.children)}</DialogState>
-  return <Suspense fallback={light}>{used ? <LiveDialog {...props} /> : light}</Suspense>
+  return <DeferredBoundary key={attempt} fallback={light} onFailed={failed}><Suspense fallback={light}>{used ? <LiveDialog {...props} /> : light}</Suspense></DeferredBoundary>
 }
 
 function LiveDialog(props: DialogPrimitive.Root.Props) {

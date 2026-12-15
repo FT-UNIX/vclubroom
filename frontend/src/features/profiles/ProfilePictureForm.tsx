@@ -1,5 +1,5 @@
 import { Link } from "@/shared/navigation";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, Loader2Icon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
@@ -63,6 +63,11 @@ export function ProfilePictureForm() {
     }
   }
 
+  // HR-2: what this form opens on demand, warmed before it's needed and shown as busy while it's still coming
+  const warmCrop = () => void Crop.preload().catch(() => undefined);
+  const warmDialogs = () => { warmCrop(); void Confirm.preload().catch(() => undefined); };
+  const loading = [Crop.useLoading(file !== null), Confirm.useLoading(deleting)].some(Boolean);
+
   return (
     <section aria-labelledby="picture-heading" className="space-y-3">
       <h2 id="picture-heading" className="text-sm font-medium">Picture</h2>
@@ -75,11 +80,15 @@ export function ProfilePictureForm() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DropdownMenu>
-            <DropdownMenuTrigger className={buttonVariants({ variant: "outline" })}>
-              Change picture <ChevronDownIcon aria-hidden="true" />
+            {/* HR-2 (PT-30): pointing at or focusing it warms the crop and the delete confirm; busy while one loads */}
+            <DropdownMenuTrigger className={buttonVariants({ variant: "outline" })} onPointerEnter={warmDialogs} onFocus={warmDialogs}
+                                 aria-busy={loading || undefined}>
+              Change picture {loading
+                ? <Loader2Icon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+                : <ChevronDownIcon aria-hidden="true" />}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem onClick={() => input.current?.click()}>Upload a picture</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { warmCrop(); input.current?.click(); }}>Upload a picture</DropdownMenuItem>
               {picture?.fortyTwoUrl && source !== "FORTY_TWO" && (
                 <DropdownMenuItem onClick={() => choose.mutate("FORTY_TWO", { onError: failed, onSuccess: changed })}>Use my 42 picture</DropdownMenuItem>
               )}
@@ -108,6 +117,7 @@ export function ProfilePictureForm() {
       <input ref={input} type="file" accept={IMAGE_ACCEPT} className="hidden" aria-label="Picture file"
              onChange={(e) => {
                const picked = e.target.files?.[0] ?? null;
+               if (picked) warmCrop();
                e.target.value = "";
                // IV14-1 (PT-32): a too-big or wrong file is refused here, never uploaded in full on a phone first
                const wrong = picked && fileProblem(picked, true);

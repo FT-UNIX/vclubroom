@@ -1,11 +1,11 @@
 import { Component, type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { sayLoadFailed } from "./deferredBoundary";
 
 /** A dialog's part that didn't load: tell the dialog, and render nothing in its place (F1556-1). */
-class LoadFailed extends Component<{ onFailed: () => void; children: ReactNode }, { failed: boolean }> {
+class LoadFailed extends Component<{ onFailed: (error: unknown) => void; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch() { this.props.onFailed(); }
+  componentDidCatch(error: unknown) { this.props.onFailed(error); }
   render() { return this.state.failed ? null : this.props.children; }
 }
 
@@ -15,8 +15,9 @@ class LoadFailed extends Component<{ onFailed: () => void; children: ReactNode }
  * loading, for the trigger's busy state. Once opened it stays mounted, so closing still animates; focus moves inside
  * when it mounts, and the caller's onClose puts it back on the trigger.
  *
- * F1556-1: a chunk that doesn't load (offline, or a deploy removed it) never takes the page down: the dialog closes
- * through its onClose, a toast says so, and the next open tries a fresh load.
+ * F1556-1: a chunk that doesn't load never takes the page down: the dialog closes through its onClose and the next open
+ * tries a fresh load. HR-1: after a deploy (a stale chunk) the update bar offers the reload, with no toast; offline or
+ * any other failure, a toast says so (sayLoadFailed).
  */
 export function lazyDialog<P extends { open: boolean; onClose: () => void }>(load: () => Promise<ComponentType<P>>) {
   let loading: Promise<ComponentType<P>> | undefined;
@@ -45,9 +46,8 @@ export function lazyDialog<P extends { open: boolean; onClose: () => void }>(loa
     const Lazy = attempt.Lazy;
     if (props.open && !opened) setOpened(true);
     if (!opened) return null;
-    const failed = () => {
-      toast.error(typeof navigator !== "undefined" && navigator.onLine === false
-        ? "You're offline. Try again when you're back." : "Couldn't open this. Try again.");
+    const failed = (error: unknown) => {
+      sayLoadFailed(error);
       setOpened(false);
       setAttempt((was) => ({ n: was.n + 1, Lazy: fresh() }));
       props.onClose();
