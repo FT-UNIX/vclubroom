@@ -4,11 +4,11 @@ import { describeScope, describeScopes, expiresAt } from "./scopes";
 describe("token scopes and expiry", () => {
   const now = new Date("2026-10-30T12:00:00Z");
 
-  it("expires after a number of days, at the end of a chosen day, or never", () => {
+  it("expires after a number of days or at the end of a chosen day, never \"never\" (#1140)", () => {
     expect(expiresAt("30", "", now)).toBe("2026-11-29T12:00:00.000Z");
     expect(expiresAt("365", "", now)).toBe("2027-10-30T12:00:00.000Z");
     expect(new Date(expiresAt("date", "2026-12-24", now) ?? "").getDate()).toBe(24);
-    expect(expiresAt("never", "", now)).toBeNull();
+    expect(expiresAt("1", "", now)).toBe("2026-10-31T12:00:00.000Z");
   });
 
   it("describes scopes by area, in the areas' order", () => {

@@ -6,7 +6,7 @@ import {
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { type CreatedToken, useCreateToken } from "./api";
-import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt } from "./scopes";
+import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt, lastExpiryDay, TOKEN_FIELD_WORDS } from "./scopes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { toastError } from "@/shared/ui/toastError";
@@ -26,15 +26,18 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
   const kept = resumed?.values;
   const [name, setName] = useState(kept?.name ?? "");
   const [scopes, setScopes] = useState<Set<string>>(new Set(kept?.scopes ?? []));
-  const [expiry, setExpiry] = useState<ExpiryChoice>(kept?.expiry ?? "30");
+  // #1140: a token kept from before "Never" went (the 42 round trip) starts again at the default
+  const [expiry, setExpiry] = useState<ExpiryChoice>(kept?.expiry && EXPIRY_CHOICES.some((c) => c.id === kept.expiry) ? kept.expiry : "30");
   const [date, setDate] = useState(kept?.date ?? "");
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const latest = lastExpiryDay();
   // #1702 (PT-30): Create token stays pressable; what's missing is said at its field once pressed
   const [tried, setTried] = useState(false);
   const problems = {
-    name: !name.trim() ? "Give the token a name." : null,
-    scopes: scopes.size === 0 ? "Choose at least one scope." : null,
-    date: expiry === "date" && !(date >= tomorrow) ? "Choose a date after today." : null,
+    // DT-1 (#1140), DC-1: the words at each field
+    name: !name.trim() ? TOKEN_FIELD_WORDS.name : null,
+    scopes: scopes.size === 0 ? TOKEN_FIELD_WORDS.scopes : null,
+    date: expiry !== "date" ? null : !(date >= tomorrow) ? TOKEN_FIELD_WORDS.dateTooSoon : date > latest ? TOKEN_FIELD_WORDS.dateTooLate : null,
   };
   // PT-33 (#1638): what was filled in isn't dropped without asking
   const [opened] = useState(() => ({ name, scopes: [...scopes].sort(), expiry, date }));
@@ -84,7 +87,7 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
           {resumed && <p role="status" className="text-sm">{resumed.note}</p>}
           <Field>
             <FieldLabel htmlFor="token-name">Name</FieldLabel>
-            <Input id="token-name" maxLength={80} value={name} placeholder="What uses it, e.g. My Discord bot"
+            <Input id="token-name" maxLength={80} value={name} placeholder="What uses it, like My Discord bot"
                    aria-invalid={(tried && !!problems.name) || undefined} aria-describedby={tried && problems.name ? "token-name-error" : undefined}
                    onChange={(e) => setName(e.target.value)} />
             {tried && problems.name && <p id="token-name-error" className="text-xs font-medium text-destructive-ink">{problems.name}</p>}
@@ -124,17 +127,11 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
             </RadioFieldset>
             {expiry === "date" && (
               <>
-                <Input id="token-date" type="date" aria-label="Expiry date" min={tomorrow} value={date} className="w-auto"
+                <Input id="token-date" type="date" aria-label="Expiry date" min={tomorrow} max={latest} value={date} className="w-auto"
                        aria-invalid={(tried && !!problems.date) || undefined} aria-describedby={tried && problems.date ? "token-date-error" : undefined}
                        onChange={(e) => setDate(e.target.value)} />
                 {tried && problems.date && <p id="token-date-error" className="text-xs font-medium text-destructive-ink">{problems.date}</p>}
               </>
-            )}
-            {expiry === "never" && (
-              <p role="note" className="text-sm text-warning-ink">
-                A token that never expires works until you revoke it, even if it leaks. Prefer an expiry, and make a new
-                token when it ends.
-              </p>
             )}
           </div>
           <DialogFooter>
