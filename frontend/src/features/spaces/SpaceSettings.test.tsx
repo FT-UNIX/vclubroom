@@ -92,7 +92,8 @@ describe("SpaceSettings", () => {
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Workshop" } });
     fireEvent.click(within(dialog).getAllByRole("radio", { name: "Some groups" })[0]!);
     const create = within(dialog).getByRole("button", { name: "Create space" }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);                                                 // no group chosen yet
+    fireEvent.click(create);                                                            // #1702: no group chosen yet, said
+    expect(within(dialog).getByText("Choose at least one group.")).toBeTruthy();
     fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Board/ }));
     fireEvent.click(create);
 
