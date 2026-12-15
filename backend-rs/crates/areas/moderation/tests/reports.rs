@@ -113,7 +113,7 @@ fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
 /// Staff notices' keys end in their round (`:<oldest open report>`); this takes every round's.
 async fn notices(pool: &PgPool, key: &str) -> Vec<Value> {
     sqlx::query_scalar::<_, Value>(
-        "SELECT payload FROM outbox.messages WHERE kind IN ('notify.requested', 'notify.rewrite')
+        "SELECT payload FROM outbox.messages WHERE kind IN ('notify.requested', 'notify.rewrite', 'notify.rewrite-quietly')
            AND (payload->'draft'->>'dedupKey' = $1 OR payload->'draft'->>'dedupKey' LIKE $1 || ':%') ORDER BY id",
     )
     .bind(key)
