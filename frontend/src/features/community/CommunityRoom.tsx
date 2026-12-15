@@ -17,7 +17,12 @@ import { toast } from "sonner";
  * here; the server leaves them out of the history both ways. E58-S05: the shared chat thread, with replies, reactions,
  * edits and attachments as in the other chats.
  */
-export function CommunityRoom({ topic, target }: { topic: Topic; target?: number }) {
+export function CommunityRoom({ topic, target, onArrived }: {
+  topic: Topic;
+  target?: number;
+  /** #1080: the linked message was reached, or isn't there: the link has done its work. */
+  onArrived?: () => void;
+}) {
   const slug = topic.slug ?? "";
   const { data: me } = useMe();
   const { data: blocks } = useBlocks();
@@ -58,25 +63,33 @@ export function CommunityRoom({ topic, target }: { topic: Topic; target?: number
 
   // #1080: a linked message: load older pages until it's there, then bring it into view, highlighted, with focus
   const reached = useRef(false);
+  const [seeking, setSeeking] = useState(false);                  // the "Loading older messages…" row, after 1 s
+  useEffect(() => {
+    if (!target) return;
+    const slow = setTimeout(() => { if (!reached.current) setSeeking(true); }, 1000);
+    return () => clearTimeout(slow);
+  }, [target]);
   useEffect(() => {
     if (!target || reached.current || isPending || isFetchingNextPage) return;
     const row = document.getElementById(`message-${target}`);
+    const arrive = () => { reached.current = true; setSeeking(false); onArrived?.(); };
     if (row && messages.some((m) => m.id === target && !m.deleted)) {
-      reached.current = true;
+      arrive();
       jumpTo(row);
     } else if (hasNextPage) {
       void fetchNextPage();                                      // older than what's loaded
     } else {
-      reached.current = true;
+      arrive();
       toast("This message isn't available.");                    // deleted, removed again, or from someone blocked
     }
-  }, [target, messages, isPending, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [target, messages, isPending, hasNextPage, isFetchingNextPage, fetchNextPage, onArrived]);
 
   // IV2-3: a failed load says so with Try again, never "No messages yet"
   const failed = failedLoad(history, "the room's messages");
   if (failed) return failed;
-  return (
-    // One thread per room (#951): its draft, reply and unsent messages stay its own
+  return (<>
+    {seeking && <p role="status" className="px-3 py-1 text-center text-xs text-muted-foreground">Loading older messages…</p>}
+    {/* One thread per room (#951): its draft, reply and unsent messages stay its own */}
     <ChatThread key={slug} label={`${isolate(topic.name)} room`} me={me ?? undefined} messages={messages} loading={isPending} resetKey={slug}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
                 // R7F-3: no whole-list live region; the thread's one announcer reads new messages (AO-3)
@@ -101,5 +114,5 @@ export function CommunityRoom({ topic, target }: { topic: Topic; target?: number
                 }}
                 report="ROOM_MESSAGE"
                 empty={`No messages yet. Say hi to everyone in ${isolate(topic.name)}!`} />
-  );
+  </>);
 }

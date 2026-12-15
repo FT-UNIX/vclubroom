@@ -119,7 +119,7 @@ export function ProfilePage() {
           {/* Block is rare and destructive: it lives in the … menu, confirmed there, so the row fits one line on phones. */}
           {!isMe && person.id && (person.active || !isBlocked) && (
             <DropdownMenu>
-              <DropdownMenuTrigger aria-label={`More for ${name}`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+              <DropdownMenuTrigger aria-label={`More for ${isolate(name)}`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
                 <MoreHorizontalIcon aria-hidden="true" />
               </DropdownMenuTrigger>
               {/* Wide enough for "Block <name>" on one line, never wider than the screen; it opens toward the centre (S06 review) */}
@@ -158,7 +158,7 @@ export function ProfilePage() {
                   ? <span className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
                   // PR-c: a pictures-only post shows its first picture, or says what it is, never an empty card
                   : pinned.media?.find((m) => m.kind === "IMAGE" && m.url)
-                    ? <img src={pinned.media.find((m) => m.kind === "IMAGE" && m.url)!.url} alt="A post with pictures" className="max-h-40 rounded-lg object-cover" />
+                    ? <img src={pinned.media.find((m) => m.kind === "IMAGE" && m.url)!.url} alt={`Picture from ${isolate(name)}`} className="max-h-40 rounded-lg object-cover" />
                     : <span className="text-muted-foreground">A post with pictures</span>}
                 <span className="mt-2 block text-xs text-muted-foreground">{pinned.topic?.name} · {replies(pinned.replyCount ?? 0)}</span>
               </Link>

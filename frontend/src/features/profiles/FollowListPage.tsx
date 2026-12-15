@@ -172,7 +172,7 @@ function Row({ entry, me, presence, onRemove }: { entry: FollowEntry; me?: strin
                    : p.id && <FollowButton userId={p.id} name={name} following={!!entry.followedByMe} />}
                  {onRemove && (
                    <DropdownMenu>
-                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${name}`} className="size-9 pointer-coarse:size-11" />}>
+                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${isolate(name)}`} className="size-9 pointer-coarse:size-11" />}>
                        <MoreHorizontalIcon aria-hidden="true" />
                      </DropdownMenuTrigger>
                      <DropdownMenuContent align="end">

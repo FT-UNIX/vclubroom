@@ -365,11 +365,21 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/community-rules/versions/{version}", Access::Admin),
             ("GET", "/api/community/moderation", session),
             ("POST", "/api/community/posts/{postId}/remove", session), // E61-S09c, #1185
+            ("POST", "/api/community/posts/{postId}/restore", session), // #1080 (MO-14)
             ("GET", "/api/admin/community/moderators", Access::Admin),
             ("PUT", "/api/admin/community/moderators/{login}", Access::Admin),
             ("DELETE", "/api/admin/community/moderators/{login}", Access::Admin), // Java's {userId}
-            ("GET", "/api/admin/platform/health", Access::Admin),                 // ops (E61-S14)
-            ("GET", "/api/admin/ops", Access::Admin),                             // #598 F1: ops, audit, Needs you
+            ("POST", "/api/reports", write), // reports (#598 F3), with the reports' limit
+            ("GET", "/api/clubs/{clubId}/reports", read),
+            ("GET", "/api/community/reports", session),
+            ("GET", "/api/admin/reports", Access::Admin),
+            ("GET", "/api/admin/reports/club-content", Access::Admin),
+            ("POST", "/api/reports/{reportId}/dismiss", write),
+            ("POST", "/api/admin/reports/{reportId}/remove-picture", Access::Admin),
+            ("POST", "/api/reports/{reportId}/send-to-admins", write),
+            ("POST", "/api/reports/{reportId}/handled", write),
+            ("GET", "/api/admin/platform/health", Access::Admin), // ops (E61-S14)
+            ("GET", "/api/admin/ops", Access::Admin),             // #598 F1: ops, audit, Needs you
             ("GET", "/api/admin/audit", Access::Admin),
             ("GET", "/api/admin/audit/actors", Access::Admin),
             ("GET", "/api/admin/audit/actions", Access::Admin),

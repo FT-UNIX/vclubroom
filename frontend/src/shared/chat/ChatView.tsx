@@ -1,4 +1,5 @@
 import { Fragment, type HTMLAttributes, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { useShortScreen } from "@/shared/lib/visualViewport";
 import { formatDateTime, formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -36,6 +37,22 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
   useLayoutEffect(() => {
     if (inLayout && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [inLayout]);
+  // M-5 (#1725): a short screen scrolls the page, not the messages: open it at the newest ones, with the composer in view
+  const short = useShortScreen();
+  useLayoutEffect(() => {
+    const content = scroller.current?.firstElementChild;
+    if (!short || !content) return;
+    const toNewest = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+    toNewest();
+    // messages arrive after the first paint: keep to the newest until they settle, or until the person scrolls
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(toNewest);
+    observer?.observe(content);
+    const stop = () => { observer?.disconnect(); window.removeEventListener("wheel", stop); window.removeEventListener("touchstart", stop); };
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("touchstart", stop, { passive: true });
+    const timer = setTimeout(stop, 3000);
+    return () => { clearTimeout(timer); stop(); };
+  }, [short]);
   const composer = useToastsAbove(!!layout.hideTabsOnPhone && !!footer);
   return (
     // Phones: edge to edge under the top bar, as in the mockup; from sm up, a card.
@@ -52,7 +69,9 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
       </div>
       {/* SA-2: in a conversation that hides the tab bar, the composer sits above the home indicator */}
       {footer && <div ref={composer} className={cn("shrink-0 space-y-1 pb-3 sm:px-4 short:sticky short:bottom-0 short:z-10 short:bg-card", INSET,
-                                                   layout.hideTabsOnPhone && "max-lg:pb-[max(0.75rem,var(--sa-bottom))]")}>{footer}</div>}
+                                                   layout.hideTabsOnPhone && "max-lg:pb-[max(0.75rem,var(--sa-bottom))]",
+                                                   // M-5: while the tab bar shows, it sticks above the bar, not under it
+                                                   !layout.hideTabsOnPhone && "max-lg:short:bottom-[calc(var(--bottom-tabs-height)+var(--sa-bottom))]")}>{footer}</div>}
     </section>
   );
 }
@@ -175,7 +194,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
         <>
           <span className="row-span-2 pt-0.5"><ClubAvatar name={name} url={author?.avatarUrl} /></span>
           <p className="flex min-w-0 items-baseline gap-2 text-sm">
-            <PersonLink login={author?.login} name={name} className="line-clamp-2 break-words font-semibold">{shown}</PersonLink>
+            <PersonLink login={author?.login} name={name} className="line-clamp-2 break-words font-semibold large-text:line-clamp-3">{shown}</PersonLink>
             {time}
           </p>
         </>

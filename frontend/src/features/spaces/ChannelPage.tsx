@@ -68,7 +68,8 @@ export function ChannelPage() {
   return (
     <div className={cn(channel.type === "CHAT" ? cn(FILL, "gap-2") : "space-y-4")}>
       {/* PW-69 (#1074): in a chat on a phone (or a short screen), the back link, the name and the space are one 48 px row */}
-      <header className={cn("flex items-center gap-2", channel.type === "CHAT" ? "min-h-12 shrink-0" : "flex-wrap border-b pb-3")}>
+      {/* M-5 (#1725, PT-8b): at large text on phones the title gets its own row; the space line wraps under it */}
+      <header className={cn("flex items-center gap-2 max-lg:large-text:flex-wrap", channel.type === "CHAT" ? "min-h-12 shrink-0" : "flex-wrap border-b pb-3")}>
         {channel.type === "CHAT" && club.slug && (
           <Link to={`/c/${club.slug}/channels`} aria-label={`${isolate(club.name ?? "The club")} · Channels`}
                 className={cn("-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", !short && "md:hidden")}>
@@ -76,8 +77,10 @@ export function ChannelPage() {
           </Link>
         )}
         <ChannelIcon type={channel.type} className="size-5 shrink-0 text-muted-foreground" />
-        <h2 className={cn("text-lg font-semibold wrap-anywhere", channel.type === "CHAT" && "min-w-0 line-clamp-2")}>{channel.name}</h2>
-        <span className={cn("text-sm text-muted-foreground", channel.type === "CHAT" && "min-w-0 truncate")}>in {isolate(channel.spaceName)}</span>
+        <h2 title={channel.type === "CHAT" ? channel.name : undefined}
+            className={cn("text-lg font-semibold wrap-anywhere max-lg:large-text:min-w-0 max-lg:large-text:flex-1 max-lg:large-text:wrap-break-word",
+                          channel.type === "CHAT" && "min-w-0 line-clamp-2 max-lg:large-text:line-clamp-3")}>{channel.name}</h2>
+        <span className={cn("text-sm text-muted-foreground max-lg:large-text:basis-full", channel.type === "CHAT" && "min-w-0 truncate")}>in {isolate(channel.spaceName)}</span>
         {!channel.canWrite && !channel.archived && <Badge variant="secondary">Read-only</Badge>}
       </header>
       {channel.archived && (

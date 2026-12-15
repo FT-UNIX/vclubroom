@@ -43,11 +43,27 @@ class ModerationController {
 
     @PostMapping("/api/community/messages/{messageId}/remove")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void removeRoomMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId) {
-        moderation.removeRoomMessage(me.actor(), messageId).ifPresent(author -> {    // #1531: after the reports' decisions commit
+    void removeRoomMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                           @org.springframework.web.bind.annotation.RequestBody(required = false) RemovalRequest request) {
+        RemovalRequest why = request == null ? new RemovalRequest(null, null) : request;
+        moderation.removeRoomMessage(me.actor(), messageId, why.reason(), why.note()).ifPresent(author -> {    // #1531: after the reports' decisions commit
             throw new pt.vclubroom.shared.error.ConflictException("ALREADY_DELETED",
                 author + " already deleted this, so there's nothing to remove.");
         });
+    }
+
+    /** #1080 (MO-3a): why, both optional: the reason (up to 120) and a note to the author (up to 300). */
+    record RemovalRequest(String reason, String note) { }
+
+    /** #1080 (MO-14): the reason an admin's restore needs (an Undo needs none). */
+    record RestoreRequest(String reason) { }
+
+    /** #1080 (MO-14): the remover's 10 s Undo, or an admin's restore with a reason. */
+    @PostMapping("/api/community/messages/{messageId}/restore")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void restoreRoomMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                            @org.springframework.web.bind.annotation.RequestBody(required = false) RestoreRequest request) {
+        moderation.restoreRoomMessage(me.actor(), messageId, request == null ? null : request.reason());
     }
 
     @GetMapping("/api/admin/community/moderators")

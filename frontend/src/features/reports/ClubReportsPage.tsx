@@ -13,7 +13,7 @@ export function ClubReportsPage() {
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         {archived ? `${isolate(club.name ?? "This club")} is archived. Reports stay here to read.`
-          : "Open a report to see it in place and delete it if it breaks the rules, then mark it handled."}
+          : "Open a report to see it in place and remove it if it breaks the rules, then mark it handled."}
       </p>
       <ReportQueue query={reports} readOnly={archived} />
     </div>
