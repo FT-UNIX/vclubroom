@@ -33,7 +33,7 @@ class PostTests {
 
     @Test
     void theExcerptIsShortForNotifications() {
-        assertThat(post("x".repeat(200), List.of()).excerpt()).hasSize(140).endsWith("...");
+        assertThat(post("x".repeat(200), List.of()).excerpt()).hasSize(140).endsWith("…");
         assertThat(post("short", List.of()).excerpt()).isEqualTo("short");
     }
 }

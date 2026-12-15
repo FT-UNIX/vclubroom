@@ -151,7 +151,8 @@ class AdminUserController {
         return updated;
     }
 
-    record RestoreRequest(String method, String ticket) { }
+    /** reason (#1525): optional until the restore dialog asks for it, then required (AF-10's pattern). */
+    record RestoreRequest(String method, String ticket, String reason) { }
 
     /** E37-S06: restore someone's access after checking it's them; never an admin's. */
     @PostMapping("/{userId}/restore-access")
@@ -159,9 +160,15 @@ class AdminUserController {
     pt.vclubroom.identity.application.AccessRestoreService.Restored restoreAccess(@AuthenticationPrincipal AuthenticatedUser me,
                                                                                 @PathVariable("userId") UUID userId,
                                                                                 @RequestBody RestoreRequest request) {
+        String why = pt.vclubroom.shared.error.AuditReasons.optional(request.reason());   // #1525: recorded when given
         var restored = restore.restore(userId, request.method());
-        audit.record(me.userId(), "ACCESS_RESTORED", "USER", userId.toString(), null, java.util.Map.of(
-            "method", restored.method(), "ticket", request.ticket() == null || request.ticket().isBlank() ? "-" : request.ticket().strip()));
+        var details = new java.util.LinkedHashMap<String, Object>();
+        details.put("method", restored.method());
+        details.put("ticket", request.ticket() == null || request.ticket().isBlank() ? "-" : request.ticket().strip());
+        if (why != null) {
+            details.put("reason", why);
+        }
+        audit.record(me.userId(), "ACCESS_RESTORED", "USER", userId.toString(), null, details);
         return restored;
     }
 

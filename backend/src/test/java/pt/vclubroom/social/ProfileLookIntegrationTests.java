@@ -49,7 +49,7 @@ class ProfileLookIntegrationTests {
     }
 
     @Test
-    void anAccentAndLinksShowToOthersButNotAcrossABlock() throws Exception {
+    void anAccentAndLinksShowToOthersAcrossABlockToo() throws Exception {          // R9V-12 (U-152 A)
         User ana = person("Ana");
         User rui = person("Rui");
         as(ana, put("/api/me/look"), "{\"accent\":\"teal\",\"links\":[{\"label\":\"GitHub\",\"url\":\"https://github.com/ana\"}]}")
@@ -63,8 +63,9 @@ class ProfileLookIntegrationTests {
             .andExpect(jsonPath("$.links[0].label").value("GitHub"))
             .andExpect(jsonPath("$.links[0].url").value("https://github.com/ana"));
         as(ana, put("/api/me/blocks/{id}", rui.id()), "").andExpect(status().isNoContent());
-        mvc.perform(get("/api/users/{id}/look", ana.id()).with(user(rui.id(), false)))
-            .andExpect(jsonPath("$.accent").doesNotExist()).andExpect(jsonPath("$.links.length()").value(0));
+        mvc.perform(get("/api/users/{id}/look", ana.id()).with(user(rui.id(), false)))         // the profile stays whole
+            .andExpect(jsonPath("$.accent").value("teal")).andExpect(jsonPath("$.links[0].label").value("GitHub"));
+        mvc.perform(get("/api/users/{id}/look", rui.id()).with(user(ana.id(), false))).andExpect(status().isOk());
     }
 
     @Test
@@ -106,6 +107,9 @@ class ProfileLookIntegrationTests {
         mvc.perform(get("/api/users/{id}/pinned-community-post", ana.id()).with(user(rui.id(), false))).andExpect(status().isNoContent());
         as(ana, put("/api/me/pinned-community-post"), "{\"postId\":\"" + ruis + "\"}").andExpect(jsonPath("$.code").value("COMMUNITY_CANNOT_PIN"));
         as(ana, put("/api/me/pinned-community-post"), "{\"postId\":\"" + mine + "\"}").andExpect(status().isNoContent());
+        mvc.perform(get("/api/users/{id}/pinned-community-post", ana.id()).with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.body").value("Pin me"));
+        as(ana, put("/api/me/blocks/{id}", rui.id()), "").andExpect(status().isNoContent());     // R9V-12: across a block too
         mvc.perform(get("/api/users/{id}/pinned-community-post", ana.id()).with(user(rui.id(), false)))
             .andExpect(jsonPath("$.body").value("Pin me"));
         as(ana, put("/api/me/pinned-community-post"), "{\"postId\":null}").andExpect(status().isNoContent());

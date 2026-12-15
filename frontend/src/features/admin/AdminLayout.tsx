@@ -53,7 +53,7 @@ export function AdminLayout() {
   return (
     <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
       <nav aria-label="Admin" className="-mx-4 mb-6 overflow-x-auto border-b px-4 lg:mx-0 lg:mb-0 lg:border-0 lg:px-0">
-        <p className="hidden px-3 pb-3 font-display text-[28px] leading-none lg:block">Admin</p>
+        <p className="hidden px-3 pb-3 font-display text-[1.75rem] leading-none lg:block">Admin</p>
         <ul className="flex gap-1 lg:flex-col">
           {SECTIONS.map(({ path, label }) => {
             const n = counts[path] ?? 0;
