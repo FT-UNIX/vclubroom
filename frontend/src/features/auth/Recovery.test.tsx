@@ -91,6 +91,8 @@ describe("Can't log in with a forgotten password (CL-1, #1666)", () => {
   it("offers the self-service reset first, carrying what was typed, and keeps the request below", async () => {
     render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/cant-log-in?what=FORGOT_PASSWORD"><CantLogInPage /></TestRouter></QueryClientProvider>);
     expect(await screen.findByText("You can reset it yourself in a minute: we email you a link.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Your 42 login (if you have one)"), { target: { value: "alogin" } });
+    expect(screen.getByRole("link", { name: "Reset your password" }).getAttribute("href")).toBe("/forgot-password");   // P1666-1: email only
     fireEvent.change(screen.getByLabelText("Email we can reach you at"), { target: { value: "ana@example.test" } });
     expect(screen.getByRole("link", { name: "Reset your password" }).getAttribute("href")).toBe("/forgot-password?who=ana%40example.test");
     expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();                     // the request stays below

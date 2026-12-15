@@ -121,6 +121,6 @@ export function ChatRoom({ channel, readFrom }: {
                 // errors: Undo brings it back with the error
                 moderate={{ can: (m) => current(m) && !mine(m) && !!channel.canModerate, run: (m) => remove.mutateAsync(m.id ?? 0) }}
                 report="MESSAGE"
-                empty="No messages yet. Say hello." />
+                empty="No messages yet. Say hi." />
   );
 }

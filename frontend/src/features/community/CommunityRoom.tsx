@@ -113,6 +113,6 @@ export function CommunityRoom({ topic, target, onArrived }: {
                   run: async (m) => { await moderate.mutateAsync(m.id ?? 0); keep({ ...m, deleted: true, hidden: true }); },
                 }}
                 report="ROOM_MESSAGE"
-                empty={`No messages yet. Say hello to everyone in ${isolate(topic.name)}.`} />{/* CH-2 (#1666) */}
+                empty={`No messages yet. Say hi to everyone in ${isolate(topic.name)}.`} />{/* CH-2 (#1666): first-run.md:36 */}
   </>);
 }

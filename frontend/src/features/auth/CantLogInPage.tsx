@@ -69,11 +69,11 @@ export function CantLogInPage() {
               });
             }}>
               {/* CL-1 (#1666, HL-1): a forgotten password is fixed by a reset link in a minute; the request stays below for
-                  anyone it doesn't help. What was typed goes along (the email, else the 42 login, often the Clubroom name) */}
+                  anyone it doesn't help. An email typed here goes along (P1666-1); without one it opens empty */}
               {form.what === "FORGOT_PASSWORD" && (
                 <div role="note" className="space-y-2 rounded-xl border bg-muted/40 p-3 text-sm">
                   <p>You can reset it yourself in a minute: we email you a link.</p>
-                  <Link to={`/forgot-password${(form.email.trim() || form.fortyTwoLogin.trim()) ? `?who=${encodeURIComponent(form.email.trim() || form.fortyTwoLogin.trim())}` : ""}`}
+                  <Link to={`/forgot-password${form.email.trim() ? `?who=${encodeURIComponent(form.email.trim())}` : ""}`}
                         className={buttonVariants({ size: "sm" })}>Reset your password</Link>
                 </div>
               )}
