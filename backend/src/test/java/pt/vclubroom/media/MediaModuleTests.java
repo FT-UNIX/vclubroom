@@ -150,8 +150,9 @@ class MediaModuleTests {
             assertThat(view.kind()).isEqualTo(MediaKind.IMAGE);
             assertThat(view.url()).isEqualTo("http://app/signed-get");
         });
-        catalog.attach(List.of(id), owner.userId(), MediaPurpose.POST_ATTACHMENT);            // retry: no error
         assertThat(media.findById(id).orElseThrow().status()).isEqualTo(MediaStatus.ATTACHED);
+        // #1512: an attached file is never attached again (a removed post's file can't come back without a new upload)
+        assertCode(() -> catalog.attach(List.of(id), owner.userId(), MediaPurpose.POST_ATTACHMENT), "MEDIA_NOT_ATTACHABLE");
     }
 
     @Test
