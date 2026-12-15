@@ -128,26 +128,21 @@ class ProfileIntegrationTests {
     }
 
     /**
-     * #1630 (PF-1, NX-3): a profile that doesn't exist and one whose person blocked me answer the same, status, code and
-     * words, so a block can't be probed; the one who blocked still sees the profile (to undo it).
+     * #1630 (PF-1, NX-3): a profile that doesn't exist answers 404 USER_NOT_FOUND, "This profile isn't available.". A block
+     * doesn't (U-152 A): both still see the other's profile, and nothing says blocked.
      */
     @Test
-    void missingAndBlockedByThemAnswerAlike() throws Exception {
+    void aMissingProfileIsTheOne404AndABlockIsNot() throws Exception {
         User ana = person("Ana");
         User rui = person("Rui");
         send(put("/api/me/blocks/{id}", rui.id()), ana, "").andExpect(status().isNoContent());   // Ana blocks Rui
-        String blocked = send(get("/api/users/by-login/{login}/profile", ana.login()), rui, "")
-            .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        send(get("/api/users/by-login/{login}/profile", ana.login()), rui, "").andExpect(status().isOk());   // blocked by her
+        send(get("/api/users/by-login/{login}/profile", rui.login()), ana, "").andExpect(status().isOk());   // her own block
         String missing = send(get("/api/users/by-login/{login}/profile", "prof-nobody-" + TestRequests.suffix()), rui, "")
             .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
         var json = new tools.jackson.databind.ObjectMapper();
-        var a = (tools.jackson.databind.node.ObjectNode) json.readTree(blocked);
-        var b = (tools.jackson.databind.node.ObjectNode) json.readTree(missing);
-        a.remove("instance");                                               // the path asked for, the only difference
-        b.remove("instance");
-        org.assertj.core.api.Assertions.assertThat(a).isEqualTo(b);
-        org.assertj.core.api.Assertions.assertThat(a.get("code").asString()).isEqualTo("USER_NOT_FOUND");
-        org.assertj.core.api.Assertions.assertThat(a.get("detail").asString()).isEqualTo("This profile isn't available.");
-        send(get("/api/users/by-login/{login}/profile", rui.login()), ana, "").andExpect(status().isOk());
+        var answer = (tools.jackson.databind.node.ObjectNode) json.readTree(missing);
+        org.assertj.core.api.Assertions.assertThat(answer.get("code").asString()).isEqualTo("USER_NOT_FOUND");
+        org.assertj.core.api.Assertions.assertThat(answer.get("detail").asString()).isEqualTo("This profile isn't available.");
     }
 }

@@ -35,7 +35,7 @@ pub struct ProfileLook {
 }
 
 impl ProfileLook {
-    /// For a viewer across a block, and for someone who never chose: all empty.
+    /// For someone who never chose: all empty.
     #[must_use]
     pub fn empty() -> Self {
         Self { links: Some(Vec::new()), link_style: Some("ICON_AND_LABEL".into()), ..Self::default() }
@@ -46,19 +46,17 @@ fn invalid(code: &str, detail: &str) -> Error {
     Error::refused(Problem::new(400, code, detail))
 }
 
-/// `user`'s look as `viewer` sees it.
+/// `user`'s look: the same for everyone, across a block too (#677); the viewer no longer matters.
 ///
 /// # Errors
 /// The database's.
 pub async fn of(
     conn: &mut PgConnection,
     files: &PublicFiles,
-    viewer: Uuid,
+    _viewer: Uuid,
     user: Uuid,
 ) -> Result<ProfileLook, sqlx::Error> {
-    if viewer != user && identity::blocked_either_way(&mut *conn, viewer).await?.contains(&user) {
-        return Ok(ProfileLook::empty());
-    }
+    // R9V-12 (U-152 A, PF-7): a profile stays as anyone sees it across a block, links and banner included
     let Some(row) = sqlx::query!(
         "SELECT banner_media_id, accent, links::text AS links, link_style FROM social.profile_looks WHERE user_id = $1",
         user
