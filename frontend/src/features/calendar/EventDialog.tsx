@@ -112,7 +112,9 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
       // EV-4 (#1585), #1609: the space no longer lets them (SPACE_READ_DENIED) or the club took EVENT_MANAGE away
       // (PERMISSION_DENIED); other 403s (an expired XSRF cookie, a held-back admin) say their own thing
       const refused = error instanceof ApiError && error.status === 403 && (error.code === "SPACE_READ_DENIED" || error.code === "PERMISSION_DENIED");
-      const root = refused ? "You can't schedule events in this space any more." : undefined;
+      // EV-b (#1711): editing says change, creating says schedule
+      const root = !refused ? undefined
+        : event ? "You can't change events in this space any more." : "You can't schedule events in this space any more.";
       if (refused) void spacesQuery.refetch();             // P1585-2: the picker shows where they still can, without closing
       showServerErrors(form, error, action, { root });     // #1146 (FC2-4): on the fields where they belong, else at the form
     }
