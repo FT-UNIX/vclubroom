@@ -174,6 +174,7 @@ pub async fn file(conn: &mut PgConnection, actor: Actor, new: &New, now: OffsetD
     } else {
         None
     };
+    lock_thing(conn, kind, target_id).await?;
     let id = Uuid::now_v7();
     let details = new.details.as_deref().map(java_strip).filter(|d| !d.is_empty());
     let inserted = sqlx::query!(
@@ -224,7 +225,8 @@ pub async fn file(conn: &mut PgConnection, actor: Actor, new: &New, now: OffsetD
         .execute(&mut *conn)
         .await?;
         let place = notices::place(conn, kind, target.club).await?;
-        notices::told(conn, id, actor.user, kind, place.as_deref(), Done::Handled).await?;
+        let link = notices::item_link(conn, Some(&target), actor.user).await?;
+        notices::told(conn, id, actor.user, kind, place.as_deref(), Done::of(&d.status), link).await?;
         return Ok(id);
     }
     let emoji = if kind == "EMOJI" { target.excerpt.as_deref() } else { None };
@@ -643,6 +645,7 @@ async fn lock_group(conn: &mut PgConnection, report: Uuid) -> Result<(Locked, Ve
         .fetch_optional(&mut *conn)
         .await?
         .ok_or(Refusal::ReportNotFound)?;
+    lock_thing(conn, &target.target_type, &target.target_id).await?;
     let mates = sqlx::query_as!(
         Mate,
         r#"SELECT id, reporter_id, reason, status, sent_to_admins_at IS NOT NULL AS "sent!"
@@ -656,6 +659,16 @@ async fn lock_group(conn: &mut PgConnection, report: Uuid) -> Result<(Locked, Ve
     .await?;
     let row = lock(conn, report).await?;
     Ok((row, mates.into_iter().filter(|m| m.status == "OPEN").collect()))
+}
+
+/// One thing's filing, decisions and escalation, one at a time (`hashtextextended("<type>:<id>", THING)`), so a
+/// report filed while its thing is being decided sees the decision (the 24 h rule) or is part of it.
+pub(crate) const THING: i64 = 1333;
+
+async fn lock_thing(conn: &mut PgConnection, target_type: &str, target_id: &str) -> Result<(), sqlx::Error> {
+    let key = format!("{target_type}:{target_id}");
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))", key, THING).execute(conn).await?;
+    Ok(())
 }
 
 /// `REPORT_ALREADY_HANDLED`, with who did it (#1125, AM-1): "Marta Costa already dismissed this.".
@@ -733,6 +746,7 @@ pub async fn decide(
         return Err(already_decided(conn, &row).await?);
     }
     let ids: Vec<Uuid> = open.iter().map(|m| m.id).collect();
+    let round = ids.iter().min().copied(); // the round these close (`notices::round`), asked while they're open
     sqlx::query!(
         "UPDATE report.reports SET status = $2, decided_by = $3, decided_at = $4 WHERE id = ANY($1)",
         &ids,
@@ -745,8 +759,10 @@ pub async fn decide(
     let what = Done::of(outcome);
     let place = notices::place(conn, &row.target_type, row.club_id).await?;
     let action = format!("REPORT_{outcome}");
+    let now_there = targets::resolve(conn, &row.target_type, &row.target_id).await?; // after the decision
     for m in &open {
-        notices::told(conn, m.id, m.reporter_id, &row.target_type, place.as_deref(), what).await?;
+        let link = notices::item_link(conn, now_there.as_ref(), m.reporter_id).await?;
+        notices::told(conn, m.id, m.reporter_id, &row.target_type, place.as_deref(), what, link).await?;
         if row.club_id.is_none() {
             // E35: platform-level reports (people, community)
             let entry = admin::audit::Entry {
@@ -761,7 +777,7 @@ pub async fn decide(
         }
     }
     let by = notices::decider(conn, actor.user, row.club_id).await?;
-    notices::settled(conn, row.item(), &words::done(by.as_deref(), what), now).await?;
+    notices::settled(conn, row.item(), round, &words::done(by.as_deref(), what), now).await?;
     Ok(())
 }
 
@@ -880,6 +896,7 @@ pub async fn remove_picture(
     )
     .await?;
     notices::picture_removed(conn, person, public_url, now).await?;
+    let round = notices::round(conn, row.item()).await?;
     let closed = sqlx::query!(
         "UPDATE report.reports SET status = 'ACTIONED', decided_by = $1, decided_at = $2
          WHERE target_type = 'PROFILE_PICTURE' AND target_author_id = $3 AND picture_ref = $4 AND status = 'OPEN'
@@ -892,10 +909,10 @@ pub async fn remove_picture(
     .fetch_all(&mut *conn)
     .await?;
     for c in closed {
-        notices::told(conn, c.id, c.reporter_id, "PROFILE_PICTURE", None, Done::Handled).await?;
+        notices::told(conn, c.id, c.reporter_id, "PROFILE_PICTURE", None, Done::Handled, None).await?; // it's gone
     }
     let by = notices::decider(conn, actor.user, None).await?;
-    notices::settled(conn, row.item(), &words::done(by.as_deref(), Done::Removed), now).await?;
+    notices::settled(conn, row.item(), round, &words::done(by.as_deref(), Done::Removed), now).await?;
     let login = identity::summaries(&mut *conn, &[person]).await?.remove(&person).map(|u| u.login);
     let entry = admin::audit::Entry {
         actor: actor.user,

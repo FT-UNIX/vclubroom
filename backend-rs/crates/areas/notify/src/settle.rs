@@ -27,9 +27,27 @@ pub(crate) async fn updated(conn: &mut PgConnection, recipient: Uuid, view: &Vie
     Ok(())
 }
 
+/// How long a settled key is kept: well past any outbox retry of a request under it.
+const KEEP: time::Duration = time::Duration::days(30);
+
+/// The advisory lock a key's settling and its requests share (`hashtextextended(key, SALT)`), so a request can't be
+/// half-way through while its key settles.
+pub(crate) const SALT: i64 = 1125;
+
+/// Whether this key's matter is settled: a request under it says nothing (new or again).
+pub(crate) async fn is_settled(conn: &mut PgConnection, key: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))", key, SALT).execute(&mut *conn).await?;
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM notification.settled_keys WHERE dedup_key = $1) AS "settled!""#,
+        key
+    )
+    .fetch_one(&mut *conn)
+    .await
+}
+
 /// Settles the notices under these keys, in the caller's transaction: each reads `body` from now on and is read (an
 /// email for it that hasn't gone yet doesn't go, as with a conversation that's read). Each recipient's bell hears of
-/// it. How many there were.
+/// it. The keys stay settled: a request under one that comes later says nothing. How many notices there were.
 ///
 /// # Errors
 /// The database's.
@@ -42,13 +60,27 @@ pub async fn settle(
     if keys.is_empty() {
         return Ok(0);
     }
+    let mut keys = keys.to_vec();
+    keys.sort_unstable(); // one lock order
+    keys.dedup();
+    for key in &keys {
+        sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))", key, SALT).execute(&mut *conn).await?;
+    }
+    sqlx::query!(
+        "INSERT INTO notification.settled_keys (dedup_key, settled_at) SELECT unnest($1::text[]), $2
+         ON CONFLICT (dedup_key) DO NOTHING",
+        &keys,
+        now
+    )
+    .execute(&mut *conn)
+    .await?;
     let rows = sqlx::query!(
         r#"UPDATE notification.notifications n
            SET body = $2, read_at = coalesce(n.read_at, $3),
                email_requested = n.email_requested AND n.email_sent_at IS NOT NULL
            WHERE n.dedup_key = ANY($1)
            RETURNING n.id, n.recipient_id, n.type, n.title, n.link, n.in_app, n.created_at"#,
-        keys,
+        &keys,
         body,
         now
     )
@@ -67,4 +99,16 @@ pub async fn settle(
         updated(conn, row.recipient_id, &view).await?;
     }
     Ok(rows.len())
+}
+
+/// Forgets keys settled more than [`KEEP`] ago; how many.
+///
+/// # Errors
+/// The database's.
+pub async fn prune(pool: &platform::db::PgPool, now: OffsetDateTime) -> Result<u64, sqlx::Error> {
+    let gone = sqlx::query!("DELETE FROM notification.settled_keys WHERE settled_at < $1", now - KEEP)
+        .execute(pool)
+        .await?
+        .rows_affected();
+    Ok(gone)
 }

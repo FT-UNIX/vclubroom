@@ -126,7 +126,7 @@ pub fn for_admins(club: Option<&str>, summary: &str) -> (String, String) {
         ),
         None => (
             "New report in Community for admins".to_owned(),
-            format!("{summary}. The Community has no moderators right now."),
+            format!("{summary}. Community has no moderators right now."), // F3B-1: Community is a name
         ),
     }
 }
@@ -251,6 +251,9 @@ mod tests {
         assert_eq!(kind("COMMUNITY_POST", "Ana Silva", None), "post by Ana Silva");
         assert_eq!(kind("USER", "Ana Silva", None), "profile of Ana Silva");
         assert_eq!(kind("PROFILE_PICTURE", "a deleted account", None), "profile picture of a deleted account");
+        // F3B-3: a gone author, as who() says it
+        assert_eq!(kind("POST", &who(None), None), "post by a deleted account");
+        assert_eq!(kind("EMOJI", &who(None), Some(":wave:")), "emoji :wave: by a deleted account");
         assert_eq!(kind("EMOJI", "Mo Member", Some(":partyparrot:")), "emoji :partyparrot: by Mo Member");
     }
 
@@ -276,6 +279,7 @@ mod tests {
             "Spam · message by Ana Silva. Robot Lab has nobody who can handle reports right now."
         );
         assert_eq!(for_admins(None, s).0, "New report in Community for admins");
+        assert_eq!(for_admins(None, s).1, format!("{s}. Community has no moderators right now.")); // F3B-1
         assert_eq!(
             waiting(None, s).1,
             "Spam · message by Ana Silva. No Community moderator has acted on it for 2 hours."

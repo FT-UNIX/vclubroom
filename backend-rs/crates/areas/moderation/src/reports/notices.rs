@@ -20,16 +20,32 @@ pub struct Item<'a> {
 }
 
 impl Item<'_> {
-    /// One notice per thing and recipient: `REPORT_RECEIVED:POST:<id>`.
-    fn key(self, kind: &str) -> String {
-        format!("{kind}:{}:{}", self.target_type, self.target_id)
+    /// One notice per thing, round and recipient: `REPORT_RECEIVED:POST:<id>:<round>`. A round is the reports open
+    /// together, named by the oldest ([`round`]): once they're decided, the thing's next report opens a new round,
+    /// whose notices are new ones (pushed, emailed), never the settled ones said again.
+    fn key(self, kind: &str, round: Uuid) -> String {
+        format!("{kind}:{}:{}:{round}", self.target_type, self.target_id)
     }
 
-    /// Every staff notice about it: the handlers' (or the admins' at once), the 2 h escalation, a moderator's Send
-    /// to admins.
-    fn staff_keys(self) -> Vec<String> {
-        vec![self.key("REPORT_RECEIVED"), self.key("REPORT_WAITING"), self.key("REPORT_SENT_TO_ADMINS")]
+    /// Every staff notice about a round: the handlers' (or the admins' at once), the 2 h escalation, a moderator's
+    /// Send to admins.
+    fn staff_keys(self, round: Uuid) -> Vec<String> {
+        ["REPORT_RECEIVED", "REPORT_WAITING", "REPORT_SENT_TO_ADMINS"].map(|kind| self.key(kind, round)).to_vec()
     }
+}
+
+/// The thing's round: its oldest open report (by id, as [`Summary::round`]); none when nothing is open.
+///
+/// # Errors
+/// The database's.
+pub async fn round(conn: &mut PgConnection, item: Item<'_>) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT id FROM report.reports WHERE target_type = $1 AND target_id = $2 AND status = 'OPEN' ORDER BY id LIMIT 1",
+        item.target_type,
+        item.target_id
+    )
+    .fetch_optional(conn)
+    .await
 }
 
 /// A new report, as Java's `ReportFiled` carried it, with what its words need: the emoji's ":name:" when it's one.
@@ -117,6 +133,8 @@ pub(super) struct Summary {
     pub open: usize,
     /// The newest open report: the one the links open on.
     pub newest: Uuid,
+    /// The oldest open report, by id: the round its notices belong to.
+    pub round: Uuid,
 }
 
 /// Sums up a thing's open reports; None when none is open any more.
@@ -135,6 +153,7 @@ pub(super) async fn summarize(
     .fetch_all(&mut *conn)
     .await?;
     let Some(newest) = reports.last().map(|r| r.id) else { return Ok(None) };
+    let round = reports.iter().map(|r| r.id).min().unwrap_or(newest);
     let person = identity::summaries(&mut *conn, &[author]).await?.remove(&author);
     let kind = words::kind(item.target_type, &words::who(person.as_ref()), emoji);
     let reasons = words::tally(reports.iter().map(|r| r.reason.as_str()));
@@ -144,6 +163,7 @@ pub(super) async fn summarize(
         plain: words::summary(&reasons, &kind, None, false),
         open: reports.len(),
         newest,
+        round,
     }))
 }
 
@@ -165,14 +185,24 @@ pub(super) async fn mark_escalated(
     Ok(())
 }
 
-fn draft(kind: Type, item: Item<'_>, key: &str, title: String, body: String, link: String, report: Uuid) -> Draft {
+#[allow(clippy::too_many_arguments)]
+fn draft(
+    kind: Type,
+    item: Item<'_>,
+    key: &str,
+    round: Uuid,
+    title: String,
+    body: String,
+    link: String,
+    report: Uuid,
+) -> Draft {
     Draft {
         kind,
         title,
         body: Some(body),
         link: Some(link),
         data: json!({ "reportId": report, "targetType": item.target_type, "targetId": item.target_id }),
-        dedup_key: item.key(key),
+        dedup_key: item.key(key, round),
     }
 }
 
@@ -200,9 +230,10 @@ async fn tell(conn: &mut PgConnection, draft: Draft, recipients: Vec<Uuid>) -> R
 /// The database's.
 pub async fn filed(conn: &mut PgConnection, e: &Filed<'_>, now: OffsetDateTime) -> Result<(), sqlx::Error> {
     let Some(s) = summarize(conn, e.item, e.author, e.emoji).await? else { return Ok(()) };
-    let newest = s.newest;
-    let received =
-        move |title, body, link| draft(Type::ReportReceived, e.item, "REPORT_RECEIVED", title, body, link, newest);
+    let (newest, round) = (s.newest, s.round);
+    let received = move |title, body, link| {
+        draft(Type::ReportReceived, e.item, "REPORT_RECEIVED", round, title, body, link, newest)
+    };
     if super::targets::community(e.item.target_type) {
         let moderators = sqlx::query_scalar!("SELECT user_id FROM community.moderators").fetch_all(&mut *conn).await?;
         let to = handlers(conn, &moderators, e.author).await?;
@@ -210,7 +241,8 @@ pub async fn filed(conn: &mut PgConnection, e: &Filed<'_>, now: OffsetDateTime) 
             let (title, body) = words::for_admins(None, &s.plain);
             let to = admins(conn, e.author).await?;
             mark_escalated(conn, e.item, now).await?;
-            return rewrite(conn, received(title, body, admin_link(s.newest)), to).await;
+            // admins are the Community's moderators too (`moderators::is_moderator`): its queue opens on it
+            return rewrite(conn, received(title, body, community_link(s.newest)), to).await;
         }
         let title = words::received_title(Place::Community, s.open);
         return rewrite(conn, received(title, s.with_note, community_link(s.newest)), to).await;
@@ -246,8 +278,9 @@ pub(super) async fn waiting(
 ) -> Result<(), sqlx::Error> {
     let (title, body) = words::waiting(club.map(|c| c.name.as_str()), &s.plain);
     let to = admins(conn, author).await?;
-    tell(conn, draft(Type::ReportWaiting, item, "REPORT_WAITING", title, body, admin_link(s.newest), s.newest), to)
-        .await
+    // a club's report opens in the admins' queue; the Community's in its own, which admins open too
+    let link = if club.is_some() { admin_link(s.newest) } else { community_link(s.newest) };
+    tell(conn, draft(Type::ReportWaiting, item, "REPORT_WAITING", s.round, title, body, link, s.newest), to).await
 }
 
 /// #1215 (MO-1): a club's moderator sent a report on; the admins hear of it (and the 2 h escalation has nothing left
@@ -264,28 +297,34 @@ pub async fn sent_to_admins(
     by: &str,
     now: OffsetDateTime,
 ) -> Result<(), sqlx::Error> {
+    let Some(round) = round(conn, item).await? else { return Ok(()) };
     let title = format!("Report from {} needs an admin", club.name);
     let body = "A moderator sent it to admins.".to_owned();
     let to = admins(conn, author).await?;
-    tell(conn, draft(Type::ReportReceived, item, "REPORT_SENT_TO_ADMINS", title, body, admin_link(report), report), to)
-        .await?;
+    let sent =
+        draft(Type::ReportReceived, item, "REPORT_SENT_TO_ADMINS", round, title, body, admin_link(report), report);
+    tell(conn, sent, to).await?;
     mark_escalated(conn, item, now).await?;
     let line = words::done(Some(by), Done::SentToAdmins);
-    notify::settle::settle(conn, &[item.key("REPORT_RECEIVED")], &line, now).await?;
+    notify::settle::settle(conn, &[item.key("REPORT_RECEIVED", round)], &line, now).await?;
     Ok(())
 }
 
-/// Every staff notice about a thing that's settled reads so, and is read (AM-1).
+/// Every staff notice about the round that's settled reads so, and is read (AM-1); `round` from [`round`], asked
+/// before its reports closed (none: nothing was open, nothing to settle).
 ///
 /// # Errors
 /// The database's.
 pub async fn settled(
     conn: &mut PgConnection,
     item: Item<'_>,
+    round: Option<Uuid>,
     line: &str,
     now: OffsetDateTime,
 ) -> Result<(), sqlx::Error> {
-    notify::settle::settle(conn, &item.staff_keys(), line, now).await?;
+    if let Some(round) = round {
+        notify::settle::settle(conn, &item.staff_keys(round), line, now).await?;
+    }
     Ok(())
 }
 
@@ -328,7 +367,22 @@ pub(super) async fn place(
     }
 }
 
-/// The reporter hears what came of theirs (AC-9): action taken, or no rule broken.
+/// The reported item, for its reporter (B1330-1, app-gaps.md:90-91, until RS-1's row ships): its link while it's
+/// there and they may still read it; else none.
+///
+/// # Errors
+/// The database's.
+pub async fn item_link(
+    conn: &mut PgConnection,
+    target: Option<&super::targets::Target>,
+    reporter: Uuid,
+) -> Result<Option<String>, sqlx::Error> {
+    let Some(target) = target.filter(|t| !t.deleted && !t.removed && t.link.is_some()) else { return Ok(None) };
+    let reader = Actor { user: reporter, admin: false };
+    Ok(if super::targets::can_read(conn, reader, target).await? { target.link.clone() } else { None })
+}
+
+/// The reporter hears what came of theirs (AC-9): action taken, or no rule broken; `link` from [`item_link`].
 ///
 /// # Errors
 /// The database's.
@@ -339,13 +393,14 @@ pub async fn told(
     target_type: &str,
     place: Option<&str>,
     what: Done,
+    link: Option<String>,
 ) -> Result<(), sqlx::Error> {
     let (title, body) = words::told(target_type, place, what);
     let (kind, key) = match what {
         Done::Dismissed => (Type::ReportDismissed, format!("REPORT_DISMISSED:{report}")),
         _ => (Type::ReportHandled, format!("REPORT_HANDLED:{report}")),
     };
-    let draft = Draft { kind, title: title.to_owned(), body: Some(body), link: None, data: json!({}), dedup_key: key };
+    let draft = Draft { kind, title: title.to_owned(), body: Some(body), link, data: json!({}), dedup_key: key };
     tell(conn, draft, vec![reporter]).await
 }
 

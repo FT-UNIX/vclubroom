@@ -42,6 +42,18 @@ pub async fn escalate_due(pool: &PgPool, now: OffsetDateTime) -> Result<usize, s
     let mut sent = 0;
     for d in due {
         let item = Item { target_type: &d.target_type, target_id: &d.target_id };
+        // being filed or decided right now: the next round looks again
+        let key = format!("{}:{}", d.target_type, d.target_id);
+        let free = sqlx::query_scalar!(
+            r#"SELECT pg_try_advisory_xact_lock(hashtextextended($1, $2)) AS "free!""#,
+            key,
+            super::THING
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if !free {
+            continue;
+        }
         // another worker has it, or it moved on since
         let claimed = sqlx::query_scalar!(
             "SELECT id FROM report.reports
@@ -89,10 +101,15 @@ pub async fn escalate_periodically(pool: PgPool, stop: impl Future<Output = ()>)
             () = &mut stop => return,
             _ = tick.tick() => {}
         }
-        match escalate_due(&pool, OffsetDateTime::now_utc()).await {
+        let now = OffsetDateTime::now_utc();
+        match escalate_due(&pool, now).await {
             Ok(0) => {}
             Ok(n) => tracing::info!(sent = n, "moderation: reports put before the admins"),
             Err(error) => tracing::error!(?error, "moderation: the report escalation failed"),
+        }
+        // the settled notices' keys (#1125) are kept a while, then forgotten
+        if let Err(error) = notify::settle::prune(&pool, now).await {
+            tracing::error!(?error, "moderation: forgetting old settled notice keys failed");
         }
     }
 }

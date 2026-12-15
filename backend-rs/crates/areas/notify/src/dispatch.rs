@@ -206,6 +206,10 @@ async fn handle_as(pool: &PgPool, request: &Request, now: OffsetDateTime, rewrit
     recipients.sort_unstable();
     recipients.dedup();
     let mut tx = pool.begin().await?;
+    // #1125 (AM-1): a settled matter's notice is never said, new or again, by a request that comes after it settled
+    if crate::settle::is_settled(&mut tx, &request.draft.dedup_key).await? {
+        return Ok(Told::default());
+    }
     let left_out = not_told(&mut tx, request, &recipients).await?;
     recipients.retain(|r| !left_out.contains(r));
     if recipients.is_empty() {

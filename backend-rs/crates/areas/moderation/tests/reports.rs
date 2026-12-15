@@ -110,10 +110,11 @@ fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
 }
 
 /// The notices asked under this dedup key, oldest first: each request's draft and recipients (new or said again).
+/// Staff notices' keys end in their round (`:<oldest open report>`); this takes every round's.
 async fn notices(pool: &PgPool, key: &str) -> Vec<Value> {
     sqlx::query_scalar::<_, Value>(
         "SELECT payload FROM outbox.messages WHERE kind IN ('notify.requested', 'notify.rewrite')
-           AND payload->'draft'->>'dedupKey' = $1 ORDER BY id",
+           AND (payload->'draft'->>'dedupKey' = $1 OR payload->'draft'->>'dedupKey' LIKE $1 || ':%') ORDER BY id",
     )
     .bind(key)
     .fetch_all(pool)
@@ -220,6 +221,7 @@ async fn a_post_report_reaches_the_clubs_moderators_with_a_copy_of_the_post() {
     assert_eq!((told.len(), recipients(&told[0])), (1, vec![w.bob]));
     assert_eq!(told[0]["draft"]["title"], "We took action on your report");
     assert_eq!(told[0]["draft"]["body"], format!("About a post in {}. Thanks for telling us.", club_name(&w).await));
+    assert_eq!(told[0]["draft"]["link"], Value::Null, "B1330-1: the post was removed, so no link");
 }
 
 async fn club_name(w: &World) -> String {
@@ -436,7 +438,13 @@ async fn reports_of_one_thing_are_one_row_decided_together() {
     assert_eq!(group.notes, ["links", "rude"], "newest first");
     drop(conn);
 
-    // one decision closes them all, and each reporter hears of it
+    // one decision closes them all, and each reporter hears of it, with a link to the post while they can read it
+    // (B1330-1): Dan left the club, so not his
+    let mut conn = w.pool.acquire().await.unwrap();
+    let link = reports::targets::resolve(&mut conn, "POST", &id).await.unwrap().and_then(|t| t.link);
+    drop(conn);
+    assert!(link.is_some(), "a post has its own link");
+    clubs::testing::leave(&w.pool, w.club, w.dan).await;
     decide(&w, member(w.owner), r1, "DISMISSED").await.unwrap();
     let statuses: Vec<String> = sqlx::query_scalar("SELECT status FROM report.reports WHERE id = ANY($1)")
         .bind([r1, r2, r3])
@@ -444,9 +452,11 @@ async fn reports_of_one_thing_are_one_row_decided_together() {
         .await
         .unwrap();
     assert_eq!(statuses, ["DISMISSED"; 3]);
-    for (report, reporter) in [(r1, w.bob), (r2, w.carl), (r3, w.dan)] {
+    for (report, reporter, sees) in [(r1, w.bob, true), (r2, w.carl, true), (r3, w.dan, false)] {
         let told = notices(&w.pool, &format!("REPORT_DISMISSED:{report}")).await;
         assert_eq!((told.len(), recipients(&told[0])), (1, vec![reporter]));
+        let expected = if sees { link.clone().map_or(Value::Null, Value::from) } else { Value::Null };
+        assert_eq!(told[0]["draft"]["link"], expected);
         assert_eq!(told[0]["draft"]["title"], "We looked at your report");
         assert_eq!(
             told[0]["draft"]["body"],
@@ -469,7 +479,9 @@ async fn reports_of_one_thing_are_one_row_decided_together() {
         .await
         .unwrap();
     assert_eq!(status, "DISMISSED");
-    assert_eq!(notices(&w.pool, &format!("REPORT_HANDLED:{again}")).await.len(), 1);
+    // review SHOULD 4: told the earlier decision, a dismissal
+    assert_eq!(notices(&w.pool, &format!("REPORT_DISMISSED:{again}")).await.len(), 1);
+    assert_eq!(notices(&w.pool, &format!("REPORT_HANDLED:{again}")).await.len(), 0);
     assert_eq!(notices(&w.pool, &format!("REPORT_RECEIVED:POST:{post}")).await.len(), 3, "no new staff notice");
 }
 
@@ -530,4 +542,95 @@ async fn a_club_with_nobody_to_handle_reports_sends_them_to_the_admins_at_once()
     .await
     .unwrap();
     assert!(escalated, "the 2 h escalation has nothing left to do");
+}
+
+/// The outbox's notice requests under this exact key, handed to notify as the worker does: into the inbox.
+async fn deliver(pool: &PgPool, key: &str) {
+    let rows: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT kind, payload FROM outbox.messages WHERE kind IN ('notify.requested', 'notify.rewrite')
+           AND payload->'draft'->>'dedupKey' = $1 ORDER BY id",
+    )
+    .bind(key)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert!(!rows.is_empty(), "something to deliver under {key}");
+    for (kind, payload) in rows {
+        let request: notify::Request = serde_json::from_value(payload).unwrap();
+        let now = OffsetDateTime::now_utc();
+        if kind == "notify.rewrite" {
+            notify::dispatch::handle_rewrite(pool, &request, now).await.unwrap();
+        } else {
+            notify::dispatch::handle(pool, &request, now).await.unwrap();
+        }
+    }
+}
+
+/// (unread, body) of someone's notice under this exact key.
+async fn inbox(pool: &PgPool, who: Uuid, key: &str) -> Option<(bool, Option<String>)> {
+    sqlx::query_as(
+        "SELECT read_at IS NULL, body FROM notification.notifications WHERE recipient_id = $1 AND dedup_key = $2",
+    )
+    .bind(who)
+    .bind(key)
+    .fetch_optional(pool)
+    .await
+    .unwrap()
+}
+
+/// Moves a report's filing (`created`) or its decision back by some hours.
+async fn backdate(w: &World, report: Uuid, created: bool, hours: i32) {
+    let sql = if created {
+        "UPDATE report.reports SET created_at = now() - make_interval(hours => $2) WHERE id = $1"
+    } else {
+        "UPDATE report.reports SET decided_at = now() - make_interval(hours => $2) WHERE id = $1"
+    };
+    sqlx::query(sql).bind(report).bind(hours).execute(&w.pool).await.unwrap();
+}
+
+/// Review MUST 1 and SHOULD 3: once a thing's reports are decided, its next report is a new round, told afresh (the
+/// 2 h escalation reaches the admins unread again); and a request about the settled round that comes late (an outbox
+/// retry) never makes its notice unread again.
+#[tokio::test]
+async fn a_new_round_on_a_settled_thing_is_told_afresh_and_a_late_request_never_reopens_the_old_one() {
+    let Some(w) = world("rround").await else { return };
+    let post = post(&w, w.ana, "Again", "and again").await;
+    let id = post.to_string();
+    let first = file(&w, member(w.bob), &new("POST", &id, "SPAM")).await.unwrap();
+    let received = format!("REPORT_RECEIVED:POST:{id}:{first}");
+    deliver(&w.pool, &received).await;
+    assert_eq!(inbox(&w.pool, w.owner, &received).await.map(|n| n.0), Some(true), "the moderator's, unread");
+    backdate(&w, first, true, 3).await;
+    reports::escalation::escalate_due(&w.pool, OffsetDateTime::now_utc()).await.unwrap();
+    let waiting = format!("REPORT_WAITING:POST:{id}:{first}");
+    deliver(&w.pool, &waiting).await;
+    assert_eq!(inbox(&w.pool, w.admin, &waiting).await.map(|n| n.0), Some(true), "the admins', unread");
+
+    decide(&w, member(w.owner), first, "DISMISSED").await.unwrap();
+    let line = format!("{} already dismissed this.", name(&w.pool, w.owner).await);
+    assert_eq!(inbox(&w.pool, w.admin, &waiting).await, Some((false, Some(line.clone()))), "settled: read");
+    // the filing's request, delivered again late (a retry), leaves the settled notice as it is
+    deliver(&w.pool, &received).await;
+    assert_eq!(inbox(&w.pool, w.owner, &received).await, Some((false, Some(line))), "never unread again");
+
+    // more than a day later it's reported again, and nobody acts on it for 2 hours
+    backdate(&w, first, false, 30).await;
+    let second = file(&w, member(w.carl), &new("POST", &id, "HARASSMENT")).await.unwrap();
+    let status: String = sqlx::query_scalar("SELECT status FROM report.reports WHERE id = $1")
+        .bind(second)
+        .fetch_one(&w.pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "OPEN", "past the 24 h rule");
+    deliver(&w.pool, &format!("REPORT_RECEIVED:POST:{id}:{second}")).await;
+    assert_eq!(
+        inbox(&w.pool, w.owner, &format!("REPORT_RECEIVED:POST:{id}:{second}")).await.map(|n| n.0),
+        Some(true),
+        "the moderator hears of the new round"
+    );
+    backdate(&w, second, true, 3).await;
+    reports::escalation::escalate_due(&w.pool, OffsetDateTime::now_utc()).await.unwrap();
+    let again = format!("REPORT_WAITING:POST:{id}:{second}");
+    deliver(&w.pool, &again).await;
+    assert_eq!(inbox(&w.pool, w.admin, &again).await.map(|n| n.0), Some(true), "the admins, unread, afresh");
 }
