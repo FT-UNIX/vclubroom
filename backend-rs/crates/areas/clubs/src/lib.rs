@@ -2,12 +2,20 @@
 //! them, read-only over Java's `club`, `membership`, `space` and `groups` tables: Java keeps every write until this area
 //! moves (its catalog, `ClubAuthorization`, `SpaceAccessPolicy`).
 
+pub mod admission;
 pub mod groups;
 pub mod http;
+pub mod manage;
+pub mod ownership;
+pub mod ownership_http;
 pub mod roles;
 pub mod spaces;
+pub mod spaces_http;
 
-pub use http::routes;
+/// The clubs area's routes: spaces and channels (#596 slice A), roles and groups (slice C), ownership (slice D).
+pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
+    spaces_http::routes().merge(http::routes()).merge(ownership_http::routes())
+}
 
 use std::collections::{HashMap, HashSet};
 
@@ -151,6 +159,11 @@ pub enum Permission {
     EmojiManage,
     ContentModerate,
     EventManage,
+    /// Approving joins and making invite links.
+    MemberApprove,
+    SpaceManage,
+    /// Reads every space of the club, restricted ones too (#598 F3: a report whose channel is gone).
+    SpaceAccessAll,
 }
 
 impl Permission {
@@ -161,6 +174,9 @@ impl Permission {
             Self::EmojiManage => "EMOJI_MANAGE",
             Self::ContentModerate => "CONTENT_MODERATE",
             Self::EventManage => "EVENT_MANAGE",
+            Self::MemberApprove => "MEMBER_APPROVE",
+            Self::SpaceManage => "SPACE_MANAGE",
+            Self::SpaceAccessAll => "SPACE_ACCESS_ALL",
         }
     }
 }
@@ -191,6 +207,24 @@ pub async fn has_permission(
     .fetch_one(db)
     .await?;
     Ok(held)
+}
+
+/// The club's active members who hold `permission` through a role, owners always (as [`has_permission`] decides it
+/// for one person; admins aren't members, so they're not among them).
+///
+/// # Errors
+/// The database's.
+pub async fn holders(db: impl PgExecutor<'_>, club: Uuid, permission: Permission) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT DISTINCT m.user_id FROM membership.memberships m
+         JOIN membership.membership_roles mr ON mr.membership_id = m.id
+         JOIN membership.club_roles r ON r.id = mr.role_id
+         WHERE m.club_id = $1 AND m.status = 'ACTIVE' AND (r.system_role = 'OWNER' OR $2 = ANY(r.permissions))",
+        club,
+        permission.as_str()
+    )
+    .fetch_all(db)
+    .await
 }
 
 /// For tests in other areas: an active club, its owner (holding the owner role) and members, written straight into

@@ -1,4 +1,5 @@
 import { CrownIcon, LockIcon, PlusIcon } from "lucide-react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { useState, useId, useEffect } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -26,7 +27,12 @@ import { failedLoad } from "@/shared/ui/failedLoad";
 import { isolate } from "@/shared/lib/bidi";
 import { focusAfterRowRemoval } from "@/shared/lib/focusAfterRowRemoval";
 
-const COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#64748b"];
+/** S-2 (#1111): each swatch named, so a screen reader says "Green", never "#10b981". */
+const SWATCHES = [
+  { value: "#10b981", name: "Green" }, { value: "#3b82f6", name: "Blue" }, { value: "#8b5cf6", name: "Purple" },
+  { value: "#ec4899", name: "Pink" }, { value: "#f97316", name: "Orange" }, { value: "#64748b", name: "Grey" },
+];
+const COLORS = SWATCHES.map((s) => s.value);
 
 /**
  * Club settings › Roles (E13-S02, ROLE_MANAGE): the club's roles and what each may do. Owner can do everything and
@@ -71,7 +77,7 @@ export function RolesEditor() {
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
                   <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: role.color ?? "#64748b" }} />
-                  {role.owner && <CrownIcon className="size-4 text-amber-500" aria-hidden="true" />}
+                  {role.owner && <CrownIcon className="size-4 text-warning" aria-hidden="true" />}
                   {role.name}
                   <span className="text-sm font-normal text-muted-foreground">
                     {role.memberCount} {role.memberCount === 1 ? "member" : "members"}
@@ -129,6 +135,13 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
   const save = useSaveRole(clubId);
   const [name, setName] = useState(role?.name ?? "");
   const [noName, setNoName] = useState(false);
+  // #1674 (RG-1), #1704: a name the server refuses is said at the field, never "Someone changed this"
+  const failures = useFieldFailures({
+    words: { name: { required: "Give the role a name.", tooLong: "Use 40 characters or fewer." } },
+    codes: { ROLE_NAME_TAKEN: ["name", "There's already a role with this name."] },
+    ids: { name: "role-name" },
+  });
+  const nameError = noName ? "Give the role a name." : failures.errors.name;
   const [color, setColor] = useState(role?.color ?? COLORS[0]!);
   const [permissions, setPermissions] = useState<Set<ClubPermission>>(new Set(role?.permissions ?? []));
   const system = role?.system ?? false;
@@ -186,7 +199,7 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
         onClose();
       },
       onError: (error) => {
-        setFailed(failureLine(error, "save the role") || "Couldn't save the role. Try again.");
+        if (!failures.show(error)) setFailed(failureLine(error, "save the role") || "Couldn't save the role. Try again.");
       },
     });
   }
@@ -195,7 +208,7 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{role ? `Edit ${role.name}` : "New role"}</DialogTitle>
+          <DialogTitle>{role ? `Edit ${isolate(role.name)}` : "New role"}</DialogTitle>
           <DialogDescription>
             {system ? "Every member holds this role: what you allow here, every member may do." : "Give it a name, a colour and what it may do."}
           </DialogDescription>
@@ -204,13 +217,13 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
           <>
             <Field>
               <FieldLabel htmlFor="role-name">Name</FieldLabel>
-              <Input id="role-name" maxLength={40} value={name} onChange={(event) => { setName(event.target.value); setNoName(false); }} placeholder="Event lead"
-                     aria-invalid={noName || undefined} aria-describedby={noName ? "role-name-error" : undefined} />
-              {noName && <p id="role-name-error" className="text-xs font-medium text-destructive-ink">Give the role a name.</p>}
+              <Input id="role-name" maxLength={40} value={name} onChange={(event) => { setName(event.target.value); setNoName(false); failures.clear("name"); }} placeholder="Event lead"
+                     aria-invalid={!!nameError || undefined} aria-describedby={nameError ? "role-name-error" : undefined} />
+              {nameError && <p id="role-name-error" className="text-xs font-medium text-destructive-ink">{nameError}</p>}
             </Field>
             <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2 pointer-coarse:gap-3">
-              {COLORS.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={c} onClick={() => setColor(c)}
+              {SWATCHES.map(({ value: c, name: colourName }) => (
+                <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={colourName} onClick={() => setColor(c)}
                         className="size-7 rounded-full outline-hidden pointer-coarse:size-11 ring-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-checked:ring-2 aria-checked:ring-foreground"
                         style={{ backgroundColor: c }} />
               ))}
@@ -222,7 +235,7 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
           {catalogue.map((p) => {
             const mine = held.has(p.code!);
             return (
-              <label key={p.code} className={`flex items-start gap-3 rounded-lg border p-2 text-sm ${mine ? "" : "opacity-60"}`}>
+              <label key={p.code} className={`flex items-start gap-3 rounded-lg border p-2 text-sm ${mine ? "" : "text-muted-foreground"}`}>
                 <Checkbox className="mt-1" checked={permissions.has(p.code!)} disabled={!mine}
  onCheckedChange={(checked) => toggle(p.code!, checked)} />
                 <span>

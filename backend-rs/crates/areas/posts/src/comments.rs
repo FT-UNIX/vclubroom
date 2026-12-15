@@ -262,6 +262,7 @@ pub async fn edit(
     )
     .execute(&mut *conn)
     .await?;
+    crate::echoes::comment_edited(conn, id, java_strip(body)).await?;
     push_change(conn, &post, id, "comment.updated").await?;
     let comment = find(conn, id).await?.ok_or(Refusal::CommentNotFound)?;
     view_one(conn, comment, &post, &access, actor.user).await
@@ -290,6 +291,7 @@ pub async fn delete(conn: &mut PgConnection, actor: Actor, id: Uuid, now: Offset
     )
     .execute(&mut *conn)
     .await?;
+    crate::echoes::comments_deleted(conn, &[id]).await?;
     push_change(conn, &post, id, "comment.deleted").await
 }
 

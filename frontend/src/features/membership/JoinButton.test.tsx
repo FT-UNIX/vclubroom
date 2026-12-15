@@ -63,13 +63,13 @@ describe("JoinButton", () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/me"
       ? Promise.reject(new ApiError(401, { status: 401, code: "UNAUTHENTICATED" })) : Promise.reject(new Error(`unexpected GET ${path}`))) as never);
     renderButton(open);
-    expect(await screen.findByRole("button", { name: "Log in to join" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Log in to join" })).toBeTruthy();
     cleanup();
     for (const status of ["ARCHIVED", "PENDING_REVIEW"]) {
       renderButton({ ...open, status });
       await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/me"));
       await new Promise((r) => setTimeout(r, 50));
-      expect(screen.queryByRole("button", { name: "Log in to join" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Log in to join" })).toBeNull();
       cleanup();
     }
   });
@@ -324,6 +324,15 @@ describe("JoinButton", () => {
     expect(screen.getByTestId("location").textContent).toBe("/c/chess-club");
     expect(api.POST).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Join club" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Join club" })));   // SG-5
+  });
+
+  it("Escape on the ask it opened by itself puts focus on Join, not the page (SG-5)", async () => {
+    backend(visitor);
+    renderButton(open, "/c/chess-club?intent=join");
+    fireEvent.keyDown(await screen.findByRole("dialog", {}, { timeout: 3000 }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Join club" })));
   });
 
   it("sends nothing to a club that approves from someone else's join link; its Request to join stays (#1565)", async () => {

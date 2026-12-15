@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SITE_NAME } from "./metadata";
+import { isolate } from "@/shared/lib/bidi";
 
 /*
  * #1128 (DV2-10): an invite link's tab and share preview, the same as the backend's preview head
@@ -41,14 +42,14 @@ export async function inviteMetadata(token: string, visitor: Record<string, stri
   const invite = await publicInvite(token, visitor);
   const name = invite?.club?.name;
   if (!name) return card(SITE_NAME, NEUTRAL_DESCRIPTION);
-  const title = `${name} on ${SITE_NAME}`;
+  const title = `${isolate(name)} on ${SITE_NAME}`;   // PT-8: a right-to-left name stays whole in the preview
   switch (invite.state) {
     case "ACTIVE": {
       const members = invite.club?.memberCount != null && invite.club.memberCount >= 10 ? ` ${invite.club.memberCount} members.` : "";
-      return card(title, invite.club?.tagline || `Join ${name}, a club at 42 Lisboa.${members}`, invite.club?.pictureUrl);
+      return card(title, invite.club?.tagline || `Join ${isolate(name)}, a club at 42 Lisboa.${members}`, invite.club?.pictureUrl);
     }
-    case "PENDING": return card(title, `${name} is moving to ${SITE_NAME}. Opens soon.`, invite.club?.pictureUrl);
-    case "ARCHIVED": return card(title, `${name} was archived, so it isn't taking members.`, invite.club?.pictureUrl);
+    case "PENDING": return card(title, `${isolate(name)} is moving to ${SITE_NAME}. Opens soon.`, invite.club?.pictureUrl);
+    case "ARCHIVED": return card(title, `${isolate(name)} was archived, so it isn't taking members.`, invite.club?.pictureUrl);
     default: return card(SITE_NAME, NEUTRAL_DESCRIPTION);
   }
 }

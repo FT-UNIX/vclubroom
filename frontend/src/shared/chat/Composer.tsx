@@ -66,7 +66,8 @@ export function insertAtCaret(field: HTMLTextAreaElement | HTMLInputElement | nu
 }
 
 // PW-72 (#1074): 44 px on touch, so neighbouring buttons' hit areas don't overlap (a tap meant for Send opened emoji)
-const iconButton = "inline-flex size-9 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
+// P1723-1: at large text the buttons stop at 48 px (rem sizes reached 88 px at 200%)
+const iconButton = "inline-flex size-9 pointer-coarse:size-11 large-text:max-h-[48px] large-text:max-w-[48px] shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
 export type EmojiInsert = (emoji: string, options: { focus: boolean }) => void;
 
@@ -148,9 +149,11 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
       )}
       <div className="rounded-xl border border-input bg-background p-1.5 transition-colors focus-within:border-ring">
         {tray}
-        <div className="flex items-end gap-1">
+        {/* LT-2 (#1684): the field keeps room for words (rem, so it grows with the text size); the buttons wrap first */}
+        <div className="flex flex-wrap items-end justify-end gap-1">
           {attach}
-          <div ref={fieldBox} className="min-w-0 flex-1">{children}</div>
+          {/* LT-11 (#1723): at large text on phones the field takes the first row, and attach, emoji and send share one row under it */}
+          <div ref={fieldBox} className="min-w-[min(8rem,100%)] flex-1 max-lg:large-text:order-first max-lg:large-text:basis-full">{children}</div>
           {onEmoji && (
             <button ref={button} type="button" aria-label="Add an emoji" aria-keyshortcuts={EMOJI_SHORTCUT} aria-expanded={!!picker}
                     onClick={() => (picker ? close("outside") : open())} className={cn(HIT_AREA_44, iconButton)}>
@@ -179,4 +182,5 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
 
 /** The text field inside ComposerFrame: no border of its own, grows with its text up to a few lines. */
 // UXM-178: at most 10rem or 30% of what's visible (the keyboard counts), then it scrolls inside
-export const COMPOSER_FIELD = "min-h-9 max-h-[min(10rem,calc(var(--vv-height,100dvh)*0.3))] resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:border-0 focus-visible:outline-hidden dark:bg-transparent";
+// P1722-7: at large text on phones the field rests at two lines (the chat keeps its height) and grows once focused
+export const COMPOSER_FIELD = "min-h-9 max-h-[min(10rem,calc(var(--vv-height,100dvh)*0.3))] max-lg:large-text:[&:not(:focus)]:max-h-[calc(2lh+1rem)] resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:border-0 focus-visible:outline-hidden dark:bg-transparent";

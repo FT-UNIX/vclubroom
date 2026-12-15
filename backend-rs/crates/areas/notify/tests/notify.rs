@@ -296,7 +296,7 @@ async fn emails_are_sent_and_marked_one_by_one() {
     {
         let memory = memory.lock().unwrap();
         assert!(
-            memory.sent.iter().any(|e| e.subject == "[Clubroom Support] SupportTicketReceived"),
+            memory.sent.iter().any(|e| e.subject == "[Clubroom] SupportTicketReceived"), // HR-8 (#598 F2), AO-5
             "{:?}",
             memory.sent
         );
@@ -503,4 +503,206 @@ async fn a_secret_link_is_cleared_once_its_email_went() {
     };
     assert_eq!(link(reset).await, None, "the stored row doesn't");
     assert!(link(other).await.is_some(), "other links stay");
+}
+
+/// #1482 (iii): a notice keeps its words only while I can still read where they came from. After leaving the club (or
+/// being removed, or the space closing to me) a post's notice reads as a gone one: "A post in {club}", "This post
+/// isn't available." (NX-3: one wording for every reason).
+#[tokio::test]
+async fn a_notice_loses_its_words_when_its_space_is_no_longer_mine() {
+    let Some(pool) = db().await else { return };
+    let (owner, ana) = (someone(&pool, "inbox-owner").await, someone(&pool, "inbox-ana").await);
+    let club = clubs::testing::club(&pool, owner, &[ana]).await;
+    let space = clubs::testing::space(&pool, club, "CLUB_MEMBERS", &[]).await;
+    let post = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, title, body, status, created_at,
+                                  last_activity_at)
+         VALUES ($1, $2, $3, $4, $5, 1, 'Board minutes', 'secret plans', 'PUBLISHED', now(), now())",
+    )
+    .bind(post)
+    .bind(Uuid::now_v7())
+    .bind(space)
+    .bind(club)
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut notice = draft(Type::NewPost, &format!("NEW_POST:{post}"));
+    notice.title = "Board minutes".into();
+    notice.body = Some("secret plans".into());
+    notice.data = json!({"clubId": club, "postId": post});
+    let request = Request { draft: notice, recipients: vec![ana], actor_id: None, through_busy: false };
+    dispatch::handle(&pool, &request, NOW).await.unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    let shown = |items: &[notify::dispatch::View]| {
+        items.iter().find(|i| i.kind == "NEW_POST").map(|i| (i.title.clone(), i.body.clone())).unwrap()
+    };
+    let page = inbox::page(&mut c, ana, false, Cursor::FIRST, 10).await.unwrap();
+    assert_eq!(shown(&page.items), ("Board minutes".to_owned(), Some("secret plans".to_owned())));
+
+    sqlx::query("UPDATE membership.memberships SET status = 'LEFT' WHERE club_id = $1 AND user_id = $2")
+        .bind(club)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(club).fetch_one(&pool).await.unwrap();
+    let page = inbox::page(&mut c, ana, false, Cursor::FIRST, 10).await.unwrap();
+    assert_eq!(shown(&page.items), (format!("A post in {name}"), Some("This post isn't available.".to_owned())));
+}
+
+/// The code review on #1482: every kind whose words come from a space reads neutral once I can't read it: an event's,
+/// and a comment's (whose NT-1 title quotes the post); a reply's names no post, so its title stays.
+#[tokio::test]
+async fn events_and_comments_lose_their_words_too() {
+    let Some(pool) = db().await else { return };
+    let (owner, ana) = (someone(&pool, "inbox2-owner").await, someone(&pool, "inbox2-ana").await);
+    let club = clubs::testing::club(&pool, owner, &[ana]).await;
+    let space = clubs::testing::space(&pool, club, "CLUB_MEMBERS", &[]).await;
+    let (post, comment, event) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    sqlx::query(
+        "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, title, body, status, created_at,
+                                  last_activity_at)
+         VALUES ($1, $2, $3, $4, $5, 1, 'Board minutes', 'x', 'PUBLISHED', now(), now())",
+    )
+    .bind(post)
+    .bind(Uuid::now_v7())
+    .bind(space)
+    .bind(club)
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO forum.comments (id, post_id, author_id, body, created_at) VALUES ($1, $2, $3, 'yes', now())",
+    )
+    .bind(comment)
+    .bind(post)
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO calendar.events (id, club_id, space_id, era, created_by, title, starts_at, ends_at, status, created_at,
+                                      updated_at)
+         VALUES ($1, $2, $3, 1, $4, 'Secret party', now() + interval '1 day', now() + interval '2 days', 'SCHEDULED',
+                 now(), now())",
+    )
+    .bind(event)
+    .bind(club)
+    .bind(space)
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (kind, key, data) in [
+        (Type::EventReminder, format!("EVENT_REMINDER:{event}"), json!({"eventId": event})),
+        (Type::NewComment, format!("NEW_COMMENT:{comment}"), json!({"postId": post})),
+        (Type::NewReply, format!("NEW_REPLY:{comment}"), json!({"postId": post})),
+    ] {
+        let mut notice = draft(kind, &key);
+        notice.title = "Quoting “Board minutes”".into();
+        notice.body = Some("secret".into());
+        notice.data = data;
+        dispatch::handle(
+            &pool,
+            &Request { draft: notice, recipients: vec![ana], actor_id: None, through_busy: false },
+            NOW,
+        )
+        .await
+        .unwrap();
+    }
+    sqlx::query("UPDATE membership.memberships SET status = 'LEFT' WHERE club_id = $1 AND user_id = $2")
+        .bind(club)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(club).fetch_one(&pool).await.unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    let page = inbox::page(&mut c, ana, false, Cursor::FIRST, 10).await.unwrap();
+    let of =
+        |kind: &str| page.items.iter().find(|i| i.kind == kind).map(|i| (i.title.clone(), i.body.clone())).expect(kind);
+    assert_eq!(of("EVENT_REMINDER"), (format!("An event in {name}"), Some("This event isn't available.".to_owned())));
+    let (title, body) = of("NEW_COMMENT");
+    assert!(title.ends_with(&format!(" commented on a post in {name}")) && !title.contains("Board"), "{title}");
+    assert_eq!(body.as_deref(), Some("This post isn't available."));
+    assert_eq!(
+        of("NEW_REPLY"),
+        ("Quoting “Board minutes”".to_owned(), None),
+        "a reply's title stays, without its words"
+    );
+}
+
+/// #1482: an email waiting to go is dropped when it no longer makes sense: its post was deleted, its notice was made
+/// neutral, or its person turned that email off meanwhile. One with none of that still goes.
+#[tokio::test]
+async fn an_email_about_something_gone_or_turned_off_is_not_sent() {
+    let Some(pool) = db().await else { return };
+    let (ana, rui) = (someone(&pool, "gone-ana").await, someone(&pool, "gone-rui").await);
+    let club = clubs::testing::club(&pool, ana, &[rui]).await;
+    let space = clubs::testing::space(&pool, club, "CLUB_MEMBERS", &[]).await;
+    let mut c = pool.acquire().await.unwrap();
+    for who in [ana, rui] {
+        preferences::save(&mut c, who, &[Choice { kind: Type::NewPost, in_app: true, email: true, push: None }])
+            .await
+            .unwrap();
+    }
+    let post = |status: &'static str| {
+        let pool = pool.clone();
+        async move {
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, title, body, status,
+                                          created_at, last_activity_at)
+                 VALUES ($1, $2, $3, $4, $4, 1, 't', 'b', $5, now(), now())",
+            )
+            .bind(id)
+            .bind(Uuid::now_v7())
+            .bind(space)
+            .bind(club)
+            .bind(status)
+            .execute(&pool)
+            .await
+            .unwrap();
+            id
+        }
+    };
+    let notice = |who: Uuid, post: Uuid| {
+        let pool = pool.clone();
+        async move {
+            let key = format!("NEW_POST:{post}");
+            let id = email_requested(&pool, who, Type::NewPost, &key).await;
+            sqlx::query("UPDATE notification.notifications SET data = $2 WHERE id = $1")
+                .bind(id)
+                .bind(json!({"postId": post}))
+                .execute(&pool)
+                .await
+                .unwrap();
+            id
+        }
+    };
+    let deleted = notice(ana, post("DELETED").await).await;
+    let neutral = notice(ana, post("PUBLISHED").await).await;
+    sqlx::query("UPDATE notification.notifications SET body = 'This post isn''t available.' WHERE id = $1")
+        .bind(neutral)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let turned_off = notice(rui, post("PUBLISHED").await).await;
+    preferences::save(&mut c, rui, &[Choice { kind: Type::NewPost, in_app: true, email: false, push: None }])
+        .await
+        .unwrap();
+    let fine = notice(ana, post("PUBLISHED").await).await;
+
+    let (mailer, _) = Mailer::memory();
+    email::send_due(&pool, &mailer, &links(), NOW).await.unwrap();
+    for (id, why) in [(deleted, "deleted"), (neutral, "made neutral"), (turned_off, "turned off")] {
+        let s = state(&pool, id).await;
+        assert!(!s.sent && !s.email_requested && !s.claimed, "{why}: {s:?}");
+    }
+    assert!(state(&pool, fine).await.sent, "the rest still goes");
 }

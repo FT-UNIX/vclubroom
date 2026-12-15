@@ -1,7 +1,8 @@
 import { ScrollTextIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
-import { formatDateTime, fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
+import { formatDateTime, formatWeekdayDay, fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Input } from "@/shared/ui/input";
@@ -46,11 +47,15 @@ const WORDS: Record<string, string> = {
   ADMIN_REMOVED: "Admin rights removed",
   ACCOUNT_DISABLED: "Account disabled",
   ACCOUNT_ENABLED: "Account enabled",
+  // #1669 W-3 (AL-1): the Clubroom team's pin
+  COMMUNITY_POST_TEAM_PINNED: "Pinned to the top of Community",
+  COMMUNITY_POST_TEAM_UNPINNED: "Unpinned from the top of Community",
 };
 
 function describe(action?: string, details?: Record<string, unknown>) {
   // AC-12: disabling an admin removes their rights too (U-242), and the entry says both
   if (action === "ADMIN_REMOVED" && String(details?.withDisable) === "true") return "Admin rights removed, account disabled";
+  if (action === "COMMUNITY_POST_TEAM_PINNED" && String(details?.restored) === "true") return "Pin put back";   // the 10 s undo
   if (action && WORDS[action]) return WORDS[action];
   const text = (action ?? "").toLowerCase().replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -64,7 +69,12 @@ function linkFor(entry: AuditEntry): string | null {
   }
 }
 
-function Details({ details }: { details?: Record<string, unknown> }) {
+function Details({ action, details }: { action?: string; details?: Record<string, unknown> }) {
+  // #1669 (AL-1): a team pin says until when, as a day, and nothing else
+  if (action === "COMMUNITY_POST_TEAM_PINNED") {
+    const until = typeof details?.until === "string" ? details.until : null;
+    return until ? <p className="mt-1 text-xs text-muted-foreground">Until: {formatWeekdayDay(until)}</p> : null;
+  }
   const shown = Object.entries(details ?? {}).filter(([, v]) => v !== null && v !== "");
   if (!shown.length) return null;
   return (
@@ -96,7 +106,7 @@ export function AuditLogPage() {
 
   return (
     <>
-      <PageHeader title={person ? `Audit log · ${names?.get(person) ?? "…"}` : "Audit log"} level={2}
+      <PageHeader title={person ? `Audit log · ${isolate(names?.get(person) ?? "…")}` : "Audit log"} level={2}
                   description="What admins did: who, what, to what and when. Entries are kept for a year." />
       {person && (
         <p className="mb-3 text-sm">
@@ -143,7 +153,7 @@ export function AuditLogPage() {
                     </span>
                     <time dateTime={entry.at} className="text-xs text-muted-foreground">{entry.at ? formatDateTime(entry.at) : ""}</time>
                   </div>
-                  <Details details={entry.details} />
+                  <Details action={entry.action} details={entry.details as Record<string, unknown> | undefined} />
                 </li>
               );
             })}

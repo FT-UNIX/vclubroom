@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { Link, useNavigate, useSearchParams } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -80,12 +81,25 @@ export function NewTicketPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [long, setLong] = useState(false);                 // FM-1: tried to send details over the limit
+  const [tried, setTried] = useState(false);
   const [includePage, setIncludePage] = useState(true);
+  // EF-1c (#1582): a help request being written survives logging back in
+  useUnsaved("new-request", !!(title.trim() || description.trim()), {
+    snapshot: () => ({ title, description }),
+    restore: (value) => { const kept = value as { title?: string; description?: string }; setTitle(kept.title ?? ""); setDescription(kept.description ?? ""); },   // rtl-ok: a type
+  });
   const chosen = TICKET_TYPES.find((t) => t.type === type);
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!type || submit.isPending) return;                   // F399-9: aria-disabled while it sends
+    if (submit.isPending) return;                            // F399-9: aria-disabled while it sends
+    // #1702 (PT-30): Send request stays pressable; what's missing is said at its field, the first one focused
+    if (!type || !title.trim() || !description.trim()) {
+      setTried(true);
+      if (!type) document.querySelector<HTMLElement>("#ticket-type [role=radio]")?.focus();
+      else document.getElementById(!title.trim() ? "ticket-title" : "ticket-description")?.focus();
+      return;
+    }
     if (textLength(description) > 5000) { setLong(true); document.getElementById("ticket-description")?.focus(); return; }   // FM-1
     // what happened goes at the end of the details: the request has no fields for the time and the error ID
     const context = reported ? [
@@ -113,7 +127,8 @@ export function NewTicketPage() {
       <form onSubmit={onSubmit} className="max-w-3xl space-y-6">
         {/* #1463: no backend keeps the link yet, so the line waits for it (the request is still sent with it) */}
         {FOLLOWS_KEPT && follows && <p className="text-sm text-muted-foreground">Follows <Link to={`/support/${follows}`} className="text-link underline underline-offset-4">{requestRef(follows)}</Link></p>}
-        <RadioFieldset legend="What is it about?" legendClassName="mb-3" groupClassName="grid gap-2 sm:grid-cols-2"
+        <RadioFieldset id="ticket-type" legend="What is it about?" legendClassName="mb-3" groupClassName="grid gap-2 sm:grid-cols-2"
+                       aria-invalid={(tried && !type) || undefined} aria-describedby={tried && !type ? "ticket-type-error" : undefined}
                        value={type} onValueChange={(next) => setType(next as typeof type)}>
             {TICKET_TYPES.map(({ type: value, label, description: hint, icon: Icon }) => (
               <label key={value} className={cn("flex gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50",
@@ -127,6 +142,7 @@ export function NewTicketPage() {
               </label>
             ))}
         </RadioFieldset>
+        {tried && !type && <p id="ticket-type-error" className="text-xs font-medium text-destructive-ink">Choose what it's about.</p>}
         {/* U-273 A: the approved 30-day promise for privacy requests; HQ-3: no account-deletion link in 1.5.0 */}
         {type === "PRIVACY" && (
           <p className="text-sm text-muted-foreground">
@@ -136,13 +152,17 @@ export function NewTicketPage() {
         )}
         <Field>
           <FieldLabel htmlFor="ticket-title">Title</FieldLabel>
-          <Input id="ticket-title" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Input id="ticket-title" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)}
+                 aria-invalid={(tried && !title.trim()) || undefined} aria-describedby={tried && !title.trim() ? "ticket-title-error" : undefined} />
+          {tried && !title.trim() && <p id="ticket-title-error" className="text-xs font-medium text-destructive-ink">Fill this in.</p>}
           <FieldDescription>One line, for example “The Join button does nothing”.</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="ticket-description">Details</FieldLabel>
           <Textarea id="ticket-description" rows={7} value={description} onChange={(e) => setDescription(e.target.value)}
-                    aria-invalid={(long && textLength(description) > 5000) || undefined} aria-describedby={long && textLength(description) > 5000 ? "ticket-description-count ticket-description-error" : "ticket-description-count"} />
+                    aria-invalid={(long && textLength(description) > 5000) || (tried && !description.trim()) || undefined}
+                    aria-describedby={tried && !description.trim() ? "ticket-description-missing" : long && textLength(description) > 5000 ? "ticket-description-count ticket-description-error" : "ticket-description-count"} />
+          {tried && !description.trim() && <p id="ticket-description-missing" className="text-xs font-medium text-destructive-ink">Fill this in.</p>}
           <CharacterCount id="ticket-description-count" length={textLength(description)} limit={5000} />
           {long && textLength(description) > 5000 && <span id="ticket-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 5000)}</span>}
           <FieldDescription>
@@ -169,7 +189,7 @@ export function NewTicketPage() {
             {limit} <Link to="/support" className="text-link underline underline-offset-4">Your requests</Link>
           </p>
         )}
-        <Button type="submit" disabled={!type || !title.trim() || !description.trim()} aria-disabled={submit.isPending || undefined}>
+        <Button type="submit" aria-disabled={submit.isPending || undefined}>
           {submit.isPending ? "Sending…" : "Send request"}
         </Button>
       </form>

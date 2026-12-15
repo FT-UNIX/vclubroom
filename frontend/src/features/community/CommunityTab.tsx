@@ -1,12 +1,12 @@
 import { CheckIcon, ChevronDownIcon, UsersRoundIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 // #1431: chat's code loads when Chat is picked, with its own loading and failure states, so a failed load never
 // breaks Community (LazyCommunityRoom)
 import { CommunityRoom } from "./LazyCommunityRoom";
 import { Link, useNavigate } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
@@ -47,7 +47,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
   const { data: topics } = useTopics();
   const { data: moderation } = useCommunityModeration();
   // #1080: /community?room=<slug>&message=<id> (a restored message's notice) opens that room at that message
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const linkedRoom = params.get("room") ?? "";
   const linkedMessage = Number(params.get("message")) || undefined;
   const [topic, setTopic] = useState(linkedRoom);                 // a slug; "" for every topic
@@ -60,6 +60,12 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
     setTopic("");
     setView("posts");
   }, [linkedRoom, linkedMessage, topics]);
+  // #1080 (L): once the link has done its work, it leaves the address, so Back, a reload or a copied address doesn't
+  // jump again
+  const clearLink = useCallback(() => setParams((p) => { p.delete("room"); p.delete("message"); return p; }, { replace: true }), [setParams]);
+  useEffect(() => {
+    if (linkedRoom && topics && (roomGone.current || !linkedMessage)) clearLink();
+  }, [linkedRoom, linkedMessage, topics, clearLink]);
   const [following, setFollowing] = useState(false);              // E32-S07: only people I follow
   const current = topics?.find((t) => t.slug === topic);
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
@@ -100,14 +106,20 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
         </div>
       )}
       {/* One room per topic (#951): its live messages and draft stay its own */}
-      {inRoom ? <CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} /> : (<>
+      {inRoom ? <CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} onArrived={clearLink} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${isolate(current.name)}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
         <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 ? (
-        <EmptyState icon={UsersRoundIcon} title="No posts yet"
-                    description={following ? "Nobody you follow has posted here yet. Find people in the People view." : "Be the first: say hello to everyone."} />
+        // CS-1 (first-run.md)
+        following ? (
+          <EmptyState icon={UsersRoundIcon} title="Nobody you follow has posted yet."
+                      action={<Link to="/people/discover" className={buttonVariants({ variant: "outline" })}>Find people</Link>} />
+        ) : (
+          <EmptyState icon={UsersRoundIcon} title="No posts yet." description="Say hello to everyone."
+                      action={<Button variant="outline" onClick={() => document.querySelector<HTMLElement>('textarea[aria-label="Write a post"]')?.focus()}>Write a post</Button>} />
+        )
       ) : (
         <>
           <ul aria-label="Community posts" className="divide-y rounded-xl border">
@@ -141,7 +153,7 @@ function RoomBar({ topics, current, onTopic, onPosts, onPeople, everywhere = fal
     <div className={cn("sticky top-0 z-10 -mx-4 flex min-h-[52px] items-center justify-between gap-2 border-b bg-background px-4", !everywhere && "sm:hidden")}>
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
               className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-base font-semibold outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
-        <span className="truncate">{current.name}</span>
+        <span className="line-clamp-2 break-words">{current.name}</span>
         <span className="sr-only">, change topic</span>
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </button>

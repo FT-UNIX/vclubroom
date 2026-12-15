@@ -384,11 +384,13 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
         run: .github/scripts/check-conventions.sh "$BASE_SHA" "$HEAD_SHA" "$BRANCH" "$TITLE" "$AUTHOR"
-      - name: New migrations come after main's newest (Flyway runs them in order only), and only add (#1604)
+      - name: New migrations come after main's newest (Flyway runs them in order only), and only add (#1604; while Java can come back, #598)
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           git fetch --no-tags --quiet origin main
+          python3 -I .github/scripts/check-expand-only.py --self-test
+          .github/scripts/check-migrations-test.sh FETCH_HEAD
           .github/scripts/check-migrations.sh FETCH_HEAD "$HEAD_SHA"
 
   secrets:

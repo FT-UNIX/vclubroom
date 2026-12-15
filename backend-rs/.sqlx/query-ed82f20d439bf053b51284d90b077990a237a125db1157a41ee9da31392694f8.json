@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT max((details->>'until')::timestamptz) FROM audit.entries\n                 WHERE action = 'COMMUNITY_POST_TEAM_PINNED' AND target_type = 'COMMUNITY_POST' AND target_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "max",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ed82f20d439bf053b51284d90b077990a237a125db1157a41ee9da31392694f8"
+}

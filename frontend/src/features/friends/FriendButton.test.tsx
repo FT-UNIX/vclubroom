@@ -40,11 +40,12 @@ describe("FriendButton (E26-S01)", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/friend-requests/{requestId}/accept", { params: { path: { requestId: "r2" } } }));
   });
 
-  it("unfriends only after a confirmation", async () => {
+  it("removes a friend only after a confirmation, in People's words (FB-1)", async () => {
     renderWith({ status: "FRIENDS" });
     fireEvent.click(await screen.findByRole("button", { name: "Friends" }));
     expect(api.DELETE).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole("button", { name: "Unfriend" }));
+    expect(await screen.findByRole("heading", { name: /as a friend\?$/ })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove friend" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/friends/{userId}", { params: { path: { userId: "u-bob" } } }));
   });
 

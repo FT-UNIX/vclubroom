@@ -260,3 +260,32 @@ pub async fn handle(pool: &PgPool, request: &Request, now: OffsetDateTime) -> Re
     tx.commit().await?;
     Ok(told)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `social` writes its friend notices' outbox rows itself (it can't depend on this crate, which reads its
+    /// statuses): the row must read back as a [`Request`], and name the kind this worker takes.
+    #[test]
+    fn socials_notices_are_requests() {
+        assert_eq!(social::friends::NOTIFY_REQUESTED, REQUESTED);
+        let (to, from) = (Uuid::now_v7(), Uuid::now_v7());
+        let json = social::friends::notice(
+            "FRIEND_REQUEST_RECEIVED",
+            "Ana sent you a friend request",
+            "Accept or decline it in People.",
+            "/people/requests",
+            &json!({ "userId": from }),
+            "FRIEND_REQUEST_RECEIVED:x",
+            to,
+            from,
+        );
+        let request: Request = serde_json::from_value(json).unwrap();
+        assert_eq!(request.draft.kind, crate::Type::FriendRequestReceived);
+        assert_eq!(request.draft.body.as_deref(), Some("Accept or decline it in People."));
+        assert_eq!((request.recipients, request.actor_id, request.through_busy), (vec![to], Some(from), false));
+        let accepted = social::friends::notice("FRIEND_REQUEST_ACCEPTED", "", "", "", &json!({}), "", to, from);
+        assert_eq!(serde_json::from_value::<Request>(accepted).unwrap().draft.kind, crate::Type::FriendRequestAccepted);
+    }
+}

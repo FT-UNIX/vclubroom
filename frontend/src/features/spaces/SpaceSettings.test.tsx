@@ -80,7 +80,10 @@ describe("SpaceSettings", () => {
     const archived = await card("Old news");
     expect(within(archived).getByText("Archived")).toBeTruthy();
     expect(within(archived).queryByRole("button", { name: "Edit" })).toBeNull();
-    expect((within(await card("General")).getByRole("button", { name: "Move General up" }) as HTMLButtonElement).disabled).toBe(true);
+    const up = within(await card("General")).getByRole("button", { name: "Move General up" });   // CS-4: focusable at the top
+    expect(up.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(up);
+    expect(api.PATCH).not.toHaveBeenCalled();
   });
 
   it("creates a space restricted to a group", async () => {
@@ -92,7 +95,8 @@ describe("SpaceSettings", () => {
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Workshop" } });
     fireEvent.click(within(dialog).getAllByRole("radio", { name: "Some groups" })[0]!);
     const create = within(dialog).getByRole("button", { name: "Create space" }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);                                                 // no group chosen yet
+    fireEvent.click(create);                                                            // #1702: no group chosen yet, said
+    expect(within(dialog).getByText("Choose at least one group.")).toBeTruthy();
     fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Board/ }));
     fireEvent.click(create);
 
@@ -108,6 +112,7 @@ describe("SpaceSettings", () => {
 
     fireEvent.click(within(await card("Board room")).getByRole("button", { name: "Move Board room up" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/spaces/{spaceId}", { params: { path: { spaceId: "s2" } }, body: { position: 0 } }));
+    await waitFor(() => expect(document.body.textContent).toMatch(/Board room moved to position 1 of \d+\./));   // CS-4, politely
     fireEvent.click(within(await card("General")).getByRole("button", { name: "Move Lounge up" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/channels/{channelId}", { params: { path: { channelId: "ch2" } }, body: { position: 0 } }));
 
@@ -122,5 +127,25 @@ describe("SpaceSettings", () => {
     backend([]);
     renderPage();
     expect(await screen.findByText("Only space managers see this", {}, { timeout: 3000 })).toBeTruthy();
+  });
+});
+
+describe("narrowing who can read a space (#1146, R3B-26)", () => {
+  it("says who would lose it first, and saves only on Save", async () => {
+    backend(["SPACE_MANAGE"]);
+    const base = vi.mocked(api.GET).getMockImplementation() as unknown as (path: string, init?: unknown) => Promise<unknown>;
+    vi.mocked(api.GET).mockImplementation(((path: string, init?: unknown) => path === "/api/spaces/{spaceId}/access-preview"
+      ? Promise.resolve({ data: { losing: 12 } }) : base(path, init)) as never);
+    renderPage();
+    fireEvent.click(within(await card("General")).getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(within(dialog).getByRole("radiogroup", { name: "Who can read" })).getByRole("radio", { name: "Club members" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("heading", { name: "Change who can read General?" })).toBeTruthy();
+    expect(screen.getByText("12 members will lose access to General. They won't see its channels any more. You can open it to them again later.")).toBeTruthy();
+    expect(api.PATCH).not.toHaveBeenCalled();
+    const confirm = screen.getByRole("heading", { name: "Change who can read General?" }).closest<HTMLElement>("[role=dialog], [role=alertdialog]")!;
+    fireEvent.click(within(confirm).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled());
   });
 });

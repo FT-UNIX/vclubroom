@@ -1,3 +1,4 @@
+import { isolate } from "@/shared/lib/bidi";
 /**
  * E39-S01: emoji images are prepared in the browser (the server doesn't process images). Still images are cropped to a
  * centred square and scaled down to at most 128 px. Animated ones are kept as uploaded (at most 256 KB and 512 by 512
@@ -36,8 +37,8 @@ export type PreparedEmoji = { file: File; poster?: File; animated: boolean; prev
 /** A problem with the file, in words for people, or null. */
 export function problemWith(file: File): string | null {
   // IV14-3 (PT-32): name the file
-  if (!EMOJI_TYPES.includes(file.type)) return `${file.name} can't be an emoji. Use PNG, GIF or WebP.`;
-  if (file.size > MAX_EMOJI_BYTES) return `${file.name} is too big. Emoji can be up to 256 KB.`;
+  if (!EMOJI_TYPES.includes(file.type)) return `${isolate(file.name)} can't be an emoji. Use PNG, GIF or WebP.`;
+  if (file.size > MAX_EMOJI_BYTES) return `${isolate(file.name)} is too big. Emoji can be up to 256 KB.`;
   return null;
 }
 

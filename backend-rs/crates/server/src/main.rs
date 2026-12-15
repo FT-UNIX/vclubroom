@@ -39,12 +39,68 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+        // #1338 (FA-2): `admin reset-two-factor <login>`, the break-glass for a sole admin's lost second factor; #1486:
+        // `admin leaked-invites [--revoke]` (one shape for deploy/clubroom)
+        Some("admin") => {
+            let rest: Vec<String> = args.collect();
+            match rest.as_slice() {
+                [command] if command == "leaked-invites" => leaked_invites(false),
+                [command, flag] if command == "leaked-invites" && flag == "--revoke" => leaked_invites(true),
+                [command, ..] if command == "leaked-invites" => {
+                    eprintln!("usage: `admin leaked-invites [--revoke]`");
+                    ExitCode::from(2)
+                }
+                _ => match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    Ok(runtime) => runtime.block_on(server::setup::run(&rest)),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        ExitCode::FAILURE
+                    }
+                },
+            }
+        }
         Some("strip-metadata") => strip_metadata(),
         Some(other) => {
             eprintln!(
-                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, or `strip-metadata`"
+                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, `strip-metadata`, \
+                 `admin reset-two-factor <login>` or `admin leaked-invites [--revoke]`"
             );
             ExitCode::from(2)
+        }
+    }
+}
+
+/// #1486's one-off (SI-3), run by an admin: reports the invite links whose tokens help requests stored in their page
+/// address, and with `--revoke` turns the live ones off. Reporting changes nothing; revoking needs the owner's word.
+fn leaked_invites(revoke: bool) -> ExitCode {
+    let var = |k: &str| std::env::var(k).ok();
+    let work = async {
+        let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
+        let pool = platform::db::connect_lazy(&db);
+        admin::leaked_invites::run(&pool, revoke, time::OffsetDateTime::now_utc()).await.map_err(|e| e.to_string())
+    };
+    let result = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime.block_on(work),
+        Err(error) => Err(format!("couldn't start the runtime: {error}")),
+    };
+    match result {
+        Ok(found) => {
+            println!(
+                "help requests with an invite token in their page: {}; links still working: {}; turned off now: {}; \
+                 with another token= (sign-in or reset codes, short-lived): {}",
+                found.tickets_with_invites, found.live_links, found.revoked, found.tickets_with_other_tokens
+            );
+            if !revoke && found.live_links > 0 {
+                println!(
+                    "nothing changed: run `admin leaked-invites --revoke` to turn off the {} working links",
+                    found.live_links
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("stopped: {error}");
+            ExitCode::FAILURE
         }
     }
 }
@@ -106,6 +162,7 @@ async fn run(roles: Roles) -> Result<(), String> {
     let redis_config = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
     let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
     let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
+    support::configure(var); // #1546: the key "Can't log in" hashes addresses with
     // Pushes wait longer for Redis than a request's rate limit may.
     let realtime_redis = platform::kv::connect_lazy(&redis_config, Duration::from_secs(3))
         .map_err(|e| format!("bad Redis settings: {e}"))?;
@@ -131,6 +188,7 @@ async fn run(roles: Roles) -> Result<(), String> {
             None
         },
         public_url: platform::state::public_url(var),
+        tickets_public_url: var("TICKETS_PUBLIC_URL").unwrap_or_default(),
     };
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
         .await
@@ -179,7 +237,16 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
         tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
         tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
-        tracing::info!("worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders");
+        tasks.spawn(clubs::ownership::expire_periodically(pool.clone(), stopped(stopping.clone()))); // #596 D (R-11)
+        // #598 F2: the support sync, on the network the worker shares with the tracker only
+        let tracker = support::tracker::Tracker::from_vars(var)?;
+        let sync = support::sync::Sync::new(tracker, &platform::state::public_url(var));
+        tasks.spawn(support::sync::sync_periodically(pool.clone(), sync, stopped(stopping.clone())));
+        tasks.spawn(admin::audit_log::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #598 F1
+        tasks.spawn(social::activity::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #1634
+        tracing::info!(
+            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune, the support sync"
+        );
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
     axum::serve(listener, router(state, &roles).into_make_service_with_connect_info::<std::net::SocketAddr>())

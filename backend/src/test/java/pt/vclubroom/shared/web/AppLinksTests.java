@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -28,11 +29,20 @@ class AppLinksTests {
     private static final Path PATTERNS = Path.of("../frontend/src/app/app-links.txt");
     private static final Path SOURCES = Path.of("src/main/java");
 
+    /**
+     * Builders whose page is still on its way, each with the change that brings it; app-links.txt can't list it before
+     * the frontend has the route (app-links.test.ts checks each pattern against the router). Remove each with it.
+     */
+    private static final Map<String, String> PAGES_ON_THEIR_WAY = Map.of();   // #445 brought /confirm-email (#1338)
+
     @Test
     void everyBuilderLandsOnAPageAndEveryPageHasABuilder() throws Exception {
         List<String> patterns = patterns();
         Set<String> used = new java.util.HashSet<>();
         for (Method builder : builders()) {
+            if (PAGES_ON_THEIR_WAY.containsKey(builder.getName())) {
+                continue;
+            }
             String link = (String) builder.invoke(null, Arrays.stream(builder.getParameterTypes()).map(AppLinksTests::sample).toArray());
             String path = link.replaceAll("[?#].*$", "");
             List<String> hits = patterns.stream().filter(p -> path.matches(regex(p))).toList();

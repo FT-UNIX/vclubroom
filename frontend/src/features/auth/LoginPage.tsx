@@ -61,10 +61,13 @@ export function LoginPage() {
   // The password or Login with 42 was right, and a code is still needed (E23-S02): a reload, or a page that needs sign-in.
   if (!me && waiting) return <Navigate to={`/login/two-factor?returnTo=${encodeURIComponent(returnTo)}`} replace />;
   // Logged in already, or just now through the form below (it puts the user in the ["me"] cache).
+  // EF-1c (#1582): the tab opened from a page whose session ended: it closes itself, or says to go back
+  if (me && params.get("popup") === "1") return <LoggedInGoBack />;
   if (me) return resumesOnServer(returnTo) ? <ResumeOnServer to={returnTo} /> : <Navigate to={returnTo} replace />;
 
   function loginWith42() {
-    rememberReturnTo(returnTo);   // the backend always returns to "/", PostLoginRedirect resumes from there
+    // EF-1c: a new tab from an ended session comes back here after 42, to close or say "go back"
+    rememberReturnTo(params.get("popup") === "1" ? "/login?popup=1" : returnTo);   // the backend always returns to "/", PostLoginRedirect resumes from there
     window.location.assign("/oauth2/authorization/fortytwo");   // full-page navigation, not fetch
   }
 
@@ -168,7 +171,7 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
     // #1564: method="post", so a submit before the page's code has loaded never puts the password in the address (a
     // GET /login?username=…&password=…). No action: it posts to this very address, so ?returnTo= stays, and changes
     // nothing without code
-    <form method="post" onSubmit={onSubmit} noValidate>
+    <form method="post" noValidate onSubmit={(event) => { if (isSubmitting) { event.preventDefault(); return; } void onSubmit(event); }}>
       <noscript>
         <p className="mb-3 text-sm">
           Clubroom needs JavaScript to log in. Use <a href="/oauth2/authorization/fortytwo" className="text-link underline underline-offset-4">Log in with 42</a>, or turn JavaScript on.
@@ -192,7 +195,8 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
           <FieldError errors={[errors.password]} />
         </Field>
         <FieldError errors={[errors.root]} />
-        <Button type="submit" variant="outline" disabled={isSubmitting}>
+        {/* FR-1 (#1702, PT-30): busy, not disabled, so focus stays on it; Enter while it works does nothing */}
+        <Button type="submit" variant="outline" busy={isSubmitting}>
           {isSubmitting ? "Logging in…" : "Log in with password"}
         </Button>
         <Link to="/forgot-password" className="text-link text-center text-sm underline underline-offset-4">Forgot password?</Link>
@@ -231,4 +235,14 @@ function useLoggedOutElsewhere(): boolean {
     } catch { /* storage off: no note */ }
   }, []);
   return noted;
+}
+
+/** EF-1c (#1582): logged in, in the tab the other page opened; that page carries on by itself (followSessionAcrossTabs). */
+function LoggedInGoBack() {
+  useEffect(() => { window.close(); }, []);                         // a tab a script opened may close; else the line stays
+  return (
+    <div className="mx-auto max-w-sm py-16 text-center">
+      <p role="status" className="text-lg">You're logged in. Go back to your other tab.</p>
+    </div>
+  );
 }

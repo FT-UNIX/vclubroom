@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { appUpdateState, subscribeAppUpdate } from "@/shared/lib/appUpdate";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMe } from "@/features/auth";
 import { api } from "@/shared/api/client";
@@ -19,7 +20,10 @@ export function useUpdateCardDue(): boolean {
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
   }, [queryClient]);
-  return !!me?.updateCardDue;
+  // FUB-2 (#1359): never with the update bar: while this tab is behind (a newer release, or a rollback) the bar's Reload
+  // comes first, and the card waits for the reloaded tab
+  const behind = useSyncExternalStore(subscribeAppUpdate, () => appUpdateState().behind, () => false);
+  return !!me?.updateCardDue && !behind;
 }
 
 const DISMISSED_KEY = "clubroom:update-card-dismissed";

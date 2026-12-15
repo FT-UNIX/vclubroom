@@ -41,7 +41,7 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
   const events: EventInput[] = items.map((item): EventInput => ({
     id: item.id,
     // Events you are going to carry a check (v7's generated class names leave no stable hook for CSS).
-    title: `${item.myRsvp === "GOING" ? "✓ " : ""}${showClub ? `${item.clubName} · ${item.title}` : item.title}`,
+    title: `${item.myRsvp === "GOING" ? "✓ " : ""}${showClub ? `${isolate(item.clubName)} · ${isolate(item.title)}` : isolate(item.title)}`,
     start: item.start,
     end: item.end,
     extendedProps: { at: { start: item.start, end: item.end } },      // the times as sent, for Week's block (CA-1)

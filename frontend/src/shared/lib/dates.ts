@@ -8,6 +8,7 @@ const dateFormat = new Intl.DateTimeFormat(LOCALE, {
 const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {
   timeZone: TIME_ZONE, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
+const dayMonthFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, day: "numeric", month: "short" });
 const timeFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" });
 const relativeFormat = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
 
@@ -18,6 +19,11 @@ const toDate = (value: DateInput) => (value instanceof Date ? value : new Date(v
 /** "19 Oct 2026" */
 export function formatDate(value: DateInput): string {
   return dateFormat.format(toDate(value));
+}
+
+/** "19 Oct": a recent day in a sentence ("Turned off by Clubroom on 14 Dec, …"). */
+export function formatDayMonth(value: DateInput): string {
+  return dayMonthFormat.format(toDate(value));
 }
 
 /** "19 Oct 2026, 18:00" */
@@ -81,6 +87,11 @@ const dayLabelYearFormat = new Intl.DateTimeFormat(LOCALE, {
 /** The Lisbon calendar day of an instant: "2026-12-08". */
 export function lisbonDay(value: DateInput): string {
   return dayKeyFormat.format(toDate(value));
+}
+
+/** A day with its weekday, for "until" lines: "Tue 19 Jan" (the year only when it isn't this year). */
+export function formatWeekdayDay(value: DateInput, now: Date = new Date()): string {
+  return (lisbonDay(value).slice(0, 4) === lisbonDay(now).slice(0, 4) ? dayLabelFormat : dayLabelYearFormat).format(toDate(value)).replace(",", "");
 }
 
 /** E58-S01, a chat's day separator: "Today", "Yesterday", "Thu 3 Dec", and the year only when it isn't this year. */

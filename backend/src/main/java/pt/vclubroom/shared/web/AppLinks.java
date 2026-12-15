@@ -20,10 +20,13 @@ public final class AppLinks {
 
     public static String secondFactor() { return "/login/two-factor"; }
 
+    /** #1338 (AE-1): the page that confirms an email address. */
+    public static String confirmEmail(String token) { return "/confirm-email?token=" + token; }
     /** #1221: the page that asks "Log in as @rui?" before an admin's sign-in link is used. */
     public static String signInLink(String token) { return "/sign-in-link?token=" + token; }
 
     public static String resetPassword(String token) { return "/reset-password?token=" + token; }
+
 
     public static String oauthConsent() { return "/oauth/consent"; }
 
@@ -64,7 +67,10 @@ public final class AppLinks {
 
     public static String newClub() { return "/clubs/new"; }
 
-    public static String invite(String token) { return "/invite/" + token; }
+    /** An invite link's start, before its token (also for hiding the token, #1486 SI-3). */
+    public static final String INVITE_PREFIX = "/invite/";
+
+    public static String invite(String token) { return INVITE_PREFIX + token; }
 
     /** A person's profile, by their Clubroom name (U-15). */
     public static String profile(String handle) { return "/u/" + handle; }
@@ -84,6 +90,11 @@ public final class AppLinks {
     public static String communityReports() { return "/community/reports"; }
 
     public static String communityThread(UUID rootPostId) { return "/community/posts/" + rootPostId; }
+
+    /** #1080 (MO-14): a room in the Community, opened at one of its messages. */
+    public static String communityRoomMessage(String roomSlug, String messageId) {
+        return "/community?room=" + roomSlug + "&message=" + messageId;
+    }
 
     public static String adminApprovals() { return "/admin/approvals"; }
 

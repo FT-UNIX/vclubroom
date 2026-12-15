@@ -239,7 +239,7 @@ public class InviteLinkService {
     private List<InviteLinkView> views(List<InviteLink> found, Instant now) {
         Map<UUID, UserSummary> people = users.findByIds(found.stream().map(InviteLink::createdBy).distinct().toList());
         return found.stream().map(l -> new InviteLinkView(l.id(), people.get(l.createdBy()), l.createdAt(), l.expiresAt(),
-            l.maxUses(), l.uses(), l.stateAt(now))).collect(Collectors.toList());
+            l.maxUses(), l.uses(), l.stateAt(now), l.turnedOffByClubroomAt())).collect(Collectors.toList());
     }
 
     /** 24 random bytes, URL-safe: 32 characters. */

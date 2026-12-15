@@ -1,7 +1,8 @@
 import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { type ComponentProps, type ComponentType, createContext, startTransition, Suspense, useContext, useState } from "react"
 import { deferredModule } from "./deferred"
-import { askToOpen, lightChildren, lightTrigger } from "./lightTrigger"
+import { DeferredBoundary } from "./deferredBoundary"
+import { askToOpen, lightChildren, lightTrigger, useDoneOnMount, useLightPress } from "./lightTrigger"
 import type * as Real from "./dropdown-menu-real"
 
 /**
@@ -15,30 +16,51 @@ import type * as Real from "./dropdown-menu-real"
  */
 const real = deferredModule(() => import("./dropdown-menu-real"))
 
+/** For tests: how the real menu's code is fetched (a failing load, say). */
+export const setMenuImportForTests = real.setLoadForTests
+
 /** Whether this menu's real code is in use, and how a trigger asks for it. */
-const MenuState = createContext<{ live: boolean; open: () => void }>({ live: true, open: () => {} })
+const MenuState = createContext<{ live: boolean; open: () => void; attrs?: Record<string, unknown> }>({ live: true, open: () => {} })
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
   const [used, setUsed] = useState(false)
-  if (!used && (props.open || props.defaultOpen)) setUsed(true)   // a controlled or default-open menu: real at once
-  const light = <MenuState value={{ live: false, open: () => startTransition(() => { setUsed(true); if (props.open !== undefined) askToOpen(props.onOpenChange) }) }}>{lightChildren(props.children)}</MenuState>
-  return <Suspense fallback={light}>{used ? <LiveMenu {...props} /> : light}</Suspense>
+  const press = useLightPress()                                // SM-2, SM-3 (#1697)
+  // the headroom review: a load that fails shows the closed, light form again and says so (DeferredBoundary); a
+  // controlled one is handed back closed, and isn't reopened by itself until its owner opens it again
+  const [attempt, setAttempt] = useState(0)
+  const [failedOpen, setFailedOpen] = useState(false)
+  // a controlled one is cleared once its owner has it closed; an uncontrolled one by the next press (open below)
+  // the code review: a controlled one is reopened by its owner (open = true), never by the light trigger, so its
+  // failed load is forgotten here, once the owner has it closed; forget() does nothing unless the last load failed
+  if (failedOpen && props.open !== undefined && !props.open) { real.forget(); setFailedOpen(false) }
+  const failed = () => {
+    setUsed(false)
+    setAttempt((n) => n + 1)
+    // the code review: a defaultOpen root too, or it would load, fail and load again forever
+    if (props.open || props.defaultOpen) setFailedOpen(true)
+    if (props.open) { props.onOpenChange?.(false, { reason: "none", event: new Event("error"), cancel: () => {}, isCanceled: false } as never) }
+  }
+  if (!used && !failedOpen && (props.open || props.defaultOpen)) setUsed(true)   // a controlled or default-open menu: real at once
+  const light = <MenuState value={{ live: false, attrs: press.attrs, open: () => { press.press(); startTransition(() => { real.forget(); setFailedOpen(false); setUsed(true); if (props.open !== undefined) askToOpen(props.onOpenChange) }) } }}>{lightChildren(props.children)}</MenuState>
+  return <DeferredBoundary key={attempt} fallback={light} onFailed={failed}><Suspense fallback={light}>{used ? <LiveMenu {...props} left={press.left} done={press.done} /> : light}</Suspense></DeferredBoundary>
 }
 
-function LiveMenu(props: MenuPrimitive.Root.Props) {
+function LiveMenu({ left, done, ...props }: MenuPrimitive.Root.Props & { left: boolean; done: () => void }) {
   const { DropdownMenu: Root } = real.use()
-  // Opened by its trigger's first click: the real menu starts open (a controlled one keeps its own `open`)
-  return <MenuState value={{ live: true, open: () => {} }}><Root {...props} defaultOpen={props.defaultOpen ?? (props.open === undefined ? true : undefined)} /></MenuState>
+  useDoneOnMount(done)
+  // Opened by its trigger's first click: the real menu starts open (a controlled one keeps its own `open`), unless
+  // focus went elsewhere while it loaded (SM-3)
+  return <MenuState value={{ live: true, open: () => {} }}><Root {...props} defaultOpen={props.defaultOpen ?? (props.open === undefined ? !left : undefined)} /></MenuState>
 }
 
 function DropdownMenuTrigger({ render, children, ...props }: MenuPrimitive.Trigger.Props) {
-  const { live, open } = useContext(MenuState)
+  const { live, open, attrs } = useContext(MenuState)
   if (live) {
     const { DropdownMenuTrigger: Trigger } = real.use()
     return <Trigger render={render} {...props}>{children}</Trigger>
   }
   return lightTrigger({
-    ...(props as ComponentProps<"button">), "data-slot": "dropdown-menu-trigger", "aria-haspopup": "menu", "aria-expanded": false,
+    ...(props as ComponentProps<"button">), "data-slot": "dropdown-menu-trigger", "aria-haspopup": "menu", "aria-expanded": false, ...attrs,
   }, render, children, open, real.preload)
 }
 

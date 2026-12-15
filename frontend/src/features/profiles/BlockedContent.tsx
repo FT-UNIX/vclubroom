@@ -1,4 +1,5 @@
 import { cn } from "@/shared/lib/utils";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { useBlockedIds } from "./blocks";
@@ -8,7 +9,7 @@ import { useBlockedIds } from "./blocks";
  * else, and the author isn't told.
  */
 export function BlockedContent({ authorId, blocked: flagged = false, kind, listItem = false, children }: {
-  authorId?: string; kind: "post" | "comment" | "message";
+  authorId?: string; kind: "post" | "comment" | "reply" | "message";
   /** The server already knows (#1203, a group's messages): collapsed whatever my block list says. */
   blocked?: boolean;
   /** Inside a list (E58-S01, a chat's messages): the line stands in for an `<li>`. */
@@ -22,7 +23,7 @@ export function BlockedContent({ authorId, blocked: flagged = false, kind, listI
   return (
     <Line className={cn("flex items-center gap-2 text-sm text-muted-foreground italic", listItem && "mt-2 px-2 py-1")}>
       A {kind} from someone you blocked.
-      <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setShown(true)}>Show</Button>
+      <Button variant="link" size="sm" className={`h-auto p-0 ${HIT_AREA_44}`} onClick={() => setShown(true)}>Show</Button>
     </Line>
   );
 }
