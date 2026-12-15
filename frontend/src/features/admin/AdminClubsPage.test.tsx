@@ -39,7 +39,9 @@ describe("AdminClubsPage", () => {
     expect(screen.getByRole("tab", { name: /^No owner/ }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(rescue);
     expect(screen.getByRole("heading", { name: "Find an owner for Chess Club" })).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Make owner" }) as HTMLButtonElement).disabled).toBe(true);   // pick someone first
+    fireEvent.click(screen.getByRole("button", { name: "Make owner" }));                                   // OW-2: says why
+    expect(screen.getByText("Choose someone first.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search the club's members" }));
   });
 
   it("makes the picked member an owner with a reason for the audit log (#496)", async () => {

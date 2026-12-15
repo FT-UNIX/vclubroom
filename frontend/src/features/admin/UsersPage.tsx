@@ -319,10 +319,21 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
 function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
   const restore = useRestoreAccess();
   const [ticket, setTicket] = useState("");
+  const [reason, setReason] = useState("");                    // #1525 (AF-10): as every admin power action
+  const [reasonError, setReasonError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<"SIGN_IN_LINK" | "TEMPORARY_PASSWORD" | null>(null);
   const [temporary, setTemporary] = useState<string | null>(null);
+  function choose(method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD") {
+    const problem = reasonProblem(reason);
+    if (problem) {
+      setReasonError(problem);
+      document.getElementById("restore-reason")?.focus();
+      return;
+    }
+    setConfirming(method);
+  }
   function run(method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD") {
-    restore.mutate({ userId: user.id ?? "", method, ticket: ticket.trim() || undefined }, {
+    restore.mutate({ userId: user.id ?? "", method, ticket: ticket.trim() || undefined, reason: reason.trim() }, {
       onSuccess: (r) => {
         if (r.temporaryPassword) setTemporary(r.temporaryPassword);
         else { toast.success(`Login link sent to ${r.sentTo}.`); onClose(); }
@@ -362,10 +373,11 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
               <FieldLabel htmlFor="restore-ticket">Request (optional)</FieldLabel>
               <Input id="restore-ticket" placeholder="T-214" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
             </Field>
+            <AuditReasonField id="restore-reason" value={reason} error={reasonError} onChange={(value) => { setReason(value); setReasonError(null); }} />
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!user.email} title={user.email ? undefined : "No email on this account"}
-                      onClick={() => setConfirming("SIGN_IN_LINK")}>Send a login link</Button>
-              <Button variant="outline" onClick={() => setConfirming("TEMPORARY_PASSWORD")}>Set a temporary password</Button>
+                      onClick={() => choose("SIGN_IN_LINK")}>Send a login link</Button>
+              <Button variant="outline" onClick={() => choose("TEMPORARY_PASSWORD")}>Set a temporary password</Button>
             </div>
           </div>
         )}
