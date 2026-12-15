@@ -1,19 +1,22 @@
 import { useEffect, useRef } from "react";
 import { jumpTo } from "./jumpTo";
+import { useHydrated } from "./useHydrated";
 
 /**
  * #1649: a link's #anchor (an admin notice's "/admin/approvals#club-{id}") brings that row into view, highlighted for a
- * moment and focused (PT-14's jumpTo), once the list it's in has loaded (`ready`). Once per anchor; a row that isn't
- * there (already decided) leaves the page as it is, with no error. Read from the address when the list is ready: a
- * notice's link opens the page, and a later anchor on the same page jumps the browser's own way.
+ * moment and focused (PT-14's jumpTo), once the list it's in has loaded (`ready`), once per anchor. `anchors` are the
+ * rows' ids on the page: answers true when the address names a row of this kind (its `prefix`) that isn't there
+ * (P1649-1: already decided), so the page can say so. Read after hydration: the server's HTML has no #anchor.
  */
-export function useJumpToHash(ready: boolean) {
+export function useJumpToHash(ready: boolean, prefix: string, anchors: string[]): boolean {
+  const hydrated = useHydrated();
+  const hash = hydrated ? decodeURIComponent(window.location.hash.slice(1)) : "";
   const done = useRef<string | null>(null);
   useEffect(() => {
-    const hash = typeof window === "undefined" ? "" : window.location.hash;
     if (!ready || !hash || done.current === hash) return;
     done.current = hash;
-    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    const target = document.getElementById(hash);
     if (target) jumpTo(target);
-  }, [ready]);
+  }, [ready, hash]);
+  return ready && hash.startsWith(prefix) && !anchors.includes(hash);
 }

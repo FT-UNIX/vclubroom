@@ -23,10 +23,12 @@ export function RevivalQueuePage() {
   const { data, isPending, isError, refetch, isRefetching } = useRevivalRequests();
   const [rejecting, setRejecting] = useState<RevivalRequest | null>(null);
 
-  useJumpToHash(!!data);                                          // #1649: "/admin/revivals#request-{requestId}"
+  // #1649: "/admin/revivals#request-{requestId}" from a notice; P1649-1: a request already decided says so
+  const gone = useJumpToHash(!!data, "request-", (data?.items ?? []).map((request) => `request-${request.id}`));
   return (
     <>
       <PageHeader title="Revival requests" description="Requests are listed oldest first." />
+      {gone && <p role="status" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm">This request isn't waiting any more.</p>}{/* P1649-1 */}
       {isPending && <Loading label="Loading revival requests…"><Skeleton className="h-32" /></Loading>}
       {isError && <ErrorState what="the requests" onRetry={refetch} retrying={isRefetching} />}
       {data?.items?.length === 0 && (

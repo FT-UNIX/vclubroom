@@ -77,11 +77,13 @@ describe("ApprovalQueuePage", () => {
     expect(card.id).toBe("club-c2");
     await vi.waitFor(() => expect(document.activeElement).toBe(card));
     expect(card.hasAttribute("data-jump-target")).toBe(true);
+    expect(screen.queryByText("This request isn't waiting any more.")).toBeNull();
     cleanup();
     window.history.replaceState(null, "", "/admin/approvals#club-gone");
     renderQueue();
     expect(await screen.findByText("Chess Club")).toBeTruthy();
     expect(document.querySelector("[data-jump-target]")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("This request isn't waiting any more.");   // P1649-1
     window.history.replaceState(null, "", "/");
   });
 });
