@@ -20,7 +20,7 @@ describe("New goal form (OJ-2, #1392)", () => {
   it("has visible labels, and says what's missing under its field instead of a disabled Start goal", () => {
     wrap(<NewGoalForm clubId="c1" onDone={() => {}} />);
     expect(screen.getByLabelText("Title")).toBeTruthy();
-    expect(screen.getByLabelText("Description")).toBeTruthy();
+    expect(screen.getByLabelText("Description (optional)")).toBeTruthy();
     expect(screen.getByRole("radiogroup", { name: "Kind" })).toBeTruthy();
     expect(screen.getByRole("radiogroup", { name: "Progress" })).toBeTruthy();
     expect(screen.queryByRole("radiogroup", { name: "When it ends" })).toBeNull();      // end dates are #1375 (1.5.3)

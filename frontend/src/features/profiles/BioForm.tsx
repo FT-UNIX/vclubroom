@@ -36,7 +36,7 @@ export function BioForm({ login }: { login: string }) {
       change.mutate(bio, { onSuccess: () => toast.success("Bio saved."), onError: (error) => { if (!failures.show(error)) toastError(error, "save your bio"); } });
     }}>
       <Field>
-        <FieldLabel htmlFor="bio">About you</FieldLabel>
+        <FieldLabel htmlFor="bio">About you (optional)</FieldLabel>
         <Textarea id="bio" rows={4} value={bio} placeholder="What you're into, what you study, what to ask you about…"
                   aria-invalid={!!bioError || undefined}
                   aria-describedby={[counterShown(textLength(bio.trim()), MAX) && "bio-count", bioError && "bio-error"].filter(Boolean).join(" ") || undefined}

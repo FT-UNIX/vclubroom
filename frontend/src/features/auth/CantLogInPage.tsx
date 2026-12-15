@@ -92,7 +92,7 @@ export function CantLogInPage() {
                 {WHAT.map(([value, label]) => <RadioOption key={value} value={value} label={label} />)}
               </RadioFieldset>
               <Field>
-                <FieldLabel htmlFor="cli-proof">Anything that helps us check it's you</FieldLabel>
+                <FieldLabel htmlFor="cli-proof">Anything that helps us check it's you (optional)</FieldLabel>
                 <Textarea id="cli-proof" rows={3} value={form.proof} onChange={set("proof")}
                           aria-invalid={(long && textLength(form.proof) > 2000) || undefined} aria-describedby={long && textLength(form.proof) > 2000 ? "cli-proof-count cli-proof-error" : "cli-proof-count"} />
                 <CharacterCount id="cli-proof-count" length={textLength(form.proof)} limit={2000} />
