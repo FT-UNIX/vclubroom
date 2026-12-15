@@ -391,14 +391,12 @@ pub async fn friends(conn: &mut PgConnection, me: Uuid) -> Result<Vec<FriendView
         .collect())
 }
 
-/// Where I stand with `them`; `NONE` across a block, either way (#1630).
+/// Where I stand with `them`, as Java's `FriendService.friendship` (U-152 A): a block ends a friendship and its
+/// requests, and a request to someone who blocked me reads REQUESTED, as if it were waiting (E25-S01).
 ///
 /// # Errors
 /// The database's.
 pub async fn friendship(conn: &mut PgConnection, me: Uuid, them: Uuid) -> Result<FriendshipView, sqlx::Error> {
-    if has_blocked(conn, me, them).await? || has_blocked(conn, them, me).await? {
-        return Ok(FriendshipView::NONE);
-    }
     if are_friends(conn, me, them).await? {
         return Ok(FriendshipView::FRIENDS);
     }

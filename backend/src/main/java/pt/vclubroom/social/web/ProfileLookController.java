@@ -17,16 +17,12 @@ class ProfileLookController {
 
     private final ProfileLookService looks;
 
-    private final pt.vclubroom.identity.api.ProfileAccess profiles;
-
-    ProfileLookController(ProfileLookService looks, pt.vclubroom.identity.api.ProfileAccess profiles) {
-        this.profiles = profiles;
+    ProfileLookController(ProfileLookService looks) {
         this.looks = looks;
     }
 
     @GetMapping("/api/users/{userId}/look")
     ProfileLook profileLook(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
-        profiles.require(me.userId(), userId);                              // #1630 (PF-1)
         return looks.of(me.userId(), userId);
     }
 

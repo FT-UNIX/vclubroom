@@ -137,16 +137,14 @@ pub async fn find_by_login(db: &mut sqlx::PgConnection, login: &str) -> Result<O
 }
 
 /// #1630 (PF-1, NX-3; Java's `ProfileAccess`): whether `person`'s profile, or a part of it fetched by their id, isn't
-/// `viewer`'s to see: missing, merged into another account, or blocked by them. One query, so the cases don't differ in
-/// time; they all answer 404 `USER_NOT_FOUND` "This profile isn't available.".
+/// `viewer`'s to see: missing, or merged into another account; both answer 404 `USER_NOT_FOUND` "This profile isn't
+/// available.". Not a block (U-152 A): across one, both still see the other's profile; the viewer no longer matters.
 ///
 /// # Errors
 /// The database's.
-pub async fn profile_unavailable(db: impl PgExecutor<'_>, viewer: Uuid, person: Uuid) -> Result<bool, sqlx::Error> {
+pub async fn profile_unavailable(db: impl PgExecutor<'_>, _viewer: Uuid, person: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(
-        r#"SELECT NOT EXISTS (SELECT 1 FROM identity.users WHERE id = $2 AND merged_into IS NULL)
-                  OR EXISTS (SELECT 1 FROM identity.blocks WHERE blocker_id = $2 AND blocked_id = $1) AS "unavailable!""#,
-        viewer,
+        r#"SELECT NOT EXISTS (SELECT 1 FROM identity.users WHERE id = $1 AND merged_into IS NULL) AS "unavailable!""#,
         person
     )
     .fetch_one(db)
@@ -252,9 +250,9 @@ mod tests {
         assert_eq!(blocked_either_way(&pool, ana).await.unwrap(), HashSet::from([rui, eva]));
         assert_eq!(blocked_either_way(&pool, rui).await.unwrap(), HashSet::from([ana]));
 
-        // #1630 (PF-1): ana blocked rui, so ana's profile isn't rui's to see; rui's is still ana's (to undo it); a
-        // missing person and one merged into another account are the same
-        assert!(profile_unavailable(&pool, rui, ana).await.unwrap());
+        // #1630 (PF-1): a missing person and one merged into another account answer the same; ana blocked rui, and
+        // that hides neither profile (U-152 A)
+        assert!(!profile_unavailable(&pool, rui, ana).await.unwrap());
         assert!(!profile_unavailable(&pool, ana, rui).await.unwrap());
         assert!(profile_unavailable(&pool, rui, Uuid::now_v7()).await.unwrap());
         let old = test_person(&pool, "old", None).await;
