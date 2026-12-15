@@ -9,6 +9,7 @@
 # and ships a release after the code that stopped using what it removes (CONTRIBUTING). Dropping a constraint, an
 # index, a default or NOT NULL only widens what's allowed, so it needs no marker.
 set -euo pipefail
+trap 'status=$?; [ $status -eq 0 ] || echo "check-migrations: exit $status. The ::error lines above say why; if there are none, a command in the script failed (its own message is above)." >&2' EXIT
 main=$1 head=$2
 dir=backend/src/main/resources/db/migration
 list() { git ls-tree -r --name-only "$1" -- "$dir" | grep -E '/V[0-9][0-9_.]*__[^/]*\.sql$' || true; }
@@ -50,7 +51,30 @@ for f in $(comm -13 <(list "$main" | sort) <(list "$head" | sort)); do
     fi
 done
 # #598: expand-only while a rollback to a release with Java is possible (check-expand-only.py says what that rules out).
-until_date=$(git show "$head:.github/java-rollback-until" 2>/dev/null | grep -Ev '^\s*(#|$)' | head -1 | tr -d '[:space:]')
+# The window is read from main and from the branch, and the stricter wins: it's open if either says `open` or a date
+# on or after today. Main alone would let a branch reopen a closed window and slip a contraction in with it; the
+# branch alone fails on one from before the file (#683). A missing or empty file means open. Under `set -euo pipefail`
+# every step must be allowed to find nothing, or a missing file ends the whole check with a bare exit 1.
+window() {   # <ref>: open, or a YYYY-MM-DD date
+    local value
+    value=$({ git show "$1:.github/java-rollback-until" 2>/dev/null || true; } | { grep -Ev '^[[:space:]]*(#|$)' || true; } \
+        | head -1 | tr -d '[:space:]')
+    [ -n "$value" ] || value=open
+    if [ "$value" != open ] && ! [[ "$value" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+        echo "::error file=.github/java-rollback-until::\"$value\" (at $1) is neither open nor a YYYY-MM-DD date." >&2
+        return 1
+    fi
+    echo "$value"
+}
+main_window=$(window "$main")
+head_window=$(window "$head")
+if [ "$main_window" = open ] || [ "$head_window" = open ]; then
+    until_date=open
+elif [[ "$head_window" > "$main_window" ]]; then
+    until_date=$head_window
+else
+    until_date=$main_window
+fi
 if [ "$until_date" = open ] || [[ "$until_date" > "$(date -u +%F)" ]] || [ "$until_date" = "$(date -u +%F)" ]; then
     new=$(comm -13 <(list "$main" | sort) <(list "$head" | sort))
     if [ -n "$new" ]; then
