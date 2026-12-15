@@ -43,7 +43,7 @@ export function OwnershipInvitationsList() {
     }
     answer.mutate({ invitation, accept }, {
       onSuccess: () => {
-        toast.success(`Invitation accepted. You ${invitation.transfer ? "own" : "co-own"} ${invitation.clubName}.`);
+        toast.success(`Invitation accepted. You ${invitation.transfer ? "own" : "co-own"} ${isolate(invitation.clubName)}.`);
         focusAfter(invitation);
       },
       onError: (error) => toastError(error, "answer the invitation"),          // e.g. INVITATION_EXPIRED

@@ -71,6 +71,17 @@ class SupportIntegrationTests {
         assertThat(browserOf(idea)).isNull();
     }
 
+    /** #1486 (SI-3), the code review: a page stored before the fix shows without its keys in our own pages too. */
+    @Test
+    void anOlderTicketsPageShowsWithoutItsKeys() throws Exception {
+        UUID ada = UUID.randomUUID();
+        long ticket = number(ada, "BUG", "The invite didn't open");
+        jdbc.update("update support.tickets set page_url = ? where number = ?",
+            "/invite/AbCdEfGhIjKlMnOpQrStUvWx?token=s3cret&tab=members#frag", ticket);
+        mvc.perform(get("/api/support/tickets/{n}", ticket).with(user(ada, false)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pageUrl").value("/invite/…?tab=members"));
+    }
+
     @Test
     void anAddressOutsideTheAppIsNotKept() throws Exception {
         UUID ada = UUID.randomUUID();

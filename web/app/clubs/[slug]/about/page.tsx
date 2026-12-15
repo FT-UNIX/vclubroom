@@ -4,6 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { PublicClubProfilePage } from "../../../../client/club-profile";
 import { excerpt, pageMetadata } from "../../../../server/metadata";
 import { clubProfile } from "../../../../server/clubs";
+import { isolate } from "@/shared/lib/bidi";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -11,7 +12,7 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { club } = await clubProfile((await params).slug);
   if (!club) return pageMetadata("Page isn't available", "There's no club at this address.");
-  return pageMetadata(club.name ?? "Club", excerpt(club.description) || club.tagline || `${club.name} on Clubroom.`, { ownImage: true });
+  return pageMetadata(club.name ?? "Club", excerpt(club.description) || club.tagline || `${isolate(club.name)} on Clubroom.`, { ownImage: true });
 }
 
 /**

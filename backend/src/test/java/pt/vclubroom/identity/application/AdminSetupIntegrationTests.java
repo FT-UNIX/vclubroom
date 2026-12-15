@@ -2,6 +2,7 @@ package pt.vclubroom.identity.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -133,6 +134,27 @@ class AdminSetupIntegrationTests {
             .andExpect(status().isGone()).andExpect(jsonPath("$.code").value("EMAIL_CONFIRMATION_USED"));
         confirm("not-a-token").andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("EMAIL_CONFIRMATION_NOT_FOUND"));
         mvc.perform(get("/api/me").with(user(admin.id(), true))).andExpect(jsonPath("$.emailConfirmed").value(true));
+    }
+
+    /** #1720: setup is an admin's own; demoted mid-setup, they're a member with nothing to set up. */
+    @Test
+    void anAdminDemotedMidSetupHasNothingLeftToSetUp() throws Exception {
+        User admin = firstAdmin();
+        User other = users.save(User.createLocal("other-" + TestRequests.suffix(), "Other admin", null,
+            passwordEncoder.encode("other-password"), PlatformRole.ADMIN, clock.instant()));
+        mvc.perform(patch("/api/admin/users/{id}", admin.id()).with(user(other.id(), true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"platformRole\":\"USER\",\"reason\":\"Not an admin after all\"}"))
+            .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select admin_setup from identity.users where id = ?", String.class, admin.id())).isNull();
+        mvc.perform(get("/api/me").with(user(admin.id(), false)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.admin").value(false))
+            .andExpect(jsonPath("$.adminSetup").value(org.hamcrest.Matchers.nullValue()));
+
+        // and a member with a step left over from before (written before this fix) isn't shown it either
+        jdbc.update("update identity.users set admin_setup = 'TWO_FACTOR' where id = ?", admin.id());
+        mvc.perform(get("/api/me").with(user(admin.id(), false)))
+            .andExpect(jsonPath("$.adminSetup").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
