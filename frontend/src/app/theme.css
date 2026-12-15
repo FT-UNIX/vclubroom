@@ -483,7 +483,8 @@ html[data-short]:not([data-keyboard="open"]) {
 /*
  * SM-2, SG-3 (#1697): a menu's, select's or dialog's trigger pressed while its code still loads, past 300 ms
  * (shared/ui/lightTrigger.tsx): a spinner over it, whatever its shape, and its content dimmed. SG-4: a busy Button
- * (aria-busy) shows a spinner before its label (the label says what it's doing). Slower, not still, with reduced motion.
+ * (aria-busy) shows a spinner before its label (the label says what it's doing). P1697-2: with reduced motion it holds
+ * still (shared-patterns: the busy label carries the meaning).
  */
 @keyframes busy-spin {
   to { transform: rotate(360deg); }
@@ -522,6 +523,6 @@ html[data-short]:not([data-keyboard="open"]) {
 }
 @media (prefers-reduced-motion: reduce) {
   [data-light-busy]::before, [data-slot="button"][aria-busy="true"]::before {
-    animation-duration: 2.4s;
+    animation: none;
   }
 }
