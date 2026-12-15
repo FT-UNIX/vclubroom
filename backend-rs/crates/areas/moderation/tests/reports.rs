@@ -720,3 +720,46 @@ async fn a_java_era_report_keeps_its_round_when_a_rust_one_follows() {
             .unwrap();
     assert!(settled, "deciding settles what was said under the Java report's round");
 }
+
+/// #1731: the round moves when a picture removal closes its oldest report (a report about another picture stays):
+/// the old round's notice is settled, never left unread with a dead link, and the open report is said under its own.
+#[tokio::test]
+async fn a_picture_removal_that_moves_the_round_settles_the_old_one() {
+    let Some(w) = world("rpic3").await else { return };
+    let admin = Actor { user: w.admin, admin: true };
+    let ana = w.ana.to_string();
+    sqlx::query("UPDATE identity.users SET ft_avatar_url = 'https://42.invalid/b.jpg', avatar_url = 'https://42.invalid/b.jpg' WHERE id = $1")
+        .bind(w.ana)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let first = file(&w, member(w.bob), &new("PROFILE_PICTURE", &ana, "INAPPROPRIATE")).await.unwrap();
+    let other = file(&w, member(w.carl), &new("PROFILE_PICTURE", &ana, "OTHER")).await.unwrap();
+    // Carl's was about a picture she had in between (she then switched back to this one)
+    sqlx::query(
+        "UPDATE report.reports SET picture_ref = 'between', picture_url = 'https://42.invalid/q.jpg' WHERE id = $1",
+    )
+    .bind(other)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    let old = format!("REPORT_RECEIVED:PROFILE_PICTURE:{ana}:{first}");
+    deliver(&w.pool, &old).await;
+    assert_eq!(inbox(&w.pool, w.admin, &old).await.map(|n| n.0), Some(true));
+
+    let mut tx = w.pool.begin().await.unwrap();
+    reports::remove_picture(&mut tx, admin, first, Some("nudity"), "https://club.invalid", OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let settled: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM notification.settled_keys WHERE dedup_key = $1)")
+            .bind(&old)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert!(settled, "the old round is settled");
+    let new_round = notices(&w.pool, &format!("REPORT_RECEIVED:PROFILE_PICTURE:{ana}:{other}")).await;
+    assert_eq!(new_round.len(), 1, "Carl's report, said under its own round");
+    assert!(recipients(&new_round[0]).contains(&w.admin));
+}

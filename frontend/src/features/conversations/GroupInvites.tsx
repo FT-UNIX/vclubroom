@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { markOpened } from "./openedHere";
 import { useNavigate } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { toastError } from "@/shared/ui/toastError";
@@ -19,7 +20,7 @@ export function GroupInvites() {
   // GC-2, GC-3: one answer at a time, the pressed button busy (focus stays), a failure in our words
   const reply = (invite: ConversationInvite, join: boolean) => !answer.isPending && answer.mutate({ inviteId: invite.id ?? "", join }, {
     onSuccess: (group) => {
-      if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`);
+      if (join) { markOpened(group?.id ?? invite.conversationId); void navigate(`/messages/${group?.id ?? invite.conversationId}`); }
       else toast(`You said no thanks to ${isolate(invite.title || "the group")}.`);                       // F357-7
     },
     onError: (error) => toastError(error, "answer the invitation", { known: {
@@ -58,7 +59,7 @@ export function GroupInviteActions({ link }: { link: string }) {
   if (!invite) return null;
   const reply = (join: boolean) => !answer.isPending && answer.mutate({ inviteId: invite.id ?? "", join }, {
     onSuccess: (group) => {
-      if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`);
+      if (join) { markOpened(group?.id ?? invite.conversationId); void navigate(`/messages/${group?.id ?? invite.conversationId}`); }
       else toast(`You said no thanks to ${isolate(invite.title || "the group")}.`);                       // F357-7
     },
     onError: (error) => toastError(error, "answer the invitation", { known: {

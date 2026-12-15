@@ -1002,10 +1002,17 @@ pub async fn remove_picture(
     for c in closed {
         notices::told(conn, c.id, c.reporter_id, "PROFILE_PICTURE", None, Done::Handled, None, None).await?; // it's gone
     }
-    // only this picture's reports closed: the person's reports about an earlier picture keep the notice open
-    if notices::round(conn, row.item()).await?.is_none() {
+    // only this picture's reports closed: the person's reports about another picture keep the notice open. #1731: when
+    // the round's oldest report was among those closed, what was said under it is settled, and the reports still open
+    // are said afresh under their own round (as when one is filed)
+    let after = notices::round(conn, row.item()).await?;
+    if after != round {
         let by = notices::decider(conn, actor.user, None).await?;
         notices::settled(conn, row.item(), round, &words::done(by.as_deref(), Done::Removed), now).await?;
+        if after.is_some() {
+            let filed = notices::Filed { item: row.item(), club: None, channel: None, author: person, emoji: None };
+            notices::filed(conn, &filed, now).await?;
+        }
     }
     let login = identity::summaries(&mut *conn, &[person]).await?.remove(&person).map(|u| u.login);
     let entry = admin::audit::Entry {

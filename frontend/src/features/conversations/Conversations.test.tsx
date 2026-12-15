@@ -360,6 +360,20 @@ describe("ConversationPage (E27-S02)", () => {
     expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
   });
 
+  it("opens on its composer when I open it from here, and like any page on a cold load (FV-3, #1741)", async () => {
+    backend(answers);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const box = await screen.findByRole("textbox", { name: "Write a message" });
+    await screen.findByText("are you coming?");
+    expect(document.activeElement).not.toBe(box);                                    // a cold load: the skip links come first
+    cleanup();
+    const { markOpened } = await import("./openedHere");
+    markOpened("c1");                                                                // a row, New message, Message
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const opened = await screen.findByRole("textbox", { name: "Write a message" });
+    await waitFor(() => expect(document.activeElement).toBe(opened));
+  });
+
   it("says when I can't write any more, instead of a composer", async () => {
     backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false } });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);

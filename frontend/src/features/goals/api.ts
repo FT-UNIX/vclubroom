@@ -111,7 +111,7 @@ export function useCheckIn() {
 
 /** My Today strip (E36-S02): challenges to check in to, then items due soon, across my clubs. */
 export function useGoalsToday() {
-  return useQuery({ queryKey: ["goals", "today"], queryFn: async () => (await api.GET("/api/me/goals/today")).data ?? [] });
+  return useQuery({ queryKey: goalKeys.today, queryFn: async () => (await api.GET("/api/me/goals/today")).data ?? [] });
 }
 
 /** Goal deadlines for a calendar range (E36-S02): a club's, or mine (goals I joined). */
