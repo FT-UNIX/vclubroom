@@ -27,7 +27,8 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
     <AvatarPrimitive.Image
       data-slot="avatar-image"
       className={cn(
-        "aspect-square size-full rounded-full object-cover",
+        // DM-4 (#1515): a picture with transparent parts keeps a white ground in both themes, as ProfileLinks' favicons do
+        "aspect-square size-full rounded-full bg-white object-cover",
         className
       )}
       {...props}
