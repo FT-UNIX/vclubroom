@@ -11,7 +11,7 @@ pub mod spaces_http;
 
 /// The clubs area's routes: spaces and channels (#596 slice A), roles and groups (slice C).
 pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
-    http::routes().merge(spaces_http::routes())
+    spaces_http::routes().merge(http::routes())
 }
 
 use std::collections::{HashMap, HashSet};
