@@ -1,43 +1,28 @@
-import { useState } from "react";
-import { toast } from "sonner";
 import { formatTime } from "@/shared/lib/dates";
-import { isolate, personName } from "@/shared/lib/bidi";
-import { Button } from "@/shared/ui/button";
-import { AUDIT_REASON, ConfirmDialog } from "@/shared/ui/ConfirmDialog";
-import { type CommunityPost, useRestorePost } from "./api";
+import { personName } from "@/shared/lib/bidi";
+import { lazy, Suspense } from "react";
+import { DeferredBoundary } from "@/shared/ui/deferredBoundary";
+import type { RemovedPostNoteProps } from "./RemovedPostDetails";
 
 const removedDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
 
-export type RemovedPostNoteProps = {
-  removal: NonNullable<CommunityPost["removal"]>;
-  canRestore: boolean;
-  postId: string;
-  topicName?: string;
-  authorFirstName: string;
-};
+// The rest loads on demand: only moderators and admins ever see a removed post, so Community stays within its size
+// budget. A part that can't load is left out, with the boundary's toast (or the update bar after a deploy), and the
+// first line stays.
+const Details = lazy(() => import("./RemovedPostDetails").then((m) => ({ default: m.RemovedPostDetails })));
 
 /**
- * MO-14 (#1080): what moderators and admins see on a removed post: who removed it and when, why, the note, and, past
- * the 90 days, that its text was erased. Admins can restore it (with a reason) until then.
+ * MO-14 (#1080): what moderators and admins see on a removed post. P620-1: the note and its first line (who removed it
+ * and when, from the post's own data) show at once; why, the note, the 90-day line and Restore load inside it.
  */
-export function RemovedPostNote({ removal, canRestore, postId, topicName, authorFirstName }: RemovedPostNoteProps) {
-  const restore = useRestorePost();
-  const [restoring, setRestoring] = useState(false);
+export function RemovedPostNote(props: RemovedPostNoteProps) {
+  const { removal } = props;
   const when = removal.removedAt ? `${removedDay.format(Date.parse(removal.removedAt)).replace(",", "")} at ${formatTime(removal.removedAt)}` : "";
   return (
     <div role="note" className="space-y-1 rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
       {/* the remover's account may be gone: then no name, never "Deleted account" as if someone */}
       <p>{removal.removedBy ? <>Removed by <bdi>{personName(removal.removedBy)}</bdi>{when && ` on ${when}`}.</> : `Removed${when && ` on ${when}`}.`}</p>
-      {removal.reason && <p>Reason: <span dir="auto">{removal.reason}</span>.</p>}
-      {removal.note && <p>Note: “<span dir="auto">{removal.note}</span>”</p>}
-      {removal.purged && <p>Its text was erased after 90 days.</p>}
-      {canRestore && <Button variant="outline" size="sm" onClick={() => setRestoring(true)}>Restore post…</Button>}
-      {restoring && (
-        <ConfirmDialog open={restoring} onClose={() => setRestoring(false)} action="restore the post" tone="default"
-                       title="Restore this post?" description={`It shows in ${isolate(topicName ?? "Community")} again, and ${isolate(authorFirstName)} is told.`}
-                       confirmLabel="Restore post" busyLabel="Restoring…" reason={AUDIT_REASON}
-                       onConfirm={(reason) => restore.mutateAsync({ postId, reason }).then(() => { toast.success("Post restored."); })} />
-      )}
+      <DeferredBoundary fallback={null} onFailed={() => {}}><Suspense fallback={null}><Details {...props} /></Suspense></DeferredBoundary>
     </div>
   );
 }

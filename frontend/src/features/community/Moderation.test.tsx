@@ -52,8 +52,8 @@ describe("Community moderation (E32-S03)", () => {
       removedAt: "2026-12-14T15:30:00Z", reason: "Rule 1: Be respectful", note: "Repeated after a warning.", purged: false } };
     renderWith(<ul><CommunityPostCard post={removed} /></ul>);
     const banner = await screen.findByRole("note");
-    expect(banner.textContent).toContain("Removed by Marta Costa on Mon 14 Dec at 15:30.");
-    expect(banner.textContent).toContain("Reason: Rule 1: Be respectful.");
+    expect(banner.textContent).toContain("Removed by Marta Costa on Mon 14 Dec at 15:30.");   // P620-1: at once
+    await waitFor(() => expect(banner.textContent).toContain("Reason: Rule 1: Be respectful."));   // then the rest
     expect(banner.textContent).toContain("Note: “Repeated after a warning.”");
     expect(screen.queryByRole("button", { name: "Remove as moderator…" })).toBeNull();
     fireEvent.click(await within(banner).findByRole("button", { name: "Restore post…" }));
@@ -80,6 +80,7 @@ describe("Community moderation (E32-S03)", () => {
     const banner = await screen.findByRole("note");
     expect(banner.textContent).toContain("Removed on Mon 14 Dec at 15:30.");
     expect(banner.textContent).not.toContain("Removed by");
+    await waitFor(() => expect(banner.textContent).toContain("Reason: Spam."));                 // the rest has loaded
     expect(within(banner).queryByRole("button", { name: "Restore post…" })).toBeNull();        // not an admin
   });
 

@@ -12,7 +12,7 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
 import { type CommunityPost, useCommunityModeration, useDeletePost, useMyPinnedPostId, useReactToPost, useRemovePost, useRestorePost, usePinToProfile, useRepost } from "./api";
 import { CommunityComposer, communityDraft } from "./CommunityComposer";
-import { RemovedPostNote } from "./LazyRemovedPostNote";
+import { RemovedPostNote } from "./RemovedPostNote";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { toastError } from "@/shared/ui/toastError";
