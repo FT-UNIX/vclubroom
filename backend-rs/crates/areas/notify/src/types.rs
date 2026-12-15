@@ -87,6 +87,7 @@ types! {
     GroupRemoved = (true, false),
     ClubMembershipRemoved = (true, true),
     FortyTwoAppRejected = (true, true),
+    InviteLinkTurnedOff = (true, true), // #1486 (PT-29): Clubroom turned a club's invite link off to be safe; never pushed
     ClubRolesChanged = (true, false), // #1070 (LM-4): roles given or taken in a club; bell and push, not locked
     AccountDisabled = (false, true), // #1070 (LM-5): by email only, they can't log in; locked
 }
@@ -149,6 +150,7 @@ impl Type {
             | Self::ClubMembershipRemoved
             | Self::ClubRestored
             | Self::ClubArchivedClosed
+            | Self::InviteLinkTurnedOff
             | Self::ClubRolesChanged => Group::Clubs,
             Self::EventScheduled
             | Self::EventUpdated
@@ -275,6 +277,7 @@ impl Type {
                 | Self::SupportTicketReceived
                 | Self::ClubMembershipRemoved
                 | Self::FortyTwoAppRejected
+                | Self::InviteLinkTurnedOff // #1486: the bell and email only
                 | Self::AccountDisabled // #1070: by email only
         )
     }
@@ -361,7 +364,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 57);
+        assert_eq!(Type::ALL.len(), 58);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -427,8 +430,9 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (29, 6)); // #1096 replies, #1165 sign-in paused, #1399 access removed, R9A-10/11
-        // admin changes and #1070 role changes push; #1142 club removal, #1363 42 app, #1070 a disabled account: never
+        assert_eq!((on, never.len()), (29, 7)); // #1096 replies, #1165 sign-in paused, #1399 access removed, R9A-10/11
+        // admin changes and #1070 role changes push; #1142 club removal, #1363 42 app, #1070 a disabled account, #1486 an
+        // invite link turned off: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

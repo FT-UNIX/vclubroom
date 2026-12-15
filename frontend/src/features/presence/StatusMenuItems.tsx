@@ -5,8 +5,8 @@ import { type BusyDuration, busyUntilText, type MyStatus, useMyStatus, useSaveSt
 import { toastError } from "@/shared/ui/toastError";
 
 const MODES = [
-  { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-emerald-500" },
-  { mode: "BUSY", label: "Busy", hint: "People see you're Busy. Phone notifications and emails wait, except security notices, Help & feedback replies, events you're going to and things waiting on your decision.", className: "text-rose-500" },
+  { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-live-ink" },
+  { mode: "BUSY", label: "Busy", hint: "People see you're Busy. Phone notifications and emails wait, except security notices, Help & feedback replies, events you're going to and things waiting on your decision.", className: "text-destructive" },
   { mode: "INVISIBLE", label: "Invisible", hint: "You'll look offline. Your status is hidden too.", className: "text-muted-foreground" },
 ] as const;
 

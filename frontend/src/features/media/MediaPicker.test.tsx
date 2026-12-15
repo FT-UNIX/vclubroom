@@ -113,6 +113,17 @@ describe("MediaPicker", () => {
     expect(upload.signal?.aborted).toBe(true);
   });
 
+  it("says a picture with too many pixels is too big to use, with the server's limit and no Try again (#1512)", async () => {
+    const pixels = (detail?: string) => new ApiError(422, { status: 422, code: "MEDIA_TOO_MANY_PIXELS", ...(detail ? { detail } : {}) } as never);
+    vi.mocked(uploadMedia).mockRejectedValueOnce(pixels("40 megapixels at most for this picture.")).mockRejectedValueOnce(pixels());
+    render(<MediaPicker purpose="POST_ATTACHMENT" onChange={vi.fn()} max={4} />);
+    choose(new File(["x"], "huge.png", { type: "image/png" }));
+    expect(await screen.findByText("This picture is too big to use. Choose one under 40 megapixels.")).toBeTruthy();
+    choose(new File(["x"], "huger.png", { type: "image/png" }));
+    expect(await screen.findByText("This picture is too big to use. Choose a smaller one.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Try again/ })).toBeNull();
+  });
+
   it("cuts a long name in the middle, keeping its extension, with the size on its own line (PH-2)", async () => {
     controllableUpload();
     render(<MediaPicker purpose="POST_ATTACHMENT" onChange={() => {}} />);

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT CASE WHEN f.user_a = $1 THEN f.user_b ELSE f.user_a END AS \"person!\"\n           FROM social.friendships f\n           WHERE (f.user_a = $1 OR f.user_b = $1)\n             AND EXISTS (SELECT 1 FROM identity.users u WHERE u.id = CASE WHEN f.user_a = $1 THEN f.user_b ELSE f.user_a END)\n             AND NOT EXISTS (SELECT 1 FROM social.settings s\n                             WHERE s.user_id = CASE WHEN f.user_a = $1 THEN f.user_b ELSE f.user_a END AND NOT s.share_activity)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "894409a2d7ea0e7e7e329c9bcbe0b5b85292534e01c08e03a9b8cd1b89957653"
+}

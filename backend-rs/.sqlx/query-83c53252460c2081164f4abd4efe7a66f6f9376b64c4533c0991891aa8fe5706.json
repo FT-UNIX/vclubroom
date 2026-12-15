@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO social.settings (user_id, share_activity, share_closed_club_joins) VALUES ($1, $2, $3)\n         ON CONFLICT (user_id) DO UPDATE SET share_activity = excluded.share_activity,\n             share_closed_club_joins = excluded.share_closed_club_joins",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "83c53252460c2081164f4abd4efe7a66f6f9376b64c4533c0991891aa8fe5706"
+}

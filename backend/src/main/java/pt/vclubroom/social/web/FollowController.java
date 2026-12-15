@@ -17,12 +17,16 @@ class FollowController {
 
     private final FollowService follows;
 
-    FollowController(FollowService follows) {
+    private final pt.vclubroom.identity.api.ProfileAccess profiles;
+
+    FollowController(FollowService follows, pt.vclubroom.identity.api.ProfileAccess profiles) {
+        this.profiles = profiles;
         this.follows = follows;
     }
 
     @GetMapping("/api/users/{userId}/follow")
     FollowStats followStats(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
+        profiles.require(me.userId(), userId);                              // #1630 (PF-1)
         return follows.stats(me.userId(), userId);
     }
 

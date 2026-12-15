@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { CantLogInPage } from "./CantLogInPage";
 import { ChooseNewPasswordGate } from "./ChooseNewPasswordGate";
 
@@ -46,4 +47,26 @@ describe("Recovery through support (E37-S06)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/sign-in-methods/temporary-password", { body: { newPassword: "my-own-password-1" } }));
   });
+
+describe("Can't log in's failures in our words (SX-1, #1676)", () => {
+  async function sendFailing(error: unknown) {
+    vi.mocked(api.POST).mockRejectedValue(error);
+    wrap(<CantLogInPage />);
+    fireEvent.change(screen.getByLabelText("Email we can reach you at"), { target: { value: "ana@example.test" } });
+    fireEvent.click(screen.getByRole("radio", { name: "I forgot my password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    return (await screen.findByRole("alert")).textContent;
+  }
+
+  it("never shows the browser's or the server's raw text", async () => {
+    expect(await sendFailing(new TypeError("Failed to fetch"))).toBe("You're offline. Try again when you're back.");
+    cleanup();
+    expect(await sendFailing(new ApiError(502, null))).toBe("Something went wrong on our side. Try again.");
+  });
+
+  it("says the server's own line about the daily limit (CANT_LOG_IN_LIMIT)", async () => {
+    expect(await sendFailing(new ApiError(429, { status: 429, code: "CANT_LOG_IN_LIMIT", detail: "You've already sent 3 requests today. We'll answer them by email." })))
+      .toBe("You've already sent 3 requests today. We'll answer them by email.");
+  });
+});
 });

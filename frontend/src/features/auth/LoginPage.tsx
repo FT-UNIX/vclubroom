@@ -61,10 +61,13 @@ export function LoginPage() {
   // The password or Login with 42 was right, and a code is still needed (E23-S02): a reload, or a page that needs sign-in.
   if (!me && waiting) return <Navigate to={`/login/two-factor?returnTo=${encodeURIComponent(returnTo)}`} replace />;
   // Logged in already, or just now through the form below (it puts the user in the ["me"] cache).
+  // EF-1c (#1582): the tab opened from a page whose session ended: it closes itself, or says to go back
+  if (me && params.get("popup") === "1") return <LoggedInGoBack />;
   if (me) return resumesOnServer(returnTo) ? <ResumeOnServer to={returnTo} /> : <Navigate to={returnTo} replace />;
 
   function loginWith42() {
-    rememberReturnTo(returnTo);   // the backend always returns to "/", PostLoginRedirect resumes from there
+    // EF-1c: a new tab from an ended session comes back here after 42, to close or say "go back"
+    rememberReturnTo(params.get("popup") === "1" ? "/login?popup=1" : returnTo);   // the backend always returns to "/", PostLoginRedirect resumes from there
     window.location.assign("/oauth2/authorization/fortytwo");   // full-page navigation, not fetch
   }
 
@@ -231,4 +234,14 @@ function useLoggedOutElsewhere(): boolean {
     } catch { /* storage off: no note */ }
   }, []);
   return noted;
+}
+
+/** EF-1c (#1582): logged in, in the tab the other page opened; that page carries on by itself (followSessionAcrossTabs). */
+function LoggedInGoBack() {
+  useEffect(() => { window.close(); }, []);                         // a tab a script opened may close; else the line stays
+  return (
+    <div className="mx-auto max-w-sm py-16 text-center">
+      <p role="status" className="text-lg">You're logged in. Go back to your other tab.</p>
+    </div>
+  );
 }

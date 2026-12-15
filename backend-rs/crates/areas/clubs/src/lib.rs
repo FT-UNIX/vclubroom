@@ -4,10 +4,15 @@
 
 pub mod groups;
 pub mod http;
+pub mod manage;
 pub mod roles;
 pub mod spaces;
+pub mod spaces_http;
 
-pub use http::routes;
+/// The clubs area's routes: spaces and channels (#596 slice A), roles and groups (slice C).
+pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
+    spaces_http::routes().merge(http::routes())
+}
 
 use std::collections::{HashMap, HashSet};
 
@@ -151,6 +156,9 @@ pub enum Permission {
     EmojiManage,
     ContentModerate,
     EventManage,
+    /// Approving joins and making invite links.
+    MemberApprove,
+    SpaceManage,
 }
 
 impl Permission {
@@ -161,6 +169,8 @@ impl Permission {
             Self::EmojiManage => "EMOJI_MANAGE",
             Self::ContentModerate => "CONTENT_MODERATE",
             Self::EventManage => "EVENT_MANAGE",
+            Self::MemberApprove => "MEMBER_APPROVE",
+            Self::SpaceManage => "SPACE_MANAGE",
         }
     }
 }
@@ -191,6 +201,24 @@ pub async fn has_permission(
     .fetch_one(db)
     .await?;
     Ok(held)
+}
+
+/// The club's active members who hold `permission` through a role, owners always (as [`has_permission`] decides it
+/// for one person; admins aren't members, so they're not among them).
+///
+/// # Errors
+/// The database's.
+pub async fn holders(db: impl PgExecutor<'_>, club: Uuid, permission: Permission) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT DISTINCT m.user_id FROM membership.memberships m
+         JOIN membership.membership_roles mr ON mr.membership_id = m.id
+         JOIN membership.club_roles r ON r.id = mr.role_id
+         WHERE m.club_id = $1 AND m.status = 'ACTIVE' AND (r.system_role = 'OWNER' OR $2 = ANY(r.permissions))",
+        club,
+        permission.as_str()
+    )
+    .fetch_all(db)
+    .await
 }
 
 /// For tests in other areas: an active club, its owner (holding the owner role) and members, written straight into
