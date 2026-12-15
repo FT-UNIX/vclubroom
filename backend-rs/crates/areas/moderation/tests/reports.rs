@@ -214,13 +214,33 @@ async fn moderators_send_a_report_on_to_the_admins_once() {
     assert!(recipients(&told[0]).contains(&w.admin));
 
     let mut conn = w.pool.acquire().await.unwrap();
-    let page = reports::admin_club_queue(&mut conn, w.files(), 0, 100).await.unwrap();
+    let page = reports::admin_club_queue(&mut conn, w.files(), w.admin, 0, 100).await.unwrap();
     let item = page.items.iter().find(|i| i.report_ids.contains(&report)).expect("in the admins' club queue");
     assert!(item.report.sent_to_admins);
     assert_eq!(item.reporters, 1);
     drop(conn);
     // admins decide club reports too
     decide(&w, Actor { user: w.admin, admin: true }, report, "DISMISSED").await.unwrap();
+}
+
+/// #1482: an admin's own reported post is for the other admins, never their own queue, as in every other queue.
+#[tokio::test]
+async fn an_admins_own_reported_post_is_left_out_of_their_queue() {
+    let Some(w) = world("rown").await else { return };
+    let writer = identity::test_person(&w.pool, "rownwes", None).await;
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
+        .bind(writer)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let mine = post(&w, writer, "Mine", "hm").await;
+    file(&w, member(w.owner), &new("POST", &mine.to_string(), "SPAM")).await.unwrap();
+    let mut conn = w.pool.acquire().await.unwrap();
+    let theirs = reports::admin_club_queue(&mut conn, w.files(), writer, 0, 100).await.unwrap();
+    assert!(theirs.items.iter().all(|i| i.report.target_id != mine.to_string()), "not in the writer's own queue");
+    let others = reports::admin_club_queue(&mut conn, w.files(), w.admin, 0, 100).await.unwrap();
+    assert_eq!(others.items.iter().filter(|i| i.report.target_id == mine.to_string()).count(), 1);
+    assert_eq!(others.total_elements, theirs.total_elements + 1, "the count leaves it out too");
 }
 
 #[tokio::test]

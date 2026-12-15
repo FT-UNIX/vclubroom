@@ -141,12 +141,13 @@ fn int(name: &str, value: Option<&String>, default: i32) -> Result<i64, ApiProbl
 
 async fn admin_club_queue(
     State(state): State<AppState>,
+    actor: Actor,
     Params(p): Params<PageParams>,
 ) -> Result<Json<Page<ClubItem>>, ApiProblem> {
     let page = int("page", p.page.as_ref(), 0)?;
     let size = int("size", p.size.as_ref(), 20)?;
     let mut conn = state.pool.acquire().await?;
-    Ok(Json(super::admin_club_queue(&mut conn, files(&state), page, size).await?))
+    Ok(Json(super::admin_club_queue(&mut conn, files(&state), actor.user, page, size).await?))
 }
 
 async fn decide(state: &AppState, actor: Actor, report: Uuid, outcome: &str) -> Result<StatusCode, ApiProblem> {

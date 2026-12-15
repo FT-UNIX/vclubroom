@@ -80,7 +80,7 @@ function ServiceTable({ service, now }: { service: HealthService; now: number })
           {signals.map(([label, value, warn]) => (
             <div key={label} className="flex gap-1.5">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className={cn("font-mono text-xs leading-5 tabular-nums", warn && "text-amber-700 dark:text-amber-400")}>{value}</dd>
+              <dd className={cn("font-mono text-xs leading-5 tabular-nums", warn && "text-warning-ink")}>{value}</dd>
             </div>
           ))}
         </dl>
@@ -134,7 +134,7 @@ function InstanceRow({ instance: i, now }: { instance: HealthInstance; now: numb
             <span className="font-mono text-xs tabular-nums whitespace-nowrap">{mb(used)}{limit ? ` / ${mb(limit)}` : ""}</span>
             {share != null && (
               <span aria-hidden="true" className="h-1 w-10 shrink-0 overflow-hidden rounded-full bg-muted">
-                <span className={cn("block h-full rounded-full", share > 0.8 ? "bg-amber-500" : "bg-live")} style={{ width: `${Math.min(100, share * 100)}%` }} />
+                <span className={cn("block h-full rounded-full", share > 0.8 ? "bg-warning" : "bg-live")} style={{ width: `${Math.min(100, share * 100)}%` }} />
               </span>
             )}
           </span>

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id!\", target_type AS \"target_type!\", target_id AS \"target_id!\", club_id,\n                  target_author_id AS \"target_author_id!\", reason AS \"reason!\", details, created_at AS \"created_at!\",\n                  picture_url, snapshot_text, snapshot_media AS \"snapshot_media!\", snapshot_at,\n                  reporters AS \"reporters!\", first_reported AS \"first_reported!\", report_ids AS \"report_ids!\",\n                  sent_any AS \"sent_any!\"\n           FROM (SELECT DISTINCT ON (target_type, target_id) r.*, count(*) OVER w AS reporters,\n                        min(created_at) OVER w AS first_reported, array_agg(id) OVER w AS report_ids,\n                        bool_or(sent_to_admins_at IS NOT NULL) OVER w AS sent_any\n                 FROM report.reports r WHERE club_id IS NOT NULL AND status = 'OPEN'\n                 WINDOW w AS (PARTITION BY target_type, target_id)\n                 ORDER BY target_type, target_id, created_at DESC) items\n           ORDER BY sent_any DESC, first_reported, target_id LIMIT $1 OFFSET $2",
+  "query": "SELECT id AS \"id!\", target_type AS \"target_type!\", target_id AS \"target_id!\", club_id,\n                  target_author_id AS \"target_author_id!\", reason AS \"reason!\", details, created_at AS \"created_at!\",\n                  picture_url, snapshot_text, snapshot_media AS \"snapshot_media!\", snapshot_at,\n                  reporters AS \"reporters!\", first_reported AS \"first_reported!\", report_ids AS \"report_ids!\",\n                  sent_any AS \"sent_any!\"\n           FROM (SELECT DISTINCT ON (target_type, target_id) r.*, count(*) OVER w AS reporters,\n                        min(created_at) OVER w AS first_reported, array_agg(id) OVER w AS report_ids,\n                        bool_or(sent_to_admins_at IS NOT NULL) OVER w AS sent_any\n                 FROM report.reports r\n                 WHERE club_id IS NOT NULL AND status = 'OPEN' AND target_author_id IS DISTINCT FROM $3\n                 WINDOW w AS (PARTITION BY target_type, target_id)\n                 ORDER BY target_type, target_id, created_at DESC) items\n           ORDER BY sent_any DESC, first_reported, target_id LIMIT $1 OFFSET $2",
   "describe": {
     "columns": [
       {
@@ -163,7 +163,8 @@
     "parameters": {
       "Left": [
         "Int8",
-        "Int8"
+        "Int8",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -185,5 +186,5 @@
       null
     ]
   },
-  "hash": "be24d09acefa73682281cec3ec27c5fbc11f4e96257af884783e60704b1ec256"
+  "hash": "e1636fe5eec01c1e9477b89f4b21270a1365b96d783b303db9e7c691c5e87fc0"
 }

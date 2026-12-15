@@ -425,12 +425,14 @@ pub async fn community_queue(conn: &mut PgConnection, files: Files<'_>, actor: A
 
 /// E34-S06: open reports about club content across all clubs, for platform admins, one row per reported item: those
 /// a moderator sent first (#1215), then the longest-waiting. Admins oversee every club, so restricted spaces show too.
+/// Never the admin's own content (#1215, #1482): it is for the other admins, as in every other queue.
 ///
 /// # Errors
 /// The database's.
 pub async fn admin_club_queue(
     conn: &mut PgConnection,
     files: Files<'_>,
+    me: Uuid,
     page: i64,
     size: i64,
 ) -> Result<Page<ClubItem>, Error> {
@@ -445,18 +447,21 @@ pub async fn admin_club_queue(
            FROM (SELECT DISTINCT ON (target_type, target_id) r.*, count(*) OVER w AS reporters,
                         min(created_at) OVER w AS first_reported, array_agg(id) OVER w AS report_ids,
                         bool_or(sent_to_admins_at IS NOT NULL) OVER w AS sent_any
-                 FROM report.reports r WHERE club_id IS NOT NULL AND status = 'OPEN'
+                 FROM report.reports r
+                 WHERE club_id IS NOT NULL AND status = 'OPEN' AND target_author_id IS DISTINCT FROM $3
                  WINDOW w AS (PARTITION BY target_type, target_id)
                  ORDER BY target_type, target_id, created_at DESC) items
            ORDER BY sent_any DESC, first_reported, target_id LIMIT $1 OFFSET $2"#,
         size,
-        page.saturating_mul(size)
+        page.saturating_mul(size),
+        me
     )
     .fetch_all(&mut *conn)
     .await?;
     let total = sqlx::query_scalar!(
         r#"SELECT count(DISTINCT (target_type, target_id)) AS "total!" FROM report.reports
-           WHERE club_id IS NOT NULL AND status = 'OPEN'"#
+           WHERE club_id IS NOT NULL AND status = 'OPEN' AND target_author_id IS DISTINCT FROM $1"#,
+        me
     )
     .fetch_one(&mut *conn)
     .await?;

@@ -67,6 +67,10 @@ describe("failureText (failure-copy.md FC2-1)", () => {
     expect(limited("PROFILE_TOO_MANY_LINKS", "Up to 5 links.").text).toBe("You can add up to 5 links.");
     expect(limited("COMMUNITY_TOO_MANY_IMAGES", "A post can have up to 4 images.").text).toBe("A post can have up to 4 pictures.");
     expect(limited("COMMUNITY_TOO_MANY_IMAGES", "").text).not.toMatch(/images/);
+    // #1468/#1512: too many pixels names the limit when the server does, and never says "Try again"
+    expect(limited("MEDIA_TOO_MANY_PIXELS", "Pictures can be up to 40 megapixels.").text).toBe("This picture is too big to use. Choose one under 40 megapixels.");
+    expect(limited("MEDIA_TOO_MANY_PIXELS", "").text).toBe("This picture is too big to use. Choose a smaller one.");
+    expect(limited("MEDIA_TOO_MANY_PIXELS", "").retry).toBe(false);
   });
 
   it("says how long to wait from Retry-After, in seconds or whole minutes from 60 up (RATE_LIMITED)", () => {
