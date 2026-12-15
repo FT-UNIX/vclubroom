@@ -151,7 +151,14 @@ class InviteLinkIntegrationTests {
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("INVITE_LINK_NOT_FOUND"));
         assertThat(authorization.isActiveMember(clubId, ada)).isFalse();
         send(get("/api/clubs/{id}/invite-links", clubId), founder, "")                        // #376: revoked stays listed
-            .andExpect(jsonPath("$[?(@.state == 'REVOKED')]", org.hamcrest.Matchers.hasSize(1)));
+            .andExpect(jsonPath("$[?(@.state == 'REVOKED')]", org.hamcrest.Matchers.hasSize(1)))
+            .andExpect(jsonPath("$[?(@.state == 'REVOKED')].turnedOffByClubroomAt", org.hamcrest.Matchers.contains(
+                org.hamcrest.Matchers.nullValue())));                                       // the club's own people did
+        // #1486: one Clubroom turned off to be safe says when
+        jdbc.update("update membership.invite_links set revoked_by_clubroom = true where id = ?", UUID.fromString(id));
+        send(get("/api/clubs/{id}/invite-links", clubId), founder, "")
+            .andExpect(jsonPath("$[?(@.state == 'REVOKED')].turnedOffByClubroomAt", org.hamcrest.Matchers.contains(
+                org.hamcrest.Matchers.notNullValue())));
     }
 
     /**

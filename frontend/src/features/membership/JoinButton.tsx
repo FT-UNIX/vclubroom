@@ -64,7 +64,23 @@ export function JoinButton({ club }: { club: JoinableClub }) {
 
   // #1565: a join link that didn't come from our own button asks first ("Join Robot Lab?")
   const [asking, setAsking] = useState(false);
-  const askLoading = Confirm.useLoading(asking);                 // HR-2 (PT-30): Join shows busy while the ask loads
+  const askLoading = Confirm.useLoading(asking);
+  // SG-5: the ask opened by itself (?intent=join), so closing it (Escape, Cancel) has no opener to go back to: Join
+  const joinButton = useRef<HTMLButtonElement>(null);
+  const [refocus, setRefocus] = useState(false);
+  const closeAsk = () => { setAsking(false); setRefocus(true); };
+  useEffect(() => {
+    if (!refocus) return;
+    // once the dialog has gone (its own close hands focus back to where it was opened from: nowhere here)
+    let tries = 0;
+    const id = setInterval(() => {
+      if (document.querySelector("[role=dialog], [role=alertdialog]") && ++tries < 40) return;
+      clearInterval(id);
+      joinButton.current?.focus();
+      setRefocus(false);
+    }, 50);
+    return () => clearInterval(id);
+  }, [refocus]);                 // HR-2 (PT-30): Join shows busy while the ask loads
 
   useEffect(() => {
     if (!wantsToJoin || !membership || intentHandled.current) return;
@@ -123,7 +139,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       </DropdownMenuContent>
     </DropdownMenu>
   ) : (
-    <Button disabled={join.isPending} busy={askLoading} onClick={() => join.mutate(undefined, joinFeedback(club.name, setTooSoon)) /* errors: joinFeedback has onError */}>
+    <Button ref={joinButton} disabled={join.isPending} busy={askLoading} onClick={() => join.mutate(undefined, joinFeedback(club.name, setTooSoon)) /* errors: joinFeedback has onError */}>
       {/* #1519 (CM2-10): someone removed for moderation asks, even where anyone can join (mustAsk) */}
       {club.joinPolicy === "OPEN" && !membership.mustAsk ? "Join club" : "Request to join"}
     </Button>
@@ -135,7 +151,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       {/* Outside the member branch: leaving switches the button to "Join club", and the dialog must stay mounted
           until the leave request has finished, or its success callback (toast, close) would never run. */}
       <LeaveDialog club={club} owner={!!membership.owner} roles={membership.roles} open={leaving} onClose={closeLeave} />
-      <Confirm.Dialog open={asking} onClose={() => setAsking(false)} tone="default" action={`join ${isolate(club.name)}`}
+      <Confirm.Dialog open={asking} onClose={closeAsk} tone="default" action={`join ${isolate(club.name)}`}
                      title={`Join ${isolate(club.name)}?`} description="You'll see its chat, posts and events, and its members will see you."
                      confirmLabel="Join" cancelLabel="Not now" busyLabel="Joining…"
                      onConfirm={() => join.mutateAsync().then((outcome) => joinFeedback(club.name, setTooSoon).onSuccess(outcome))} />
