@@ -41,12 +41,13 @@ export type PublicQuery = readonly [key: readonly unknown[], path: string];
 /** What the page gets: the queries' state for the browser, and whether the API answered 404 (the page's notFound). */
 export type PublicData = { state: DehydratedState; notFound: boolean };
 
-async function load(queries: readonly PublicQuery[], generation = 0): Promise<PublicData> {
+async function load(queries: readonly PublicQuery[], generation = 0, live = false): Promise<PublicData> {
   const client = new QueryClient();
   let notFound = false;
   await Promise.all(queries.map(async ([key, path]) => {
     const response = await fetch(ORIGIN + withGeneration(path, generation), {
       headers: { accept: "application/json" }, signal: AbortSignal.timeout(3000),   // never a page held by a hung API (#828)
+      ...(live ? { cache: "no-store" as const } : {}),                               // G-7 (#1612): /status, never a kept copy
     });
     if (response.status === 404) { notFound = true; return; }
     if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);   // not cached: the browser asks again
@@ -82,7 +83,7 @@ export async function publicData(queries: readonly PublicQuery[]): Promise<Publi
 export async function liveData(queries: readonly PublicQuery[]): Promise<PublicData | null> {
   await connection();
   try {
-    return await load(queries);
+    return await load(queries, 0, true);
   } catch (error) {
     console.error(`Live data for a page: ${apiFailure("public data", error)}; the browser will fetch it`);
     return null;

@@ -81,11 +81,16 @@ const LIMITS: Record<string, (error: ApiError) => Pick<Failure, "text" | "link">
   TOO_MANY_ATTACHMENTS: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many files for one message." : `You can attach up to ${n} files to one message.` }; },
   PROFILE_TOO_MANY_LINKS: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many links." : `You can add up to ${n} links.` }; },
   COMMUNITY_TOO_MANY_IMAGES: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many pictures for one post." : `A post can have up to ${n} pictures.` }; },
+  // #1468/#1512: a picture with more pixels than the server decodes; picking it again won't help, so never "Try again"
+  MEDIA_TOO_MANY_PIXELS: (e) => { const n = limitIn(e); return { text: n === null
+    ? "This picture is too big to use. Choose a smaller one." : `This picture is too big to use. Choose one under ${n} megapixels.` }; },
   TICKET_LIMIT_REACHED: () => ({ text: "You've sent as many help requests as you can for now. Try again tomorrow, or add to one you've already sent.",
     link: { label: "Your requests", to: "/support" } }),
 };
 
-export const OFFLINE_TEXT = "You're offline. We'll try again when you're back.";
+// DL-2 (PT-9): an action that failed offline isn't replayed, so the person tries again; "We'll try again" belongs only
+// where a refetch really follows
+export const OFFLINE_TEXT = "You're offline. Try again when you're back.";
 
 /**
  * FC2-3: codes whose server text is written for people. A string replaces the server's text; null keeps it as written.
@@ -141,7 +146,8 @@ export const APPROVED_CODES: Record<string, string | null> = {
   NOT_LOCAL_ACCOUNT: null,
   NO_UPLOADED_PICTURE: null,
   RSVP_CLOSED: "Answers are closed for this event.",
-  TICKET_CLOSED: "This request is closed. Ask a new question if you still need help.",
+  CANT_LOG_IN_LIMIT: null,                                         // SX-1 (#1676): the server's own line about the limit
+  TICKET_CLOSED: "This request is closed. If you still need help, send a new one.",
   USER_NOT_FOUND: "We couldn't find that person.",
   ACCOUNT_DELETED: null,
   ACCOUNT_IS_ADMIN: null,

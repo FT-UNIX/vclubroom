@@ -1,12 +1,19 @@
 import { PlayIcon } from "lucide-react";
-import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { lazyDialog } from "@/shared/ui/lazyDialog";
 import { cn } from "@/shared/lib/utils";
 import { markdownImages } from "@/shared/ui/Markdown";
 import { altFor, type MediaItem, MediaView } from "./MediaView";
 
 /** The viewer loads on the first click only (the first-visit size budget). */
-const MediaViewer = lazy(() => import("./MediaViewer"));
+type ViewerProps = { items: ViewerItem[]; index: number; onIndex: (index: number) => void; onClose: () => void };
+// LZ-5 (#1697): through lazyDialog, so a viewer that doesn't load never takes the page down (the update bar after a
+// deploy, else a toast)
+const Viewer = lazyDialog<ViewerProps & { open: boolean }>(() => import("./MediaViewer").then((m) =>
+  function ViewerWhenOpen({ open, ...props }: ViewerProps & { open: boolean }) {
+    return open ? <m.default {...props} /> : null;
+  }));
 
 /** What a viewer session steps through: the pictures and videos of one post or message (MV-4). */
 export type ViewerItem = MediaItem & { alt: string };
@@ -57,11 +64,9 @@ export function useMediaViewer(items: ViewerItem[]) {
     toast("This post was deleted.");
     if (pushed.current && window.history.state?.mediaViewer) window.history.back();   // its history entry goes too
   }, []);
-  const element = index !== null && items.length > 0 ? (
-    <Suspense fallback={null}>
-      <MediaViewer items={items} index={Math.min(index, items.length - 1)} onIndex={setIndex} onClose={close} />
-    </Suspense>
-  ) : null;
+  const element = items.length > 0
+    ? <Viewer.Dialog open={index !== null} items={items} index={Math.min(index ?? 0, items.length - 1)} onIndex={setIndex} onClose={close} />
+    : null;
   return { open, close, element, isOpen: index !== null };
 }
 
@@ -126,7 +131,7 @@ function Tile({ item, index, count, more, onOpen }: { item: MediaItem; index: nu
     <button type="button" onClick={onOpen} aria-label={more > 0 ? `Open picture ${index + 1} of ${count}, ${more} more` : label(item, index, count)} className={tileButton}>
       <Visual item={item} className="size-full object-cover" />
       {more > 0 && (
-        <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-[rgb(5_6_14/0.6)] text-[28px] font-bold text-white">+{more}</span>
+        <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-[rgb(5_6_14/0.6)] text-[1.75rem] font-bold text-white">+{more}</span>
       )}
     </button>
   );

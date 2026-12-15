@@ -111,11 +111,11 @@ export function AuditLogPage() {
                       options={[{ value: "", label: "Every admin" }, ...actors.map((id) => ({ value: id, label: id === SETUP_ACTOR ? SETUP_LABEL : names?.get(id) ?? id }))]} />
         {/* AD-4 (#1430): days in Lisbon, as the log's times are, not the device's; the fields show what's applied */}
         <label className="flex items-center gap-1">From
-          <Input type="date" aria-label="From" className="h-8 w-36" value={filters.from ? lisbonDay(filters.from) : ""}
+          <Input type="date" aria-label="From" className="h-11 w-36 sm:h-8" value={filters.from ? lisbonDay(filters.from) : ""}
                  onChange={(e) => set({ from: e.target.value ? dayStart(e.target.value) : undefined })} />
         </label>
         <label className="flex items-center gap-1">To
-          <Input type="date" aria-label="To" className="h-8 w-36" value={filters.to ? lisbonDay(filters.to) : ""}
+          <Input type="date" aria-label="To" className="h-11 w-36 sm:h-8" value={filters.to ? lisbonDay(filters.to) : ""}
                  onChange={(e) => set({ to: e.target.value ? dayEnd(e.target.value) : undefined })} />
         </label>
       </div>
@@ -150,7 +150,7 @@ export function AuditLogPage() {
             })}
           </ul>
           {hasNextPage && (
-            <Button variant="outline" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+            <Button variant="outline" onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }} aria-disabled={isFetchingNextPage || undefined}>
               {isFetchingNextPage ? "Loading…" : "Load more"}
             </Button>
           )}

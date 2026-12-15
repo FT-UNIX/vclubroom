@@ -1,5 +1,4 @@
 import { BanIcon, CrownIcon, FlagIcon, ImageIcon, MoreHorizontalIcon, UserRoundXIcon } from "lucide-react";
-import { isolate } from "@/shared/lib/bidi";
 import { useState } from "react";
 import { Link, Navigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -17,7 +16,6 @@ import { CustomStatus, PresenceDot, usePresence } from "@/features/presence";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { accentOf } from "./accents";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { BadgeList } from "@/features/goals";
@@ -30,6 +28,9 @@ import { profileTitle } from "./profileTitle";
 import { BackTo } from "@/shared/ui/BackLink";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { BLOCK_CONSEQUENCE } from "./blockWords";
+import { isolate } from "@/shared/lib/bidi";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -56,13 +57,16 @@ export function ProfilePage() {
   const { data: pinned } = usePinnedPost(profile?.person?.id);
 
   if (isPending) return <Skeleton className="h-48" />;
-  if (error instanceof ApiError && error.status === 404) {
-    return <NotFoundState pageTitle="Nobody by that name" icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
+  // PF-1 (NX-3): unknown, deleted, merged away or not mine to see all read the same, never confirming a login exists
+  if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
+    return <NotFoundState pageTitle="Profile isn't available" icon={UserRoundXIcon} title="This profile isn't available."
+                          action={<Link to="/people" className="text-link text-sm underline underline-offset-4">← People</Link>} />;
   }
   // EO-24, IV2-2: a failure that isn't a 404 says so with Try again, never "not found"
   const failed = failedLoad(profileQuery, "this profile");
   if (failed) return failed;
-  if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Try again." />;
+  // PF-2: an answer without the person is a failure like any other, with a real Try again
+  if (!profile?.person) return <ErrorState what="this profile" onRetry={() => void profileQuery.refetch()} retrying={profileQuery.isRefetching} />;
   const person = profile.person;
   if (person.login && person.login.toLowerCase() !== login.toLowerCase()) {
     return <Navigate to={`/u/${person.login}`} replace />;                // E37-S04: a merged account's old link
@@ -105,7 +109,7 @@ export function ProfilePage() {
           {isMe && <Link to="/settings/profile" className={buttonVariants({ variant: "outline", size: "sm" })}>Edit profile</Link>}
           {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
           {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
-          {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
+          {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} name={name} explain />}
           {!isMe && person.id && (isBlocked
             ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
                 onSuccess: () => toast.success(`${isolate(name)} can reach you again.`), onError: (e) => toastError(e, "unblock them"),
@@ -130,8 +134,8 @@ export function ProfilePage() {
       {person.id && reporting && (
         <ReportDialog targetType={reporting} targetId={person.id} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
       )}
-      <ConfirmDialog action="block them" open={confirming} title={`Block ${isolate(name)}?`}
-                     description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
+      <ConfirmDialog action="block them" open={confirming} title={`Block ${isolate(name)}?`} tone="danger"
+                     description={BLOCK_CONSEQUENCE}
                      confirmLabel="Block" onClose={() => setConfirming(false)}
                      onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${isolate(name)} is blocked.`); })} />
       {!person.active ? (

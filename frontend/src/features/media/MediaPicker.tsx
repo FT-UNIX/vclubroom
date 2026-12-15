@@ -1,6 +1,7 @@
 import { CircleAlertIcon, FileAudioIcon, FileVideoIcon, PaperclipIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { failureLine } from "@/shared/api/errors";
+import { ApiError, failureLine } from "@/shared/api/errors";
+import { cn } from "cn";
 import { Button } from "@/shared/ui/button";
 import { ANY_ACCEPT, ANY_HINT, IMAGE_ACCEPT, kindOf, PICTURE_HINT, problemWith, tooBig, wrongType } from "./limits";
 import { isAborted, type MediaPurpose, uploadMedia, UploadTooLarge } from "./uploadMedia";
@@ -19,6 +20,8 @@ export interface Item {
   error?: string;
   /** UP-1: the upload itself failed (not the file): Try again runs it again. */
   retry?: boolean;
+  /** MEDIA_TOO_MANY_PENDING: said under the row at full width, with Remove and no Try again. */
+  wide?: boolean;
   /** #1468: the photo is being drawn without its metadata, before the upload starts. */
   preparing?: boolean;
   previewUrl?: string;
@@ -28,10 +31,18 @@ export interface Item {
 function uploadFailure(error: unknown, file: File, picturesOnly: boolean): string {
   const kind = kindOf(file) ?? "image";
   if (error instanceof UploadTooLarge) return tooBig(file.name, kind);
-  return failureLine(error, "upload", { MEDIA_TYPE_NOT_ALLOWED: wrongType(file.name, picturesOnly), MEDIA_TOO_LARGE: tooBig(file.name, kind) });
+  return failureLine(error, "upload", {
+    MEDIA_TYPE_NOT_ALLOWED: wrongType(file.name, picturesOnly), MEDIA_TOO_LARGE: tooBig(file.name, kind),
+    MEDIA_TOO_MANY_PENDING: TOO_MANY_PENDING,
+  });
 }
 
-const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 1024 * 1024 ? 2 : 1)} MB`;
+/** failure-copy.md (#1512): the same file fails until earlier ones are sent, removed or expire, so no Try again. */
+const TOO_MANY_PENDING = "You have too many files waiting to be sent. Send or remove some first, or try again in an hour.";
+const tooManyPending = (error: unknown) => error instanceof ApiError && error.code === "MEDIA_TOO_MANY_PENDING";
+
+/** "12 KB" under 1 MB (rounded up, "1 KB" at the least), then one decimal: "2.4 MB". Never "0.00 MB". */
+const megabytes = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.ceil(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /**
  * The uploads behind a picker (E58-S04: the chat composer's paperclip uses it too): each file goes straight to storage
@@ -68,8 +79,15 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
     setItems((current) => current.map((item) => (item.key === key ? { ...item, ...change } : item)));
   }
 
+  const [leftOut, setLeftOut] = useState<string | null>(null);
+
   function addFiles(files: FileList | null) {
-    const added = Array.from(files ?? []).slice(0, Math.max(max - items.length, 0)).map((file): Item => {
+    const chosen = Array.from(files ?? []);
+    const room = Math.max(max - items.length, 0);
+    // #963 (phone-tasks.md:187): never drop files silently; say how many didn't fit
+    const over = chosen.length - room;
+    setLeftOut(over > 0 ? `You can add up to ${max} files at a time. ${over === 1 ? "1 was" : `${over} were`} left out.` : null);
+    const added = chosen.slice(0, room).map((file): Item => {
       const problem = problemWith(file, picturesOnly);
       const previewUrl = !problem && kindOf(file) === "image" && typeof URL.createObjectURL === "function"
         ? URL.createObjectURL(file) : undefined;
@@ -88,7 +106,12 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
       .then((mediaId) => patch(item.key, { status: "ready", progress: 100, mediaId }))
       .catch((error: unknown) => {
         if (isAborted(error)) return;                              // removed or closed: nothing to say
-        patch(item.key, { status: "error", error: uploadFailure(error, item.file, picturesOnly), retry: !(error instanceof UploadTooLarge) });
+        // the file itself can't be used: no Try again (UP-3; #1512's too many pixels too)
+        const unusable = error instanceof UploadTooLarge || tooManyPending(error) || (error instanceof ApiError && error.code === "MEDIA_TOO_MANY_PIXELS");
+        patch(item.key, {
+          status: "error", error: uploadFailure(error, item.file, picturesOnly),
+          retry: !unusable, wide: tooManyPending(error),
+        });
       })
       .finally(() => { if (running.current.get(item.key) === controller) running.current.delete(item.key); });
   }
@@ -97,7 +120,7 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
   function retry(key: string) {
     const item = items.find((i) => i.key === key);
     if (!item) return;
-    patch(key, { status: "uploading", progress: 0, error: undefined, retry: undefined });
+    patch(key, { status: "uploading", progress: 0, error: undefined, retry: undefined, wide: undefined });
     start(item);
   }
 
@@ -114,7 +137,7 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
     setItems([]);
   }
 
-  return { items, addFiles, remove, retry, clear, full: items.length >= max };
+  return { items, addFiles, remove, retry, clear: () => { setLeftOut(null); clear(); }, full: items.length >= max, leftOut };
 }
 
 /**
@@ -132,7 +155,7 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
   compact?: boolean;
 }) {
   const picturesOnly = only ?? IMAGE_ONLY.includes(purpose);
-  const { items, addFiles, remove, retry } = useMediaUploads({ purpose, onChange, max, picturesOnly });
+  const { items, addFiles, remove, retry, leftOut } = useMediaUploads({ purpose, onChange, max, picturesOnly });
   const input = useRef<HTMLInputElement>(null);
 
   return (
@@ -156,49 +179,78 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
       </Button>
       {/* IV14-4: the limits before choosing */}
       {!compact && <p className="text-xs text-muted-foreground">{picturesOnly ? PICTURE_HINT : ANY_HINT}</p>}
+      {leftOut && <p role="status" className="text-xs text-destructive-ink">{leftOut}</p>}
       {items.length > 0 && (
         <ul className="space-y-2">
-          {items.map((item) => (
-            <li key={item.key} className="flex items-center gap-3 rounded-lg border p-2">
-              <Thumbnail item={item} />
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="truncate text-sm">
-                  {item.file.name} <span className="text-muted-foreground">· {megabytes(item.file.size)}</span>
-                </p>
-                {item.status === "uploading" && item.preparing && <p className="text-xs text-muted-foreground">Preparing…</p>}
-                {item.status === "uploading" && !item.preparing && (
-                  <div
-                    role="progressbar"
-                    aria-label={`Uploading ${isolate(item.file.name)}`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={item.progress}
-                    className="h-1.5 overflow-hidden rounded-full bg-muted"
-                  >
-                    <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${item.progress}%` }} />
-                  </div>
-                )}
-                {item.status === "ready" && <p className="text-xs text-muted-foreground">Uploaded</p>}
-                {item.status === "error" && (
-                  // UP-3 (PT-5): the alert icon with the words, in the readable red
-                  <p role="alert" className="flex items-start gap-1 text-xs text-destructive-ink">
-                    <CircleAlertIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" /> {item.error}
-                  </p>
-                )}
-              </div>
-              {item.status === "error" && item.retry && (
-                <Button type="button" variant="outline" size="sm" aria-label={`Try again: ${isolate(item.file.name)}`} onClick={() => retry(item.key)}>
-                  <RotateCwIcon aria-hidden="true" /> Try again
-                </Button>
-              )}
-              <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${isolate(item.file.name)}`} onClick={() => remove(item.key)}>
-                <XIcon />
+          {items.map((item) => {
+            const failure = item.status === "error" && (
+              // UP-3 (PT-5): the alert icon with the words, in the readable red
+              <p role="alert" className={cn("flex items-start gap-1 text-xs text-destructive-ink", item.wide && "col-span-full")}>
+                <CircleAlertIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" /> {item.error}
+              </p>
+            );
+            const tryAgain = item.status === "error" && item.retry && (
+              // under the text on the phone, beside it from sm
+              <Button type="button" variant="outline" size="sm" className="col-start-2 row-start-2 justify-self-start sm:col-start-3 sm:row-start-1"
+                      aria-label={`Try again: ${isolate(item.file.name)}`} onClick={() => retry(item.key)}>
+                <RotateCwIcon aria-hidden="true" /> Try again
               </Button>
-            </li>
-          ))}
+            );
+            const state = item.status === "uploading" && item.preparing ? "Preparing…" : item.status === "ready" ? "Uploaded" : null;
+            return (
+              // PH-1 (#1512): on the phone the row stacks: thumbnail, then the name, the size and how it's going, and Try
+              // again under them; from sm it's one row. A full-width failure (too many waiting) goes under the row. A grid,
+              // so Try again is one button that moves.
+              <li key={item.key} data-file-row
+                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-lg border p-2 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:items-center">
+                <Thumbnail item={item} />
+                <div data-file-text className="col-start-2 row-start-1 min-w-0 space-y-1">
+                  <FileName name={item.file.name} />
+                  <p className="text-xs text-muted-foreground">
+                    <span data-file-size className="whitespace-nowrap">{megabytes(item.file.size)}</span>{state && <> · {state}</>}
+                  </p>
+                  {item.status === "uploading" && !item.preparing && (
+                    <div
+                      role="progressbar"
+                      aria-label={`Uploading ${isolate(item.file.name)}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={item.progress}
+                      className="h-1.5 overflow-hidden rounded-full bg-muted"
+                    >
+                      <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${item.progress}%` }} />
+                    </div>
+                  )}
+                  {!item.wide && failure}
+                </div>
+                {tryAgain}
+                <Button type="button" variant="ghost" size="icon" className="col-start-3 row-start-1 sm:col-start-4"
+                        aria-label={`Remove ${isolate(item.file.name)}`} onClick={() => remove(item.key)}>
+                  <XIcon />
+                </Button>
+                {item.wide && failure}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * PT-8 (PH-2): a file name cut in the middle, keeping its end and extension ("IMG_20261214…2041.jpg"), on one line; the
+ * whole name is its accessible name and title.
+ */
+export function FileName({ name }: { name: string }) {
+  const dot = name.lastIndexOf(".");
+  const keep = Math.min(name.length, (dot > 0 ? name.length - dot : 0) + 4);
+  return (
+    <p data-file-name title={name} className="flex min-w-0 text-sm">
+      <span aria-hidden="true" className="truncate">{name.slice(0, name.length - keep)}</span>
+      <span aria-hidden="true" className="shrink-0 whitespace-pre">{name.slice(name.length - keep)}</span>
+      <span className="sr-only">{name}</span>
+    </p>
   );
 }
 

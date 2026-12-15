@@ -44,7 +44,7 @@ export function SettingsIndex() {
                   <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted"><Icon aria-hidden="true" className="size-5" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold">{title}</span>
-                    <span className="block text-[13px] text-muted-foreground">{now[path] ?? about}</span>
+                    <span className="block text-[0.8125rem] text-muted-foreground">{now[path] ?? about}</span>
                   </span>
                   <ChevronRightIcon aria-hidden="true" className="size-5 text-muted-foreground" />
                 </Link>

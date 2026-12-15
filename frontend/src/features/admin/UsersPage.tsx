@@ -231,7 +231,7 @@ function PasswordField({ id, value, onChange, error }: { id: string; value: stri
                 onClick={() => void copyText(value, "Password", { select: id })}>Copy</Button>
       </div>
       {error && <p id={`${id}-error`} className="text-xs font-medium text-destructive-ink">{error}</p>}
-      <p id={`${id}-hint`} className="text-xs text-muted-foreground">At least 10 characters. They change it in Settings after logging in.</p>
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">Use at least 10 characters. They change it in Settings after logging in.</p>
     </Field>
   );
 }
@@ -264,7 +264,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         toast.success(`${isolate(user.displayName)} can now log in as ${isolate(user.login)}.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "create the account"),
     });
   }
 
@@ -319,10 +319,21 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
 function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
   const restore = useRestoreAccess();
   const [ticket, setTicket] = useState("");
+  const [reason, setReason] = useState("");                    // #1525 (AF-10): as every admin power action
+  const [reasonError, setReasonError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<"SIGN_IN_LINK" | "TEMPORARY_PASSWORD" | null>(null);
   const [temporary, setTemporary] = useState<string | null>(null);
+  function choose(method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD") {
+    const problem = reasonProblem(reason);
+    if (problem) {
+      setReasonError(problem);
+      document.getElementById("restore-reason")?.focus();
+      return;
+    }
+    setConfirming(method);
+  }
   function run(method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD") {
-    restore.mutate({ userId: user.id ?? "", method, ticket: ticket.trim() || undefined }, {
+    restore.mutate({ userId: user.id ?? "", method, ticket: ticket.trim() || undefined, reason: reason.trim() }, {
       onSuccess: (r) => {
         if (r.temporaryPassword) setTemporary(r.temporaryPassword);
         else { toast.success(`Login link sent to ${r.sentTo}.`); onClose(); }
@@ -362,10 +373,11 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
               <FieldLabel htmlFor="restore-ticket">Request (optional)</FieldLabel>
               <Input id="restore-ticket" placeholder="T-214" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
             </Field>
+            <AuditReasonField id="restore-reason" value={reason} error={reasonError} onChange={(value) => { setReason(value); setReasonError(null); }} />
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!user.email} title={user.email ? undefined : "No email on this account"}
-                      onClick={() => setConfirming("SIGN_IN_LINK")}>Send a login link</Button>
-              <Button variant="outline" onClick={() => setConfirming("TEMPORARY_PASSWORD")}>Set a temporary password</Button>
+                      onClick={() => choose("SIGN_IN_LINK")}>Send a login link</Button>
+              <Button variant="outline" onClick={() => choose("TEMPORARY_PASSWORD")}>Set a temporary password</Button>
             </div>
           </div>
         )}
@@ -393,7 +405,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={expect.isPending} onClick={() => expect.mutate({ userId: user.id ?? "", login: login.trim() }, {
             onSuccess: () => { toast.success(login.trim() ? `Waiting for ${isolate(login.trim())} to log in with 42.` : "No longer waiting for a 42 login."); onClose(); },
-            onError: (e) => toast.error(e.message),
+            onError: (e) => toastError(e, "save the 42 login"),
           })}>Save</Button>
         </DialogFooter>
       </DialogContent>
@@ -491,7 +503,7 @@ function LabelChoice({ user }: { user: AdminUser }) {
   const override = useOverrideLabel();
   return (
     <ChoiceSelect aria-label={`Label of ${isolate(user.displayName ?? user.login)}`} value={user.labelOverride ?? ""} disabled={override.isPending}
-                  onValueChange={(labelOverride) => override.mutate({ userId: user.id ?? "", labelOverride }, { onError: (err) => toast.error(err.message) })}
+                  onValueChange={(labelOverride) => override.mutate({ userId: user.id ?? "", labelOverride }, { onError: (err) => toastError(err, "change the label") })}
                   options={LABEL_CHOICES} />
   );
 }
@@ -502,7 +514,7 @@ function FortyTwoLoginChoice({ user }: { user: AdminUser }) {
   return (
     <select aria-label={`42 login of ${isolate(user.displayName ?? user.login)}`} value={user.fortyTwoLoginVisibility ?? ""} disabled={change.isPending}
             onChange={(e) => change.mutate({ userId: user.id ?? "", visibility: e.target.value as "" | "SHOWN" | "HIDDEN" },
-              { onError: (err) => toast.error(err.message) })}
+              { onError: (err) => toastError(err, "change who sees the 42 login") })}
             className="h-8 rounded-md border bg-background px-2 text-sm">
       <option value="">42 login: as in Settings</option>
       <option value="SHOWN">42 login: always shown</option>

@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH listed AS (\n             SELECT CASE WHEN $2 THEN f.follower_id ELSE f.followee_id END AS person, f.created_at\n             FROM social.follows f\n             WHERE CASE WHEN $2 THEN f.followee_id ELSE f.follower_id END = $1\n           ), shown AS (\n             SELECT l.person, l.created_at FROM listed l\n             WHERE NOT l.person = ANY($3)\n               AND ($4 = '' OR EXISTS (SELECT 1 FROM identity.users u WHERE u.id = l.person\n                                         AND (lower(u.handle) LIKE $5 ESCAPE '\\' OR lower(u.display_name) LIKE $5 ESCAPE '\\')))\n               AND (l.person = $6\n                    OR coalesce((SELECT fp.list_visibility FROM social.follow_privacy fp WHERE fp.user_id = l.person), 'EVERYONE') = 'EVERYONE'\n                    OR (coalesce((SELECT fp.list_visibility FROM social.follow_privacy fp WHERE fp.user_id = l.person), 'EVERYONE') = 'FOLLOWED'\n                        AND EXISTS (SELECT 1 FROM social.follows fv WHERE fv.follower_id = l.person AND fv.followee_id = $6)))\n           )\n           SELECT person AS \"person!\", created_at AS \"created_at!\", (SELECT count(*) FROM shown) AS \"total!\"\n           FROM shown\n           WHERE $7::timestamptz IS NULL OR (created_at, person) < ($7::timestamptz, $8::uuid)\n           ORDER BY created_at DESC, person DESC\n           LIMIT $9",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "social.follows",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Text",
+        "Text",
+        "Uuid",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "34262ca721d7506f8f7153268c4ba354851a1cefd80abfe5d467d4dad7309cb0"
+}

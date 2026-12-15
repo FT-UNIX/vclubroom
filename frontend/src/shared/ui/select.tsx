@@ -5,7 +5,8 @@ import {
   type ComponentProps, type ComponentType, createContext, type KeyboardEvent, type ReactNode, startTransition, Suspense, useContext, useState,
 } from "react"
 import { deferredModule } from "./deferred"
-import { askToOpen, lightChildren } from "./lightTrigger"
+import { DeferredBoundary } from "./deferredBoundary"
+import { askToOpen, isRefocusing, lightChildren, notePress } from "./lightTrigger"
 import type * as Real from "./select-real"
 import { selectTriggerClass } from "./select-styles"
 
@@ -34,10 +35,27 @@ function labelOf(items: Items, value: unknown): ReactNode | undefined {
 
 function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
   const [used, setUsed] = useState(false)
-  if (!used && (props.open || props.defaultOpen)) setUsed(true)
+  // the headroom review: a load that fails shows the closed, light form again and says so (DeferredBoundary); a
+  // controlled one is handed back closed, and isn't reopened by itself until its owner opens it again
+  const [attempt, setAttempt] = useState(0)
+  const [failedOpen, setFailedOpen] = useState(false)
+  // a controlled one is cleared once its owner has it closed; an uncontrolled one by the next press (open below)
+  // the code review: a controlled one is reopened by its owner (open = true), never by the light trigger, so its
+  // failed load is forgotten here, once the owner has it closed; forget() does nothing unless the last load failed
+  if (failedOpen && props.open !== undefined && !props.open) { real.forget(); setFailedOpen(false) }
+  const failed = () => {
+    setUsed(false)
+    setAttempt((n) => n + 1)
+    // the code review: a defaultOpen root too, or it would load, fail and load again forever
+    if (props.open || props.defaultOpen) setFailedOpen(true)
+    if (props.open) { props.onOpenChange?.(false, { reason: "none", event: new Event("error"), cancel: () => {}, isCanceled: false } as never) }
+  }
+  if (!used && !failedOpen && (props.open || props.defaultOpen)) setUsed(true)
   const value = props.value !== undefined ? props.value : props.defaultValue
   const label = labelOf(props.items as Items, value)
   const open = () => startTransition(() => {
+    real.forget()
+    setFailedOpen(false)
     setUsed(true)
     if (props.open !== undefined) askToOpen(props.onOpenChange)
   })
@@ -46,7 +64,7 @@ function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
       {lightChildren(props.children)}
     </SelectState>
   )
-  return <Suspense fallback={light}>{used ? <LiveSelect {...(props as SelectPrimitive.Root.Props<unknown>)} /> : light}</Suspense>
+  return <DeferredBoundary key={attempt} fallback={light} onFailed={failed}><Suspense fallback={light}>{used ? <LiveSelect {...(props as SelectPrimitive.Root.Props<unknown>)} /> : light}</Suspense></DeferredBoundary>
 }
 
 function LiveSelect(props: SelectPrimitive.Root.Props<unknown>) {
@@ -69,6 +87,7 @@ function SelectTrigger({ className, size = "default", children, ...props }: Comp
     own.onKeyDown?.(event)
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
+      notePress(event.currentTarget)
       state.open()
     }
   }
@@ -77,8 +96,8 @@ function SelectTrigger({ className, size = "default", children, ...props }: Comp
             data-placeholder={state.empty ? "" : undefined} disabled={state.disabled} {...own}
             className={cn(selectTriggerClass, typeof className === "string" ? className : undefined)}
             onPointerEnter={(event) => { own.onPointerEnter?.(event); real.preload() }}
-            onFocus={(event) => { own.onFocus?.(event); real.preload() }}
-            onClick={(event) => { own.onClick?.(event); state.open() }}
+            onFocus={(event) => { own.onFocus?.(event); if (!isRefocusing()) real.preload() }}
+            onClick={(event) => { own.onClick?.(event); notePress(event.currentTarget); state.open() }}
             onKeyDown={openFromKeys}>
       {children}
       <ChevronDownIcon aria-hidden="true" className="pointer-events-none size-4 text-muted-foreground" />

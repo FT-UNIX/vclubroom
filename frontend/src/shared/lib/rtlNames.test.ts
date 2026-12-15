@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 const repo = resolve(__dirname, "../../../..");
 const ROOTS = ["frontend/src", "web/app", "web/server"];
 
-const NAME = /(?:^|[\s.?!(])(name|displayName|login|clubName|requesterName|inviterName|ownerName|firstName|author|goalTitle|channelName|label|title)\s*(?:\?\?[^}]*)?$/;
+const NAME = /(?:^|[\s.?!(])(name|displayName|login|clubName|spaceName|requesterName|inviterName|ownerName|firstName|author|goalTitle|channelName|label|title)\s*(?:\?\?[^}]*)?$/;
 // not drawn sentences: attributes, keys, addresses, logs, titles usePageTitle isolates itself
 const NOT_PROSE = /aria-|\btitle=\{|\bkey=|\bid=|data-|className|console\.|new Error|queryKey|usePageTitle|pageTitle|document\.title|href|\bto=|navigate\(|encodeURIComponent|`\/|\$\{[^}]*\}\/|import /;
 const COMMENT_ONLY = /^\s*(\/\/|\*|\/\*)/;

@@ -15,6 +15,7 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { PersonRow } from "@/shared/ui/PersonRow";
 import { EmptyState } from "@/shared/ui/EmptyState";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -42,7 +43,9 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   const failed = profileError instanceof ApiError && profileError.status === 404 ? null : failedLoad(profileQuery, "this profile");
   if (failed) return failed;
   if (profileError instanceof ApiError && profileError.status === 404 || !person?.id) {
-    return <NotFoundState pageTitle="Nobody by that name" icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login ${isolate(`@${login}`)}.`} />;
+    // #1111 (NX-3, PF-1): as the profile itself says it, never confirming a login exists
+    return <NotFoundState pageTitle={PAGE_TITLES.profileUnavailable} icon={UserRoundXIcon} title="This profile isn't available."
+                          action={<Link to="/people" className="text-link text-sm underline underline-offset-4">← People</Link>} />;
   }
   const name = person.displayName ?? person.login ?? "";
   const tab = (to: string, label: string) => (

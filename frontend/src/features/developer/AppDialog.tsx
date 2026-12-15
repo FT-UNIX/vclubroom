@@ -11,6 +11,7 @@ import { type App, type RegisteredApp, useRegisterApp, useUpdateApp } from "./ap
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { toastError } from "@/shared/ui/toastError";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 
 /**
  * Registering an OAuth app, or editing one (E20-S04). What people see when asked to let it in: its name, what it is
@@ -31,6 +32,10 @@ export function AppDialog({ app, onClose, onRegistered }: {
   const [confidential, setConfidential] = useState(app?.confidential ?? true);
   const uris = redirectUris.split("\n").map((u) => u.trim()).filter(Boolean);
   const busy = register.isPending || update.isPending;
+  // PT-33 (#1638): changes to the app aren't dropped without asking
+  const [opened] = useState(() => ({ name, description, homepageUrl, redirectUris, confidential }));
+  const guard = useDiscardGuard({ changed: differs({ name, description, homepageUrl, redirectUris, confidential }, opened),
+    line: "Your changes to this app will be lost.", close: onClose });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -49,7 +54,8 @@ export function AppDialog({ app, onClose, onRegistered }: {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <>
+    <Dialog open onOpenChange={guard.onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{app ? `Edit ${isolate(app.name)}` : "Register an app"}</DialogTitle>
@@ -87,11 +93,13 @@ export function AppDialog({ app, onClose, onRegistered }: {
             </RadioFieldset>
           )}
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="ghost" onClick={guard.requestClose}>Cancel</Button>
             <Button type="submit" disabled={name.trim() === "" || uris.length === 0 || busy}>{app ? "Save" : "Register"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+    {guard.confirm}
+    </>
   );
 }

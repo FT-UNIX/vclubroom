@@ -12,9 +12,18 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 name = "admin"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "clubs",
+ "domain",
+ "notify",
+ "platform",
+ "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "time",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -374,8 +383,14 @@ name = "clubs"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "clubs",
+ "domain",
+ "identity",
  "platform",
+ "serde",
+ "serde_json",
  "sqlx",
+ "time",
  "tokio",
  "uuid",
 ]
@@ -1806,6 +1821,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "domain",
+ "image",
  "media",
  "platform",
  "serde",
@@ -2038,6 +2054,7 @@ dependencies = [
  "axum",
  "notify",
  "platform",
+ "redis",
  "serde",
  "serde_json",
  "sqlx",
@@ -2808,8 +2825,10 @@ dependencies = [
 name = "server"
 version = "0.1.0"
 dependencies = [
+ "admin",
  "axum",
  "calendar",
+ "clubs",
  "discovery",
  "domain",
  "emoji",
@@ -2952,10 +2971,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
  "image",
  "jiff 0.2.46",
+ "media",
  "platform",
  "redis",
  "serde",

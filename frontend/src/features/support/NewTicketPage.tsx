@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { Link, useNavigate, useSearchParams } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -66,7 +67,7 @@ const FOLLOWS_KEPT = false;
 export function NewTicketPage() {
   const [params] = useSearchParams();
   const from = appPath(params.get("from"));
-  // "Ask a new question" on a closed request (HR-7): the new one follows it
+  // "New request" on a closed request (HR-7): the new one follows it
   const follows = Number(params.get("follows")) || undefined;
   const navigate = useNavigate();
   const submit = useSubmitTicket();
@@ -81,6 +82,11 @@ export function NewTicketPage() {
   const [description, setDescription] = useState("");
   const [long, setLong] = useState(false);                 // FM-1: tried to send details over the limit
   const [includePage, setIncludePage] = useState(true);
+  // EF-1c (#1582): a help request being written survives logging back in
+  useUnsaved("new-request", !!(title.trim() || description.trim()), {
+    snapshot: () => ({ title, description }),
+    restore: (value) => { const kept = value as { title?: string; description?: string }; setTitle(kept.title ?? ""); setDescription(kept.description ?? ""); },   // rtl-ok: a type
+  });
   const chosen = TICKET_TYPES.find((t) => t.type === type);
 
   function onSubmit(event: React.FormEvent) {

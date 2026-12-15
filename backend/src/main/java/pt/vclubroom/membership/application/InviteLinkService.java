@@ -109,7 +109,9 @@ public class InviteLinkService {
         ClubSnapshot club = clubs.require(link.clubId());
         Instant now = clock.instant();
         InviteLink.State linkState = link.stateAt(now);
-        if (linkState != InviteLink.State.ACTIVE) {                     // #1128 (H4): a dead link names nothing
+        boolean archived = club.status() == pt.vclubroom.club.api.ClubStatus.ARCHIVED;
+        if (linkState != InviteLink.State.ACTIVE && !archived) {        // #1128 (H4): a dead link names nothing; IL-1:
+                                                                        // an archived club's links (the archive revoked them) say so
             return new InviteLinkPreview(null, null, null, linkState.name(), link.expiresAt(), false, null, null, null, null);
         }
         String state = switch (club.status()) {
@@ -138,10 +140,12 @@ public class InviteLinkService {
     @Transactional(readOnly = true)
     public PublicInvite publicPreview(String token) {
         InviteLink link = links.findByTokenHash(InviteLink.hash(token == null ? "" : token)).orElse(null);
-        if (link == null || link.stateAt(clock.instant()) != InviteLink.State.ACTIVE) {
+        ClubSnapshot club = link == null ? null : clubs.findById(link.clubId()).orElse(null);
+        // IL-1 (#1206): the club first, so a link the archive revoked shows the archived state, not "unavailable".
+        boolean archived = club != null && club.status() == pt.vclubroom.club.api.ClubStatus.ARCHIVED;
+        if (link == null || (!archived && link.stateAt(clock.instant()) != InviteLink.State.ACTIVE)) {
             return PublicInvite.UNAVAILABLE;
         }
-        ClubSnapshot club = clubs.findById(link.clubId()).orElse(null);
         String state = club == null ? null : switch (club.status()) {
             case ACTIVE -> "ACTIVE";
             case PENDING_APPROVAL -> "PENDING";
@@ -204,11 +208,9 @@ public class InviteLinkService {
     @Transactional(readOnly = true)
     public InviteCard card(String token) {
         InviteLink link = links.findByTokenHash(InviteLink.hash(token == null ? "" : token)).orElse(null);
-        if (link == null || link.stateAt(clock.instant()) != InviteLink.State.ACTIVE) {
-            return InviteCard.GENERIC;
-        }
-        ClubSnapshot club = clubs.findById(link.clubId()).orElse(null);
-        if (club == null) {
+        ClubSnapshot club = link == null ? null : clubs.findById(link.clubId()).orElse(null);
+        boolean archived = club != null && club.status() == pt.vclubroom.club.api.ClubStatus.ARCHIVED;    // IL-1
+        if (club == null || (!archived && link.stateAt(clock.instant()) != InviteLink.State.ACTIVE)) {
             return InviteCard.GENERIC;
         }
         String picture = clubs.avatarUrls(List.of(club.id())).get(club.id());
@@ -237,7 +239,7 @@ public class InviteLinkService {
     private List<InviteLinkView> views(List<InviteLink> found, Instant now) {
         Map<UUID, UserSummary> people = users.findByIds(found.stream().map(InviteLink::createdBy).distinct().toList());
         return found.stream().map(l -> new InviteLinkView(l.id(), people.get(l.createdBy()), l.createdAt(), l.expiresAt(),
-            l.maxUses(), l.uses(), l.stateAt(now))).collect(Collectors.toList());
+            l.maxUses(), l.uses(), l.stateAt(now), l.turnedOffByClubroomAt())).collect(Collectors.toList());
     }
 
     /** 24 random bytes, URL-safe: 32 characters. */

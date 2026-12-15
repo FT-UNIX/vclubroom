@@ -2,6 +2,6 @@
 export { CalendarFeedPanel } from "./CalendarFeedPanel";
 
 export { useCampusCalendar, useNextEvents } from "./api";
-export { LazyEventDialog } from "./LazyEventDialog";
+export { LazyEventDialog, preloadEventDialog, useEventDialogLoading } from "./LazyEventDialog";
 export { UpcomingEvents } from "./UpcomingEvents";
 export { placeOf } from "./place";

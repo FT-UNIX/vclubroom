@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM support.tickets WHERE status IN ('RECEIVED', 'OPEN') AND updated_at < $1\n             AND NOT (type = 'CANT_LOG_IN' AND cant_log_in_reason IS NOT DISTINCT FROM 'LOST_42')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "93958fee0c72b3f825051e58f3fd0b39c86d000b3037a09ce342c8a80318a9b4"
+}

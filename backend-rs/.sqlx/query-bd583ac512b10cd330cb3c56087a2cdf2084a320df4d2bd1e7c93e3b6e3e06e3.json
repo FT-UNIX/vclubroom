@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE space.spaces SET read_group_ids = array_remove(read_group_ids, $1),\n                write_group_ids = array_remove(write_group_ids, $1), version = version + 1\n         WHERE $1 = ANY(read_group_ids) OR $1 = ANY(write_group_ids)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bd583ac512b10cd330cb3c56087a2cdf2084a320df4d2bd1e7c93e3b6e3e06e3"
+}
