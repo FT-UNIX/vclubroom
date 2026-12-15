@@ -44,8 +44,10 @@ export function CommunityTopicsPage() {
                 <p className="font-medium">{t.name} {t.archived && <span className="text-xs text-muted-foreground">(archived)</span>}</p>
                 {t.description && <p className="text-muted-foreground">{t.description}</p>}
               </div>
-              <Button variant="outline" size="sm" disabled={save.isPending}
-                      onClick={() => save.mutate({ id: t.id, archived: !t.archived }, { onError })}>
+              {/* P1702-5a (as RM-1): only the pressed row is busy; the others wait (aria-disabled) */}
+              <Button variant="outline" size="sm" busy={save.isPending && (save.variables as { id?: string } | undefined)?.id === t.id}
+                      aria-disabled={(save.isPending && (save.variables as { id?: string } | undefined)?.id !== t.id) || undefined}
+                      onClick={() => { if (!save.isPending) save.mutate({ id: t.id, archived: !t.archived }, { onError }); }}>
                 {t.archived ? "Restore" : "Archive"}
               </Button>
             </li>
@@ -73,8 +75,11 @@ export function CommunityTopicsPage() {
               <li key={m.person?.id} className="flex items-center justify-between gap-2 p-3 text-sm">
                 {/* PH-3: a long name wraps instead of pushing Dismiss off a phone */}
                 <span className="min-w-0 break-words">{m.person?.displayName ?? m.person?.login} <span className="text-muted-foreground">@{m.person?.login}</span></span>
-                <Button variant="outline" size="sm" disabled={moderatorAction.isPending}
+                <Button variant="outline" size="sm"
+                        busy={moderatorAction.isPending && (moderatorAction.variables as { dismiss?: string } | undefined)?.dismiss === m.person?.id}
+                        aria-disabled={(moderatorAction.isPending && (moderatorAction.variables as { dismiss?: string } | undefined)?.dismiss !== m.person?.id) || undefined}
                         onClick={() => {
+                          if (moderatorAction.isPending) return;
                           const name = m.person?.displayName ?? m.person?.login ?? "They";   // F1064-3: captured before the row goes
                           moderatorAction.mutate({ dismiss: m.person?.id ?? "" },
                             { onSuccess: () => toast.success(`${isolate(name)} ${name === "They" ? "are" : "is"} no longer a Community moderator.`), onError });
