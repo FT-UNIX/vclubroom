@@ -78,7 +78,8 @@ fn club_content_goes_to_its_moderators_who_decide_or_send_it_on() {
             .find(|i| i["reportIds"].as_array().is_some_and(|ids| ids.iter().any(|id| id == report.as_str())))
             .expect("in the admins' queue across clubs");
         assert_eq!((item["reporters"].as_i64(), item["report"]["sentToAdmins"].as_bool()), (Some(1), Some(true)));
-        c.admin.get("/api/admin/reports/club-content?page=x").await.problem(400, "INVALID_PARAMETER");
+        // Spring's own 400s have no code (W2); Rust adds INVALID_PARAMETER.
+        c.admin.get("/api/admin/reports/club-content?page=x").await.status_and_code_if_any(400, "INVALID_PARAMETER");
 
         owner.browser.post(&on("handled"), json!({})).await.status(204);
         owner.browser.post(&on("dismiss"), json!({})).await.problem(409, "REPORT_ALREADY_HANDLED");
