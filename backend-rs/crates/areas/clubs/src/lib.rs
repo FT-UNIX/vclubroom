@@ -11,7 +11,6 @@ pub mod roles;
 pub mod spaces;
 
 /// The clubs area's routes: roles and groups (#596 slice C), ownership (slice D).
-#[must_use]
 pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
     http::routes().merge(ownership_http::routes())
 }
