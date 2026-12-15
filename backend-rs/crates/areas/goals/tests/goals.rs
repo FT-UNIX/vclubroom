@@ -400,6 +400,20 @@ async fn finishing_marks_the_thread_announces_and_earns_badges() {
     let outside = badges::of(&mut c, stranger, w.ana.user).await.unwrap();
     assert_eq!(outside.badges.len(), 2, "still counted");
     assert!(outside.badges.iter().all(|b| b.club_id.is_none() && b.club_name.is_none() && b.goal_title.is_none()));
+    // #1246 R9V-5: the owner's club is on their profile for everyone, but its goals are for members: named, no goal.
+    sqlx::query(
+        "INSERT INTO goals.badges (user_id, club_id, kind, earned_at, goal_id) VALUES ($1, $2, 'FINISHER', now(), $3)",
+    )
+    .bind(w.owner.user)
+    .bind(w.club)
+    .bind(goal.id)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    let owners = badges::of(&mut c, stranger, w.owner.user).await.unwrap();
+    assert!(owners.badges.iter().all(|b| b.club_name.is_some() && b.goal_title.is_none()), "{:?}", owners.badges);
+    let to_member = badges::of(&mut c, w.rui.user, w.owner.user).await.unwrap();
+    assert!(to_member.badges.iter().all(|b| b.goal_title.as_deref() == Some("Read Dune")));
     sqlx::query("UPDATE club.clubs SET status = 'ARCHIVED' WHERE id = $1").bind(w.club).execute(&w.pool).await.unwrap();
     let archived = badges::of(&mut c, w.rui.user, w.ana.user).await.unwrap();
     assert!(archived.badges.iter().all(|b| b.club_name.is_none()), "not on the profile's club list either");

@@ -12447,23 +12447,15 @@
     },
     "/api/me/calendar-feed" : {
       "delete" : {
-        "description" : "Token scope: `events:write`.",
         "operationId" : "revoke",
         "responses" : {
           "204" : {
             "description" : "No Content"
           }
         },
-        "security" : [ {
-          "csrf" : [ ],
-          "session" : [ ]
-        }, {
-          "bearer" : [ "events:write" ]
-        } ],
         "tags" : [ "feed-token-controller" ]
       },
       "get" : {
-        "description" : "Token scope: `events:read`.",
         "operationId" : "mine_4",
         "responses" : {
           "200" : {
@@ -12477,15 +12469,9 @@
             "description" : "OK"
           }
         },
-        "security" : [ {
-          "session" : [ ]
-        }, {
-          "bearer" : [ "events:read" ]
-        } ],
         "tags" : [ "feed-token-controller" ]
       },
       "post" : {
-        "description" : "Token scope: `events:write`.",
         "operationId" : "rotate",
         "responses" : {
           "200" : {
@@ -12499,12 +12485,6 @@
             "description" : "OK"
           }
         },
-        "security" : [ {
-          "csrf" : [ ],
-          "session" : [ ]
-        }, {
-          "bearer" : [ "events:write" ]
-        } ],
         "tags" : [ "feed-token-controller" ]
       }
     },
