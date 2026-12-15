@@ -131,6 +131,10 @@ impl Handlers {
             notify::push::SIGNED_OUT => {
                 notify::push::signed_out(&self.pool, &payload(&delivery)?).await.map(|_| ()).map_err(retry)
             }
+            // #597 C1: a login Rust turned over keeps its pushes, under the Rust session's name
+            notify::push::SESSION_CONVERTED => {
+                notify::push::session_converted(&self.pool, &payload(&delivery)?).await.map(|_| ()).map_err(retry)
+            }
             other => Err(Failure::Dead(format!("no handler for {other}"))),
         }
     }

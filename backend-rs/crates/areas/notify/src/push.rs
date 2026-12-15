@@ -87,9 +87,13 @@ pub enum Refused {
 }
 
 /// The session's fingerprint stored with a subscription, so signing out removes that device's (Java's logout handler
-/// computes the same: SHA-256 of the session id, hex).
+/// computes the same: SHA-256 of the session id, hex). A Rust session (#597 C1: `rs:<its record's hash>`, as the
+/// sign-in check names it) is named by that hash, as Java's revocations name it.
 #[must_use]
 pub fn session_hash(session_id: &str) -> String {
+    if let Some(hash) = session_id.strip_prefix("rs:") {
+        return hash.to_owned();
+    }
     Sha256::digest(session_id.as_bytes()).iter().fold(String::with_capacity(64), |mut hex, b| {
         use std::fmt::Write as _;
         let _ = write!(hex, "{b:02x}");
@@ -242,6 +246,34 @@ pub async fn signed_out(pool: &PgPool, event: &SignedOut) -> Result<u64, sqlx::E
             .await?
         }
     };
+    Ok(done.rows_affected())
+}
+
+/// #597 C1's `identity.session_converted`: a browser's login moved from Java's session to a Rust one.
+pub const SESSION_CONVERTED: &str = "identity.session_converted";
+
+/// [`SESSION_CONVERTED`]'s payload: the push devices' old session hash and their new one.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionConverted {
+    pub user_id: Uuid,
+    pub from: String,
+    pub to: String,
+}
+
+/// The browser's push devices follow its login, so a later logout of the Rust session stops them. How many moved.
+///
+/// # Errors
+/// A database error.
+pub async fn session_converted(pool: &PgPool, event: &SessionConverted) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query!(
+        "UPDATE notification.push_subscriptions SET session_hash = $3 WHERE user_id = $1 AND session_hash = $2",
+        event.user_id,
+        event.from,
+        event.to
+    )
+    .execute(pool)
+    .await?;
     Ok(done.rows_affected())
 }
 

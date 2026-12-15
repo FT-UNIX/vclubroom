@@ -732,6 +732,21 @@ Rust (a rollback usually means Rust is broken).
   `X-XSRF-TOKEN`; requests with a bearer token are exempt.
 - **Test vector:** `contracts/rust-session-v1.json`: a cookie, its hash, a record and the verdicts each clock gives.
   Both stacks' tests read it.
+- **Carried over (#597 C1):** a login started before the cut-over (`CLUBROOM_CUTOVER_AT`) ends with its 7 days in both
+  backends (Rust's whoami says `ended-update`; Java refuses the record), so a rollback can't stretch it.
+- **Turning Java's logins over (#597 C1)**, once Rust answers the sign-in check (`BACKEND_RS_WHOAMI=rust`): a request
+  with only Java's `SESSION` whose session Java handed off (`sessionAttr:vc:handoff`, a serialized `java.lang.String`
+  holding JSON; Rust reads exactly `AC ED 00 05 74`, a big-endian length equal to what follows, and ASCII, and nothing
+  else of Java's) becomes a Rust session through `contracts/rust-session-convert.lua`, one atomic script:
+  `KEYS = [mapping, record, index, javaExpires, converted]`, `ARGV = [cookie, hash, recordTtlMillis, mappingTtlMillis,
+  field, value, …]`. If `vclubroom:rs:handoff:<java id>` exists it returns that cookie (the rest of a page's burst gets
+  the same session); if Spring has let the Java session go (`vclubroom:session:sessions:expires:<id>` gone) it returns
+  nothing; otherwise it writes the record (its `started` is the Java login's, so the carry still counts from it), indexes
+  it, and sets the mapping, which **holds the raw new cookie for 120 s**, and the mark Java reads,
+  `vclubroom:rs:converted:<java id>` = the record's hash, for as long as the Java session could live. The caller never
+  converts a login past idle, absolute or its carry. nginx gives the browser the cookie (`X-Vc-Set-Cookie`). Java,
+  seeing both cookies with the mark naming that browser's good Rust session, drops its own session without the
+  signed-out cleanup; the browser's push devices move to the Rust session's hash (`identity.session_converted`).
 
 ## Appendix A. Coverage map: every Java entry point and its Rust home
 

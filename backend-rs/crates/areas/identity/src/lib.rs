@@ -12,9 +12,11 @@ pub mod pictures;
 pub mod revocation;
 pub mod secrets;
 pub mod security_http;
+pub mod sessions;
 pub mod sign_in_methods;
 pub mod tokens;
 pub mod two_factor;
+pub mod whoami;
 
 pub use http::routes;
 

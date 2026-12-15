@@ -47,6 +47,12 @@ impl ProxySecret {
     fn matches(&self, sent: &[u8]) -> bool {
         bool::from(self.0.ct_eq(sent))
     }
+
+    /// Whether a request carries the secret: it came through nginx (#597 C1: the sign-in check answers only then).
+    #[must_use]
+    pub fn proves(&self, headers: &HeaderMap) -> bool {
+        headers.get(SECRET_HEADER).is_some_and(|sent| self.matches(sent.as_bytes()))
+    }
 }
 
 impl std::fmt::Debug for ProxySecret {

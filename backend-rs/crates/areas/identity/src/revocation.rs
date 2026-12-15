@@ -41,6 +41,12 @@ pub enum Kept {
 }
 
 impl Kept {
+    /// From the sign-in check's session id: `rs:<hash>` is a Rust session (#597 C1, #1610 B), anything else Java's.
+    #[must_use]
+    pub fn from_session_id(id: &str) -> Self {
+        id.strip_prefix("rs:").map_or_else(|| Self::Java(id.to_owned()), |hash| Self::Rust(hash.to_owned()))
+    }
+
     /// What the push service keeps of the kept session: the SHA-256 (hex) of its id, as Java's
     /// `SessionRevocationService.hash` writes it; a Rust record is named by its hash already.
     #[must_use]

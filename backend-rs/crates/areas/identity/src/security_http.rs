@@ -94,7 +94,7 @@ fn session_of(me: &ThisSession, context: Option<&RequestContext>) -> sign_in_met
     sign_in_methods::ThisSession {
         signed_in_at: me.facts.auth_time,
         last_proof: context.and_then(|c| c.last_proof),
-        kept: me.facts.id.clone().map(Kept::Java),
+        kept: me.facts.id.as_deref().map(Kept::from_session_id),
     }
 }
 
