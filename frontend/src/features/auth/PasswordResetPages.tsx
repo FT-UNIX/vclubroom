@@ -37,7 +37,8 @@ function Frame({ title, description, children }: { title: string; description: s
 /** /forgot-password (E37-S03): asks for a link by email; the answer is the same whatever the account. */
 export function ForgotPasswordPage() {
   usePageTitle(PAGE_TITLES.forgotPassword);                              // PW-1 (#1613): the same title in both apps
-  const [value, setValue] = useState("");
+  const [query] = useSearchParams();
+  const [value, setValue] = useState(() => query.get("who") ?? "");        // CL-1 (#1666): from Can't log in
   const [empty, setEmpty] = useState(false);              // pressed with nothing typed
   const who = useRef<HTMLInputElement>(null);
   const ask = useMutation({ mutationFn: async () => { await api.POST("/api/public/password-reset", { body: { loginOrEmail: value.trim() } }); } });
