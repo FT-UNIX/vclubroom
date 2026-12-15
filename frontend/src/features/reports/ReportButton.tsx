@@ -34,7 +34,7 @@ export function ReportButton({ targetType, targetId, variant = "link", toAdmins 
     <>
       {variant === "icon"
         ? <Button variant="ghost" size="icon-sm" aria-label={`Report ${what}`} busy={loading} {...warm} onClick={() => setOpen(true)}><FlagIcon /></Button>
-        : <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" busy={loading} {...warm} onClick={() => setOpen(true)}>{toAdmins ? "Report to admins" : "Report"}</Button>}
+        : <Button variant="link" size="sm" className="h-auto px-0 pointer-coarse:px-0 text-xs text-muted-foreground" busy={loading} {...warm} onClick={() => setOpen(true)}>{toAdmins ? "Report to admins" : "Report"}</Button>}
       <ReportDialog targetType={targetType} targetId={targetId} toAdmins={toAdmins} open={open} onOpenChange={setOpen} />
     </>
   );

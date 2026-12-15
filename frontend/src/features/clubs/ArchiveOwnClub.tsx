@@ -33,13 +33,13 @@ export function ArchiveOwnClub({ club }: { club: Club }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Archive {name}</CardTitle>
+        <CardTitle>Archive {isolate(name)}</CardTitle>
         <CardDescription>
-          Archiving closes {name}: members can still read everything, nobody can post or join, and upcoming events are cancelled. You can restore it within 30 days.
+          Archiving closes {isolate(name)}: members can still read everything, nobody can post or join, and upcoming events are cancelled. You can restore it within 30 days.
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <Button variant="outline" onClick={() => setOpen(true)}><ArchiveIcon /> Archive {name}…</Button>
+        <Button variant="outline" onClick={() => setOpen(true)}><ArchiveIcon /> Archive {isolate(name)}…</Button>
       </CardContent>
       <ConfirmDialog action={`archive ${isolate(name)}`} known={archiveRefusals(name)} open={open} onClose={() => setOpen(false)} tone="danger" title={`Archive ${isolate(name)}?`}
                      description="Members can still read it, nobody can post or join, and its upcoming events are cancelled. You can restore it within 30 days."

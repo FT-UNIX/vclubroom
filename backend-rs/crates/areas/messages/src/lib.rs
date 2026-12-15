@@ -8,6 +8,7 @@ pub mod chat;
 pub mod conversations;
 pub mod http;
 pub mod invites;
+pub mod lookups;
 pub mod messages;
 pub mod notices;
 pub mod rules;

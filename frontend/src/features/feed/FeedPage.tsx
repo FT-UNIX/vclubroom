@@ -11,6 +11,10 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { useFeed, type FeedItem } from "./api";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/shared/api/client";
+import { buttonVariants } from "@/shared/ui/button";
+import { personName } from "@/shared/lib/bidi";
 import { ErrorState } from "@/shared/ui/ErrorState";
 
 const ICONS = {
@@ -32,7 +36,7 @@ function verb(item: FeedItem) {
 
 function FeedCard({ item }: { item: FeedItem }) {
   const Icon = ICONS[item.kind ?? "POSTED"];
-  const name = item.actor?.displayName ?? item.actor?.login ?? "Someone";
+  const name = personName(item.actor);
   const hasTitle = (item.kind === "POSTED" || item.kind === "SCHEDULED_EVENT") && item.title;
   return (
     <li className="flex gap-3 p-4">
@@ -85,14 +89,22 @@ export function FeedPage() {
 /** The For you list (E30-S02): my clubs, new clubs and my friends' shared activity. Also the end of the member Home. */
 export function ForYou() {
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useFeed();
+  const clubs = useMyClubsState();
   const items = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   return (
     <>
       {isPending ? <Skeleton className="h-40 max-w-2xl" /> : isError && !data ? (
         <ErrorState what="your feed" onRetry={refetch} retrying={isRefetching} />
       ) : items.length === 0 ? (
-        <EmptyState icon={NewspaperIcon} title="Nothing here yet"
-                    description={<>Join some clubs or add friends, and what they do shows up here. <Link to="/clubs" className="text-link underline underline-offset-4">Browse clubs</Link></>} />
+        // HO-2, HO-4 (first-run.md): what's empty depends on the clubs one is in
+        clubs === "active" ? (
+          <EmptyState icon={NewspaperIcon} title="Nothing new yet." description="When your clubs or friends share something, it shows up here." />
+        ) : (
+          <EmptyState icon={NewspaperIcon} title={clubs === "archived" ? "Nothing new yet." : "Nothing here yet."}
+                      description={clubs === "archived" ? "Your clubs are archived, so new posts come from friends and clubs you join."
+                        : "Join clubs or add friends, and what they share shows up here."}
+                      action={<Link to="/clubs" className={buttonVariants()}>Browse clubs</Link>} />
+        )
       ) : (
         <div className="max-w-2xl space-y-4">
           <ul aria-label="Feed" className="divide-y rounded-xl border">
@@ -107,4 +119,18 @@ export function ForYou() {
       )}
     </>
   );
+}
+
+/**
+ * HO-2, HO-4: whether I'm in an active club, only archived ones, or none, for For you's empty words. The same query
+ * (key and request) as Home's My clubs, so it's asked once.
+ */
+function useMyClubsState(): "active" | "archived" | "none" | undefined {
+  const { data } = useQuery({
+    queryKey: ["me", "memberships"],
+    queryFn: async () => ((await api.GET("/api/me/memberships")).data ?? []) as { status?: string }[],
+  });
+  if (!Array.isArray(data)) return undefined;
+  if (data.some((club) => club.status === "ACTIVE")) return "active";
+  return data.some((club) => club.status === "ARCHIVED") ? "archived" : "none";
 }

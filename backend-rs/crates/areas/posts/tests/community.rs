@@ -122,6 +122,42 @@ async fn posts_and_replies_thread_under_their_root() {
     let deeper_author = deeper.author.as_ref().map(|a| a.id).unwrap();
     c::delete(&mut conn, deeper_author, deeper.id, OffsetDateTime::now_utc()).await.unwrap();
     assert_eq!(refused(c::thread(files(&public), &mut conn, ana, post.id).await), Refusal::NotFound);
+
+    // #1080 (MO-14): but moderators still see it, with what it said and who removed it, when and why
+    sqlx::query(
+        "UPDATE community.posts SET hidden_reason = 'Rule 1: Be respectful.', hidden_note = 'Repeated.' WHERE id = $1",
+    )
+    .bind(post.id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let seen = c::thread_as(files(&public), &mut conn, rui, true, post.id).await.unwrap();
+    assert!(seen.post.hidden && !seen.post.deleted);
+    assert_eq!(seen.post.body.as_deref(), Some("Hello everyone"));
+    assert_eq!(seen.post.author.as_ref().map(|a| a.id), Some(ana));
+    let removal = seen.post.removal.as_ref().unwrap();
+    assert_eq!(removal.removed_by.as_ref().map(|p| p.id), Some(rui));
+    assert_eq!(
+        (removal.reason.as_deref(), removal.note.as_deref()),
+        (Some("Rule 1: Be respectful."), Some("Repeated."))
+    );
+    assert!(!removal.purged);
+    let json = serde_json::to_value(&seen.post).unwrap();
+    assert_eq!(json["removal"]["reason"], "Rule 1: Be respectful.");
+    // after the 90-day purge, it says so; and nobody else ever gets the banner
+    sqlx::query("UPDATE community.posts SET body = '', media_ids = '{}', hidden_reason = NULL, hidden_note = NULL WHERE id = $1")
+        .bind(post.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let purged = c::thread_as(files(&public), &mut conn, rui, true, post.id).await.unwrap();
+    assert!(purged.post.body.is_none() && purged.post.removal.as_ref().is_some_and(|r| r.purged));
+    assert!(serde_json::to_value(&removed.post).unwrap().get("removal").is_none());
+    // R9C-1: a moderator opens it across a block (blocking one doesn't hide posts from moderation); nobody else does
+    block(&pool, ana, rui).await;
+    let across = c::thread_as(files(&public), &mut conn, rui, true, post.id).await.unwrap();
+    assert!(across.post.removal.is_some());
+    assert_eq!(refused(c::thread_as(files(&public), &mut conn, rui, false, post.id).await), Refusal::NotFound);
 }
 
 /// The notices asked of the worker for this person (the outbox rows [`notify::request`] writes).

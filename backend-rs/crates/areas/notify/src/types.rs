@@ -77,6 +77,8 @@ types! {
     NewDirectMessage = (true, false),
     DirectMessageMention = (true, false),
     CommunityContentRemoved = (true, false),
+    // #1080 (MO-14): an admin restored my removed Community post or room message (never quoting it)
+    CommunityContentRestored = (true, false),
     CommunityRulesUpdated = (true, false),
     // #1096 (CO-2, CG-1): someone replied to or quoted my Community post (one switch); someone reposted it (off)
     CommunityReply = (true, false),
@@ -171,7 +173,10 @@ impl Type {
             | Self::CommunityReply
             | Self::CommunityRepost => Group::People, // UXW-90: Community kinds sit under People
             // NS-1: what moderators did to my content is Moderation's.
-            Self::ReportReceived | Self::ReportHandled | Self::CommunityContentRemoved => Group::Moderation,
+            Self::ReportReceived
+            | Self::ReportHandled
+            | Self::CommunityContentRemoved
+            | Self::CommunityContentRestored => Group::Moderation,
             Self::SupportTicketReceived
             | Self::SupportTicketReplied
             | Self::SupportTicketUpdated
@@ -338,6 +343,7 @@ impl Type {
                 | Self::SupportTicketUpdated
                 | Self::SupportTicketClosed
                 | Self::CommunityContentRemoved
+                | Self::CommunityContentRestored
                 | Self::ProfilePictureRemoved
                 | Self::SignInMethodChanged
                 | Self::SignInPaused
@@ -442,9 +448,9 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (29, 9)); // #1096 replies, #1165 sign-in paused, #1399 access removed, R9A-10/11
-        // admin changes and #1070 role changes push; #1142 club removal, #1363 42 app, #1070 a disabled account, #1338 two
-        // address notices, #1486 an invite link turned off: never pushed
+        assert_eq!((on, never.len()), (30, 9)); // #1096 replies, #1080 restores, #1165 sign-in paused, #1399 access
+        // removed, R9A-10/11 admin changes and #1070 role changes push; #1142 club removal, #1363 42 app, #1070 a disabled
+        // account, #1338 two address notices, #1486 an invite link turned off: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

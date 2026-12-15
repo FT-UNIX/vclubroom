@@ -33,6 +33,19 @@ describe("Recovery through support (E37-S06)", () => {
     expect((await screen.findByRole("status")).textContent).toBe("Request sent. We'll email you at ana@example.test.");   // #1546: no number
   });
 
+  it("says an email we can't answer at its field, with focus there (SU-1, #1717)", async () => {
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(400, { status: 400, code: "EMAIL_MISSING" }));
+    wrap(<CantLogInPage />);
+    const email = screen.getByLabelText("Email we can reach you at");
+    fireEvent.change(email, { target: { value: "ana@student" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter an email we can answer, like ana@example.com.");
+    expect(email.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(email));
+    fireEvent.change(email, { target: { value: "ana@example.test" } });
+    expect(screen.queryByRole("alert")).toBeNull();                       // typing clears it
+  });
+
   it("comes from the second-factor page's lost-phone link with that reason chosen (SR-1b)", () => {
     render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/cant-log-in?what=LOST_2FA"><CantLogInPage /></TestRouter></QueryClientProvider>);
     expect((screen.getByRole("radio", { name: "I lost my phone and my recovery codes" }) as HTMLInputElement).getAttribute("aria-checked")

@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -75,6 +77,8 @@ class ForgejoTicketTracker implements TicketTracker {
     static final Duration STAFF_FOR = Duration.ofMinutes(10);
 
     private final RestClient http;
+    private final java.time.Clock clock;
+    private static final Logger log = LoggerFactory.getLogger(ForgejoTicketTracker.class);
     private final String repo;                                        // "/repos/vclubroom/support"
     private final String development;                                 // "vclubroom/vclubroom"
     private final Map<String, Long> labelIds = new ConcurrentHashMap<>();
@@ -83,13 +87,12 @@ class ForgejoTicketTracker implements TicketTracker {
     private final String organisation;
     private final String staffTeam;
     private volatile Long staffTeamId;
-    private final java.time.Clock clock;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    ForgejoTicketTracker(ForgejoProperties properties) {
+    ForgejoTicketTracker(ForgejoProperties properties) {                // tests: the system clock
         this(properties, java.time.Clock.systemUTC());
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
     ForgejoTicketTracker(ForgejoProperties properties, java.time.Clock clock) {
         this.clock = clock;
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
@@ -106,10 +109,33 @@ class ForgejoTicketTracker implements TicketTracker {
         this.staffTeam = properties.staffTeam();
     }
 
+    /** #1486 (SI-3): the repository's visibility, as Forgejo answers GET /repos/{repo}. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Visibility(@JsonProperty("private") boolean isPrivate) { }
+
+    private volatile Instant privateUntil = Instant.MIN;
+
+    /**
+     * #1486 (SI-3): issues carry names, logins, browsers, pages and contact emails, so they go to a private repository
+     * only. Asked at most hourly; a public one stops the run (a TrackerException, retried later) and is logged as an error.
+     */
+    private void requirePrivate() {
+        if (clock.instant().isBefore(privateUntil)) {
+            return;
+        }
+        Visibility visibility = http.get().uri(repo).retrieve().body(Visibility.class);
+        if (visibility == null || !visibility.isPrivate()) {
+            log.error("The support repository {} is public: no ticket goes to it until it is private (#1486)", repo);
+            throw new TrackerException("The support repository " + repo + " is public, so no ticket goes to it.", null);
+        }
+        privateUntil = clock.instant().plus(Duration.ofHours(1));
+    }
+
     @Override
     public int createIssue(NewIssue issue) {
         String marker = "<!-- vclubroom-ticket:" + issue.ticketId() + " -->";
         return call(() -> {
+            requirePrivate();
             if (issue.retry()) {
                 // The newest issues the bot created: a retry comes within the hour after its failed attempt.
                 for (Issue existing : http.get().uri(repo + "/issues?state=all&type=issues&created_by={bot}&limit=" + PAGE, bot())
@@ -130,6 +156,7 @@ class ForgejoTicketTracker implements TicketTracker {
     public long addReporterReply(int issue, ReporterReply reply) {
         String marker = "<!-- vclubroom-message:" + reply.messageId() + " -->";
         return call(() -> {
+            requirePrivate();
             Long id = null;
             if (reply.retry()) {
                 id = pages(repo + "/issues/" + issue + "/comments?", COMMENTS).stream()

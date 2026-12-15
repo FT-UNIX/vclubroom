@@ -69,6 +69,7 @@ function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose:
   const saving = save.isPending;
   const [text, setText] = useState(status.text ?? "");
   const [emoji, setEmoji] = useState(status.emoji ?? "");
+  const [empty, setEmpty] = useState(false);
   const [clear, setClear] = useState<(typeof CLEAR_AFTER)[number]["id"]>("today");
   const [firstClear] = useState(clear);                 // what clear-after showed when it opened, like the text and emoji
   const changed = text.trim() !== (status.text ?? "").trim() || emoji !== (status.emoji ?? "") || clear !== firstClear;
@@ -84,7 +85,10 @@ function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose:
                     className={`rounded-md px-2 py-1 text-lg hover:bg-muted ${emoji === e ? "bg-muted ring-2 ring-primary" : ""}`}>{e}</button>
           ))}
         </div>
-        <Input aria-label="Status text" placeholder="Studying for exams" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
+        <Input id="status-text" aria-label="Status text" placeholder="Studying for exams" maxLength={80} value={text}
+               aria-invalid={empty || undefined} aria-describedby={empty ? "status-text-error" : undefined}
+               onChange={(e) => { setText(e.target.value); setEmpty(false); }} />
+        {empty && <p id="status-text-error" className="text-xs font-medium text-destructive-ink">Write a status or pick an emoji.</p>}
         <div className="flex items-center justify-between gap-2 text-sm">
           <span aria-hidden="true">Clear after</span>
           <ChoiceSelect aria-label="Clear after" value={clear} onValueChange={(next) => next && setClear(next)}
@@ -94,8 +98,11 @@ function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose:
       <DialogFooter>
         {/* FC2-5: aria-disabled while saving, so focus stays; an empty status still can't be saved */}
         <Button variant="ghost" aria-disabled={saving || undefined} onClick={() => { if (!saving) onSave({}); }}>Clear status</Button>
-        <Button disabled={!text.trim() && !emoji} aria-disabled={saving || undefined} onClick={() => {
-          if (!saving) onSave({ text: text.trim() || undefined, emoji: emoji || undefined, expiresAt: expiry(clear) });
+        {/* #1702 (PT-30): pressable; an empty status is said under the text field */}
+        <Button aria-disabled={saving || undefined} onClick={() => {
+          if (saving) return;
+          if (!text.trim() && !emoji) { setEmpty(true); document.getElementById("status-text")?.focus(); return; }
+          onSave({ text: text.trim() || undefined, emoji: emoji || undefined, expiresAt: expiry(clear) });
         }}>Save</Button>
       </DialogFooter>
     </>

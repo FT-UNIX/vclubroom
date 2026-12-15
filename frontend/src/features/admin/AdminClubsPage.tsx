@@ -152,7 +152,7 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
                    onConfirm={(reason) => {
                      const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
                      return archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                       .then(() => { toast.success(`${name} was archived.`); });
+                       .then(() => { toast.success(`${isolate(name)} was archived.`); });
                    }} />
   );
 }
@@ -207,7 +207,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
         {club?.id && <UserPicker id="new-owner" label="Search the club's members" clubId={club.id} includeOwners value={person}
                                      onChange={(user) => { setPerson(user); setNobody(false); }} error={nobody && !person ? "Choose someone first." : null} />}
         {person && (
-          <p className="text-sm">They get every power in the club. {(person.displayName ?? person.login ?? "They").split(" ")[0]} and <bdi>{club?.name}</bdi>'s owners are told.</p>
+          <p className="text-sm">They get every power in the club. {isolate((person.displayName ?? person.login ?? "They").split(" ")[0])} and <bdi>{club?.name}</bdi>'s owners are told.</p>
         )}
         <Field>
           <FieldLabel htmlFor="owner-reason">{AUDIT_REASON.label} (required)</FieldLabel>

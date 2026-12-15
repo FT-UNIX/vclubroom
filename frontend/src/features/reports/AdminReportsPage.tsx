@@ -1,4 +1,5 @@
 import { ExternalLinkIcon } from "lucide-react";
+import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
@@ -59,12 +60,19 @@ function ClubContentQueue() {
   const decide = useDecideReport();
   const rows = data?.items ?? [];
 
+  // RM-1 (#1702, PT-30): the row being decided, and which way: that button is busy, the others wait (aria-disabled)
+  const [settling, setSettling] = useState<{ key: string; handled: boolean } | null>(null);
+
   async function settle(reportIds: string[], handled: boolean) {
+    if (settling) return;
+    setSettling({ key: reportIds.join(","), handled });
     try {
       for (const reportId of reportIds) await decide.mutateAsync({ reportId, handled });
       toast.success(handled ? "Marked handled. Everyone who reported it is told." : "Dismissed. Everyone who reported it is told no rule was broken.");   // F426: see ReportQueue
     } catch (error) {
       toastError(error, "save your decision");   // #1348
+    } finally {
+      setSettling(null);
     }
   }
 
@@ -95,8 +103,12 @@ function ClubContentQueue() {
                       Open <ExternalLinkIcon aria-hidden="true" className="size-4" />
                     </Link>
                   )}
-                  <Button variant="outline" size="sm" disabled={decide.isPending} onClick={() => settle(ids, false)}>Dismiss</Button>
-                  <Button size="sm" disabled={decide.isPending} onClick={() => settle(ids, true)}>Mark handled</Button>
+                  <Button variant="outline" size="sm" busy={settling?.key === ids.join(",") && !settling.handled}
+                          aria-disabled={(!!settling && !(settling.key === ids.join(",") && !settling.handled)) || undefined}
+                          onClick={() => void settle(ids, false)}>Dismiss</Button>
+                  <Button size="sm" busy={settling?.key === ids.join(",") && settling.handled}
+                          aria-disabled={(!!settling && !(settling.key === ids.join(",") && settling.handled)) || undefined}
+                          onClick={() => void settle(ids, true)}>Mark handled</Button>
                 </div>
               </li>
             );

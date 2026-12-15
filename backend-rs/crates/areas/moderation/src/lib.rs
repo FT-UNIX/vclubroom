@@ -1,10 +1,11 @@
 //! Moderation (ARCHITECTURE.md §1). Moved from Java in E61-S06: the community rules (Java's `CommunityRules`) and the
-//! community's moderators (`ModerationService`'s appointments). Reports, and moderators removing community posts and
-//! room messages, move with the areas they reach (posts, messages, profile): until then Java keeps them, and asks
-//! the same table who moderates.
+//! community's moderators (`ModerationService`'s appointments); in #598 F3, reports ([`reports`]). Moderators removing
+//! community posts and room messages move with the Community: until then Java keeps them, and asks the same table who
+//! moderates.
 
 pub mod moderators;
 pub mod removals;
+pub mod reports;
 pub mod rules;
 
 use axum::Json;
@@ -35,6 +36,15 @@ pub enum Refusal {
     AdminsContent,
     /// A removal's reason or note too long.
     Why(notify::removal::TooLong),
+    /// #1080: a restore of something that isn't removed (or that its author deleted).
+    NotRemoved,
+    /// #1080 (MO-14): a moderator restoring past their Undo.
+    NotAnAdmin,
+    /// #1080: an admin's restore without a reason, or with one too long.
+    ReasonRequired,
+    ReasonTooLong,
+    /// #1080 (MO-14): removed more than 90 days ago, so its words are gone.
+    RestoreExpired,
 }
 
 impl Refusal {
@@ -55,6 +65,13 @@ impl Refusal {
             Self::UserNotFound => (404, "USER_NOT_FOUND", "Nobody has that login."),
             Self::NotAModerator => (403, "NOT_A_COMMUNITY_MODERATOR", "Only community moderators can remove this."),
             Self::PostNotFound => (404, "COMMUNITY_POST_NOT_FOUND", "This post isn't available."),
+            Self::NotRemoved => (409, "NOT_REMOVED", "Someone already restored this post."),
+            Self::NotAnAdmin => (403, "NOT_AN_ADMIN", "Only Clubroom admins can restore a post."),
+            Self::ReasonRequired => (400, "REASON_REQUIRED", "Add a reason. It goes in the audit log."),
+            Self::ReasonTooLong => (400, "REASON_TOO_LONG", "Use 500 characters or fewer for the reason."),
+            Self::RestoreExpired => {
+                (409, "RESTORE_EXPIRED", "It's been more than 90 days, so this post can't be restored.")
+            }
             Self::AdminsContent => (
                 403,
                 "CANNOT_REMOVE_ADMIN_CONTENT",
@@ -112,10 +129,12 @@ pub fn routes() -> ApiRoutes<AppState> {
         .get("/api/admin/community-rules/versions/{version}", Access::Admin, rule_version)
         .get("/api/community/moderation", Access::SessionOnly, my_moderation)
         .post("/api/community/posts/{postId}/remove", Access::SessionOnly, remove_post)
+        .post("/api/community/posts/{postId}/restore", Access::SessionOnly, restore_post)
         .get("/api/admin/community/moderators", Access::Admin, list_moderators)
         .put("/api/admin/community/moderators/{login}", Access::Admin, appoint)
         // Java names this segment {userId} for DELETE; axum takes one name per segment.
         .delete("/api/admin/community/moderators/{login}", Access::Admin, dismiss)
+        .merge(reports::http::routes())
 }
 
 type Answer<T> = Result<Json<T>, ApiProblem>;
@@ -193,6 +212,32 @@ fn why(body: &[u8]) -> Result<notify::removal::Why, ApiProblem> {
         ApiProblem::from(Problem::new(400, "MALFORMED_REQUEST", "The request body isn't what this takes."))
     })?;
     Ok(why.unwrap_or_default().checked().map_err(Error::from)?)
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+struct RestoreRequest {
+    reason: Option<String>,
+}
+
+/// #1080 (MO-14): the remover's Undo (within 10 s), or an admin's restore with a reason.
+async fn restore_post(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+    body: axum::body::Bytes,
+) -> Result<StatusCode, ApiProblem> {
+    let request: RestoreRequest = if body.iter().all(u8::is_ascii_whitespace) {
+        RestoreRequest::default()
+    } else {
+        serde_json::from_slice(&body).map_err(|e| {
+            tracing::debug!(error = %e, "a restore body that doesn't parse");
+            ApiProblem::from(Problem::new(400, "MALFORMED_REQUEST", "The request body isn't what this takes."))
+        })?
+    };
+    let mut tx = state.pool.begin().await?;
+    removals::restore_post(&mut tx, actor, id, request.reason.as_deref(), OffsetDateTime::now_utc()).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn remove_post(
