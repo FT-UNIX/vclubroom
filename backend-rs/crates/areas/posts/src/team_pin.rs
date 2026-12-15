@@ -34,7 +34,7 @@ impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         match self {
-            Self::NotFound => Problem::new(404, "COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more."),
+            Self::NotFound => Problem::new(404, "COMMUNITY_POST_NOT_FOUND", "This post isn't available."),
             Self::PostsOnly => Problem::new(
                 400,
                 "COMMUNITY_TEAM_PIN_POSTS_ONLY",

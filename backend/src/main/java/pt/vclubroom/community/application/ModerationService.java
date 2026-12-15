@@ -101,7 +101,7 @@ public class ModerationService implements CommunityContent {
         var row = jdbc.queryForList("""
                 select p.author_id, p.body, p.root_id, p.hidden_at, t.name as topic from community.posts p
                 join community.topics t on t.id = p.topic_id where p.id = :id""", new MapSqlParameterSource("id", postId))
-            .stream().findFirst().orElseThrow(() -> new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more."));
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post isn't available."));
         if (row.get("hidden_at") != null) {
             return;
         }
