@@ -12,3 +12,15 @@ try {
 } catch {
   // no storage (private mode, blocked): the stylesheet's default and the device's setting apply
 }
+
+// NP-1 (#1727): large text and a short screen, before the first paint, with the trackers' own rules (textSize.ts:
+// LARGE_TEXT_PX; visualViewport.ts: SHORT_PX and SHORT_QUERY), so a page at 150% text and more never paints the wide
+// layout and then jumps once React starts. The trackers keep them current from then on.
+try {
+  var root = document.documentElement;
+  if ((parseFloat(getComputedStyle(root).fontSize) || 16) >= 24) root.setAttribute("data-large-text", "");
+  var height = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  if (height < 520 || matchMedia("(max-height: 32.5rem)").matches) root.setAttribute("data-short", "");
+} catch {
+  // nothing measurable yet: the trackers set them once React starts
+}

@@ -14,6 +14,7 @@ fn the_changelog_is_public_and_built_from_the_release_notes() {
         let change = |scope: Option<&str>, description: &str, breaking: bool| json!({ "scope": scope, "description": description, "breaking": breaking });
         let expected = json!({
             "current": "v9.9.1",
+            "sessionsEndAt": null, // #1610: when this release ends sessions started before it; none set here
             "releases": [
                 { "version": null, "date": null, "sections": [
                     { "title": "Features", "changes": [change(Some("E9-S9"), "an unreleased feature", false)] },

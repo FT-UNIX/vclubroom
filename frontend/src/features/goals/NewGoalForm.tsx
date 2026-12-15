@@ -90,7 +90,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
         <FieldError errors={[errors.title ? { message: errors.title } : undefined]} />
       </Field>
       <Field data-invalid={!!errors.description}>
-        <FieldLabel htmlFor={`${id}-description`}>Description</FieldLabel>
+        <FieldLabel htmlFor={`${id}-description`}>Description (optional)</FieldLabel>
         {/* FM-1: the counter says how much is left; over the limit is said under it on Start goal */}
         <Textarea id={`${id}-description`} placeholder="What is it, and why? (optional)" rows={2}
                   value={description} aria-invalid={!!errors.description || undefined}

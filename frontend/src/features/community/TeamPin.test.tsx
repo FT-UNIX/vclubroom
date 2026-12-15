@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -90,5 +90,15 @@ describe("the pinned post's line (TP-1's seam)", () => {
     admin = false;
     wrap(<TeamPinLabel post={{ ...post, teamPinnedUntil: "2027-01-19T10:00:00Z" } as CommunityPost} />);
     expect(screen.getByText("From the Clubroom team")).toBeTruthy();
+  });
+
+  it("drops the label and its until when the pin ends, without waiting for the feed (#1669)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const until = new Date(Date.now() + 60_000).toISOString();
+    wrap(<TeamPinLabel post={{ ...post, teamPinnedUntil: until } as CommunityPost} />);
+    expect(screen.getByText(/From the Clubroom team/)).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(61_000); });
+    expect(screen.queryByText(/From the Clubroom team/)).toBeNull();
+    vi.useRealTimers();
   });
 });

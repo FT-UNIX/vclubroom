@@ -172,7 +172,7 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
         {/* EV-1, GC-1 (#1197): said beside the change, before saving; one sentence until single-event Add to calendar */}
         {timeChanged && !placeChanged && <FieldDescription>{CALENDAR_CAVEAT}</FieldDescription>}
         <Field data-invalid={!!errors.location}>
-          <FieldLabel htmlFor="event-location">Where</FieldLabel>
+          <FieldLabel htmlFor="event-location">Where (optional)</FieldLabel>
           <Input id="event-location" placeholder="Cluster 2, the cafeteria…" {...form.register("location")} />
           <FieldError errors={[errors.location]} />
           {/* ED-1, F370-5: said beside the change, before saving, not in a long toast after it */}
@@ -180,19 +180,19 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
           {placeChanged && <FieldDescription>{CALENDAR_CAVEAT}</FieldDescription>}
         </Field>
         <Field data-invalid={!!errors.onlineUrl}>
-          <FieldLabel htmlFor="event-url">Online link</FieldLabel>
+          <FieldLabel htmlFor="event-url">Online link (optional)</FieldLabel>
           <Input id="event-url" type="url" placeholder="https://…" {...form.register("onlineUrl")} />
           <FieldError errors={[errors.onlineUrl]} />
         </Field>
         <Field data-invalid={!!errors.description}>
-          <FieldLabel htmlFor="event-description">Description</FieldLabel>
+          <FieldLabel htmlFor="event-description">Description (optional)</FieldLabel>
           <Textarea id="event-description" rows={3} {...form.register("description")} />
           <FieldDescription>Markdown works.</FieldDescription>
           <FieldError errors={[errors.description]} />
         </Field>
         {!event && (
           <Field>
-            <FieldLabel>Cover image</FieldLabel>
+            <FieldLabel>Cover image (optional)</FieldLabel>
             <MediaPicker purpose="EVENT_COVER" onChange={(ids, uploading) => setCover({ ids, uploading })} />
           </Field>
         )}

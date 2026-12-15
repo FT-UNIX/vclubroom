@@ -6,7 +6,9 @@ export const SITE_NAME = "Clubroom";
  * A page's title and description for the tab, search results and share previews (E43-S04, release-1-5-gaps.md NX-4):
  * "Chess Club · Clubroom". Next replaces a parent's openGraph and twitter objects rather than merging them, so each
  * page gets whole ones. Their image is the site's share card (public/share-card.png, #1128), which a page with its own replaces
- * ({ ownImage: true }: a club profile's opengraph-image file next to it).
+ * ({ ownImage: true }: a club profile's opengraph-image file next to it). NX-W2 (#717): the page's own address as its
+ * canonical one ("./", which Next resolves against the path, without the query), so ?ref and utm links aren't indexed
+ * as copies.
  */
 export function pageMetadata(title: string | null, description: string, { ownImage = false } = {}): Metadata {
   const full = title ? `${title} · ${SITE_NAME}` : SITE_NAME;
@@ -15,6 +17,7 @@ export function pageMetadata(title: string | null, description: string, { ownIma
   return {
     title: full,
     description,
+    alternates: { canonical: "./" },
     openGraph: { title: full, description, siteName: SITE_NAME, type: "website", locale: "en", ...images },
     twitter: { card: "summary_large_image", title: full, description, ...images },
   };

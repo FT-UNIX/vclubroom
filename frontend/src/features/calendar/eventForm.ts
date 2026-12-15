@@ -7,10 +7,10 @@ const URL = /^https?:\/\/.+/;
 /** Same limits as the backend's ScheduleEventRequest; times are datetime-local values in Lisbon time. */
 export const eventFormSchema = z.object({
   spaceId: z.string().check(z.minLength(1, "Choose a space.")),
-  title: z.string().check(z.trim(), z.minLength(1, "Give the event a title."), z.maxLength(140, "Use at most 140 characters.")),
-  description: z.string().check(z.trim(), z.maxLength(5000, "Use at most 5000 characters.")),
-  location: z.string().check(z.trim(), z.maxLength(200, "Use at most 200 characters.")),
-  onlineUrl: z.string().check(z.trim(), z.maxLength(500, "Use at most 500 characters."),
+  title: z.string().check(z.trim(), z.minLength(1, "Give the event a title."), z.maxLength(140, "Use 140 characters or fewer.")),
+  description: z.string().check(z.trim(), z.maxLength(5000, "Use 5,000 characters or fewer.")),
+  location: z.string().check(z.trim(), z.maxLength(200, "Use 200 characters or fewer.")),
+  onlineUrl: z.string().check(z.trim(), z.maxLength(500, "Use 500 characters or fewer."),
     z.refine((value) => value === "" || URL.test(value), "Use a link that starts with http:// or https://.")),
   startsAt: z.string().check(z.minLength(1, "Choose when it starts.")),
   endsAt: z.string().check(z.minLength(1, "Choose when it ends.")),

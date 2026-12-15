@@ -131,4 +131,19 @@ describe("AuditLogPage's Clubroom setup (#1603)", () => {
     expect(within(log).queryByText("An admin")).toBeNull();
     expect((vi.mocked(api.GET).mock.calls as unknown as [string][]).some(([path]) => path === "/api/users/{userId}")).toBe(false);
   });
+
+  it("shows labelled details only, and a gone admin as Deleted account (AL-2, #1679)", async () => {
+    const rows = [{ id: "e4", at: "2026-12-03T08:00:00Z", actorId: "gone", action: "ADMIN_REMOVED", targetType: "USER", targetId: "u1",
+      targetLabel: "Ana", details: { reason: "Left the team", withDisable: "false", userId: "u1" } }];
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/users/{userId}"
+      ? Promise.reject(new Error("404"))
+      : Promise.resolve({ data: path === "/api/admin/audit/actions" ? ["ADMIN_REMOVED", "USER_TWO_FACTOR_RESET"]
+        : path === "/api/admin/audit/actors" ? ["gone"] : { items: rows, nextBefore: null } })) as never);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><AuditLogPage /></TestRouter></QueryClientProvider>);
+    const log = await screen.findByRole("list", { name: "Audit log" });
+    expect(within(log).getByText("Left the team")).toBeTruthy();
+    expect(within(log).getByText("Reason:")).toBeTruthy();
+    expect(within(log).queryByText(/withDisable|userId/)).toBeNull();
+    expect(await within(log).findByText("Deleted account")).toBeTruthy();
+  });
 });

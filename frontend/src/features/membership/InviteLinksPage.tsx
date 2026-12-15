@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { CopyIcon, LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
@@ -51,6 +52,12 @@ export function InviteLinksPage() {
   const limitInvalid = maxUses !== undefined && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 1000);
 
   const [tried, setTried] = useState(false);                     // SR-2 (PT-30): the limit's problem shows once pressed
+  // #1704: the server's limits are said at their fields too (the works-for choice can't be wrong from here)
+  const failures = useFieldFailures({
+    words: { maxUses: { tooLong: "Use a whole number from 1 to 1,000, or leave it empty.", invalid: "Use a whole number from 1 to 1,000, or leave it empty." } },
+    ids: { maxUses: "invite-limit" },
+  });
+  const limitError = tried && limitInvalid ? "Use a whole number from 1 to 1,000, or leave it empty." : failures.errors.maxUses;
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -62,7 +69,7 @@ export function InviteLinksPage() {
     }
     create.mutate({ expiresInHours: hours, maxUses }, {
       onSuccess: (created) => { setMade(window.location.origin + (created.path ?? "")); setLimit(""); },
-      onError: (error) => toastError(error, "make the link"),
+      onError: (error) => { if (!failures.show(error)) toastError(error, "make the link"); },
     });
   }
 
@@ -80,10 +87,10 @@ export function InviteLinksPage() {
         </Field>
         <Field className="w-36">
           <FieldLabel htmlFor="invite-limit">Use limit (optional)</FieldLabel>
-          <Input id="invite-limit" inputMode="numeric" placeholder="No limit" value={limit} aria-invalid={(tried && limitInvalid) || undefined}
-                 aria-describedby={tried && limitInvalid ? "invite-limit-error" : undefined}
-                 onChange={(event) => setLimit(event.target.value)} />
-          {tried && limitInvalid && <p id="invite-limit-error" className="text-xs font-medium text-destructive-ink">Use a whole number from 1 to 1,000, or leave it empty.</p>}
+          <Input id="invite-limit" inputMode="numeric" placeholder="No limit" value={limit} aria-invalid={!!limitError || undefined}
+                 aria-describedby={limitError ? "invite-limit-error" : undefined}
+                 onChange={(event) => { setLimit(event.target.value); failures.clear("maxUses"); }} />
+          {limitError && <p id="invite-limit-error" className="text-xs font-medium text-destructive-ink">{limitError}</p>}
         </Field>
         <Button type="submit" aria-disabled={create.isPending || undefined}><LinkIcon aria-hidden="true" /> Make a link</Button>
       </form>

@@ -31,10 +31,12 @@ const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE
   COMMUNITY_POST: "Community post", ROOM_MESSAGE: "Community chat message", EMOJI: "Custom emoji", PROFILE_PICTURE: "Profile picture" };
 
 /** Open reports, newest first: what, by whom it was written, why, and Dismiss / Handled (E25-S02). */
-export function ReportQueue({ query, readOnly = false }: {
+export function ReportQueue({ query, readOnly = false, deepLink = true }: {
   query: LoadedQuery & { data: Report[] | undefined; isPending: boolean };
   /** An archived club's queue (CM2-4): read only, nothing to decide. */
   readOnly?: boolean;
+  /** #1673: false where the page answers ?report= across several queues (AdminReportsPage) */
+  deepLink?: boolean;
 }) {
   const reports = query.data;
   const decide = useDecideReport();
@@ -45,7 +47,7 @@ export function ReportQueue({ query, readOnly = false }: {
   const [removingContent, setRemovingContent] = useState<Report | null>(null);
   // NM-3 (#1673): a notice opens the queue at its report (?report={id}): brought into view, marked and focused once
   const [params] = useSearchParams();
-  const wanted = params.get("report");
+  const wanted = deepLink ? params.get("report") : null;
   const [found, setFound] = useState<string | null>(null);
   if (wanted && found !== wanted && reports?.some((r) => r.id === wanted)) setFound(wanted);
   useEffect(() => {
@@ -73,7 +75,7 @@ export function ReportQueue({ query, readOnly = false }: {
       {missing}
       <ul aria-label="Reports" className="space-y-3">
         {reports.map((r) => (
-          <li key={r.id} id={`report-${r.id}`} className="space-y-2 rounded-xl border p-4 text-sm">
+          <li key={r.id} id={`report-${r.id}`} data-report-ids={r.id} className="space-y-2 rounded-xl border p-4 text-sm">
             <p className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">{WHAT[r.targetType ?? ""] ?? r.targetType}</Badge>
               <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>

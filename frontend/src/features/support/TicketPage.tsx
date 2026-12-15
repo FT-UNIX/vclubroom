@@ -45,23 +45,27 @@ function ReplyForm({ label, send, pending, focus, onSent }: {
   const [long, setLong] = useState(false);                 // FM-1: tried to send over the limit
   const field = useRef<HTMLTextAreaElement>(null);
   const over = long && textLength(body) > 5000;
+  const [emptyTried, setEmptyTried] = useState(false);     // IV6-1 (#1384): sent empty, said at the field
+  const empty = emptyTried && !body.trim();
+  const fieldError = empty ? "Write your reply first." : over ? overLimitError(textLength(body), 5000) : null;
   // Waiting for you or Reopen: straight to the box, on a laptop only (a phone's keyboard would cover the answer)
   useEffect(() => { if (focus && window.matchMedia?.("(pointer: fine)").matches) field.current?.focus(); }, [focus]);
   return (
     <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
       if (pending) return;                                   // F399-9: aria-disabled while it sends
+      if (!body.trim()) { setEmptyTried(true); field.current?.focus(); return; }
       if (textLength(body) > 5000) { setLong(true); field.current?.focus(); return; }   // FM-1
       send(body, () => { setBody(""); onSent?.(); });
     }}>
       <Field>
         <FieldLabel htmlFor="reply">{label}</FieldLabel>
-        <Textarea ref={field} id="reply" rows={4} value={body} onChange={(e) => setBody(e.target.value)}
-                  aria-invalid={over || undefined} aria-describedby={over ? "reply-count reply-error" : "reply-count"} />
+        <Textarea ref={field} id="reply" rows={4} value={body} onChange={(e) => { setBody(e.target.value); setEmptyTried(false); }}
+                  aria-invalid={!!fieldError || undefined} aria-describedby={fieldError ? "reply-count reply-error" : "reply-count"} />
         <CharacterCount id="reply-count" length={textLength(body)} limit={5000} />
-        {over && <span id="reply-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(body), 5000)}</span>}
+        {fieldError && <span id="reply-error" className="text-xs font-medium text-destructive-ink">{fieldError}</span>}
       </Field>
-      <Button type="submit" disabled={!body.trim()} aria-disabled={pending || undefined}>{pending ? "Sending…" : "Send reply"}</Button>
+      <Button type="submit" busy={pending}>{pending ? "Sending…" : "Send reply"}</Button>
     </form>
   );
 }
