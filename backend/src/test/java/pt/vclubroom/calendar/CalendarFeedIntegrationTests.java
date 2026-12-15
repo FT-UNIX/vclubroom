@@ -185,7 +185,7 @@ class CalendarFeedIntegrationTests {
             UUID.randomUUID(), other.id(), "hash-" + UUID.randomUUID());
         jdbc.execute(migration);
         mvc.perform(get(path(url))).andExpect(status().isNotFound());
-        // NT-1 (the design lead): the title, then the body; the bell and email (they subscribe again with the new link)
+        // NT-1 (the design lead): the title, then the body; bell only, never by email
         assertThat(jdbc.queryForMap("""
             select title, body, link, in_app, email_requested from notification.notifications
             where recipient_id = ? and type = 'CALENDAR_LINK_CHANGED'""", member.id()))
@@ -193,7 +193,7 @@ class CalendarFeedIntegrationTests {
             .containsEntry("body", "Calendars using the old link stopped updating. Subscribe again from Settings › Calendar.")
             .containsEntry("link", "/settings/calendar")
             .containsEntry("in_app", true)
-            .containsEntry("email_requested", true);
+            .containsEntry("email_requested", false);
         assertThat(jdbc.queryForObject("select count(*) from calendar.feed_tokens where user_id = ?", Integer.class, other.id()))
             .isEqualTo(1);
         jdbc.execute(migration);   // once per person, however often it runs
