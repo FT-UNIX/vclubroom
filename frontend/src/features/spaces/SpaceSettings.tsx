@@ -355,6 +355,13 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
     words: { name: { required: "Give the channel a name.", tooLong: "Use 60 characters or fewer." } },
     ids: { name: "channel-name" },
   });
+  const [noName, setNoName] = useState(false);                       // IV6-1 (#1384): Rename stays pressable
+  const nameError = noName ? "Give the channel a name." : failures.errors.name;
+  const rename = () => {
+    if (update.isPending) return;
+    if (!name.trim()) { setNoName(true); document.getElementById("channel-name")?.focus(); return; }
+    update.mutate({ channelId: channel.id ?? "", name: name.trim() }, { onSuccess: onClose, onError: (e) => { if (!failures.show(e)) toastError(e, "rename the channel"); } });
+  };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
@@ -364,15 +371,13 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="channel-name">Name</FieldLabel>
-          <Input id="channel-name" maxLength={60} value={name} onChange={(e) => { setName(e.target.value); failures.clear("name"); }} />
-          {failures.errors.name && <FieldError>{failures.errors.name}</FieldError>}
+          <Input id="channel-name" maxLength={60} value={name} onChange={(e) => { setName(e.target.value); setNoName(false); failures.clear("name"); }}
+                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); rename(); } }} />
+          {nameError && <FieldError>{nameError}</FieldError>}
         </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!name.trim() || update.isPending}
-                  onClick={() => update.mutate({ channelId: channel.id ?? "", name: name.trim() }, { onSuccess: onClose, onError: (e) => { if (!failures.show(e)) toastError(e, "rename the channel"); } })}>
-            Rename
-          </Button>
+          <Button busy={update.isPending} onClick={rename}>Rename</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
