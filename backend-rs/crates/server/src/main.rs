@@ -132,6 +132,7 @@ async fn run(roles: Roles) -> Result<(), String> {
             None
         },
         public_url: platform::state::public_url(var),
+        tickets_public_url: var("TICKETS_PUBLIC_URL").unwrap_or_default(),
     };
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
         .await
@@ -182,9 +183,10 @@ async fn run(roles: Roles) -> Result<(), String> {
         let tracker = support::tracker::Tracker::from_vars(var)?;
         let sync = support::sync::Sync::new(tracker, &platform::state::public_url(var));
         tasks.spawn(support::sync::sync_periodically(pool.clone(), sync, stopped(stopping.clone())));
+        tasks.spawn(admin::audit_log::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #598 F1
         tasks.spawn(social::activity::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #1634
         tracing::info!(
-            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the support sync"
+            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune, the support sync"
         );
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).

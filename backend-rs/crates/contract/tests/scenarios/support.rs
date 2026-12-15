@@ -82,7 +82,9 @@ fn people_send_read_and_answer_their_own_requests() {
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
 fn anyone_can_say_they_cant_log_in() {
     run(async {
-        let nobody = Client::anonymous();
+        // a visitor's browser, as the page: Java checks CSRF on public changes too
+        let nobody = Client::browser();
+        nobody.get("/api/auth/csrf").await;
         let email = format!("h{}-locked@example.test", *RUN);
         let sent = nobody
             .post(

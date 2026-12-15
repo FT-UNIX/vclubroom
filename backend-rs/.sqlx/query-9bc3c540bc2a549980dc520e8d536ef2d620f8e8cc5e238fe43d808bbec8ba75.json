@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM support.tickets WHERE type = 'CANT_LOG_IN' AND cant_log_in_reason = 'LOST_42'\n             AND status NOT IN ('RESOLVED', 'DECLINED', 'DUPLICATE')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9bc3c540bc2a549980dc520e8d536ef2d620f8e8cc5e238fe43d808bbec8ba75"
+}
