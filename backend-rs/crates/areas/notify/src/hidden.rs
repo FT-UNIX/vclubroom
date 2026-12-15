@@ -107,8 +107,11 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         Type::NewPost => {
             let place = match id("postId") {
                 Some(post) => match sqlx::query!(
-                    "SELECT c.name AS club, s.name AS space FROM forum.posts p
-                     JOIN club.clubs c ON c.id = p.club_id JOIN space.spaces s ON s.id = p.space_id WHERE p.id = $1",
+                    // #1422 (the design lead): the channel, the same place as NT-T3's stored title; its space if the
+                    // channel row is gone, never a silent push
+                    r#"SELECT c.name AS club, coalesce(ch.name, s.name) AS "space!" FROM forum.posts p
+                       JOIN club.clubs c ON c.id = p.club_id JOIN space.spaces s ON s.id = p.space_id
+                       LEFT JOIN space.channels ch ON ch.id = p.channel_id WHERE p.id = $1"#,
                     post
                 )
                 .fetch_optional(&mut *conn)
@@ -174,15 +177,19 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
                 _ => format!("An event{club} starts soon"),
             })
         }
+        // NT-T6 (the design lead): #1422's quiet pattern, the club only, sent on the day
         Type::GoalDueSoon => match id("goalId") {
-            Some(goal) => match sqlx::query_scalar!("SELECT title FROM goals.goals WHERE id = $1", goal)
-                .fetch_optional(&mut *conn)
-                .await?
+            Some(goal) => match sqlx::query_scalar!(
+                "SELECT c.name FROM goals.goals g JOIN club.clubs c ON c.id = g.club_id WHERE g.id = $1",
+                goal
+            )
+            .fetch_optional(&mut *conn)
+            .await?
             {
-                Some(g) => Said::Title(format!("Something in {g} is due tomorrow")),
+                Some(club) => Said::Title(format!("A goal item in {club} is due today")),
                 None => Said::Gone,
             },
-            None => Said::Title("Something is due tomorrow".to_owned()),
+            None => Said::Title("A goal item is due today".to_owned()),
         },
         Type::SupportTicketReplied => {
             let ticket = draft.data.get("ticket").and_then(Value::as_str);
@@ -190,6 +197,11 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
                 || "The Clubroom team answered your request".to_owned(),
                 |t| format!("The Clubroom team answered your request {t}"),
             ))
+        }
+        // HR-8 (#1422): the request's own title never reaches a lock screen
+        Type::SupportTicketReceived => {
+            let ticket = draft.data.get("ticket").and_then(Value::as_str);
+            Said::Title(ticket.map_or_else(|| "We got your request".to_owned(), |t| format!("We got your request {t}")))
         }
         // Names, places and Clubroom's own words only. Listed one by one, so a new type doesn't compile until someone
         // decides what its lock screen says.
@@ -206,7 +218,6 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::OwnershipInvitationReceived
         | Type::OwnershipChanged
         | Type::NewReply
-        | Type::SupportTicketReceived
         | Type::SupportTicketUpdated
         | Type::SupportTicketClosed
         | Type::AccessTokenExpiring
@@ -236,6 +247,8 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::GroupRemoved
         | Type::FortyTwoAppRejected // #1363: an admin notice, never pushed
         | Type::ClubMembershipRemoved // #1142: told in the bell and by email, never pushed
+        | Type::ClubRolesChanged // #1070: Clubroom's own words
+        | Type::AccountDisabled
         | Type::AdminRightsChanged => Said::Keep, // R9A-10/11: for admins; its title names no message
     })
 }
@@ -279,6 +292,11 @@ fn lisbon(at: OffsetDateTime, pattern: &str) -> String {
         .ok()
         .and_then(|t| jiff::tz::TimeZone::get("Europe/Lisbon").ok().map(|z| t.to_zoned(z)))
         .map_or_else(String::new, |z| z.strftime(pattern).to_string())
+}
+
+/// HR-8 (#1422): support notices push Clubroom's own words whatever "Show message text in push" says.
+pub(crate) const fn always_quiet(kind: Type) -> bool {
+    matches!(kind, Type::SupportTicketReceived | Type::SupportTicketReplied)
 }
 
 #[cfg(test)]

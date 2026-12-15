@@ -240,6 +240,21 @@ async fn tell(
     dedup_key: String,
     to: &[Uuid],
 ) -> Result<(), sqlx::Error> {
+    tell_at(conn, kind, title, body, club, &format!("/c/{}", club.slug), dedup_key, to).await
+}
+
+/// [`tell`] with its own link (#1070, UXM-138: a new owner's notices open the club's ownership page).
+#[allow(clippy::too_many_arguments)]
+async fn tell_at(
+    conn: &mut PgConnection,
+    kind: &str,
+    title: String,
+    body: Option<&str>,
+    club: &crate::Club,
+    link: &str,
+    dedup_key: String,
+    to: &[Uuid],
+) -> Result<(), sqlx::Error> {
     if to.is_empty() {
         return Ok(());
     }
@@ -248,7 +263,7 @@ async fn tell(
             "type": kind,
             "title": title,
             "body": body,
-            "link": format!("/c/{}", club.slug),
+            "link": link,
             "data": { "clubId": club.id },
             "dedupKey": dedup_key,
         },
@@ -312,13 +327,14 @@ async fn owner_added(
     let row = json!({ "clubId": club.id, "userId": user, "reason": reason, "by": by, "occurredAt": at });
     history(conn, OWNER_ADDED, &row).await?;
     let key = format!("OWNER_ADDED:{}:{user}:{at}", club.id);
+    let ownership = format!("/c/{}/settings/ownership", club.slug); // #1070 (UXM-138)
     let who = name_of(conn, user).await?.unwrap_or_else(|| "Someone".to_owned());
     let owners = owner_ids(conn, club.id).await?;
     let joined = format!("{who} is now an owner of {}", club.name);
     match cause {
         Cause::Invitation { by, transfer: false } => {
             let body = Some("You can run it together now.");
-            tell(conn, "OWNERSHIP_CHANGED", joined.clone(), body, club, key.clone(), &[*by]).await?;
+            tell_at(conn, "OWNERSHIP_CHANGED", joined.clone(), body, club, &ownership, key.clone(), &[*by]).await?;
         }
         Cause::Invitation { by, transfer: true } => {
             let mut names = Vec::new();
@@ -326,12 +342,12 @@ async fn owner_added(
                 names.push(name_of(conn, *owner).await?.unwrap_or_else(|| "Someone".to_owned()));
             }
             let title = format!("You handed {} over", club.name);
-            tell(conn, "OWNERSHIP_CHANGED", title, Some(&own_it_now(&names)), club, key.clone(), &[*by]).await?;
+            tell_at(conn, "OWNERSHIP_CHANGED", title, Some(&own_it_now(&names)), club, &ownership, key.clone(), &[*by]).await?;
         }
         Cause::Admin { reason, .. } => {
             let title = format!("You're now an owner of {}", club.name);
             let body = format!("A Clubroom admin made you an owner. Reason: \u{201c}{reason}\u{201d}.");
-            tell(conn, "OWNERSHIP_CHANGED", title, Some(&body), club, key.clone(), &[user]).await?;
+            tell_at(conn, "OWNERSHIP_CHANGED", title, Some(&body), club, &ownership, key.clone(), &[user]).await?;
         }
     }
     let inviter = match cause {
@@ -339,7 +355,7 @@ async fn owner_added(
         Cause::Admin { .. } => None,
     };
     let others: Vec<Uuid> = owners.into_iter().filter(|o| *o != user && Some(*o) != inviter).collect();
-    tell(conn, "OWNERSHIP_CHANGED", joined, None, club, key, &others).await
+    tell_at(conn, "OWNERSHIP_CHANGED", joined, None, club, &ownership, key, &others).await
 }
 
 async fn stepped_down(conn: &mut PgConnection, club: Uuid, user: Uuid, now: OffsetDateTime) -> Result<(), sqlx::Error> {

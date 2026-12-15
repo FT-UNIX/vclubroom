@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { clearPushTag } from "@/shared/lib/useClearPushTag";
 import { useJumpToParam } from "@/shared/lib/useJumpToParam";
 import { noticeLink } from "./noticeLink";
 import { useNavigate } from "@/shared/navigation";
@@ -32,6 +33,7 @@ export function NotificationsPage() {
   function open(notification: Notification) {
     // errors: opening still works; if marking fails it just stays unread
     if (!notification.read && notification.id) markRead.mutate(notification.id);
+    if (notification.id) clearPushTag(`n:${notification.id}`);   // PN-1: its own push, if it had no other tag
     void navigate(noticeLink(notification));                    // MS-14: never a dead tap
   }
 
@@ -72,7 +74,7 @@ export function NotificationsPage() {
       )}
       {hasNextPage && (
         <div className="mt-4 flex justify-center">
-          <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+          <Button variant="outline" aria-disabled={isFetchingNextPage || undefined} onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }}>
             {isFetchingNextPage ? "Loading…" : "Older notifications"}
           </Button>
         </div>

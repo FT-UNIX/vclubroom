@@ -476,6 +476,7 @@ mod tests {
     #[test]
     fn excerpts_stop_at_140() {
         assert_eq!(excerpt(&"a".repeat(140)), "a".repeat(140));
-        assert_eq!(excerpt(&"a".repeat(141)), format!("{}...", "a".repeat(137)));
+        assert_eq!(excerpt(&"a".repeat(141)), format!("{}…", "a".repeat(139)));
+        assert_eq!(excerpt(&"🤖".repeat(141)), format!("{}…", "🤖".repeat(139)), "never half an emoji");
     }
 }

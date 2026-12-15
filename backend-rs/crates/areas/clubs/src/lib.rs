@@ -3,11 +3,18 @@
 //! moves (its catalog, `ClubAuthorization`, `SpaceAccessPolicy`).
 
 pub mod admission;
+pub mod groups;
 pub mod http;
 pub mod ownership;
+pub mod ownership_http;
+pub mod roles;
 pub mod spaces;
 
-pub use http::routes;
+/// The clubs area's routes: roles and groups (#596 slice C), ownership (slice D).
+#[must_use]
+pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
+    http::routes().merge(ownership_http::routes())
+}
 
 use std::collections::{HashMap, HashSet};
 

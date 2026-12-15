@@ -20,6 +20,14 @@ export function markSessionEnded(why: "update" | null = null) {
 /** Why the session ended, for the Log in page's line: ?ended=update or ?ended=1. */
 export const sessionEndReason = () => reason;
 
+/**
+ * SWW-2 (#1611): the first /api/me of a fresh visit answered SESSION_ENDED_BY_UPDATE (a carried-over login the 1.5.0
+ * cut ended): Log in says why, even though this tab never knew the person.
+ */
+let freshEndedByUpdate = false;
+export function noteFreshEndedByUpdate() { freshEndedByUpdate = true; }
+export const endedByUpdateOnArrival = () => freshEndedByUpdate;
+
 export function clearSessionEnded() {
   if (!ended) return;
   ended = false;
