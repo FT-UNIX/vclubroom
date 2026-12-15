@@ -380,6 +380,7 @@ jobs:
         run: |
           git fetch --no-tags --quiet origin main
           python3 -I .github/scripts/check-expand-only.py --self-test
+          .github/scripts/check-migrations-test.sh FETCH_HEAD
           .github/scripts/check-migrations.sh FETCH_HEAD "$HEAD_SHA"
 
   secrets:

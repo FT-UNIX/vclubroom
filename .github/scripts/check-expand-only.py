@@ -17,7 +17,11 @@ inserts, and must not trip on a constraint, trigger or permission it didn't know
 - carry a `-- contract:` line (the marker for a step that removes what the old code still uses).
 
 A statement that is safe anyway says why on a comment line just before it, `-- java-rollback-safe: <why>`. The line
-covers that one statement only, and each one honoured is printed as a warning for the review.
+covers that one statement only, and each one honoured is printed as a warning for the review. A column type change
+that isn't a contraction (the same type and length, another collation, say) says so with `-- not-a-contraction: <why>`
+instead: check-migrations.sh's expand/contract rule (#1604) accepts that marker too, for type changes only, so one
+line serves both. Neither rule accepts the other's other escape: `java-rollback-safe` never stands in for a
+`-- contract: #N`, and a contract step never passes here.
 
 Not covered here: data changes. An UPDATE that rewrites a stored format, or a CHECK widened with a value the old Java's
 enums don't have, passes this script; the old Java survives those by its readers, which skip values they don't know
@@ -29,6 +33,8 @@ import re
 import sys
 
 HATCH = re.compile(r"^\s*--\s*java-rollback-safe:\s*(\S.*)$", re.I)
+SAME_TYPE = re.compile(r"^\s*--\s*not-a-contraction:\s*(\S.*)$", re.I)
+TYPE_CHANGE = "changes a column's type"
 CONTRACT = re.compile(r"^\s*--\s*contract:", re.I)
 OUT_OF_SIGHT = re.compile(r"\b(drop|alter|rename|truncate|execute)\b", re.I)
 PART = r'(?:"[^"]+"|\w+)'
@@ -184,8 +190,11 @@ def check(sql: str) -> tuple[list[str], list[str]]:
     for st in sts:
         found = problems(st, created, dropped)
         hatch = next((m.group(1).strip() for c in st.comments if (m := HATCH.match(c))), None)
+        same = next((m.group(1).strip() for c in st.comments if (m := SAME_TYPE.match(c))), None)
         if found and hatch:
             honoured.append(f"{hatch} (for: {st.sql[:60]})")
+        elif found and same and all(f.startswith(TYPE_CHANGE) for f in found):
+            honoured.append(f"not a contraction: {same} (for: {st.sql[:60]})")
         else:
             errors.extend(found)
     return errors, honoured
@@ -238,6 +247,11 @@ CASES = [
     ("CREATE TABLE x.u (n text); CREATE TRIGGER tr BEFORE INSERT ON x.u FOR EACH ROW EXECUTE FUNCTION x.f();", 0),
     ("ALTER TABLE x.t ENABLE ROW LEVEL SECURITY;", 1),
     ("REVOKE INSERT ON x.t FROM app;", 1),
+    # not-a-contraction: type changes only
+    ("-- not-a-contraction: same length, another collation\nALTER TABLE x.t ALTER COLUMN n TYPE text COLLATE \"C\";", 0),
+    ("-- not-a-contraction: it says so\nALTER TABLE x.t DROP COLUMN n;", 1),
+    ("-- not-a-contraction: it says so\nALTER TABLE x.t RENAME COLUMN a TO b;", 1),
+    ("-- not-a-contraction: covers the next one only\nALTER TABLE x.t ALTER COLUMN n TYPE text;\nALTER TABLE x.u ALTER COLUMN n TYPE text;", 1),
     # the hatch covers the next statement only
     ("-- java-rollback-safe: nothing in Java maps x.t (Rust-only)\nDROP TABLE x.t;", 0),
     ("-- java-rollback-safe: x.t is Rust's\nDROP TABLE x.t;\nDROP TABLE x.u;", 1),

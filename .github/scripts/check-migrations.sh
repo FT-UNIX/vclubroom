@@ -32,12 +32,21 @@ for f in $(comm -13 <(list "$main" | sort) <(list "$head" | sort)); do
     body=$(git show "$head:$f" | sed -e 's/--.*$//' | tr '\n' ' ')
     narrowing=$(printf '%s' "$body" \
         | grep -oiE '\bdrop[[:space:]]+[a-z_]+|\brename\b|\balter[[:space:]]+column[[:space:]]+[a-z0-9_"]+[[:space:]]+(set[[:space:]]+data[[:space:]]+)?type\b' \
-        | grep -viE '^drop[[:space:]]+(constraint|index|default|not)$' | head -1 || true)
-    # #598: a statement the review accepts as safe for an older release (`-- java-rollback-safe: <why>`, say a type that
-    # keeps its length and only changes its collation) isn't a contraction either; check-expand-only.py prints each one.
-    if [ -n "$narrowing" ] && ! git show "$head:$f" | grep -qiE '^[[:space:]]*--[[:space:]]*(contract:[[:space:]]*#?[0-9]+|java-rollback-safe:[[:space:]]*[^[:space:]])'; then
-        echo "::error file=$f::V$v has \"$narrowing\": an older release still running on this schema may need it. Expand first, contract in a later release, and mark it with a \`-- contract: #<issue>\` line (CONTRIBUTING)."
+        | grep -viE '^drop[[:space:]]+(constraint|index|default|not)$' || true)
+    retyped=$(printf '%s\n' "$narrowing" | grep -iE '[[:space:]]type$' | head -1 || true)
+    removed=$(printf '%s\n' "$narrowing" | grep -viE '[[:space:]]type$' | grep -v '^$' | head -1 || true)
+    marked() { git show "$head:$f" | grep -qiE "^[[:space:]]*--[[:space:]]*$1"; }
+    # A drop or a rename is a contraction: only `-- contract: #<issue>` lets it through. A type change may instead say
+    # it isn't one (`-- not-a-contraction: <why>`: the same type and length, another collation), which the review reads
+    # (#598). `-- java-rollback-safe:` is check-expand-only.py's alone and counts for nothing here.
+    if [ -n "$removed" ] && ! marked 'contract:[[:space:]]*#?[0-9]+'; then
+        echo "::error file=$f::V$v has \"$removed\": an older release still running on this schema may need it. Expand first, contract in a later release, and mark it with a \`-- contract: #<issue>\` line (CONTRIBUTING)."
         fail=1
+    elif [ -n "$retyped" ] && ! marked 'contract:[[:space:]]*#?[0-9]+' && ! marked 'not-a-contraction:[[:space:]]*[^[:space:]]'; then
+        echo "::error file=$f::V$v has \"$retyped\": an older release still running on this schema may need the old type. Mark it \`-- contract: #<issue>\` (and ship it a release later), or, when the type stays the same (another collation, say), \`-- not-a-contraction: <why>\`."
+        fail=1
+    elif [ -n "$retyped" ] && marked 'not-a-contraction:'; then
+        echo "::warning file=$f::V$v changes a type and says it isn't a contraction: $(git show "$head:$f" | grep -iE '^[[:space:]]*--[[:space:]]*not-a-contraction:' | head -1 | sed -E 's/^[[:space:]]*--[[:space:]]*//')"
     fi
 done
 # #598: expand-only while a rollback to a release with Java is possible (check-expand-only.py says what that rules out).
