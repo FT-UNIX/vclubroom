@@ -45,7 +45,7 @@ export function PostCard({ post, context, target }: { post: Post; context?: Reac
       <CardHeader className="flex flex-row items-center gap-3">
         <ClubAvatar name={author} url={post.author?.avatarUrl} />
         <div className="min-w-0 text-sm">
-          <p className="truncate font-medium"><PersonLink login={post.author?.login} name={author} /></p>
+          <p className="line-clamp-2 break-words font-medium"><PersonLink login={post.author?.login} name={author} /></p>
           {post.createdAt && (
             <time suppressHydrationWarning dateTime={post.createdAt} title={formatDateTime(post.createdAt)} className="text-muted-foreground">
               {formatRelative(post.createdAt)}{post.editedAt && " · edited"}

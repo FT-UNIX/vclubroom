@@ -10,7 +10,10 @@ export async function refusedAdmin(cookie: string, visitor: Record<string, strin
   try {
     const response = await fetch(`${ORIGIN}/api/me`, { headers: { accept: "application/json", cookie, ...visitor }, signal: AbortSignal.timeout(3000) });
     if (!response.ok) return false;
-    return (await response.json() as { admin?: boolean }).admin !== true;
+    const me = await response.json() as { admin?: boolean; twoFactorSetupRequired?: boolean; adminSetup?: string | null };
+    // NX-6 (#1716): a held-back admin isn't refused; the page shows their setup step (inlined: proxy.ts can't load session.ts)
+    const heldBack = !!me.twoFactorSetupRequired || me.adminSetup === "ACCOUNT" || me.adminSetup === "TWO_FACTOR";
+    return me.admin !== true && !heldBack;
   } catch {
     return false;
   }

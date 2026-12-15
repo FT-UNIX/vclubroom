@@ -9,7 +9,9 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true, features = ["json", "query", "tokio"] }
+base64.workspace = true
 domain = { workspace = true, features = ["serde"] }
+hmac.workspace = true   # platform::address (#1546)
 redis = { workspace = true, features = ["tokio-comp", "connection-manager", "script"] }
 # Object storage (E61-S07): plain HTTP to SeaweedFS on the compose network, requests signed by rusty-s3.
 # Plain HTTP to SeaweedFS, and the media role's guarded way out (platform::egress): rustls with ring, no provider of
@@ -24,6 +26,7 @@ jiff = { version = "1", default-features = false, features = ["std"] }
 url.workspace = true
 lettre.workspace = true   # platform::mail, the mail role's SMTP (E61-S08)
 serde.workspace = true
+sha2.workspace = true
 serde_json.workspace = true
 # No "migrate" feature on purpose: Flyway (backend/src/main/resources/db/migration) owns the schema while Java runs.
 # No TLS: PostgreSQL is only reachable on the compose network.
@@ -33,7 +36,7 @@ thiserror.workspace = true
 time = { workspace = true, features = ["formatting", "parsing"] }
 tokio = { workspace = true, features = ["sync", "time", "macros", "net"] }
 tracing.workspace = true
-uuid = { workspace = true, features = ["std", "v7", "serde"] }
+uuid = { workspace = true, features = ["std", "v4", "v7", "serde"] }
 
 [features]
 # Test support for every crate's tests (platform::testing): fresh databases migrated by Flyway's SQL files. Never in

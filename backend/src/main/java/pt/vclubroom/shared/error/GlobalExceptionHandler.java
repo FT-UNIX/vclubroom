@@ -44,7 +44,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(BusinessRuleException.class)
     ProblemDetail businessRule(BusinessRuleException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, ex.code(), ex.getMessage());
+        ProblemDetail pd = problem(HttpStatus.UNPROCESSABLE_ENTITY, ex.code(), ex.getMessage());
+        new java.util.TreeMap<>(ex.details()).forEach(pd::setProperty);
+        return pd;
     }
 
     @ExceptionHandler(InvalidRequestException.class)
