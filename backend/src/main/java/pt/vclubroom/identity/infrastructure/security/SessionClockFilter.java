@@ -32,6 +32,11 @@ public final class SessionClockFilter extends OncePerRequestFilter {
     static final String LAST_ACTIVE = SessionRevocationService.LAST_ACTIVE;
     static final String STARTED = "vclubroom.started";
     /**
+     * #618 code review: where #1188's absolute clock counts from, when that isn't the login's start: a login carried
+     * over from 1.4.3 (which had no absolute limit) counts its 14 days from its first 1.5 request.
+     */
+    static final String CLOCK_FROM = "vclubroom.clock-from";
+    /**
      * #1610, #597 UD-2: what the Rust backend needs to carry this login over at the switch, as a JSON String (Spring
      * Session stores it as a serialized java.lang.String, which Rust reads without Java's objects). Only on a fully
      * signed-in session, never one waiting for its second factor.
@@ -55,6 +60,11 @@ public final class SessionClockFilter extends OncePerRequestFilter {
         this.absolute = absolute;
         this.cutover = cutover;
         this.json = json;
+    }
+
+    /** Where the absolute limit counts from: the login's start, unless it was carried over from 1.4.3 (CLOCK_FROM). */
+    private static Instant clockFrom(HttpSession session, Instant started) {
+        return session.getAttribute(CLOCK_FROM) instanceof Instant at ? at : started;
     }
 
     /** When this login started: the first request after signing in, or the session's own creation before that. */
@@ -90,10 +100,11 @@ public final class SessionClockFilter extends OncePerRequestFilter {
                 // #618 code review: a login carried over from 1.4.3 has no start of its own; its session's creation is
                 // when it began, so the cut-over still ends it (stamping now would let it outlive its 7 days for ever)
                 session.setAttribute(STARTED, started(session));
+                session.setAttribute(CLOCK_FROM, now);                   // but the 14 days count from now (1.4.3 had none)
                 session.setAttribute(LAST_ACTIVE, now);
                 String agent = request.getHeader("User-Agent");
                 session.setAttribute(SessionRevocationService.USER_AGENT, agent == null ? null : agent.substring(0, Math.min(agent.length(), 300)));
-            } else if (now.isAfter(started.plus(absolute)) || (active != null && now.isAfter(active.plus(idle)))) {
+            } else if (now.isAfter(clockFrom(session, started).plus(absolute)) || (active != null && now.isAfter(active.plus(idle)))) {
                 String id = session.getId();
                 session.invalidate();
                 revocation.signedOut(user, id);                          // its pushes stop (#541)
