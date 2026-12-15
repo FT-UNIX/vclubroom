@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id, c.slug, c.name, c.avatar_media_id,\n                  EXISTS (SELECT 1 FROM membership.membership_roles mr\n                          JOIN membership.club_roles r ON r.id = mr.role_id AND r.system_role = 'OWNER'\n                          WHERE mr.membership_id = m.id) AS \"owner!\"\n           FROM membership.memberships m JOIN club.clubs c ON c.id = m.club_id\n           WHERE m.user_id = $1 AND m.status = 'ACTIVE' AND c.status = 'ACTIVE'",
+  "query": "SELECT c.id, c.slug, c.name, c.avatar_media_id, c.status = 'ARCHIVED' AS \"archived!\",\n                  EXISTS (SELECT 1 FROM membership.membership_roles mr\n                          JOIN membership.club_roles r ON r.id = mr.role_id AND r.system_role = 'OWNER'\n                          WHERE mr.membership_id = m.id) AS \"owner!\"\n           FROM membership.memberships m JOIN club.clubs c ON c.id = m.club_id\n           WHERE m.user_id = $1 AND m.status = 'ACTIVE'\n             AND (c.status = 'ACTIVE' OR ($2 AND c.status = 'ARCHIVED'))",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,12 @@
       },
       {
         "ordinal": 4,
+        "name": "archived!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
         "name": "owner!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -56,7 +62,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Bool"
       ]
     },
     "nullable": [
@@ -64,8 +71,9 @@
       false,
       false,
       true,
+      null,
       null
     ]
   },
-  "hash": "b31c83ca05e7307ad928049e70da72972992fc8aec85dffed5fd8ad77498cbd9"
+  "hash": "05c7fa06363633c24763858020ba2dc43ad1acdee378ac84e5181d6118c5b819"
 }

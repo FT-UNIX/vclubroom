@@ -1,4 +1,5 @@
 import { CrownIcon, LockIcon, PlusIcon } from "lucide-react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { useState, useId, useEffect } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -134,6 +135,13 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
   const save = useSaveRole(clubId);
   const [name, setName] = useState(role?.name ?? "");
   const [noName, setNoName] = useState(false);
+  // #1674 (RG-1), #1704: a name the server refuses is said at the field, never "Someone changed this"
+  const failures = useFieldFailures({
+    words: { name: { required: "Give the role a name.", tooLong: "Use 40 characters or fewer." } },
+    codes: { ROLE_NAME_TAKEN: ["name", "There's already a role with this name."] },
+    ids: { name: "role-name" },
+  });
+  const nameError = noName ? "Give the role a name." : failures.errors.name;
   const [color, setColor] = useState(role?.color ?? COLORS[0]!);
   const [permissions, setPermissions] = useState<Set<ClubPermission>>(new Set(role?.permissions ?? []));
   const system = role?.system ?? false;
@@ -191,7 +199,7 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
         onClose();
       },
       onError: (error) => {
-        setFailed(failureLine(error, "save the role") || "Couldn't save the role. Try again.");
+        if (!failures.show(error)) setFailed(failureLine(error, "save the role") || "Couldn't save the role. Try again.");
       },
     });
   }
@@ -209,9 +217,9 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
           <>
             <Field>
               <FieldLabel htmlFor="role-name">Name</FieldLabel>
-              <Input id="role-name" maxLength={40} value={name} onChange={(event) => { setName(event.target.value); setNoName(false); }} placeholder="Event lead"
-                     aria-invalid={noName || undefined} aria-describedby={noName ? "role-name-error" : undefined} />
-              {noName && <p id="role-name-error" className="text-xs font-medium text-destructive-ink">Give the role a name.</p>}
+              <Input id="role-name" maxLength={40} value={name} onChange={(event) => { setName(event.target.value); setNoName(false); failures.clear("name"); }} placeholder="Event lead"
+                     aria-invalid={!!nameError || undefined} aria-describedby={nameError ? "role-name-error" : undefined} />
+              {nameError && <p id="role-name-error" className="text-xs font-medium text-destructive-ink">{nameError}</p>}
             </Field>
             <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2 pointer-coarse:gap-3">
               {SWATCHES.map(({ value: c, name: colourName }) => (

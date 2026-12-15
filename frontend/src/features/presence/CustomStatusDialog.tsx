@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -76,7 +77,16 @@ function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose:
   const changed = text.trim() !== (status.text ?? "").trim() || emoji !== (status.emoji ?? "") || clear !== firstClear;
   useEffect(() => onChanged(changed), [changed, onChanged]);
   // the mode stays what it is (Invisible, Busy and its end); only the custom part changes
-  const onSave = (next: Omit<MyStatus, "mode">) => save.mutate({ mode: status.mode, ...next }, { onSuccess: onClose, onError: (e) => toastError(e, "save your status") });
+  // #1704 (PT-31): a status the server finds too long is said under the text, keeping it
+  const failures = useFieldFailures({
+    words: { text: { tooLong: "Use 80 characters or fewer." } },
+    codes: { STATUS_TEXT_TOO_LONG: ["text", "Use 80 characters or fewer."] },
+    ids: { text: "status-text" },
+  });
+  const textError = empty ? "Write a status or pick an emoji." : failures.errors.text;
+  const onSave = (next: Omit<MyStatus, "mode">) => save.mutate({ mode: status.mode, ...next }, {
+    onSuccess: onClose, onError: (e) => { if (!failures.show(e)) toastError(e, "save your status"); },
+  });
   return (
     <>
       <div className="space-y-3">
@@ -87,9 +97,9 @@ function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose:
           ))}
         </div>
         <Input id="status-text" aria-label="Status text" placeholder="Studying for exams" maxLength={80} value={text}
-               aria-invalid={empty || undefined} aria-describedby={empty ? "status-text-error" : undefined}
-               onChange={(e) => { setText(e.target.value); setEmpty(false); }} />
-        {empty && <p id="status-text-error" className="text-xs font-medium text-destructive-ink">Write a status or pick an emoji.</p>}
+               aria-invalid={!!textError || undefined} aria-describedby={textError ? "status-text-error" : undefined}
+               onChange={(e) => { setText(e.target.value); setEmpty(false); failures.clear("text"); }} />
+        {textError && <p id="status-text-error" className="text-xs font-medium text-destructive-ink">{textError}</p>}
         <div className="flex items-center justify-between gap-2 text-sm">
           <span aria-hidden="true">Clear after</span>
           <ChoiceSelect aria-label="Clear after" value={clear} onValueChange={(next) => next && setClear(next)}
