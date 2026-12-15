@@ -29,7 +29,7 @@ export function AuthorizedAppsPanel() {
           <p className="text-muted-foreground">Apps you allow show here, and you can take that back.</p>
         </div>
       )}
-      <ul aria-label="Authorized apps" className="space-y-2">
+      <ul aria-label="Connected apps" className="space-y-2">
         {apps?.map((app) => (
           <li key={app.appId} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border p-3">
             <div className="space-y-1">

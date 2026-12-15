@@ -146,7 +146,7 @@ function GroupMembers({ clubId, group, readOnly }: { clubId: string; group: Club
             <li key={user?.id} className="flex items-center gap-3 p-2 text-sm">
               <ClubAvatar name={user?.displayName ?? ""} url={user?.avatarUrl} size="sm" />
               <span className="min-w-0 flex-1 truncate">{user?.displayName} <span className="text-muted-foreground">@{user?.login}</span></span>
-              {!readOnly && <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(user?.displayName)} from the group`}
+              {!readOnly && <Button variant="ghost" size="sm" aria-label={`Remove from group: ${isolate(user?.displayName)}`}
                       onClick={() => remove(user?.id ?? "", user?.displayName)}>Remove from group</Button>}
             </li>
           ))}

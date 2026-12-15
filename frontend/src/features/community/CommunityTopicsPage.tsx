@@ -23,7 +23,7 @@ export function CommunityTopicsPage() {
   const [login, setLogin] = useState("");
   return (
     <>
-      <PageHeader title="Community" level={2} description="The topics of the feed's Community tab, where everyone can post."
+      <PageHeader title="Community" level={2} description="The topics of Community, where everyone can post."
                   actions={<Link to="/admin/community-emoji" className={buttonVariants({ variant: "outline", size: "sm" })}>Community emoji</Link>} />
       <form className="mb-6 flex max-w-2xl flex-wrap items-end gap-2"
             onSubmit={(e) => {
