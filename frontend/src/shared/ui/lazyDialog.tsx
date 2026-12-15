@@ -1,12 +1,16 @@
 import { Component, type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
-import { sayLoadFailed } from "./deferredBoundary";
+import { isLoadFailure, sayLoadFailed } from "./deferredBoundary";
 
 /** A dialog's part that didn't load: tell the dialog, and render nothing in its place (F1556-1). */
-class LoadFailed extends Component<{ onFailed: (error: unknown) => void; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(error: unknown) { this.props.onFailed(error); }
-  render() { return this.state.failed ? null : this.props.children; }
+class LoadFailed extends Component<{ onFailed: (error: unknown) => void; children: ReactNode }, { error: unknown }> {
+  state: { error: unknown } = { error: null };
+  static getDerivedStateFromError(error: unknown) { return { error }; }
+  componentDidCatch(error: unknown) { if (isLoadFailure(error)) this.props.onFailed(error); }
+  render() {
+    if (this.state.error === null) return this.props.children;
+    if (!isLoadFailure(this.state.error)) throw this.state.error;   // a bug, not a load: the page's error boundary's
+    return null;
+  }
 }
 
 /**

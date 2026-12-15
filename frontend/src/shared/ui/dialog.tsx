@@ -23,14 +23,17 @@ function Dialog(props: DialogPrimitive.Root.Props) {
   // controlled one is handed back closed, and isn't reopened by itself until its owner opens it again
   const [attempt, setAttempt] = useState(0)
   const [failedOpen, setFailedOpen] = useState(false)
-  if (failedOpen && !props.open) setFailedOpen(false)
+  // a controlled one is cleared once its owner has it closed; an uncontrolled one by the next press (open below)
+  if (failedOpen && props.open !== undefined && !props.open) setFailedOpen(false)
   const failed = () => {
     setUsed(false)
     setAttempt((n) => n + 1)
-    if (props.open) { setFailedOpen(true); props.onOpenChange?.(false, { reason: "none", event: new Event("error"), cancel: () => {}, isCanceled: false } as never) }
+    // the code review: a defaultOpen root too, or it would load, fail and load again forever
+    if (props.open || props.defaultOpen) setFailedOpen(true)
+    if (props.open) { props.onOpenChange?.(false, { reason: "none", event: new Event("error"), cancel: () => {}, isCanceled: false } as never) }
   }
   if (!used && !failedOpen && (props.open || props.defaultOpen)) setUsed(true)
-  const light = <DialogState value={{ live: false, open: () => startTransition(() => { setUsed(true); if (props.open !== undefined) askToOpen(props.onOpenChange) }) }}>{lightChildren(props.children)}</DialogState>
+  const light = <DialogState value={{ live: false, open: () => startTransition(() => { real.forget(); setFailedOpen(false); setUsed(true); if (props.open !== undefined) askToOpen(props.onOpenChange) }) }}>{lightChildren(props.children)}</DialogState>
   return <DeferredBoundary key={attempt} fallback={light} onFailed={failed}><Suspense fallback={light}>{used ? <LiveDialog {...props} /> : light}</Suspense></DeferredBoundary>
 }
 
