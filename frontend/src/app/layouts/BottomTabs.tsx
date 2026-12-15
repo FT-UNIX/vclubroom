@@ -20,9 +20,10 @@ const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
  * Phones only (E34-S03, U-07): the five main places at the thumb, labels always shown, in the top bar's order (PM-1,
  * E59-S10). The current tab is marked by a primary bar on top and full-strength text, not by colour alone.
  */
-export function BottomTabs() {
-  const unread = useUnreadConversations();
-  const waiting = usePendingFriendRequests();
+export function BottomTabs({ live = true }: { live?: boolean }) {
+  // U-293 A (#1436): no private count once the session ended
+  const unread = useUnreadConversations(live);
+  const waiting = usePendingFriendRequests(live);
   const { pathname } = useLocation();
   useEffect(() => notePeopleMoved(), []);           // PM-7: a stored "last section = People" becomes Community's hint
   const row = useRef<HTMLUListElement>(null);

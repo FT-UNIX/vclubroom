@@ -9,6 +9,7 @@ import { PeopleNavLink } from "@/features/people";
 import { MyStatusLive, PresenceHeartbeat } from "@/features/presence";
 import { SiteFooter } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
+import { useSessionEnded } from "@/shared/lib/sessionEnded";
 import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
 // its own module, not the barrel: the chat views and the composer load with their routes (size budget)
 import { ChatLayoutProvider } from "@/shared/chat/chatLayout";
@@ -27,6 +28,9 @@ import { useChatSkips } from "@/shared/chat/chatSkips";
 export function AppLayout() {
   const skips = useChatSkips();
   const { me, state } = useWhoAmI();             // EF-1 (#1136): a deploy keeps the last known person
+  // U-293 A (#1436): once the session ended, nothing live: the socket closes, and no private count or prompt asks again
+  const ended = useSessionEnded();
+  const live = !!me && !ended;
   const location = useLocation();
   recordPath(location.pathname);                    // PM-5: People's back knows whether it came from Messages
   // On the login pages themselves there's no Log in button: it would only link to the page (and be a second primary)
@@ -35,7 +39,7 @@ export function AppLayout() {
   const announcement = useRouteAnnouncement(location.pathname);
 
   return (
-    <RealtimeProvider enabled={!!me}>
+    <RealtimeProvider enabled={live}>
       <ChatLayoutProvider>{(chat) => {
       const tabs = !!me && !chat?.hideTabsOnPhone;
       return (
@@ -52,7 +56,8 @@ export function AppLayout() {
           Skip to content
         </a>
         <PostLoginRedirect />
-        {me && <><PresenceHeartbeat /><MyStatusLive /><PushBridge /><SessionWatch /><ConfirmIdentityDialog /></>}
+        {live && <><PresenceHeartbeat /><MyStatusLive /></>}
+        {me && <><PushBridge /><SessionWatch /><ConfirmIdentityDialog /></>}
         {/* SA-2: the bar grows under the notch, its content stays below it and inside the sides */}
         {/* TL-03/04 (#1089): on a short screen it scrolls away instead of keeping a third of the height */}
         <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur short:static">
@@ -71,8 +76,8 @@ export function AppLayout() {
                 <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>
                 <span aria-hidden="true" data-nav-divider className="mx-2 h-5 w-px shrink-0 bg-border" />
                 <NavLink to="/community" className={navLinkClass}>Community</NavLink>
-                <MessagesNavLink className={navLinkClass} />
-                <PeopleNavLink className={navLinkClass} />
+                <MessagesNavLink className={navLinkClass} live={live} />
+                <PeopleNavLink className={navLinkClass} live={live} />
               </nav>
             ) : (
               <nav className="flex items-center" aria-label="Main">
@@ -82,7 +87,7 @@ export function AppLayout() {
             <div className="ml-auto flex items-center gap-1">
               {me ? (
                 <>
-                  <NotificationBell />
+                  {live && <NotificationBell />}
                   <UserMenu me={me} />
                 </>
               ) : (
@@ -106,12 +111,12 @@ export function AppLayout() {
           <SessionEndedBanner />
           {/* Home places them among its cards (LY-8, #1208); every other page shows them on top. PW-B (#1074): never
               inside a chat, where it took the messages' room */}
-          {me && location.pathname !== "/" && !chat && <OwnershipInvitations />}
+          {live && location.pathname !== "/" && !chat && <OwnershipInvitations />}
           <Outlet />
         </main>
         {!chat && <SiteFooter />}
         {/* Phones, in a conversation: it takes the whole screen (the mockup), so no tab bar, and toasts sit at the bottom */}
-        {tabs && <BottomTabs />}
+        {tabs && <BottomTabs live={live} />}
       </div>
       );
       }}</ChatLayoutProvider>
