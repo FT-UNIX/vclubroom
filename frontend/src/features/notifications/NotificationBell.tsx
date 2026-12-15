@@ -27,7 +27,7 @@ export function NotificationBell() {
   return (
     <DeferredMenu
       load={load}
-      menu={(m) => <m.NotificationBellMenu defaultOpen />}
+      menu={(m, open) => <m.NotificationBellMenu defaultOpen={open} />}
       trigger={(props) => (
         <button {...props} aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} className={BELL_TRIGGER_CLASS}>
           <BellIcon className="size-4" />

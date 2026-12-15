@@ -1,4 +1,4 @@
-import { type ComponentProps, cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode } from "react"
+import { type ComponentProps, cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode, useEffect, useState } from "react"
 
 /**
  * A trigger before its component's code is here: a button with the given props, or the `render` element given them
@@ -72,4 +72,40 @@ export function refocusPressed() {
     refocusing = true
     try { document.querySelectorAll<HTMLElement>(was.selector)[was.index]?.focus() } finally { refocusing = false }
   }, 0)
+}
+
+/** SM-2 (#1697): how long a pressed light trigger waits for its code before it says it's busy. */
+export const LIGHT_BUSY_AFTER_MS = 300
+
+/**
+ * SM-2, SM-3, SG-3 (#1697): a light trigger pressed while its code loads. Past LIGHT_BUSY_AFTER_MS it's `busy`
+ * (aria-busy, and theme.css's spinner over it, [data-light-busy]); and if focus goes somewhere else meanwhile, `left`,
+ * so the real one mounts closed and doesn't pull focus back. `attrs` go on the light trigger; `press` on its press (an
+ * urgent update, outside the transition that swaps the real one in); `done` once the real one is there.
+ */
+export function useLightPress() {
+  const [pressed, setPressed] = useState(false)
+  const [slow, setSlow] = useState(false)
+  const [left, setLeft] = useState(false)
+  useEffect(() => {
+    if (!pressed) return
+    const timer = setTimeout(() => setSlow(true), LIGHT_BUSY_AFTER_MS)
+    const moved = (event: FocusEvent) => {
+      if (event.target instanceof Element && !event.target.closest("[data-light-pressed]")) setLeft(true)
+    }
+    document.addEventListener("focusin", moved)
+    return () => { clearTimeout(timer); document.removeEventListener("focusin", moved) }
+  }, [pressed])
+  const busy = pressed && slow
+  return {
+    left,
+    attrs: { ...(pressed ? { "data-light-pressed": "" } : {}), ...(busy ? { "aria-busy": true, "data-light-busy": "" } : {}) },
+    press: () => { setPressed(true); setSlow(false); setLeft(false) },
+    done: () => { setPressed(false); setSlow(false) },
+  }
+}
+
+/** The real root, once there, tells its light press it's done (SM-2). */
+export function useDoneOnMount(done: () => void) {
+  useEffect(() => { done() }, [])                   // eslint-disable-line react-hooks/exhaustive-deps -- once, on mount
 }
