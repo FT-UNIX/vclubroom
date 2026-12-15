@@ -3,6 +3,7 @@ import { Navigate, useLocation } from "@/shared/navigation";
 import { focusWasInMainAtEnd, sessionEndReason, useMembersPage, useSessionEnded } from "@/shared/lib/sessionEnded";
 import { Button } from "@/shared/ui/button";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
+import { ClubLinkLoggedOut, clubAddressOf } from "./ClubLinkLoggedOut";
 import { ServerAway } from "./ServerAway";
 import { useWhoAmI } from "./useMe";
 import { logInAgain } from "./logInAgain";
@@ -32,9 +33,12 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (state === "loading") return <FullPageSpinner />;
   if (state === "unknown") return <ServerAway />;          // EF-1 (#1136): no answer is not "logged out"
   if (!me) {
-    const returnTo = encodeURIComponent(location.pathname + location.search + location.hash);   // F351-3, LO-1: the #hash too (#tokens survives)
+    const opened = location.pathname + location.search + location.hash;   // F351-3, LO-1: the #hash too (#tokens survives)
     // SWW-2 (#1611): a login the 1.5.0 cut ended says so on Log in, also on a fresh visit
-    return <Navigate to={`/login?${endedByUpdateOnArrival() ? "ended=update&" : ""}returnTo=${returnTo}`} replace />;
+    const login = `/login?${endedByUpdateOnArrival() ? "ended=update&" : ""}returnTo=${encodeURIComponent(opened)}`;
+    const club = clubAddressOf(location.pathname);
+    if (club) return <ClubLinkLoggedOut slug={club} opened={opened} login={login} />;   // UXW-68: its public page, if any
+    return <Navigate to={login} replace />;
   }
   // U-293 A (#1436): the session ended under a members' page: none of it stays on screen (its data is gone too), the
   // URL stays, and the banner above says the same. Public pages aren't behind this, so they keep rendering.
