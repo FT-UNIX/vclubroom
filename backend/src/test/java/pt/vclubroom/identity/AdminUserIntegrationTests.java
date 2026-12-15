@@ -272,6 +272,10 @@ class AdminUserIntegrationTests {
         login(login, "temporary-123").andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"))
             .andExpect(jsonPath("$.detail").value("This account is disabled. If you think that's a mistake, tell us."));
         login(login, "wrong-password-1").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select title || '|' || email_requested || '|' || (body like '%tell us: http%/cant-log-in?reason=OTHER') from notification.notifications where recipient_id = ? and type = 'ACCOUNT_DISABLED'",
+                String.class, UUID.fromString(id)))
+            .containsExactly("Your Clubroom account is disabled|true|true"));                // #1070 (LM-5): by email, never the reason
 
         // #1251 (R9A-10/11): Enable and Make admin say why too
         change(id, "{\"status\":\"ACTIVE\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM membership.memberships m JOIN membership.membership_roles mr ON mr.membership_id = m.id\n           WHERE m.club_id = $1 AND m.status = 'ACTIVE' AND mr.role_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e7cb5270f3cba3ba69247cf748fea51656e5e4688ea93a1adad5206b7f724e3a"
+}
