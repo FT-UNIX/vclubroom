@@ -1,4 +1,5 @@
 import { UserCheckIcon, UserPlusIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
@@ -54,7 +55,7 @@ export function FriendButton({ userId, name, inList = false }: { userId: string;
           <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
             <UserCheckIcon aria-hidden="true" /> Friends
           </Button>
-          <ConfirmDialog action="unfriend them" open={confirming} title={`Unfriend ${name}?`}
+          <ConfirmDialog action="unfriend them" open={confirming} title={`Unfriend ${isolate(name)}?`}
                          description="You'll no longer be friends. They aren't told, and either of you can send a new request later."
                          confirmLabel="Unfriend" onClose={() => setConfirming(false)}
                          onConfirm={() => act.mutateAsync({ kind: "unfriend", userId }).then(() => { toast.success(`You and ${name} are no longer friends.`); })} />

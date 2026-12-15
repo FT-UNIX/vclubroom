@@ -185,7 +185,7 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
       <MessageButton userId={person.id!} friend name={name} className="max-sm:hidden" />
       <MessageButton userId={person.id!} friend iconOnly name={name} className="sm:hidden" />
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${name}`} className="size-9 pointer-coarse:size-11" />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${isolate(name)}`} className="size-9 pointer-coarse:size-11" />}>
           <EllipsisIcon aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -193,7 +193,7 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
           <DropdownMenuItem variant="destructive" onClick={() => setAsking("block")}>Block</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ConfirmDialog action="remove the friend" open={asking === "unfriend"} title={`Remove ${name} as a friend?`}
+      <ConfirmDialog action="remove the friend" open={asking === "unfriend"} title={`Remove ${isolate(name)} as a friend?`}
                      description="They aren't told. You can send them a friend request again later."
                      confirmLabel="Remove friend" busyLabel="Removing…" onClose={() => setAsking(null)}
                      onConfirm={() => act.mutateAsync({ kind: "unfriend", userId: person.id! }).then(() => { toast.success(`${name} is no longer your friend.`); })} />

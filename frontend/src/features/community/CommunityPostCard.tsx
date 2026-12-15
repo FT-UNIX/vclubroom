@@ -14,7 +14,7 @@ import { useUndoable } from "@/shared/ui/useUndoable";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { toastError } from "@/shared/ui/toastError";
 import { discardDraft } from "@/shared/chat/discardDraft";
-import { personName } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
 import { useMe } from "@/features/auth";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
@@ -26,7 +26,7 @@ function QuotedPost({ post }: { post: CommunityPost }) {
     <Link to={`/community/posts/${post.id}`} className="block rounded-lg border px-3 py-2 text-sm hover:bg-muted/50">
       <bdi className="font-medium">{personName(post.author)}</bdi>
       {post.author?.displayName && post.author.login && <span className="ml-1.5 text-muted-foreground">@{post.author.login}</span>}
-      {post.body && <span className="mt-1 line-clamp-3 block break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></span>}
+      {post.body && <span dir="auto" className="mt-1 line-clamp-3 block break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></span>}
     </Link>
   );
 }
@@ -76,7 +76,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           <span className="rounded-full bg-muted px-2 text-xs text-muted-foreground">{post.topic.name}</span>
         )}
       </div>
-      {post.body && <p className="text-sm break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></p>}
+      {post.body && <p dir="auto" className="text-sm break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></p>}
       {/* E62-S01: the gallery, each picture opening the viewer */}
       {!!post.media?.length && <MediaGallery media={post.media} />}
       {post.quoteOf && <QuotedPost post={post.quoteOf} />}
@@ -135,7 +135,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         )}
       </div>
       {quoting && (
-        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${name}'s post…`} onDone={() => setQuoting(false)}
+        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${isolate(name)}'s post…`} onDone={() => setQuoting(false)}
                            onCancel={(text) => discardDraft(communityDraft({ quoteOf: post.id }), text, "Quote discarded.",
                              { close: () => { setQuoting(false); quoteButton.current?.focus(); }, reopen: () => setQuoting(true) })} />
       )}
