@@ -21,7 +21,7 @@ export const PRIVACY: readonly Section[] = [
   {
     heading: "Who runs Clubroom, and how to reach us",
     blocks: [
-      p("Clubroom is where 42 Lisboa students, staff, alumni and guests meet and run clubs. It's run by the FT_UNIX student club, which decides what Clubroom keeps and why. Clubroom and the FT_UNIX student club aren't run by, or directly affiliated with, 42 or 42 Lisboa."),
+      p("Clubroom is where 42 Lisboa students, staff, alumni and guests meet and run clubs. It's run by FT_UNIX, a group of students, who decide what Clubroom keeps and why. Clubroom and FT_UNIX aren't run by, or directly affiliated with, 42 or 42 Lisboa."),
       p("Questions about your data: open **Help & feedback** and pick **Privacy or my data**. Can't log in? Use the **[Can't log in](/cant-log-in)** page.",
         { md: "You can also write to support@clubroom.ft-unix.club.", needs: ["#1321"] }),
       p("For anything about your safety, also tell 42 Lisboa staff in person or at marvin@42lisboa.com."),

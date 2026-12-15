@@ -21,7 +21,6 @@ class ApiScopesTests {
         assertThat(ApiScopes.required("DELETE", "/api/messages/7")).contains("chat:write");
         assertThat(ApiScopes.required("GET", "/api/clubs/7/events")).contains("events:read");
         assertThat(ApiScopes.required("PUT", "/api/events/7/rsvp")).contains("events:write");
-        assertThat(ApiScopes.required("GET", "/api/me/calendar-feed")).contains("events:read");
         assertThat(ApiScopes.required("HEAD", "/api/notifications")).contains("notifications:read");
         assertThat(ApiScopes.required("PUT", "/api/me/notification-preferences")).contains("notifications:write");
         assertThat(ApiScopes.required("POST", "/api/support/tickets")).contains("support:write");
@@ -35,6 +34,7 @@ class ApiScopesTests {
         assertThat(ApiScopes.required("PUT", "/api/me/password")).isEmpty();
         assertThat(ApiScopes.required("GET", "/api/me/tokens")).isEmpty();
         assertThat(ApiScopes.required("GET", "/api/me/two-factor")).isEmpty();
+        assertThat(ApiScopes.required("GET", "/api/me/calendar-feed")).isEmpty();   // #1246: signed-in browsers only
         assertThat(ApiScopes.required("DELETE", "/api/me/two-factor")).isEmpty();
         assertThat(ApiScopes.required("GET", "/api/me/friends")).isEmpty();                           // E26: from the app only
         assertThat(ApiScopes.required("POST", "/api/me/friend-requests")).isEmpty();

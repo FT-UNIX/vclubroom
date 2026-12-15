@@ -135,4 +135,12 @@ describe("SecondFactorPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "That took too long. Open the link from your email again." })).toBeTruthy();
   });
+
+  it("says a malformed answer in its own words, and the server's line only for a wrong code (SX-2, #1676)", async () => {
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(400, { status: 400, code: "VALIDATION_FAILED", detail: "code: must match \\d{6}" }));
+    renderPage(true);
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("That code didn't work. Try again.");
+  });
 });
