@@ -1,6 +1,7 @@
 import { ExternalLinkIcon } from "lucide-react";
-import { useState } from "react";
-import { Link } from "@/shared/navigation";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "@/shared/navigation";
+import { jumpTo } from "@/shared/lib/jumpTo";
 import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
@@ -19,14 +20,34 @@ import { failedLoad } from "@/shared/ui/failedLoad";
  */
 export function AdminReportsPage() {
   const reports = useAdminReports();
+  const clubContent = useAdminClubContentReports();
+  const community = useCommunityReports();
+  // NM-3 (#1673): ?report={id} from a notice, whichever queue it's in (a club row stands for all its reports): brought
+  // into view, marked and focused once; "isn't available" only when every queue has loaded and none has it
+  const [params] = useSearchParams();
+  const wanted = params.get("report");
+  const loaded = reports.isSuccess && clubContent.isSuccess && community.isSuccess;
+  const ids = new Set<string>([
+    ...(reports.data ?? []).map((r) => r.id ?? ""),
+    ...(clubContent.data?.items ?? []).flatMap((row) => row.reportIds ?? [row.report?.id ?? ""]),
+    ...(community.data ?? []).map((r) => r.id ?? ""),
+  ]);
+  const [found, setFound] = useState<string | null>(null);
+  if (wanted && found !== wanted && ids.has(wanted)) setFound(wanted);
+  useEffect(() => {
+    const row = found ? document.querySelector<HTMLElement>(`[data-report-ids~="${CSS.escape(found)}"]`) : null;
+    if (row) jumpTo(row);
+  }, [found]);
+  const missing = !!wanted && loaded && found !== wanted && !ids.has(wanted);
   return (
     <>
       <PageHeader title="Reports" description="Every open report, longest waiting first." />
       <div className="space-y-10">
+        {missing && <p role="status" className="rounded-xl bg-muted px-4 py-3 text-sm">This report isn't available.</p>}
         <ClubContentQueue />
         <section aria-labelledby="people-reports" className="space-y-3">
           <h2 id="people-reports" className="text-lg font-bold">People and direct messages</h2>
-          <ReportQueue query={reports} />
+          <ReportQueue query={reports} deepLink={false} />
         </section>
         <CommunityQueue />
       </div>
@@ -45,7 +66,8 @@ function CommunityQueue() {
     <section aria-labelledby="community-reports" className="space-y-3">
       <h2 id="community-reports" className="text-lg font-bold">Community</h2>
       {isPending ? <Skeleton className="h-16" /> : isError ? <ErrorState what="the Community reports" onRetry={refetch} retrying={isFetching} /> : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm">
+        // #1673: a Community report's link lands here, where Community moderation is one step away
+        <div data-report-ids={(data ?? []).map((r) => r.id).join(" ")} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm">
           <p>{n === 0 ? "No open Community reports." : n === 1 ? "1 open Community report." : `${n} open Community reports.`}</p>
           {n > 0 && <Link to="/community/reports" className="font-semibold text-link underline-offset-4 hover:underline">Open Community reports</Link>}
         </div>
@@ -87,7 +109,7 @@ function ClubContentQueue() {
             const r = row.report ?? {};
             const ids = row.reportIds ?? (r.id ? [r.id] : []);
             return (
-              <li key={r.id} className="space-y-2 p-4">
+              <li key={r.id} data-report-ids={ids.join(" ")} className="space-y-2 p-4">
                 <p className="font-mono text-xs text-muted-foreground">
                   <Link to={`/c/${row.clubSlug}`} className="hover:underline">{row.clubName}</Link>
                   {" · "}{(r.targetType ?? "").toLowerCase().replaceAll("_", " ")}
