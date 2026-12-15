@@ -21,9 +21,9 @@ platform.workspace = true
 posts.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tracing.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
 time.workspace = true
+tracing.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]

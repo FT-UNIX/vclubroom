@@ -2238,6 +2238,7 @@ dependencies = [
  "emoji",
  "identity",
  "media",
+ "notify",
  "platform",
  "serde",
  "serde_json",
