@@ -1,7 +1,8 @@
 import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
 import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { isolate, personName } from "@/shared/lib/bidi";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { forgetOpened, wasOpened } from "./openedHere";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { ChatThread } from "@/features/chat";
@@ -49,6 +50,9 @@ export function ConversationPage() {
 
   const list = flatten(messages.data);
   const react = useReactToDirectMessage(id);
+  // FV-3 (#1741): the composer takes focus only when the person opened this conversation from here
+  const openedHere = useMemo(() => wasOpened(id), [id]);
+  useEffect(() => { forgetOpened(id); }, [id]);
 
   // Where I had stopped, captured once per conversation before anything marks it read.
   useEffect(() => {
@@ -165,7 +169,8 @@ export function ConversationPage() {
                 // errors: Undo brings it back with the error
                 remove={{ can: mine, run: (m) => change.mutateAsync({ messageId: m.id ?? 0 }) }}
                 report="DIRECT_MESSAGE"
-                focusComposer={list.length === 0 && !!conversation.canWrite}
+                loading={messages.isPending}
+                focusComposer={openedHere && !!conversation.canWrite}
                 empty="No messages yet. Say hi." />
   );
 }

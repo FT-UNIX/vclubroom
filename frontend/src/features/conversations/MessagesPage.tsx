@@ -1,4 +1,5 @@
 import { MessageCircleIcon, MessagesSquareIcon, SearchIcon } from "lucide-react";
+import { markOpened } from "./openedHere";
 import { useState } from "react";
 import { Link, Outlet, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -130,7 +131,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
               const selected = c.id === selectedId;
               return (
                 <li key={c.id}>
-                  <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined}
+                  <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined} onClick={() => markOpened(c.id)}   /* FV-3: a click or Enter */
                         className={cn("group/conv flex items-center gap-3 rounded-lg max-lg:large-text:flex-wrap px-2.5 py-2 outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
                                       selected && "bg-muted")}>
                     {/* one 54 px column (a group's pair), so every name starts on the same line (design review) */}

@@ -6,6 +6,9 @@ import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { writeDraft, writeReply } from "@/shared/chat/placeDrafts";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
+import { act } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { ChatThread, type ThreadMessage } from "./ChatThread";
 
 /** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
@@ -49,6 +52,49 @@ describe("one chat thread (E58-S05)", () => {
   it("opens a new conversation on its composer (R7F-21)", () => {
     render(<Thread messages={[]} focusComposer write={{ send: () => Promise.resolve() }} />);
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Write a message" }));
+  });
+
+  it("goes to the composer only once the place has loaded, and only when asked (FV-3, #1741)", () => {
+    const write = { send: () => Promise.resolve() };
+    const { rerender } = render(<Thread messages={[]} loading focusComposer write={write} />);
+    expect(document.activeElement).not.toBe(screen.getByRole("textbox", { name: "Write a message" }));
+    rerender(<Thread messages={[{ id: 1, author: carol, body: "hi", createdAt: at(1) }]} focusComposer write={write} />);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Write a message" }));
+    cleanup();
+    render(<Thread messages={[{ id: 1, author: carol, body: "hi", createdAt: at(1) }]} write={write} />);   // not asked: a cold load
+    expect(document.activeElement).not.toBe(screen.getByRole("textbox", { name: "Write a message" }));
+  });
+
+  it("reads nothing out on opening a chat, the loaded history included; then reads what comes (FV-2, #1741)", async () => {
+    const said = () => document.querySelector('p[aria-live="polite"].sr-only')?.textContent ?? "";
+    const history = [{ id: 1, author: carol, body: "older", createdAt: at(1) }, { id: 2, author: carol, body: "newest so far", createdAt: at(2) }];
+    const { rerender } = render(<Thread messages={[]} loading />);
+    rerender(<Thread messages={history} />);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(said()).toBe("");
+    rerender(<Thread messages={[...history, { id: 3, author: carol, body: "a new one", createdAt: at(3) }]} />);
+    await waitFor(() => expect(said()).toBe("Carol Silva: a new one"));
+  });
+
+  it("hydrates a kept reply without a mismatch: it shows once React has the page (FV-10, #418)", async () => {
+    writeReply("c", 1);
+    const loaded = [{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }];
+    const page = <Thread messages={loaded} write={{ send: vi.fn(), replies: true }} />;
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(page);                                 // the server can't read this browser's storage
+    document.body.append(host);
+    const recoverable = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      expect(host.textContent).not.toContain("Replying to");
+      await act(async () => { root = hydrateRoot(host, page, { onRecoverableError: recoverable }); });
+      expect(recoverable).not.toHaveBeenCalled();
+      await waitFor(() => expect(host.textContent).toContain("Replying to"));
+    } finally {
+      act(() => root?.unmount());
+      host.remove();
+      writeReply("c", null);
+    }
   });
 
   it("leaves no trace of a deleted message; a reply to it says so in its quote (DA-1)", () => {
