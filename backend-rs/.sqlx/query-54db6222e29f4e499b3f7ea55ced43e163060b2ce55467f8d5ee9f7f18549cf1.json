@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM identity.users WHERE id = $2)\n              AND NOT EXISTS (SELECT 1 FROM identity.blocks WHERE (blocker_id = $1 AND blocked_id = $2)\n                                                               OR (blocker_id = $2 AND blocked_id = $1)) AS \"ok!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ok!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "54db6222e29f4e499b3f7ea55ced43e163060b2ce55467f8d5ee9f7f18549cf1"
+}

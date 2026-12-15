@@ -73,6 +73,7 @@ class FriendController {
 
     @GetMapping("/api/users/{userId}/friendship")
     FriendshipView friendshipWith(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
+        // U-152 A: across a block it reads as it is; a request to someone who blocked me stays REQUESTED (E25-S01)
         return friends.friendship(me.userId(), userId);
     }
 }

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT share_activity, share_closed_club_joins FROM social.settings WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "share_activity",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "social.settings",
+            "name": "share_activity"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "share_closed_club_joins",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "social.settings",
+            "name": "share_closed_club_joins"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "132aedca2eaf030d742f239bd738ea12405f0113e951846e180787c8e45d07da"
+}
