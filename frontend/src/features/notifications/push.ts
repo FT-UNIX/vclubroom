@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { PUSH_OWNER, PUSH_PAUSED } from "@/shared/lib/forgetPushDevice";
+import { signedInAs } from "@/shared/lib/signedInAs";
 
 export type PushDevice = components["schemas"]["PushDevice"];
 
@@ -40,8 +42,20 @@ export async function resendPushDevice(): Promise<void> {
   if (resent || !pushSupported() || Notification.permission !== "granted") return;
   resent = true;
   try {
-    const made = await (await serviceWorker()).pushManager.getSubscription();
+    const registration = await serviceWorker();
+    let made = await registration.pushManager.getSubscription();
+    // #1436 review: a subscription still here from someone else's session (its unsubscribe failed) is theirs: drop it,
+    // never hand it to the person logged in now
+    const owner = localStorage.getItem(PUSH_OWNER);
+    const me = signedInAs();
+    if (made && owner && me && owner !== me) {
+      await made.unsubscribe().catch(() => false);
+      localStorage.removeItem(PUSH_OWNER);
+      return;
+    }
+    if (!made) made = await resumePaused(registration);
     if (!made) return;                                       // off on this device: This device shows Off + Turn on
+    if (me) localStorage.setItem(PUSH_OWNER, me);
     const json = made.toJSON();
     await api.POST("/api/me/push-subscriptions", {
       body: { endpoint: made.endpoint, keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" } },
@@ -50,6 +64,21 @@ export async function resendPushDevice(): Promise<void> {
     // no worker, offline, or logged out meanwhile
   }
 }
+/**
+ * #1436: push paused when this person's session ended here comes back on at their next login, without asking (the
+ * browser still allows it). Someone else logging in here doesn't get it: the mark goes.
+ */
+async function resumePaused(registration: ServiceWorkerRegistration): Promise<PushSubscription | null> {
+  const paused = localStorage.getItem(PUSH_PAUSED);
+  const me = signedInAs();
+  if (!paused || !me) return null;
+  localStorage.removeItem(PUSH_PAUSED);
+  if (paused !== me) return null;
+  const { data: key } = await api.GET("/api/public/push/key");
+  if (!key?.publicKey) return null;
+  return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key.publicKey) });
+}
+
 /** For tests: a new page load. */
 export const resetResendForTests = () => { resent = false; };
 
@@ -101,6 +130,8 @@ export function useTurnOnPush() {
       await navigator.serviceWorker.ready;
       const made = (await registration.pushManager.getSubscription())
         ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key.publicKey) });
+      const me = signedInAs();
+      if (me) localStorage.setItem(PUSH_OWNER, me);              // #1436: whose this subscription is
       const json = made.toJSON();
       const { data: device } = await api.POST("/api/me/push-subscriptions", {
         body: { endpoint: made.endpoint, keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" } },

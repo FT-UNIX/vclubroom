@@ -442,8 +442,8 @@ pub async fn send_due(
     let mut marks = Vec::with_capacity(due.len());
     for row in &due {
         let (address, active) = people.get(&row.recipient_id).cloned().unwrap_or((None, false));
-        // E37-S04: the account merged into another is closed, and still told.
-        let reachable = active || row.kind == Some(Type::AccountMerged);
+        // E37-S04: the account merged into another is closed, and still told; #1070 (LM-5): so is a disabled one, of that.
+        let reachable = active || matches!(row.kind, Some(Type::AccountMerged | Type::AccountDisabled));
         let Some(address) = address
             .filter(|a| reachable && !a.trim().is_empty() && !past.contains(&row.id) && !pointless.contains(&row.id))
         else {

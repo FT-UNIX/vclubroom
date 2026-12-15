@@ -43,6 +43,13 @@ describe("InviteLinkPage, logged in", () => {
     expect(api.POST).toHaveBeenCalledWith("/api/invite-links/{token}/join", { params: { path: { token: "tok123" } } });
   });
 
+  it("says someone blocked from the club can't join, even through a link (AM-8, #1142)", async () => {
+    renderPage({ member: { ...base, state: "ACTIVE", inviterName: "Rui" } });
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "CLUB_BLOCKED" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Join Go Club" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("You can't join Go Club.");
+  });
+
   it("says \"You're invited to\" when the creator left", async () => {
     renderPage({ member: { ...base, state: "ACTIVE", inviterName: null } });
     expect(await screen.findByText("You're invited to")).toBeTruthy();
@@ -101,11 +108,20 @@ describe("InviteLinkPage, logged in", () => {
     let fail: (e: Error) => void = () => {};
     vi.mocked(api.POST).mockReturnValue(new Promise((_, reject) => { fail = reject; }) as never);
     fireEvent.click(await screen.findByRole("button", { name: "Join Go Club" }));
-    expect(await screen.findByRole("button", { name: "Joining…" })).toBeTruthy();
+    const joining = await screen.findByRole("button", { name: "Joining…" });
+    expect(joining.getAttribute("aria-disabled")).toBe("true");                        // IJ-2: busy, never disabled
+    expect((joining as HTMLButtonElement).disabled).toBe(false);
     fail(new ApiError(500, { status: 500, code: "INTERNAL", detail: "boom" } as never));
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't join. Try again.");
     expect(screen.getByRole("button", { name: "Join Go Club" })).toBeTruthy();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("tells someone a suspended club can't be joined right now, with a way to see it (IJ-1)", async () => {
+    renderPage({ member: { ...base, state: "SUSPENDED" } });
+    expect(await screen.findByText(wholeText("Go Club is suspended while admins look into a problem, so nobody can join right now."))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See Go Club" }).getAttribute("href")).toBe("/clubs/go/about");
+    expect(screen.queryByRole("button", { name: /^Join/ })).toBeNull();
   });
 
   it("gives a blocked person a way on (G-5)", async () => {

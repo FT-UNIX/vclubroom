@@ -17,6 +17,7 @@ import pt.vclubroom.membership.domain.SystemRole;
 import pt.vclubroom.membership.events.JoinRequestDecided;
 import pt.vclubroom.membership.events.OwnerAdded;
 import pt.vclubroom.membership.events.OwnerRemoved;
+import pt.vclubroom.membership.events.PendingClosedByArchive;
 import pt.vclubroom.membership.persistence.ClubRoleRepository;
 import pt.vclubroom.membership.persistence.JoinRequestRepository;
 import pt.vclubroom.membership.persistence.MembershipRepository;
@@ -35,16 +36,22 @@ class ClubLifecycleListener {
     private final MembershipRepository memberships;
     private final JoinRequestRepository joinRequests;
     private final OwnershipInvitationRepository invitations;
+    private final pt.vclubroom.membership.persistence.InviteLinkRepository inviteLinks;
     private final MembershipAdmission admission;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.club.api.ClubCatalog clubs;
 
     private final ClubBlocks blocks;
 
     ClubLifecycleListener(ClubRoleRepository roles, MembershipRepository memberships, JoinRequestRepository joinRequests,
                           OwnershipInvitationRepository invitations, MembershipAdmission admission,
-                          ApplicationEventPublisher events, Clock clock, ClubBlocks blocks) {
+                          ApplicationEventPublisher events, Clock clock, ClubBlocks blocks,
+                          pt.vclubroom.membership.persistence.InviteLinkRepository inviteLinks,
+                          pt.vclubroom.club.api.ClubCatalog clubs) {
         this.blocks = blocks;
+        this.clubs = clubs;
+        this.inviteLinks = inviteLinks;
         this.roles = roles;
         this.memberships = memberships;
         this.joinRequests = joinRequests;
@@ -70,12 +77,26 @@ class ClubLifecycleListener {
         events.publishEvent(new OwnerAdded(event.clubId(), event.founderId(), "FOUNDER", event.approvedBy(), now));
     }
 
-    /** R-10: nobody can join or take over an archived club, so what was waiting is closed (bulk, idempotent). */
+    /**
+     * R-10: nobody can join or take over an archived club, so what was waiting is closed, and its invite links stop
+     * working (#1206, R6D-2); the people waiting are told (R6D-7). Bulk and idempotent.
+     */
     @ApplicationModuleListener
     void on(ClubArchived event) {
+        // #1206: a late delivery (the club restored meanwhile) closes nothing, and never what came after the archival.
+        if (clubs.findById(event.clubId()).map(c -> c.status() != ClubStatus.ARCHIVED).orElse(true)) {
+            return;
+        }
         Instant now = clock.instant();
-        joinRequests.cancelAllPending(event.clubId(), now);
-        invitations.expireAllPending(event.clubId(), now);
+        Instant before = event.occurredAt();
+        var requesters = joinRequests.pendingRequesters(event.clubId(), before);
+        var invitees = invitations.pendingInvitees(event.clubId(), before);
+        joinRequests.cancelAllPending(event.clubId(), before, now);
+        invitations.expireAllPending(event.clubId(), before, now);
+        inviteLinks.revokeAll(event.clubId(), before, now);
+        if (!requesters.isEmpty() || !invitees.isEmpty()) {
+            events.publishEvent(new PendingClosedByArchive(event.clubId(), event.name(), requesters, invitees, now));
+        }
     }
 
     /**

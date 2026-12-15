@@ -31,11 +31,14 @@ class IdentityNotificationListener {
 
     /** Dates in the app's time zone, like the calendar's emails. */
     private final String rulesUrl;
+    /** #1070 (LM-5): the disabled person's way to tell us, as a full address (they read it in an email). */
+    private final String cantLogInUrl;
 
     IdentityNotificationListener(NotificationDispatcher dispatcher, UserDirectory users,
                                  @Value("${app.calendar.display-zone:Europe/Lisbon}") ZoneId zone,
                                  @Value("${app.public-url}") String publicUrl) {
         this.rulesUrl = publicUrl.replaceAll("/+$", "") + AppLinks.rules();
+        this.cantLogInUrl = publicUrl.replaceAll("/+$", "") + AppLinks.cantLogIn();
         this.dispatcher = dispatcher;
         this.users = users;
         this.day = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(zone);
@@ -71,9 +74,9 @@ class IdentityNotificationListener {
     @ApplicationModuleListener
     void on(TwoFactorReset e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.TWO_FACTOR_RESET,
-            "Two-factor sign-in was turned off on your account",
-            "An administrator reset it on " + day.format(e.at()) + ", after a request about a lost phone. "
-                + "If this wasn't you, change your password and tell us. Turn it on again in Settings › Two-factor sign-in.",
+            "Two-factor login was turned off on your account",                 // #1607 (IP-2)
+            "A Clubroom admin reset it on " + day.format(e.at()) + ", after a request about a lost phone. "
+                + "If this wasn't you, change your password and tell us. Turn it on again in Settings › Account and security.",
             AppLinks.securitySettings(), Map.of(), "TWO_FACTOR_RESET:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
@@ -85,7 +88,9 @@ class IdentityNotificationListener {
     @ApplicationModuleListener
     void on(pt.vclubroom.identity.events.AccessRemoved e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_REMOVED, "We removed your tokens and app access",
-            accessRemovedBody(e.cause(), e.tokens(), e.apps(), e.calendarLinkRemoved()), AppLinks.tokenSettings(),
+            accessRemovedBody(e.cause(), e.tokens(), e.apps(), e.calendarLinkRemoved()),
+            e.tokens() > 0 ? AppLinks.tokenSettings()                          // #1607 (IP-1): the first part that went
+                : !e.apps().isEmpty() ? AppLinks.connectedAppsSettings() : AppLinks.calendarSettings(),
             Map.of("cause", e.cause(), "calendarLinkRemoved", e.calendarLinkRemoved()),
             "ACCESS_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
     }
@@ -264,6 +269,14 @@ class IdentityNotificationListener {
                 "Admins now hide 42 logins on profiles, so your profile shows @" + e.handle() + " instead of your 42 login. Your "
                     + "profile address changed to /u/" + e.handle() + ". You can pick another name or show your 42 login in Settings › Profile.",
                 AppLinks.profileSettings(), Map.of("handle", e.handle()), "CLUBROOM_NAME_ASSIGNED:" + e.userId() + ":" + e.at().toEpochMilli());
+            case "NAME_RECLAIMED" -> new NotificationDraft(NotificationType.CLUBROOM_NAME_ASSIGNED,   // FD-12
+                "Your Clubroom name changed to @" + e.handle(),
+                "@" + e.ftLogin() + " is a 42 student's login, so it went to them. Pick a new name for free.",
+                AppLinks.profileSettings(), Map.of("handle", e.handle()), "CLUBROOM_NAME_ASSIGNED:" + e.userId() + ":" + e.at().toEpochMilli());
+            case "NAME_KEPT_FOR_STUDENT" -> new NotificationDraft(NotificationType.CLUBROOM_NAME_ASSIGNED,   // #1172 (a)
+                "Your Clubroom name changed to @" + e.handle(),
+                "@" + e.ftLogin() + " is a 42 student's login, so it's kept for them. Pick a new name for free.",
+                AppLinks.profileSettings(), Map.of("handle", e.handle()), "CLUBROOM_NAME_ASSIGNED:" + e.userId() + ":" + e.at().toEpochMilli());
             case "SHOWN_AGAIN" -> new NotificationDraft(NotificationType.FT_LOGIN_SHOWN_AGAIN, "Your 42 login shows on your profile again",
                 "Admins now show 42 logins for everyone, so your profile shows " + e.ftLogin() + " again. Your Clubroom name stays @"
                     + e.handle() + ".",
@@ -311,6 +324,15 @@ class IdentityNotificationListener {
             "Reason: “" + e.reason() + "”", AppLinks.adminAudit(e.userId()),
             Map.of("userId", e.userId().toString(), "change", e.change().name()),
             "ADMIN_RIGHTS_CHANGED:" + e.change() + ":" + e.userId() + ":" + e.at().toEpochMilli()), others);
+    }
+
+    /** #1070 (LM-5, app-gaps.md): by email only, since they can't log in; never the admin's own reason. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.AccountDisabled e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ACCOUNT_DISABLED, "Your Clubroom account is disabled",
+            "You can't log in to Clubroom for now. Your personal tokens and the apps you allowed are paused too. If you think "
+                + "this is a mistake, tell us: " + cantLogInUrl, AppLinks.cantLogIn(),
+            Map.of(), "ACCOUNT_DISABLED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
     }
 
     /** #376: someone may be guessing an account's codes with its password in hand; admins look (and can disable it). */

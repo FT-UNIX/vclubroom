@@ -1,4 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
@@ -9,15 +11,21 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { FieldError, MIN_PASSWORD, useNewPassword } from "./newPassword";
 
-/** TO REVIEW: a reset link that has run out, was used, or arrived cut short */
-const LINK_INVALID = "This link has expired or was already used.";
+/** #1452 LG-1 (#958): one wording for a reset link that has run out, was used, or arrived without its token. */
+function DeadLink() {
+  return (
+    <Frame title="This link doesn't work." description="Ask for a new one. Links work once, for 30 minutes.">
+      <Link to="/forgot-password" className={buttonVariants({ className: "w-full" })}>Ask for a new link</Link>
+    </Frame>
+  );
+}
 
 function Frame({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-sm py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">{title}</CardTitle>
+          <CardTitle className="text-xl"><h1>{title}</h1></CardTitle>   {/* A2-38: a real heading */}
           <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">{children}</CardContent>
@@ -28,6 +36,7 @@ function Frame({ title, description, children }: { title: string; description: s
 
 /** /forgot-password (E37-S03): asks for a link by email; the answer is the same whatever the account. */
 export function ForgotPasswordPage() {
+  usePageTitle(PAGE_TITLES.forgotPassword);                              // PW-1 (#1613): the same title in both apps
   const [value, setValue] = useState("");
   const [empty, setEmpty] = useState(false);              // pressed with nothing typed
   const who = useRef<HTMLInputElement>(null);
@@ -67,10 +76,10 @@ export function ForgotPasswordPage() {
 
 /** /reset-password?token=… (E37-S03): the link from the email sets a new password, once. */
 export function ResetPasswordPage() {
+  usePageTitle(PAGE_TITLES.setPassword);                              // PW-1 (#1613): the same title in both apps
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";
   const pw = useNewPassword({ next: "reset-new", again: "reset-again" });
-  const [noToken, setNoToken] = useState(false);
   const reset = useMutation({
     mutationFn: async () => { await api.POST("/api/public/password-reset/confirm", { body: { token, newPassword: pw.next } }); },
   });
@@ -82,14 +91,13 @@ export function ResetPasswordPage() {
     );
   }
   // LR-1: our words, never the server's; a used, expired or cut-short link leads to a new one
-  const invalid = noToken || (reset.error instanceof ApiError && reset.error.code === "RESET_LINK_INVALID");
-  const failure = noToken ? LINK_INVALID : reset.isError ? failureLine(reset.error, "set the password", { RESET_LINK_INVALID: LINK_INVALID }) : "";
+  if (!token || (reset.error instanceof ApiError && reset.error.code === "RESET_LINK_INVALID")) return <DeadLink />;
+  const failure = reset.isError ? failureLine(reset.error, "set the password") : "";
   return (
-    <Frame title="Set a new password" description={`At least ${MIN_PASSWORD} characters.`}>
+    <Frame title="Set a new password" description={`Use at least ${MIN_PASSWORD} characters.`}>
       <form className="space-y-3" onSubmit={(e) => {
         e.preventDefault();
         if (!pw.check()) return;
-        if (!token) { setNoToken(true); return; }
         reset.mutate();
       }}>
         <Field>
@@ -104,7 +112,7 @@ export function ResetPasswordPage() {
         </Field>
         {failure && (
           <p role="alert" className="text-sm text-destructive-ink">
-            {failure} {invalid && <Link to="/forgot-password" className="text-link underline underline-offset-4">Ask for a new link</Link>}
+            {failure}
           </p>
         )}
         <Button type="submit" className="w-full" busy={reset.isPending}>Set password</Button>

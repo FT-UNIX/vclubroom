@@ -26,6 +26,26 @@ afterEach(() => {
 });
 
 describe("reports (E25-S02)", () => {
+  it("keeps a report from a space I can't read to Dismiss and Send to admins, showing none of it (CM2-5, #1079)", async () => {
+    renderWith(<ReportQueue query={loaded([{ id: "r1", targetType: "MESSAGE", reason: "SPAM", clubId: "c1", readable: false, excerpt: null,
+      link: null, details: null, targetAuthor: { displayName: "Mo" } } as never])} />);
+    expect(screen.getByText("You can't read this space. An owner can act on it.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Dismiss" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Mark handled" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send to admins" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/send-to-admins", { params: { path: { reportId: "r1" } } }));
+    expect(toast.success).toHaveBeenCalledWith("Sent to Clubroom admins. It stays here too.");
+  });
+
+  it("shows an archived club's reports to read, with nothing to decide (CM2-4, #1079)", () => {
+    renderWith(<ReportQueue readOnly query={loaded([{ id: "r1", targetType: "POST", reason: "SPAM", clubId: "c1", excerpt: "Buy now", link: "/posts/p1",
+      targetAuthor: { displayName: "Mo" } }])} />);
+    expect(screen.getByText("Buy now")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open" })).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("reports a message with a reason and details, which are required in that order", async () => {
     renderWith(<ReportButton targetType="MESSAGE" targetId="42" />);
     fireEvent.click(screen.getByRole("button", { name: "Report" }));

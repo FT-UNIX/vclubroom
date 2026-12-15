@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useSearchParams } from "@/shared/navigation";
 import { loadPage } from "@/shared/lib/loadPage";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/shared/ui/card";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
-import { answerConsent, useConsentRequest } from "./api";
+import { answerConsent, CONSENT_EXPIRED, useConsentRequest } from "./api";
 import { ConsentLine, consentLine, NO_DIRECT_MESSAGES } from "./scopes";
-import { ApiError, ConfirmCancelled } from "@/shared/api/errors";
+import { ApiError, ConfirmCancelled, failureText } from "@/shared/api/errors";
 import { logout, useMe } from "@/features/auth";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -27,6 +29,7 @@ function hostOf(url: string): string {
  * what the app is for, E31-S01). Consent is remembered per app and set of scopes; it's asked again only for new ones.
  */
 export function ConsentPage() {
+  usePageTitle(PAGE_TITLES.consent);                              // PW-1 (#1613): the same title in both apps
   const [params] = useSearchParams();
   const clientId = params.get("client_id") ?? "";
   const state = params.get("state") ?? "";
@@ -45,7 +48,7 @@ export function ConsentPage() {
   if (isPending) return <FullPageSpinner />;
   // EO-25: an app that's gone or a request that can't be allowed says why; any other failure couldn't load, with Try again
   const known = error instanceof ApiError && (error.status === 404 || error.status === 400 || error.code === "UNKNOWN_SCOPE");
-  const failed = known ? null : failedLoad(requestQuery, "this app's request");
+  const failed = known ? null : failedLoad(requestQuery, "this request");             // MD-4: "Couldn't load this request."
   if (failed) return failed;
   if (error || !request) return <Notice>{consentFailure(error)}</Notice>;
 
@@ -66,7 +69,9 @@ export function ConsentPage() {
     try {
       loadPage(await answerConsent(clientId, state, chosen));
     } catch (error) {
-      if (!(error instanceof ConfirmCancelled)) setFailure((error as Error).message);   // #1188-1: cancelled, nothing to say
+      // #1188-1: cancelled, nothing to say; RE-1 (#1586): never the error's own text
+      if (!(error instanceof ConfirmCancelled)) setFailure(failureText(error, { action: "answer this app",
+        known: { [CONSENT_EXPIRED]: "This request has expired: go back to the app and log in again." } }).text);
       setBusy(false);
     }
   }
@@ -76,7 +81,8 @@ export function ConsentPage() {
       <Card>
         <CardHeader className="items-center text-center">
           <ClubAvatar name={request.name ?? ""} size="lg" />
-          <CardTitle className="flex items-center justify-center gap-1.5">
+          {/* A2-39: a real heading, the app's name */}
+          <CardTitle><h1 className="flex items-center justify-center gap-1.5">
             {request.name}
             {request.verified && (
               <span className="inline-flex items-center gap-1 text-sm font-normal text-muted-foreground"
@@ -85,7 +91,7 @@ export function ConsentPage() {
                 <span className="sr-only">: checked by Clubroom admins</span>
               </span>
             )}
-          </CardTitle>
+          </h1></CardTitle>
           <CardDescription>
             {/* DV-37: the maker's Clubroom name, which an app's free-text maker name can't fake */}
             Made by {request.ownerName}{request.ownerHandle && <> (@{request.ownerHandle})</>}
@@ -162,7 +168,7 @@ export function ConsentPage() {
 function consentFailure(error: Error | null): string {
   if (error instanceof ApiError && error.status === 404) return "This app doesn't exist any more.";
   if (error instanceof ApiError && error.code === "UNKNOWN_SCOPE") {
-    return "This app asks for access Clubroom doesn't have, so it can't be allowed. Tell the app's maker.";
+    return "This app asked for something Clubroom doesn't offer.";                 // MD-4 (#1026)
   }
   if (error instanceof ApiError && error.status === 400) return "This app's request isn't valid. Start again from the app.";
   return "Something went wrong on our side, so the request can't be shown. Reload the page, or try again later.";

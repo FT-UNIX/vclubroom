@@ -29,6 +29,12 @@ export const SECTIONS: { group: string; items: { path: string; title: string; ab
   },
 ];
 
+/** PW-1 (#1613): a section's title, "Settings › Account and security", the same in the SPA and the Next app. */
+export function sectionTitle(path: string): string {
+  const item = SECTIONS.flatMap((group) => group.items).find((i) => i.path === path);
+  return item ? `Settings › ${item.title}` : "Settings";
+}
+
 /** Where the old one-page anchors (/settings#tokens, still in older notifications and emails) live now. */
 export const OLD_ANCHORS: Record<string, string> = {
   profile: "/settings/profile",

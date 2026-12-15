@@ -1,4 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
@@ -9,7 +11,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
-import { ApiError } from "@/shared/api/errors";
+import { failureLine } from "@/shared/api/errors";
 
 const WHAT = [
   ["NEW_FORTY_TWO_LOGIN", "I'm new and Log in with 42 doesn't work"],
@@ -22,6 +24,7 @@ const WHAT = [
 
 /** /cant-log-in (E37-S06): a support ticket for someone who can't sign in; the team answers by email. */
 export function CantLogInPage() {
+  usePageTitle(PAGE_TITLES.cantLogIn);                              // PW-1 (#1613): the same title in both apps
   const [params] = useSearchParams();
   // FD-1, HR-6: Log in's "Can't log in?" and a public page's "Tell us about it" come with the reason that fits
   const chosen = WHAT.find(([value]) => value === params.get("what"))?.[0] ?? "LOST_42";
@@ -35,7 +38,7 @@ export function CantLogInPage() {
     <div className="mx-auto max-w-md py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Can't log in</CardTitle>
+          <CardTitle className="text-xl"><h1>Can't log in</h1></CardTitle>   {/* A2-39: a real heading */}
           <CardDescription>Tell us who you are and what happened. We'll get back to you by email, usually within 2 days.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -81,10 +84,9 @@ export function CantLogInPage() {
                 <p className="text-xs text-muted-foreground">For example, two clubs you're in, or the last event you went to.</p>
               </Field>
               {send.isError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {/* HQ-1: from Can't log in the answer comes by email */}
-                  {send.error instanceof ApiError && send.error.code === "TOO_MANY_TICKETS"
-                    ? "You've already sent 3 requests today. We'll answer them by email." : send.error.message}
+                <p role="alert" className="text-sm text-destructive-ink">
+                  {/* SX-1 (#1676): our words, never the error's own ("HTTP 502", "Failed to fetch"); the limit is the server's line */}
+                  {failureLine(send.error, "send your request")}
                 </p>
               )}
               <Button type="submit" className="w-full" disabled={!form.email.trim() || send.isPending}>Send</Button>

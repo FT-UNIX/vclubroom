@@ -4,6 +4,7 @@ import { useDeferredValue, useState } from "react";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
+import { toastError } from "@/shared/ui/toastError";
 import type { components } from "@/shared/api/schema";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
@@ -82,7 +83,8 @@ export function MergeAccountsPage() {
   const blockers = mergeInId ? preview?.blockers ?? [] : [];
 
   if (error instanceof ApiError && error.status === 404) {
-    return <p role="alert">There's no such account. <Link to="/admin/people" className="text-link underline underline-offset-4">Back to People</Link></p>;
+    // #1111 (NX-3): the shared "isn't available" line
+    return <p role="alert">This account isn't available. <Link to="/admin/people" className="text-link underline underline-offset-4">← People</Link></p>;
   }
 
   async function confirm() {
@@ -99,7 +101,7 @@ export function MergeAccountsPage() {
       toast.success(`@${mergeIn.handle} was merged into @${keep.handle}`);
       navigate(`/admin/people?q=${encodeURIComponent(keep.login)}`);
     } catch (e) {
-      toast.error((e as Error).message);
+      toastError(e, "merge the accounts");                         // TO-1 (#1586)
     }
   }
 
@@ -191,8 +193,9 @@ function SideCard({ title, side, moves, onChange }: { title: string; side: Side;
             ? <img src={side.avatarUrl} alt="" className="size-10 rounded-full object-cover" />
             : <span aria-hidden="true" className="grid size-10 place-items-center rounded-full bg-muted font-medium">{(side.displayName ?? side.login).slice(0, 1).toUpperCase()}</span>}
           <div className="min-w-0">
-            <p className="truncate font-medium">{side.displayName ?? side.login}</p>
-            <p className="truncate font-mono text-xs text-muted-foreground">@{side.handle}{side.handle !== side.login ? ` · login ${side.login}` : ""}</p>
+            {/* AP-1: wrapped, never cut: two similar accounts must read differently, on a phone too */}
+            <p className="font-medium wrap-anywhere">{side.displayName ?? side.login}</p>
+            <p className="font-mono text-xs text-muted-foreground wrap-anywhere">@{side.handle}{side.handle !== side.login ? ` · login ${side.login}` : ""}</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-1">
@@ -201,7 +204,7 @@ function SideCard({ title, side, moves, onChange }: { title: string; side: Side;
           {side.status === "MERGED" && <Badge variant="secondary">Merged</Badge>}
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">Email</dt><dd className="truncate">{side.email ?? "None"}</dd>
+          <dt className="text-muted-foreground">Email</dt><dd className="wrap-anywhere">{side.email ?? "None"}</dd>
           <dt className="text-muted-foreground">42</dt><dd>{side.fortyTwoLogin ? `Linked as ${side.fortyTwoLogin}` : "Not linked"}</dd>
           <dt className="text-muted-foreground">Password</dt><dd>{side.password ? "Set" : "None"}</dd>
           <dt className="text-muted-foreground">Two-factor</dt><dd>{side.twoFactor ? "On" : "Off"}</dd>
@@ -235,7 +238,7 @@ function PickAccount({ keepId, onPick }: { keepId: string; onPick: (id: string) 
             <li key={u.id}>
               <button type="button" onClick={() => onPick(u.id ?? "")}
                       className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted">
-                <span className="min-w-0 truncate">{u.displayName} <span className="font-mono text-xs text-muted-foreground">@{u.handle ?? u.login}</span></span>
+                <span className="min-w-0 wrap-anywhere">{u.displayName} <span className="font-mono text-xs text-muted-foreground">@{u.handle ?? u.login}</span></span>
                 <span className="shrink-0 text-xs text-muted-foreground">{u.fortyTwoLogin ? `42: ${u.fortyTwoLogin}` : "Local"}</span>
               </button>
             </li>
@@ -270,7 +273,7 @@ function DryRun({ keep, mergeIn, moves }: { keep: Side; mergeIn: Side; moves: Me
     <div className="space-y-3 text-sm">
       <p><span className="font-medium">Moves to @{keep.handle}:</span> {lines.length > 0 ? lines.join(", ") : "nothing but the account itself"}.</p>
       {restrictions.length > 0 && (
-        <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
+        <p className="rounded-lg border border-warning/40 bg-warning/5 p-3">
           <span className="font-medium">Restrictions that carry over:</span> {restrictions.join("; ")}.
         </p>
       )}

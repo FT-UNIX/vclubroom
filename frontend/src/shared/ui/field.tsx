@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { createContext, useContext, useEffect, useId, useMemo, useState } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
@@ -67,19 +67,46 @@ const fieldVariants = cva(
   }
 )
 
+/**
+ * #1111 (IV12): a Field's error says which field it's about. FieldError registers its id here, and the Input or
+ * Textarea in the same Field adds it to aria-describedby and marks itself aria-invalid (useFieldError).
+ */
+const FieldErrorContext = createContext<{ base: string; errorId: string | null; register: (id: string | null) => void } | null>(null)
+
+/** The id of the error shown in this Field, if any, for its control's aria-describedby. */
+function useFieldError(): string | undefined {
+  return useContext(FieldErrorContext)?.errorId ?? undefined
+}
+
+/** A control's aria-describedby and aria-invalid with its Field's error added (none outside a Field, or without one). */
+function withFieldError<P extends { "aria-describedby"?: string; "aria-invalid"?: React.AriaAttributes["aria-invalid"] }>(props: P, errorId: string | undefined): P {
+  if (!errorId) return props
+  const ids = (props["aria-describedby"] ?? "").split(/\s+/).filter(Boolean)
+  return {
+    ...props,
+    "aria-describedby": ids.includes(errorId) ? props["aria-describedby"] : [...ids, errorId].join(" "),
+    "aria-invalid": props["aria-invalid"] ?? true,
+  }
+}
+
 function Field({
   className,
   orientation = "vertical",
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
+  const base = useId()
+  const [errorId, register] = useState<string | null>(null)
+  const context = useMemo(() => ({ base, errorId, register }), [base, errorId])
   return (
-    <div
-      role="group"
-      data-slot="field"
-      data-orientation={orientation}
-      className={cn(fieldVariants({ orientation }), className)}
-      {...props}
-    />
+    <FieldErrorContext.Provider value={context}>
+      <div
+        role="group"
+        data-slot="field"
+        data-orientation={orientation}
+        className={cn(fieldVariants({ orientation }), className)}
+        {...props}
+      />
+    </FieldErrorContext.Provider>
   )
 }
 
@@ -192,6 +219,7 @@ function FieldError({
       ...new Map(errors.map((error) => [error?.message, error])).values(),
     ]
 
+    // a form's own validation words, not a caught error's
     if (uniqueErrors?.length == 1) {
       return uniqueErrors[0]?.message
     }
@@ -200,11 +228,21 @@ function FieldError({
       <ul className="ml-4 flex list-disc flex-col gap-1">
         {uniqueErrors.map(
           (error, index) =>
+            // eslint-disable-next-line no-restricted-syntax -- a form's own validation words, not a caught error's (TO-1)
             error?.message && <li key={index}>{error.message}</li>
         )}
       </ul>
     )
   }, [children, errors])
+  const field = useContext(FieldErrorContext)
+  const id = props.id ?? (field ? `${field.base}-error` : undefined)
+  const register = field?.register
+  const shown = !!content
+  useEffect(() => {
+    if (!register || !shown || !id) return
+    register(id)
+    return () => register(null)
+  }, [register, shown, id])
 
   if (!content) {
     return null
@@ -214,6 +252,7 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
+      id={id}
       className={cn("text-sm font-normal text-destructive", className)}
       {...props}
     >
@@ -233,4 +272,6 @@ export {
   FieldSet,
   FieldContent,
   FieldTitle,
+  useFieldError,
+  withFieldError,
 }

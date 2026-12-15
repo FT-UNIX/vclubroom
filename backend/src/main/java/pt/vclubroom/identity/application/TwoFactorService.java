@@ -148,7 +148,7 @@ public class TwoFactorService {
     public void turnOff(UUID userId, String code) {
         if (cipher.requiredForAdmins() && users.findById(userId).map(User::isAdmin).orElse(false)) {
             throw new ForbiddenException("TWO_FACTOR_REQUIRED_FOR_ADMINS",
-                "Administrators must keep two-factor sign-in on. Another administrator can reset it if you lose your phone.");
+                "Admins must keep two-factor login on. Another admin can reset it if you lose your phone.");
         }
         TwoFactor t = requireOn(userId);
         checkAppOrRecoveryCode(t, code);
@@ -189,6 +189,19 @@ public class TwoFactorService {
     @Transactional(noRollbackFor = WrongCode.class)    // the wrong-code count must be kept
     public void confirmIdentity(UUID userId, String code) {
         checkAppOrRecoveryCode(requireOn(userId), code);
+    }
+
+    /**
+     * #1458 (account merge): the merged-in account's second factor goes to the account that stays. Its secret is sealed
+     * to the account it belongs to (TwoFactorCipher's associated data), so it's opened with the old id and sealed with
+     * the new one; when it was confirmed and the last step used stay, wrong-code counts and locks start over.
+     */
+    void moveTo(UUID from, UUID into) {
+        byte[] stored = jdbc.queryForObject("select secret from identity.two_factor where user_id = ?", byte[].class, from);
+        byte[] resealed = cipher.encrypt(into, cipher.decrypt(from, stored));
+        jdbc.update("""
+            update identity.two_factor set user_id = ?, secret = ?, failed_attempts = 0, locked_until = null
+            where user_id = ?""", into, resealed, from);
     }
 
     /** A code from the app, or else a recovery code (used up by this): E23-S02's second step. */

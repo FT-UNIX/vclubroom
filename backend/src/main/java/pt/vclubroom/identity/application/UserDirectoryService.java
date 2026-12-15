@@ -37,6 +37,30 @@ public class UserDirectoryService implements UserDirectory {
     private final Clock clock;
     private final ClubroomNameService names;
 
+    /** #1236 (RD-5), UD-2: the 1.5.0 cut-over moment (CLUBROOM_CUTOVER_AT); null: none yet. Read once, at startup. */
+    private java.time.Instant cutoverAt;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void cutoverAt(@org.springframework.beans.factory.annotation.Value("${app.release.cutover-at:}") String raw) {
+        this.cutoverAt = cutover(raw);
+    }
+
+    /**
+     * The code review on #1607: a malformed value stops the backend at startup, in words, so a deploy's health wait
+     * rolls it back; it's never parsed per request.
+     */
+    public static java.time.Instant cutover(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.Instant.parse(raw.strip());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new IllegalStateException("CLUBROOM_CUTOVER_AT must be an instant like 2026-12-20T10:00:00Z, not \""
+                + raw.strip() + "\"", e);
+        }
+    }
+
     public UserDirectoryService(UserRepository users, TwoFactorService twoFactor, Clock clock, ClubroomNameService names) {
         this.users = users;
         this.twoFactor = twoFactor;
@@ -158,6 +182,17 @@ public class UserDirectoryService implements UserDirectory {
             .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
     }
 
+    /** #1236 RD-5 (AN-3): the "Clubroom has been updated" card was dismissed; again changes nothing. */
+    @Transactional
+    public void dismissUpdateCard(UUID userId) {
+        users.findById(userId).ifPresent(u -> u.dismissUpdateCard(clock.instant()));
+    }
+
+    /** RD-5: made before the cut-over and not dismissed; false while no cut-over is set. */
+    boolean updateCardDue(User u) {
+        return cutoverAt != null && u.createdAt().isBefore(cutoverAt) && u.updateCardDismissedAt() == null;
+    }
+
     /** E37-S02: the welcome after an admin-prepared account's first Login with 42 was seen. */
     @Transactional
     public void welcomeSeen(UUID userId) {
@@ -177,6 +212,7 @@ public class UserDirectoryService implements UserDirectory {
     private MeResponse me(User u) {
         boolean setupRequired = u.isAdmin() && twoFactor.adminNeedsSetup(u.id());
         return new MeResponse(u.id(), u.handle(), u.displayName(), u.email(), u.avatarUrl(),
-            u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin(), u.passwordMustChange());
+            u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin(), u.passwordMustChange(),
+            updateCardDue(u));
     }
 }
