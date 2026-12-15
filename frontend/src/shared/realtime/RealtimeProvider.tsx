@@ -1,4 +1,5 @@
 import type { Client, IMessage, StompSubscription } from "@stomp/stompjs";
+import { workerTicks } from "./workerTicks";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { afterPageSettles } from "@/shared/lib/afterPageSettles";
@@ -60,7 +61,8 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
     // The chunk can fail to load (a flaky network, or a deploy that replaced it): try again a few times, then give up
     // until the next login rather than leave realtime off without a word.
     const load = (attempt: number) => {
-      import("@stomp/stompjs").then(open, (error: unknown) => {
+      // #1740: the heartbeat's Worker is tried first; without it the client keeps the interval heartbeat
+      Promise.all([import("@stomp/stompjs"), workerTicks()]).then(([stompjs, worker]) => open(stompjs, worker), (error: unknown) => {
         if (gone) return;
         if (attempt >= RETRY_DELAYS.length) {
           console.warn("Live updates are off: the realtime client didn't load.", error);
@@ -69,7 +71,7 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
         retry = setTimeout(() => load(attempt + 1), RETRY_DELAYS[attempt]);
       });
     };
-    const open = ({ Client: StompClient, TickerStrategy }: typeof import("@stomp/stompjs")) => {
+    const open = ({ Client: StompClient, TickerStrategy }: typeof import("@stomp/stompjs"), worker: boolean) => {
       if (gone) return;
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
       let failures = 0;                                         // closes since the last connect
@@ -87,8 +89,8 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
         heartbeatOutgoing: 10_000,
         // RT-1 (#1358): Chrome runs a hidden tab's timers once a minute after 5 minutes, so a timer heartbeat came late
         // and the server dropped the socket again and again (measured: a hidden tab reconnected, the Worker one never).
-        // A Worker's ticks aren't throttled like that.
-        heartbeatStrategy: TickerStrategy.Worker,
+        // A Worker's ticks aren't throttled like that. #1740: only where the page may start one (workerTicks)
+        heartbeatStrategy: worker ? TickerStrategy.Worker : TickerStrategy.Interval,
       });
       opened.onConnect = () => {
         failures = 0;
