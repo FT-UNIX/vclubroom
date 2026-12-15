@@ -14,15 +14,24 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import {
-  type ClubPermission, type ClubRole, type PermissionInfo, useDeleteRole, useMyMembership, usePermissions, useRoles, useSaveRole,
+  type ClubPermission, type ClubRole, type PermissionInfo, useDeleteRole, useMembers, useMyMembership, usePermissions, useRoles, useSaveRole,
 } from "./api";
+
+/** "A, B and C" (CM2-2's lists). */
+const andList = (items: string[]) => items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 import { can } from "./can";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { failureLine } from "@/shared/api/errors";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { isolate } from "@/shared/lib/bidi";
+import { focusAfterRowRemoval } from "@/shared/lib/focusAfterRowRemoval";
 
-const COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#64748b"];
+/** S-2 (#1111): each swatch named, so a screen reader says "Green", never "#10b981". */
+const SWATCHES = [
+  { value: "#10b981", name: "Green" }, { value: "#3b82f6", name: "Blue" }, { value: "#8b5cf6", name: "Purple" },
+  { value: "#ec4899", name: "Pink" }, { value: "#f97316", name: "Orange" }, { value: "#64748b", name: "Grey" },
+];
+const COLORS = SWATCHES.map((s) => s.value);
 
 /**
  * Club settings › Roles (E13-S02, ROLE_MANAGE): the club's roles and what each may do. Owner can do everything and
@@ -58,16 +67,16 @@ export function RolesEditor() {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> New role</Button>
+        <Button data-new-role="" onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> New role</Button>
       </div>
-      <ul aria-label="Roles" className="space-y-3">
+      <ul id="roles-list" aria-label="Roles" className="space-y-3">
         {roles.map((role) => (
-          <li key={role.id}>
+          <li key={role.id} data-row-key={role.id}>
             <Card size="sm">
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
                   <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: role.color ?? "#64748b" }} />
-                  {role.owner && <CrownIcon className="size-4 text-amber-500" aria-hidden="true" />}
+                  {role.owner && <CrownIcon className="size-4 text-warning" aria-hidden="true" />}
                   {role.name}
                   <span className="text-sm font-normal text-muted-foreground">
                     {role.memberCount} {role.memberCount === 1 ? "member" : "members"}
@@ -97,20 +106,31 @@ export function RolesEditor() {
       </ul>
       {editing !== null && (
         <RoleDialog clubId={clubId} role={editing === "new" ? null : editing} catalogue={catalogue} held={held}
+                    // CM2-2: what I'd lose by taking a power off a role I hold (not an owner's worry: owners keep every power)
+                    keptElsewhere={membership.owner ? null : new Set(roles.filter((r) => r.id !== (editing === "new" ? "" : editing.id)
+                      && (membership.roles ?? []).some((mine) => mine.id === r.id)).flatMap((r) => r.permissions ?? []))}
+                    mine={!membership.owner && editing !== "new" && (membership.roles ?? []).some((mine) => mine.id === editing.id)}
                     onClose={() => setEditing(null)} />
       )}
-      <DeleteRoleDialog clubId={clubId} role={deleting} onClose={() => setDeleting(null)} />
+      <DeleteRoleDialog clubId={clubId} role={deleting} onClose={() => setDeleting(null)}
+                        // PT-2: the next role's first action, else New role
+                        onDeleted={(id) => focusAfterRowRemoval(document.getElementById("roles-list"), id, () => document.querySelector<HTMLElement>("[data-new-role]"))} />
     </div>
   );
 }
 
-function RoleDialog({ clubId, role, catalogue, held, onClose }: {
+function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere = null, onClose }: {
   clubId: string;
   role: ClubRole | null;
   catalogue: PermissionInfo[];
   held: Set<ClubPermission>;
+  /** A role I hold (and I'm not an owner): taking a power off it may take it off me. */
+  mine?: boolean;
+  /** The powers my other roles give me anyway. */
+  keptElsewhere?: Set<ClubPermission> | null;
   onClose: () => void;
 }) {
+  const [asking, setAsking] = useState<{ title: string; line: string; confirm: string; cancel: string } | null>(null);
   const save = useSaveRole(clubId);
   const [name, setName] = useState(role?.name ?? "");
   const [noName, setNoName] = useState(false);
@@ -132,7 +152,29 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
   // the line takes focus once it's on screen, after the dialog's own focus handling
   useEffect(() => { if (failed) document.getElementById(failedId)?.focus(); }, [failed, failedId]);
 
-  function onSave() {
+  /** CM2-2: what saving does that deserves a question first, if anything. */
+  function question() {
+    const label = (code: ClubPermission) => catalogue.find((p) => p.code === code)?.label ?? code;
+    const before = new Set(role?.permissions ?? []);
+    if (mine) {
+      const lost = [...before].filter((p) => !permissions.has(p) && held.has(p) && !keptElsewhere?.has(p));
+      if (lost.length) {
+        return { title: `Remove ${andList(lost.map(label))} from ${isolate(role?.name)}?`, confirm: "Remove it", cancel: "Keep it",
+          line: `You'll lose ${andList(lost.map(label))} and won't be able to undo this yourself.` };
+      }
+    }
+    if (system) {
+      const added = [...permissions].filter((p) => !before.has(p));
+      if (added.length) {
+        const n = role?.memberCount ?? 0;
+        return { title: "Change what every member can do?", confirm: "Save", cancel: "Cancel",
+          line: `All ${n} ${n === 1 ? "member" : "members"} will be able to ${andList(added.map((p) => label(p).toLowerCase()))}, and so will everyone who joins.` };
+      }
+    }
+    return null;
+  }
+
+  function onSave(confirmed = false) {
     setFailed(null);
     if (save.isPending) return;
     if (!system && !name.trim()) {                                 // SR-2 (PT-30): say what's missing, at the field
@@ -140,6 +182,8 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
       document.getElementById("role-name")?.focus();
       return;
     }
+    const ask = confirmed ? null : question();
+    if (ask) { setAsking(ask); return; }
     const body = system ? { permissions: [...permissions] } : { name: name.trim(), color, permissions: [...permissions] };
     save.mutate({ roleId: role?.id, body }, {
       onSuccess: (saved) => {
@@ -170,8 +214,8 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
               {noName && <p id="role-name-error" className="text-xs font-medium text-destructive-ink">Give the role a name.</p>}
             </Field>
             <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2 pointer-coarse:gap-3">
-              {COLORS.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={c} onClick={() => setColor(c)}
+              {SWATCHES.map(({ value: c, name: colourName }) => (
+                <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={colourName} onClick={() => setColor(c)}
                         className="size-7 rounded-full outline-hidden pointer-coarse:size-11 ring-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-checked:ring-2 aria-checked:ring-foreground"
                         style={{ backgroundColor: c }} />
               ))}
@@ -183,7 +227,7 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
           {catalogue.map((p) => {
             const mine = held.has(p.code!);
             return (
-              <label key={p.code} className={`flex items-start gap-3 rounded-lg border p-2 text-sm ${mine ? "" : "opacity-60"}`}>
+              <label key={p.code} className={`flex items-start gap-3 rounded-lg border p-2 text-sm ${mine ? "" : "text-muted-foreground"}`}>
                 <Checkbox className="mt-1" checked={permissions.has(p.code!)} disabled={!mine}
  onCheckedChange={(checked) => toggle(p.code!, checked)} />
                 <span>
@@ -197,20 +241,33 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
         {failed && <p id={failedId} tabIndex={-1} role="alert" className="text-sm text-destructive-ink">{failed}</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button busy={save.isPending} onClick={onSave}>{role ? "Save" : "Create role"}</Button>
+          <Button busy={save.isPending} onClick={() => onSave()}>{role ? "Save" : "Create role"}</Button>
         </DialogFooter>
       </DialogContent>
+      {asking && (
+        <ConfirmDialog action="save the role" open onClose={() => setAsking(null)} title={asking.title} description={asking.line}
+                       confirmLabel={asking.confirm} cancelLabel={asking.cancel}
+                       onConfirm={() => { setAsking(null); onSave(true); return Promise.resolve(); }} />
+      )}
     </Dialog>
   );
 }
 
-function DeleteRoleDialog({ clubId, role, onClose }: { clubId: string; role: ClubRole | null; onClose: () => void }) {
+function DeleteRoleDialog({ clubId, role, onClose, onDeleted }: { clubId: string; role: ClubRole | null; onClose: () => void; onDeleted?: (id: string) => void }) {
   const remove = useDeleteRole(clubId);
   const shown = useLastNonNull(role);                          // keeps the name while the dialog fades out
+  // CM2-2 (UXM-203): the title names who loses it, "Mia, Rui and 4 others lose Approver."; they're told (PT-21)
+  const holders = useMembers(role?.memberCount ? clubId : "", "", role?.id);
+  const count = shown?.memberCount ?? 0;
+  const names = (holders.data?.pages[0]?.items ?? []).slice(0, 2).map((m) => isolate((m.displayName ?? m.login ?? "").split(" ")[0]));
+  const others = count - names.length;
+  const who = !names.length ? `${count} ${count === 1 ? "member" : "members"}`
+    : others > 0 ? `${names.join(", ")} and ${others} ${others === 1 ? "other" : "others"}` : andList(names);
   return (
-    <ConfirmDialog action="delete the role" open={role !== null} onClose={onClose} title={`Delete ${isolate(shown?.name)}?`}
-                   description={shown?.memberCount ? `${shown.memberCount} ${shown.memberCount === 1 ? "member loses" : "members lose"} it, and what it allowed.` : "Nobody holds it."}
+    <ConfirmDialog action="delete the role" open={role !== null} onClose={onClose}
+                   title={count ? `${who} ${count === 1 ? "loses" : "lose"} ${isolate(shown?.name)}.` : `Delete ${isolate(shown?.name)}?`}
+                   description={count ? "They're told." : "Nobody holds it."}
                    confirmLabel="Delete role" busyLabel="Deleting…"
-                   onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); })} />
+                   onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); onDeleted?.(role?.id ?? ""); })} />
   );
 }

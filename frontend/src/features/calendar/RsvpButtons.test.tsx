@@ -141,6 +141,10 @@ describe("RsvpButtons", () => {
     renderButtons(blitz);
     expect(screen.getByText("You're offline.")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe("");                           // F393-2: shown, not an alert
+    // HP-1: only the app banner speaks; the line is never live, and describes the answers instead
+    const line = screen.getByText("You're offline.");
+    expect(line.closest("[role=status], [role=alert], [aria-live]")).toBeNull();
+    expect(screen.getByRole("group", { name: "Your answer" }).getAttribute("aria-describedby")).toBe(line.id);
     expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
     expect(api.PUT).not.toHaveBeenCalled();

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.user_id FROM membership.memberships m JOIN membership.membership_roles mr ON mr.membership_id = m.id\n         WHERE m.club_id = $1 AND m.status = 'ACTIVE' AND mr.role_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.memberships",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cea47cf21e337c7094cd829c91251e146ae9d59d61bc310770e789f17bd5ed6c"
+}

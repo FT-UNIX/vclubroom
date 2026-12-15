@@ -4,6 +4,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Navigate, useSearchParams } from "@/shared/navigation";
 import { rememberedLogin } from "@/shared/lib/sessionTabs";
 import { HomePage } from "./HomePage";
+import { endedByUpdateOnArrival } from "@/shared/lib/sessionEnded";
 
 /**
  * `/`: members get their Home (U-07), visitors the landing page. Home is a member's page like any other, so it goes
@@ -17,6 +18,8 @@ export function IndexPage() {
   if (state === "unknown") return <ServerAway />;          // EO-2 (#1136): never the visitors' page by mistake
   // RD-3 (#1236, UD-4): the installed app (start_url /?source=app) opens on Log in when its session has ended, never
   // on the visitors' landing page
+  // SWW-2 (#1611): a login the 1.5.0 cut ended goes to Log in with why, before anything else
+  if (!me && endedByUpdateOnArrival()) return <Navigate to="/login?ended=update" replace />;
   // R1236-2: decided from what the device knew when the app loaded, before /api/me said nobody
   if (!me && params.get("source") === "app") return <Navigate to={rememberedLogin() ? "/login?ended=1" : "/login?from=app"} replace />;
   return me ? <RequireAuth><HomePage /></RequireAuth> : <LandingPage />;

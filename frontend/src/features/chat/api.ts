@@ -1,4 +1,4 @@
-import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
@@ -29,7 +29,7 @@ export function useChatMessages(channelId: string, era: number | null) {
 function addMessage(queryClient: QueryClient, channelId: string, message: ChatMessage) {
   queryClient.setQueriesData<InfiniteData<ChatPage>>({ queryKey: chatKeys.allMessages(channelId) }, (data) => {
     if (!data || data.pages.length === 0) return data;
-    const known = data.pages.some((page) => page.items?.some((m) => m.id === message.id || m.clientNonce === message.clientNonce));
+    const known = data.pages.some((page) => page.items?.some((m) => m.id === message.id || (!!message.clientNonce && m.clientNonce === message.clientNonce)));
     if (known) return data;
     const [newest, ...older] = data.pages;
     return { ...data, pages: [{ ...newest, items: [...(newest?.items ?? []), message] }, ...older] };
@@ -111,13 +111,7 @@ export function useReactToChatMessage(channelId: string) {
 }
 
 /** Unread messages per chat channel of a club, and where I stopped reading (E24-S02); 100 means "99+". */
-export function useChatUnread(clubId: string) {
-  return useQuery({
-    queryKey: ["chat-unread", clubId],
-    queryFn: async () => (await api.GET("/api/clubs/{clubId}/chat-unread", { params: { path: { clubId } } })).data ?? [],
-    enabled: !!clubId,
-  });
-}
+export { useChatUnread } from "./unread";
 
 /** Opening (and leaving) a chat channel: read up to the last message shown (#376), or its latest when none is known yet. */
 export function useMarkChatRead() {

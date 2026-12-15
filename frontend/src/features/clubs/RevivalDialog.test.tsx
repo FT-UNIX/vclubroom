@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
-import { RevivalDialog } from "./RevivalDialog";
+import { RevivalDialog } from "./LazyRevivalDialog";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));

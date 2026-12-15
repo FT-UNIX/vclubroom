@@ -113,7 +113,7 @@ export function RsvpButtons({ event, archivedClub }: { event: ClubEvent; archive
   const meaning = event.myRsvp === "INTERESTED" ? "You might go." : event.myRsvp === "NOT_GOING" ? "You can't go." : "";
   return (
     <div className="space-y-2">
-    <div role="group" aria-label="Your answer" aria-describedby={failure || offline ? `rsvp-failure-${event.id}` : undefined} className="flex flex-wrap gap-2">
+    <div role="group" aria-label="Your answer" aria-describedby={offline ? `rsvp-offline-${event.id}` : failure ? `rsvp-failure-${event.id}` : undefined} className="flex flex-wrap gap-2">
       {CHOICES.map(({ status, label, icon: Icon }) => {
         const pressed = mine === status;
         return (
@@ -132,8 +132,8 @@ export function RsvpButtons({ event, archivedClub }: { event: ClubEvent; archive
           there and whose text is replaced, so a change of answer is read once and lines never stack */}
       <p id={meaningId} role="status" className="basis-full text-sm text-muted-foreground empty:hidden">{meaning}</p>
     </div>
-    {/* F393-2: offline is visual only here; the app's offline banner says it once, so this line isn't an alert */}
-    {offline && <p className="text-sm text-muted-foreground">You're offline.</p>}
+    {/* F393-2, HP-1: offline is said once, by the app's banner; this line only describes the answers, never live */}
+    {offline && <p id={`rsvp-offline-${event.id}`} className="text-sm text-muted-foreground">You're offline.</p>}
     <div id={`rsvp-failure-${event.id}`} role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive-ink empty:hidden">
       {!offline && failure && <>
         {failure.line}

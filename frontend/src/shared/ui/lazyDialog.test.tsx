@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "./dialog";
 import { lazyDialog } from "./lazyDialog";
 
@@ -57,7 +56,7 @@ describe("lazyDialog (#1556)", () => {
     let tries = 0;
     const { Dialog: Lazy } = lazyDialog<{ open: boolean; onClose: () => void }>(async () => {
       tries++;
-      if (tries === 1) throw new TypeError("Failed to fetch dynamically imported module");
+      if (tries === 1) throw new TypeError("Failed to fetch");      // a network failure: a toast (a stale chunk raises the update bar, HR-1)
       return Real;
     });
     function Page() {
@@ -69,9 +68,11 @@ describe("lazyDialog (#1556)", () => {
       </>;
     }
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});   // React reports the caught error
+    // the failure words come from deferredBoundary, which the test setup loads (with the real sonner) before vi.mock
+    const said = vi.spyOn((await vi.importActual<typeof import("sonner")>("sonner")).toast, "error").mockImplementation(() => "");
     render(<Page />);
     fireEvent.click(screen.getByRole("button", { name: "Leave club" }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't open this. Try again."));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("Couldn't open this. Try again."));
     expect(screen.getByText("the club page")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Leave club" }));

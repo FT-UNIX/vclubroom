@@ -341,6 +341,23 @@ pub async fn create(
         occurred_at: now,
     };
     bridge::raise(conn, bridge::POST_PUBLISHED, &event).await?;
+    // #1634: the feed's POSTED row (Java's ActivityRecorder took it from PostPublished)
+    platform::activity::queue(
+        conn,
+        &platform::activity::Activity {
+            kind: "POSTED".into(),
+            actor_id: event.author_id,
+            club_id: event.club_id,
+            space_id: Some(event.space_id),
+            target_id: event.post_id,
+            title: event.title.clone(),
+            excerpt: Some(event.excerpt.clone()),
+            at: event.occurred_at,
+            private_join: false,
+            closed_join: false,
+        },
+    )
+    .await?;
     push(conn, channel, id, "post.created").await?;
     let post = load(conn, id).await?;
     view_one(conn, state, post, access, actor.user).await
@@ -459,6 +476,7 @@ mod tests {
     #[test]
     fn excerpts_stop_at_140() {
         assert_eq!(excerpt(&"a".repeat(140)), "a".repeat(140));
-        assert_eq!(excerpt(&"a".repeat(141)), format!("{}...", "a".repeat(137)));
+        assert_eq!(excerpt(&"a".repeat(141)), format!("{}…", "a".repeat(139)));
+        assert_eq!(excerpt(&"🤖".repeat(141)), format!("{}…", "🤖".repeat(139)), "never half an emoji");
     }
 }

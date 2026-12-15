@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { registerDirtyCheck } from "@/shared/lib/unsaved";
 import {
   Link as RouterLink, NavLink as RouterNavLink, Navigate as RouterNavigate, Outlet as RouterOutlet, useBlocker,
   useLocation as useRouterLocation, useNavigate as useRouterNavigate, useOutletContext as useRouterOutletContext,
@@ -67,7 +68,8 @@ export function useLeaveGuard(when: (next?: Location) => boolean): LeaveGuard {
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => { if (latest.current()) event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    const unregister = registerDirtyCheck(() => latest.current());   // EF-1c: the session-ended banner knows too
+    return () => { window.removeEventListener("beforeunload", warn); unregister(); };
   }, []);
   return { blocked: blocker.state === "blocked", proceed: () => blocker.proceed?.(), stay: () => blocker.reset?.() };
 }

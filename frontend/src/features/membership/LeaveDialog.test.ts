@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropHeldSends } from "@/shared/lib/heldSends";
-import { LEAVE_UNDO_MS, leaveWithUndo } from "./LeaveDialog";
+import { LEAVE_UNDO_MS, leaveWithUndo, staysAsOwner } from "./LeaveDialog";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(() => "t1"), error: vi.fn(), dismiss: vi.fn() } }));
 
@@ -49,5 +49,15 @@ describe("the held leave (LC-2, MX-2)", () => {
     window.dispatchEvent(new Event("pagehide"));
     vi.advanceTimersByTime(LEAVE_UNDO_MS);
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("an owner leaving with co-owners (LC-3, F424-1)", () => {
+  it("names who stays, counting the others", () => {
+    const carol = { displayName: "Carol Silva", login: "csilva" };
+    const dan = { displayName: "Dan", login: "dan" };
+    expect(staysAsOwner([carol])).toBe("Carol Silva stays as owner.");
+    expect(staysAsOwner([carol, dan])).toBe("Carol Silva and 1 other stay as owners.");
+    expect(staysAsOwner([carol, dan, dan])).toBe("Carol Silva and 2 others stay as owners.");
   });
 });

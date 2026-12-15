@@ -38,6 +38,9 @@ public interface SpaceAccessPolicy {
      */
     java.util.Optional<DefaultChannel> defaultChannel(UUID clubId, ChannelType type);
 
+    /** #1617 (NT-T3): a channel's name, for notices ("Robot Lab › Posts"); empty when it's gone. */
+    java.util.Optional<String> channelName(UUID channelId);
+
     /** Forum channels of a club the actor can read (club feed). */
     Set<UUID> readableForumChannels(UUID clubId, Actor actor);
 }

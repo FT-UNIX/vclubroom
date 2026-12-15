@@ -11,7 +11,7 @@ import { formatRestoreUntil, pastThirtyDays, restorableUntil, restoreRefusals, u
 import { Link } from "@/shared/navigation";
 import { buttonVariants } from "@/shared/ui/button";
 import { isolate } from "@/shared/lib/bidi";
-import { RevivalDialog } from "./RevivalDialog";
+import { RevivalDialog } from "./LazyRevivalDialog";
 
 /**
  * Above every page of an archived club (08-frontend §9.2): since when, why, what that means, and how to revive it.
