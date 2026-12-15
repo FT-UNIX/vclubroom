@@ -89,7 +89,7 @@ describe("Reactions (E32-S04: any emoji)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Add a reaction" }));
     // TL-10: the picker floats at the end of the page, so no chat frame or scrolling list cuts it
-    expect(screen.getByRole("dialog", { name: "Pick a reaction" }).parentElement).toBe(document.body);
+    expect((await screen.findByRole("dialog", { name: "Pick a reaction" })).parentElement).toBe(document.body);
     fireEvent.click(await screen.findByRole("button", { name: "React with 👍" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/posts/{postId}/reactions/{code}", { params: { path: { postId: "p1", code: "👍" } } }));
 
@@ -102,7 +102,7 @@ describe("Reactions (E32-S04: any emoji)", () => {
   it("closes the picker on a tap elsewhere (pointerdown, iOS) and on Escape without closing what's under it (PT-33)", async () => {
     renderBar();
     fireEvent.click(await screen.findByRole("button", { name: "Add a reaction" }));
-    expect(screen.getByRole("dialog", { name: "Pick a reaction" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Pick a reaction" })).toBeTruthy();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("dialog", { name: "Pick a reaction" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add a reaction" }));
