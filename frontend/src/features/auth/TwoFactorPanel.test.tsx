@@ -114,6 +114,7 @@ describe("TwoFactorPanel", () => {
     fireEvent.change(screen.getByLabelText("Enter the 6-digit code it shows"), { target: { value: "12345" } });
     fireEvent.click(turnOn);                                          // AS-3: pressable, and says why at the field
     expect((await screen.findByRole("alert")).textContent).toBe("Enter the 6-digit code from your app.");
+    expect(document.activeElement).toBe(screen.getByLabelText("Enter the 6-digit code it shows"));   // P1708-1
     expect(api.POST).not.toHaveBeenCalledWith("/api/me/two-factor/confirm", expect.anything());
     fireEvent.change(screen.getByLabelText("Enter the 6-digit code it shows"), { target: { value: "123 456" } });
     fireEvent.click(turnOn);

@@ -83,6 +83,9 @@ export function SignInMethodsCard() {
   });
 
   const shown = empty || aboutThePassword(run.error);
+  // P1708-2: only the pressed one says it's busy; the others wait (aria-disabled) while it runs
+  const runningFor = (action: Action) => run.isPending && run.variables?.action === action;
+  const waiting = (action: Action) => (run.isPending && !runningFor(action)) || undefined;
 
   function start(action: Action) {
     if (methods?.passwordSet) setPending(action);                        // proof: the password
@@ -113,13 +116,13 @@ export function SignInMethodsCard() {
           {methods.fortyTwoLinked ? (
             <div className="text-right">
               {/* AS-4 (PT-30): focusable, with its reason; a press does nothing until it can */}
-              <Button variant="outline" size="sm" busy={run.isPending} aria-disabled={!methods.canUnlinkFortyTwo || undefined}
+              <Button variant="outline" size="sm" busy={runningFor("unlink")} aria-disabled={!methods.canUnlinkFortyTwo || waiting("unlink")}
                       aria-describedby={!methods.canUnlinkFortyTwo ? "unlink-why" : undefined}
                       onClick={() => { if (methods.canUnlinkFortyTwo && !run.isPending) start("unlink"); }}>Unlink</Button>
               {!methods.canUnlinkFortyTwo && <p id="unlink-why" className="mt-1 text-xs text-muted-foreground">Add a password first, so you can still log in.</p>}
             </div>
           ) : (
-            <Button variant="outline" size="sm" busy={run.isPending} onClick={() => { if (!run.isPending) start("link"); }}>Link 42</Button>
+            <Button variant="outline" size="sm" busy={runningFor("link")} aria-disabled={waiting("link")} onClick={() => { if (!run.isPending) start("link"); }}>Link 42</Button>
           )}
         </li>
         <li className="flex flex-wrap items-center justify-between gap-3 p-3">
@@ -129,7 +132,7 @@ export function SignInMethodsCard() {
           </div>
           {methods.passwordSet && (
             <div className="text-right">
-              <Button variant="outline" size="sm" busy={run.isPending} aria-disabled={!methods.canRemovePassword || undefined}
+              <Button variant="outline" size="sm" busy={runningFor("remove")} aria-disabled={!methods.canRemovePassword || waiting("remove")}
                       aria-describedby={!methods.canRemovePassword ? "remove-password-why" : undefined}
                       onClick={() => { if (methods.canRemovePassword && !run.isPending) start("remove"); }}>Remove</Button>
               {!methods.canRemovePassword && <p id="remove-password-why" className="mt-1 text-xs text-muted-foreground">Link 42 first, so you can still log in.</p>}

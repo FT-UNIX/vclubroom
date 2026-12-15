@@ -120,7 +120,8 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       if (confirm.isPending) return;
-      if (code.replace(/\s/g, "").length !== 6) { setShort(true); return; }
+      // P1708-1 (#1146's rule): a short code sends focus to the field that needs it, not the button
+      if (code.replace(/\s/g, "").length !== 6) { setShort(true); document.getElementById("two-factor-code")?.focus(); return; }
       confirm.mutate({ code, password }, { onSuccess: onDone, onError: (error) => toastError(error, "check the code") });
     }}>
       <ol className="list-decimal space-y-4 pl-5 text-sm">
