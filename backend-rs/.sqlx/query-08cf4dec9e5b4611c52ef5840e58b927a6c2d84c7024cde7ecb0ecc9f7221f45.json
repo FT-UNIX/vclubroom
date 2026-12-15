@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT listener_id AS \"listener_id!\", event_type AS \"event_type!\", pending AS \"pending!\",\n                  oldest AS \"oldest!\"\n           FROM ops.java_publications ORDER BY oldest",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "listener_id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ops.java_publications",
+            "name": "listener_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ops.java_publications",
+            "name": "event_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "pending!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ops.java_publications",
+            "name": "pending"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "oldest!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ops.java_publications",
+            "name": "oldest"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "08cf4dec9e5b4611c52ef5840e58b927a6c2d84c7024cde7ecb0ecc9f7221f45"
+}

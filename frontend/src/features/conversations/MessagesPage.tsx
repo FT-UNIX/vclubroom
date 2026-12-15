@@ -116,7 +116,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
           // MS-2 (PT-18): an empty search offers the way out
           <div className="space-y-2 px-4 py-6 text-center text-sm text-muted-foreground">
             <p>No conversation matches “{query.trim()}”.</p>
-            <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setQuery("")}>Clear search</Button>
+            <Button variant="link" size="sm" className="h-auto px-0 pointer-coarse:px-0" onClick={() => setQuery("")}>Clear search</Button>
           </div>
         ) : (
           <>
@@ -131,7 +131,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
               return (
                 <li key={c.id}>
                   <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined}
-                        className={cn("group/conv flex items-center gap-3 rounded-lg px-2.5 py-2 outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
+                        className={cn("group/conv flex items-center gap-3 rounded-lg max-lg:large-text:flex-wrap px-2.5 py-2 outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
                                       selected && "bg-muted")}>
                     {/* one 54 px column (a group's pair), so every name starts on the same line (design review) */}
                     <span className="flex w-[54px] shrink-0">
@@ -139,12 +139,13 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
                                           ring={selected ? "ring-muted" : "ring-card group-hover/conv:ring-muted"} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={cn("block truncate", unread > 0 ? "font-semibold text-foreground" : "font-medium")}>{name}</span>
+                      <span className={cn("line-clamp-2 break-words large-text:line-clamp-3", unread > 0 ? "font-semibold text-foreground" : "font-medium")}>{name}</span>
                       <span className={cn("block truncate text-sm", unread > 0 ? "text-foreground" : "text-muted-foreground")}>
                         {last && !last.deleted ? preview(last, me?.id, c.kind === "GROUP") : "No messages yet"}
                       </span>
                     </span>
-                    <span className="flex shrink-0 flex-col items-end gap-1 self-start pt-0.5">
+                    {/* P1722-6: at large text on phones the date and count go on their own line under the name */}
+                    <span className="flex shrink-0 flex-col items-end gap-1 self-start pt-0.5 max-lg:large-text:basis-full max-lg:large-text:flex-row max-lg:large-text:items-center max-lg:large-text:pt-0 max-lg:large-text:pl-[calc(54px+0.75rem)]">
                       {c.lastMessageAt && (
                         <time suppressHydrationWarning dateTime={c.lastMessageAt} title={formatDateTime(c.lastMessageAt)}
                               className={cn("text-xs tabular-nums", unread > 0 ? "font-semibold text-foreground" : "text-muted-foreground")}>

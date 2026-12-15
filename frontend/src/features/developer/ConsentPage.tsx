@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isolate } from "@/shared/lib/bidi";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useSearchParams } from "@/shared/navigation";
@@ -81,7 +82,8 @@ export function ConsentPage() {
       <Card>
         <CardHeader className="items-center text-center">
           <ClubAvatar name={request.name ?? ""} size="lg" />
-          <CardTitle className="flex items-center justify-center gap-1.5">
+          {/* A2-39: a real heading, the app's name */}
+          <CardTitle><h1 className="flex items-center justify-center gap-1.5">
             {request.name}
             {request.verified && (
               <span className="inline-flex items-center gap-1 text-sm font-normal text-muted-foreground"
@@ -90,10 +92,10 @@ export function ConsentPage() {
                 <span className="sr-only">: checked by Clubroom admins</span>
               </span>
             )}
-          </CardTitle>
+          </h1></CardTitle>
           <CardDescription>
             {/* DV-37: the maker's Clubroom name, which an app's free-text maker name can't fake */}
-            Made by {request.ownerName}{request.ownerHandle && <> (@{request.ownerHandle})</>}
+            Made by {isolate(request.ownerName)}{request.ownerHandle && <> (@{request.ownerHandle})</>}
             {request.homepageUrl && (
               <> · <a href={request.homepageUrl} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
                 {hostOf(request.homepageUrl)}</a></>

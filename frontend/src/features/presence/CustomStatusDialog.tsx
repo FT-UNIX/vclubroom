@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
@@ -54,7 +56,7 @@ export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: 
           <DialogDescription>Tell people what you're up to. It shows on your profile and next to your name.</DialogDescription>
         </DialogHeader>
         {status ? <StatusForm key={opening} status={status} onClose={close} onChanged={setChanged} />
-          : isError ? <p role="alert" className="text-sm">Couldn't load your status. <Button variant="link" className="h-auto p-0" onClick={() => void refetch()}>Try again</Button></p>
+          : isError ? <p role="alert" className="text-sm">Couldn't load your status. <Button variant="link" className={`h-auto p-0 ${HIT_AREA_44}`} onClick={() => void refetch()}>Try again</Button></p>
           : <div aria-busy="true" className="h-32 animate-pulse rounded-md bg-muted" />}
       </DialogContent>
     </Dialog>
@@ -69,12 +71,22 @@ function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose:
   const saving = save.isPending;
   const [text, setText] = useState(status.text ?? "");
   const [emoji, setEmoji] = useState(status.emoji ?? "");
+  const [empty, setEmpty] = useState(false);
   const [clear, setClear] = useState<(typeof CLEAR_AFTER)[number]["id"]>("today");
   const [firstClear] = useState(clear);                 // what clear-after showed when it opened, like the text and emoji
   const changed = text.trim() !== (status.text ?? "").trim() || emoji !== (status.emoji ?? "") || clear !== firstClear;
   useEffect(() => onChanged(changed), [changed, onChanged]);
   // the mode stays what it is (Invisible, Busy and its end); only the custom part changes
-  const onSave = (next: Omit<MyStatus, "mode">) => save.mutate({ mode: status.mode, ...next }, { onSuccess: onClose, onError: (e) => toastError(e, "save your status") });
+  // #1704 (PT-31): a status the server finds too long is said under the text, keeping it
+  const failures = useFieldFailures({
+    words: { text: { tooLong: "Use 80 characters or fewer." } },
+    codes: { STATUS_TEXT_TOO_LONG: ["text", "Use 80 characters or fewer."] },
+    ids: { text: "status-text" },
+  });
+  const textError = empty ? "Write a status or pick an emoji." : failures.errors.text;
+  const onSave = (next: Omit<MyStatus, "mode">) => save.mutate({ mode: status.mode, ...next }, {
+    onSuccess: onClose, onError: (e) => { if (!failures.show(e)) toastError(e, "save your status"); },
+  });
   return (
     <>
       <div className="space-y-3">
@@ -84,7 +96,10 @@ function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose:
                     className={`rounded-md px-2 py-1 text-lg hover:bg-muted ${emoji === e ? "bg-muted ring-2 ring-primary" : ""}`}>{e}</button>
           ))}
         </div>
-        <Input aria-label="Status text" placeholder="Studying for exams" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
+        <Input id="status-text" aria-label="Status text" placeholder="Studying for exams" maxLength={80} value={text}
+               aria-invalid={!!textError || undefined} aria-describedby={textError ? "status-text-error" : undefined}
+               onChange={(e) => { setText(e.target.value); setEmpty(false); failures.clear("text"); }} />
+        {textError && <p id="status-text-error" className="text-xs font-medium text-destructive-ink">{textError}</p>}
         <div className="flex items-center justify-between gap-2 text-sm">
           <span aria-hidden="true">Clear after</span>
           <ChoiceSelect aria-label="Clear after" value={clear} onValueChange={(next) => next && setClear(next)}
@@ -94,8 +109,11 @@ function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose:
       <DialogFooter>
         {/* FC2-5: aria-disabled while saving, so focus stays; an empty status still can't be saved */}
         <Button variant="ghost" aria-disabled={saving || undefined} onClick={() => { if (!saving) onSave({}); }}>Clear status</Button>
-        <Button disabled={!text.trim() && !emoji} aria-disabled={saving || undefined} onClick={() => {
-          if (!saving) onSave({ text: text.trim() || undefined, emoji: emoji || undefined, expiresAt: expiry(clear) });
+        {/* #1702 (PT-30): pressable; an empty status is said under the text field */}
+        <Button aria-disabled={saving || undefined} onClick={() => {
+          if (saving) return;
+          if (!text.trim() && !emoji) { setEmpty(true); document.getElementById("status-text")?.focus(); return; }
+          onSave({ text: text.trim() || undefined, emoji: emoji || undefined, expiresAt: expiry(clear) });
         }}>Save</Button>
       </DialogFooter>
     </>

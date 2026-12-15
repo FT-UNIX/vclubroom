@@ -5,7 +5,8 @@ import {
   type ComponentProps, type ComponentType, createContext, type KeyboardEvent, type ReactNode, startTransition, Suspense, useContext, useState,
 } from "react"
 import { deferredModule } from "./deferred"
-import { askToOpen, lightChildren } from "./lightTrigger"
+import { DeferredBoundary } from "./deferredBoundary"
+import { askToOpen, isRefocusing, lightChildren, notePress, useDoneOnMount, useLightPress } from "./lightTrigger"
 import type * as Real from "./select-real"
 import { selectTriggerClass } from "./select-styles"
 
@@ -20,7 +21,7 @@ const real = deferredModule(() => import("./select-real"))
 
 type Items = SelectPrimitive.Root.Props<unknown>["items"]
 
-const SelectState = createContext<{ live: boolean; open: () => void; label?: ReactNode; empty: boolean; disabled?: boolean }>({
+const SelectState = createContext<{ live: boolean; open: () => void; label?: ReactNode; empty: boolean; disabled?: boolean; attrs?: Record<string, unknown> }>({
   live: true, open: () => {}, empty: false,
 })
 
@@ -34,26 +35,48 @@ function labelOf(items: Items, value: unknown): ReactNode | undefined {
 
 function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
   const [used, setUsed] = useState(false)
-  if (!used && (props.open || props.defaultOpen)) setUsed(true)
+  const press = useLightPress()                                // SM-2, SM-3 (#1697)
+  // the headroom review: a load that fails shows the closed, light form again and says so (DeferredBoundary); a
+  // controlled one is handed back closed, and isn't reopened by itself until its owner opens it again
+  const [attempt, setAttempt] = useState(0)
+  const [failedOpen, setFailedOpen] = useState(false)
+  // a controlled one is cleared once its owner has it closed; an uncontrolled one by the next press (open below)
+  // the code review: a controlled one is reopened by its owner (open = true), never by the light trigger, so its
+  // failed load is forgotten here, once the owner has it closed; forget() does nothing unless the last load failed
+  if (failedOpen && props.open !== undefined && !props.open) { real.forget(); setFailedOpen(false) }
+  const failed = () => {
+    setUsed(false)
+    setAttempt((n) => n + 1)
+    // the code review: a defaultOpen root too, or it would load, fail and load again forever
+    if (props.open || props.defaultOpen) setFailedOpen(true)
+    if (props.open) { props.onOpenChange?.(false, { reason: "none", event: new Event("error"), cancel: () => {}, isCanceled: false } as never) }
+  }
+  if (!used && !failedOpen && (props.open || props.defaultOpen)) setUsed(true)
   const value = props.value !== undefined ? props.value : props.defaultValue
   const label = labelOf(props.items as Items, value)
-  const open = () => startTransition(() => {
-    setUsed(true)
-    if (props.open !== undefined) askToOpen(props.onOpenChange)
-  })
+  const open = () => {
+    press.press()
+    startTransition(() => {
+      real.forget()
+      setFailedOpen(false)
+      setUsed(true)
+      if (props.open !== undefined) askToOpen(props.onOpenChange)
+    })
+  }
   const light = (
-    <SelectState value={{ live: false, open, label, empty: label === undefined, disabled: props.disabled }}>
+    <SelectState value={{ live: false, open, label, empty: label === undefined, disabled: props.disabled, attrs: press.attrs }}>
       {lightChildren(props.children)}
     </SelectState>
   )
-  return <Suspense fallback={light}>{used ? <LiveSelect {...(props as SelectPrimitive.Root.Props<unknown>)} /> : light}</Suspense>
+  return <DeferredBoundary key={attempt} fallback={light} onFailed={failed}><Suspense fallback={light}>{used ? <LiveSelect {...(props as SelectPrimitive.Root.Props<unknown>)} left={press.left} done={press.done} /> : light}</Suspense></DeferredBoundary>
 }
 
-function LiveSelect(props: SelectPrimitive.Root.Props<unknown>) {
+function LiveSelect({ left, done, ...props }: SelectPrimitive.Root.Props<unknown> & { left: boolean; done: () => void }) {
   const { Select: Root } = real.use()
+  useDoneOnMount(done)
   return (
     <SelectState value={{ live: true, open: () => {}, empty: false }}>
-      <Root {...props} defaultOpen={props.defaultOpen ?? (props.open === undefined ? true : undefined)} />
+      <Root {...props} defaultOpen={props.defaultOpen ?? (props.open === undefined ? !left : undefined)} />
     </SelectState>
   )
 }
@@ -69,16 +92,17 @@ function SelectTrigger({ className, size = "default", children, ...props }: Comp
     own.onKeyDown?.(event)
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
+      notePress(event.currentTarget)
       state.open()
     }
   }
   return (
     <button type="button" role="combobox" aria-expanded={false} aria-haspopup="listbox" data-slot="select-trigger" data-size={size}
-            data-placeholder={state.empty ? "" : undefined} disabled={state.disabled} {...own}
+            data-placeholder={state.empty ? "" : undefined} disabled={state.disabled} {...state.attrs} {...own}
             className={cn(selectTriggerClass, typeof className === "string" ? className : undefined)}
             onPointerEnter={(event) => { own.onPointerEnter?.(event); real.preload() }}
-            onFocus={(event) => { own.onFocus?.(event); real.preload() }}
-            onClick={(event) => { own.onClick?.(event); state.open() }}
+            onFocus={(event) => { own.onFocus?.(event); if (!isRefocusing()) real.preload() }}
+            onClick={(event) => { own.onClick?.(event); notePress(event.currentTarget); state.open() }}
             onKeyDown={openFromKeys}>
       {children}
       <ChevronDownIcon aria-hidden="true" className="pointer-events-none size-4 text-muted-foreground" />

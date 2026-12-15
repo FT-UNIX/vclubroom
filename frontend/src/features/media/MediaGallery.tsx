@@ -1,17 +1,25 @@
 import { PlayIcon } from "lucide-react";
-import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { lazyDialog } from "@/shared/ui/lazyDialog";
 import { cn } from "@/shared/lib/utils";
 import { markdownImages } from "@/shared/ui/Markdown";
 import { altFor, type MediaItem, MediaView } from "./MediaView";
+import { groupWidth, isVisual, layoutFor, singleBox } from "./galleryLayout";
 
 /** The viewer loads on the first click only (the first-visit size budget). */
-const MediaViewer = lazy(() => import("./MediaViewer"));
+type ViewerProps = { items: ViewerItem[]; index: number; onIndex: (index: number) => void; onClose: () => void };
+// LZ-5 (#1697): through lazyDialog, so a viewer that doesn't load never takes the page down (the update bar after a
+// deploy, else a toast)
+const Viewer = lazyDialog<ViewerProps & { open: boolean }>(() => import("./MediaViewer").then((m) =>
+  function ViewerWhenOpen({ open, ...props }: ViewerProps & { open: boolean }) {
+    return open ? <m.default {...props} /> : null;
+  }));
 
 /** What a viewer session steps through: the pictures and videos of one post or message (MV-4). */
 export type ViewerItem = MediaItem & { alt: string };
 
-const visual = (m: MediaItem) => m.kind !== "AUDIO";
+const visual = isVisual;
 export const toViewerItem = (m: MediaItem): ViewerItem => ({ ...m, alt: altFor(m) });
 
 /**
@@ -57,21 +65,12 @@ export function useMediaViewer(items: ViewerItem[]) {
     toast("This post was deleted.");
     if (pushed.current && window.history.state?.mediaViewer) window.history.back();   // its history entry goes too
   }, []);
-  const element = index !== null && items.length > 0 ? (
-    <Suspense fallback={null}>
-      <MediaViewer items={items} index={Math.min(index, items.length - 1)} onIndex={setIndex} onClose={close} />
-    </Suspense>
-  ) : null;
+  const element = items.length > 0
+    ? <Viewer.Dialog open={index !== null} items={items} index={Math.min(index ?? 0, items.length - 1)} onIndex={setIndex} onClose={close} />
+    : null;
   return { open, close, element, isOpen: index !== null };
 }
 
-type Layout = { cols: string; aspect: number; tiles: number };
-/** MV-1: by count, so a post never grows taller than one picture's worth. */
-function layoutFor(n: number): Layout {
-  if (n === 2) return { cols: "grid-cols-2 grid-rows-1", aspect: 2, tiles: 2 };
-  if (n === 3) return { cols: "grid-cols-2 grid-rows-2 [&>*:first-child]:row-span-2", aspect: 4 / 3, tiles: 3 };
-  return { cols: "grid-cols-2 grid-rows-2", aspect: 1, tiles: 4 };
-}
 
 /**
  * The media of one post or message (MV-1): pictures and videos as a gallery whose layout depends on the count (1 at its
@@ -89,15 +88,14 @@ export function MediaGallery({ media, compact = false, extra = [], viewer: share
   const audio = media.filter((m) => !visual(m));
   const own = useMediaViewer(shared ? [] : [...shown.map(toViewerItem), ...extra]);
   const viewer = shared ?? own;
-  const maxH = compact ? 20 : 28;                                             // rem
   return (
     <div className={cn("space-y-2", className)}>
-      {shown.length === 1 && <Single item={shown[0]!} maxH={maxH} compact={compact} onOpen={() => viewer.open(0)} />}
+      {shown.length === 1 && <Single item={shown[0]!} compact={compact} onOpen={() => viewer.open(0)} />}
       {shown.length > 1 && (() => {
         const layout = layoutFor(shown.length);
         const more = shown.length - layout.tiles;
         // as wide as fits the height cap at this shape, and 400 px in chat
-        const width = compact ? `min(100%, 400px, ${maxH * layout.aspect}rem)` : `min(100%, ${maxH * layout.aspect}rem)`;
+        const width = groupWidth(layout, compact);
         return (
           <div role="group" aria-label={`${shown.length} attachments`} style={{ aspectRatio: layout.aspect, width }}
                className={cn("grid gap-1 overflow-hidden rounded-lg", layout.cols)}>
@@ -133,14 +131,10 @@ function Tile({ item, index, count, more, onOpen }: { item: MediaItem; index: nu
 }
 
 /** A lone picture at its own shape, never upscaled: a square until it has loaded when the size isn't known (MV-6). */
-function Single({ item, maxH, compact, onOpen }: { item: MediaItem; maxH: number; compact: boolean; onOpen: () => void }) {
+function Single({ item, compact, onOpen }: { item: MediaItem; compact: boolean; onOpen: () => void }) {
   const known = item.width && item.height ? { w: item.width, h: item.height } : null;
   const [size, setSize] = useState(known);
-  const ratio = size ? size.w / size.h : 1;
-  const style: CSSProperties = {
-    aspectRatio: ratio,
-    width: `min(100%, ${maxH * ratio}rem${size ? `, ${size.w}px` : ""}${compact ? ", 400px" : ""})`,
-  };
+  const style: CSSProperties = singleBox(size, compact);
   return (
     <button type="button" onClick={onOpen} aria-label={label(item, 0, 1)} style={style} className={cn(tileButton, "rounded-lg")}>
       <Visual item={item} className="size-full object-contain" onSize={(w, h) => { if (!known) setSize({ w, h }); }} />

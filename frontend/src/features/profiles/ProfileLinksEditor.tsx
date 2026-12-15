@@ -1,4 +1,6 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
+import { isolate } from "@/shared/lib/bidi";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useInstantSave } from "@/shared/ui/instantSave";
@@ -40,10 +42,20 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
     }
   });
 
+  // #1704: a link the server refuses is said at the open link's field (TO REVIEW: the words)
+  const failures = useFieldFailures({
+    words: { label: { tooLong: "Use 30 characters or fewer." }, url: { invalid: "Use a web address, like github.com/you." } },
+    codes: {
+      PROFILE_LINK_INVALID: ["url", "Use a web address, like github.com/you."],
+      PROFILE_LINK_LABEL_TOO_LONG: ["label", "Use 30 characters or fewer."],
+    },
+    ids: { label: "profile-link-label", url: "profile-link-url" },
+  });
+
   function store(next: Link[], nextStyle: LinkStyle = style, onSaved?: () => void) {
     save.mutate({ bannerMediaId: look?.bannerMediaId, accent: look?.accent, links: next, linkStyle: nextStyle }, {
       onSuccess: () => onSaved?.(),
-      onError: (e) => toastError(e, "save the link"),
+      onError: (e) => { if (editing === null || !failures.show(e)) toastError(e, "save the link"); },
     });
   }
 
@@ -51,7 +63,8 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
     const before = links;
     const label = links[i]?.label || hostOf(links[i]?.url);
     store(links.filter((_, j) => j !== i), style, () =>
-      toast(`Removed ${label}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => store(before) } }));
+      toast(`${isolate(label)} removed.`,   // TO-5 (#1586)
+            { duration: UNDO_MS, action: { label: "Undo", onClick: () => store(before) } }));
   }
 
   return (
@@ -61,7 +74,7 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
       <ul aria-label="Your links" className="divide-y rounded-xl border empty:hidden">
         {links.map((link, i) => editing === i ? (
           <li key={`edit-${i}`} className="p-2">
-            <LinkForm initial={link} saving={save.isPending} onCancel={() => { focusAfterSave.current = i; setEditing(null); }}
+            <LinkForm initial={link} saving={save.isPending} errors={failures.errors} onEdited={failures.clear} onCancel={() => { focusAfterSave.current = i; setEditing(null); }}
                       onSave={(changed) => store(links.map((l, j) => (j === i ? changed : l)), style,
                         () => { toast.success("Link saved."); focusAfterSave.current = i; setEditing(null); })} />
           </li>
@@ -84,7 +97,7 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
       </ul>
       {editing === "new" ? (
         <div className="rounded-xl border p-2">
-          <LinkForm saving={save.isPending} onCancel={() => { focusAfterSave.current = "new"; setEditing(null); }}
+          <LinkForm saving={save.isPending} errors={failures.errors} onEdited={failures.clear} onCancel={() => { focusAfterSave.current = "new"; setEditing(null); }}
                     onSave={(added) => store([...links, added], style, () => { toast.success("Link added."); focusAfterSave.current = "new"; setEditing(null); })} />
         </div>
       ) : links.length < MAX_LINKS && (
@@ -116,19 +129,27 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
 }
 
 /** One link as a form row: Label and Address, Save and Cancel; Enter saves, Esc cancels. */
-function LinkForm({ initial, saving, onSave, onCancel }: { initial?: Link; saving: boolean; onSave: (link: Link) => void; onCancel: () => void }) {
+function LinkForm({ initial, saving, errors = {}, onEdited, onSave, onCancel }: {
+  initial?: Link; saving: boolean; onSave: (link: Link) => void; onCancel: () => void;
+  /** #1704: the server's refusals, at their fields */
+  errors?: { label?: string; url?: string }; onEdited?: (field: "label" | "url") => void;
+}) {
   const [label, setLabel] = useState(initial?.label ?? "");
   const [url, setUrl] = useState(initial?.url ?? "");
   return (
     <form noValidate className="flex flex-wrap items-center gap-2"
           onSubmit={(e) => { e.preventDefault(); if (url.trim() && !saving) onSave({ label: label.trim() || undefined, url: withScheme(url) }); }}
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } }}>
-      <Input aria-label="Label" placeholder="Label (GitHub, website…)" maxLength={30} value={label} autoFocus
-             className="w-40" onChange={(e) => setLabel(e.target.value)} />
-      <Input aria-label="Address" type="url" placeholder="github.com/you" value={url} className="min-w-48 flex-1"
-             onChange={(e) => setUrl(e.target.value)} />
-      <Button type="submit" size="sm" disabled={!url.trim()} aria-disabled={saving || undefined}>Save</Button>
+      <Input id="profile-link-label" aria-label="Label" placeholder="Label (GitHub, website…)" maxLength={30} value={label} autoFocus
+             className="w-40" onChange={(e) => { setLabel(e.target.value); onEdited?.("label"); }}
+             aria-invalid={!!errors.label || undefined} aria-describedby={errors.label ? "profile-link-label-error" : undefined} />
+      <Input id="profile-link-url" aria-label="Address" type="url" placeholder="github.com/you" value={url} className="min-w-48 flex-1"
+             onChange={(e) => { setUrl(e.target.value); onEdited?.("url"); }}
+             aria-invalid={!!errors.url || undefined} aria-describedby={errors.url ? "profile-link-url-error" : undefined} />
+      <Button type="submit" size="sm" disabled={!url.trim()} busy={saving}>Save</Button>
       <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+      {errors.label && <p id="profile-link-label-error" className="basis-full text-xs font-medium text-destructive-ink">{errors.label}</p>}
+      {errors.url && <p id="profile-link-url-error" className="basis-full text-xs font-medium text-destructive-ink">{errors.url}</p>}
     </form>
   );
 }

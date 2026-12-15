@@ -1,4 +1,5 @@
 import { CheckIcon, Loader2Icon, StarIcon, XIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
@@ -38,7 +39,8 @@ export function answerFailure(error: Error): string {
 
 type Target = RsvpStatus | null;                                  // the answer to save; null takes it back
 
-export function RsvpButtons({ event }: { event: ClubEvent }) {
+/** `archivedClub`: the club's name when it's archived (EV-1), which is why answers are closed. */
+export function RsvpButtons({ event, archivedClub }: { event: ClubEvent; archivedClub?: string }) {
   const [failure, setFailure] = useState<{ line: string; retry?: { target: Target; button: RsvpStatus } } | null>(null);
   // EA-3, Q393-1: while offline the buttons say so and do nothing, following the connection as it comes and goes
   const offline = !useOnline();
@@ -103,7 +105,8 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
     return (
       <p className="text-sm text-muted-foreground">
         {/* ED-2: a cancelled event never "went" */}
-        {event.status === "CANCELLED" ? "Cancelled. Answers are closed." : event.going ? `Ended. ${event.going} said they'd go.` : "Ended."}
+        {archivedClub ? `${isolate(archivedClub)} is archived, so answers are closed.`
+          : event.status === "CANCELLED" ? "Cancelled. Answers are closed." : event.going ? `Ended. ${event.going} said they'd go.` : "Ended."}
       </p>
     );
   }

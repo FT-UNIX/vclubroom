@@ -213,4 +213,9 @@ describe("RsvpButtons", () => {
     renderButtons({ ...blitz, canRsvp: false, going: 0 });
     expect(screen.getByText("Ended.")).toBeTruthy();
   });
+
+  it("says the club is archived when that's why answers are closed (EV-1)", () => {
+    render(<QueryClientProvider client={new QueryClient()}><RsvpButtons event={{ ...blitz, canRsvp: false }} archivedClub="Robot Lab" /></QueryClientProvider>);
+    expect(screen.getByText(/^Robot Lab is archived, so answers are closed\./)).toBeTruthy();
+  });
 });

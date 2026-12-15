@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM outbox.messages WHERE kind = $2 AND delivered_at IS NULL AND payload->'draft'->>'dedupKey' = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0deaa9654b05d8b64a3cf563a1d7de83edd1d204697539b0be422f338b81bfda"
+}

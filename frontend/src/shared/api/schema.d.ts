@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/api/admin/community/posts/{postId}/team-pin": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get?: never;
+        put: {
+            /** @description #1669: hand-written until the backend's snapshot. */
+            parameters: { query?: never; header?: never; path: { postId: string }; cookie?: never };
+            requestBody?: { content: { "application/json": { until?: string } } };
+            responses: { 200: { headers: { [name: string]: unknown }; content: { "application/json": { postId: string; pinnedUntil: string } & { replaced?: { postId: string; pinnedUntil: string } | null } } } };
+        };
+        post?: never;
+        delete: {
+            /** @description #1669: hand-written until the backend's snapshot. */
+            parameters: { query?: never; header?: never; path: { postId: string }; cookie?: never };
+            requestBody?: never;
+            responses: { 200: { headers: { [name: string]: unknown }; content: { "application/json": unknown } } };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community/team-pin": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get: {
+            /** @description #1669: hand-written until the backend's snapshot. */
+            parameters: { query?: never; header?: never; path?: never; cookie?: never };
+            requestBody?: never;
+            responses: { 200: { headers: { [name: string]: unknown }; content: { "application/json": ({ postId: string; pinnedUntil: string } & { author?: components["schemas"]["UserSummary"] | null; excerpt?: string | null }) | null } } };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/community-rules": {
         parameters: {
             query?: never;
@@ -598,6 +635,18 @@ export interface paths {
         get: operations["myCommunityModeration"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/posts/{postId}/restore": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get?: never;
+        put?: never;
+        /** #1080 (hand-written until the backend's snapshot) */
+        post: operations["restoreCommunityPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1415,6 +1464,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/spaces/{spaceId}/access-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** #1146, hand-written until the backend's snapshot: how many members a narrower read rule would leave out */
+        get: operations["spaceAccessPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/spaces/{spaceId}/archive": {
         parameters: {
             query?: never;
@@ -1889,6 +1955,54 @@ export interface paths {
         put?: never;
         /** @description Token scope: `clubs:write`. */
         post: operations["requestCreation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archiveOwnClub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreOwnClub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/archive-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ownArchivePreview"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4620,6 +4734,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/admin-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description FA-1: the first admin's name, email and own password, in one step. */
+        put: operations["adminSetup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/email/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Send the email confirmation link again. */
+        post: operations["sendEmailConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/email-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What the link would confirm, without using it (#1338). Hand-written until the backend's snapshot. */
+        get: operations["previewEmailConfirmation"];
+        put?: never;
+        /** @description Confirm an email address with the link's token. */
+        post: operations["confirmEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4656,6 +4822,10 @@ export interface components {
             pendingRequests?: number;
             pendingInvitations?: number;
             activeInviteLinks?: number;
+            /** @description #1206 (hand-written until the backend's snapshot): people going to the upcoming events */
+            peopleGoing?: number;
+            /** @description #1206 (hand-written until the backend's snapshot): the asking owner's co-owners, who are told */
+            coOwners?: components["schemas"]["UserSummary"][];
         };
         PublishRequest: {
             /** Format: int32 */
@@ -5066,6 +5236,21 @@ export interface components {
             /** Format: uuid */
             quoteOf?: string;
         };
+        /** #1080 (hand-written until the backend's snapshot) */
+        CommunityRemoval: {
+            reason?: string;
+            note?: string;
+        };
+        /** #1080 (hand-written until the backend's snapshot): purged once the 90 days are past; its text is gone */
+        CommunityRemovalView: {
+            /** @description null when the remover's account is gone */
+            removedBy?: components["schemas"]["UserSummary"] | null;
+            /** Format: date-time */
+            removedAt?: string;
+            reason?: string | null;
+            note?: string | null;
+            purged?: boolean;
+        };
         CommunityPostView: {
             /** Format: uuid */
             id?: string;
@@ -5093,6 +5278,8 @@ export interface components {
             /** Format: int64 */
             repostCount?: number;
             repostedByMe?: boolean;
+            /** @description #1080 MO-14 (hand-written until the backend's snapshot): for moderators and admins, who removed it and why */
+            removal?: components["schemas"]["CommunityRemovalView"] | null;
         };
         CommunityPage: {
             items?: components["schemas"]["CommunityPostView"][];
@@ -5415,6 +5602,11 @@ export interface components {
             /** Format: date-time */
             editedAt?: string;
         };
+        /** @description #1393: what archiving a club does, for its owners' confirm; members leaves out the asker */
+        /** @description #1393: archive a club as its owner */
+        OwnArchiveRequest: {
+            reason?: string;
+        };
         UserSummary: {
             fortyTwoLogin?: string;
             /** @enum {string} */
@@ -5672,6 +5864,17 @@ export interface components {
             slug?: string;
         };
         ClubResponse: {
+            /**
+             * Format: date-time
+             * @description #1393/#1206 (hand-typed until the snapshot): until when the club can be restored; null when it can't
+             */
+            restoreUntil?: string | null;
+            /** @description OA-2 (hand-typed until #1206's backend merges): whether its owners can still restore it, for everyone; absent on older servers */
+            restorable?: boolean;
+            /** @description #1393: who archived it; null unless archived */
+            archivedBy?: "OWNERS" | "ADMIN" | null;
+            /** @description #1393: the owners' optional reason (300 characters), shown in the archived banner */
+            archiveReason?: string | null;
             /** Hand-written until #888: a hidden club, whose pages are for its members only */
             hidden?: boolean;
             /** @description Admin lists only (E34-S06): the club has no active owner */
@@ -5792,6 +5995,11 @@ export interface components {
             uses?: number;
             /** @enum {string} */
             state?: "ACTIVE" | "EXPIRED" | "USED_UP" | "REVOKED";
+            /**
+             * Format: date-time
+             * @description #1486 (hand-written until the backend's snapshot): when Clubroom turned the link off to be safe
+             */
+            turnedOffByClubroomAt?: string | null;
         };
         GroupRequest: {
             name?: string;
@@ -5898,6 +6106,10 @@ export interface components {
         MeResponse: {
             passwordChangeRequired?: boolean;
             welcomePending?: boolean;
+            /** @enum {string} */
+            adminSetup?: "ACCOUNT" | "TWO_FACTOR" | null;
+            soleAdmin?: boolean;
+            emailConfirmed?: boolean;
             fortyTwoLogin?: string;
             /** Format: uuid */
             id?: string;
@@ -6746,6 +6958,25 @@ export interface components {
             /** Format: date-time */
             invitedAt?: string;
         };
+        AdminSetupRequest: {
+            displayName: string;
+            email: string;
+            newPassword: string;
+        };
+        AdminSetupResponse: {
+            emailSent?: boolean;
+        };
+        EmailConfirmationRequest: {
+            token: string;
+        };
+        EmailConfirmationResponse: {
+            email?: string;
+        };
+        /** @description Hand-written until the backend's snapshot (#1338): the address with its domain left out, and the handle without @. */
+        EmailConfirmationPreview: {
+            email?: string;
+            handle?: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -6755,6 +6986,11 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    spaceAccessPreview: {
+        parameters: { query: { readRule: string; groups?: string; }; header?: never; path: { spaceId: string; }; cookie?: never; };
+        requestBody?: never;
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": { losing: number; }; }; }; };
+    };
     loginStatus: {
         parameters: {
             query?: never;
@@ -6774,6 +7010,21 @@ export interface operations {
                 };
             };
         };
+    };
+    archiveOwnClub: {
+        parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
+        requestBody?: { content: { "application/json": components["schemas"]["OwnArchiveRequest"]; }; };
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["ClubResponse"]; }; }; };
+    };
+    restoreOwnClub: {
+        parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
+        requestBody?: never;
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["ClubResponse"]; }; }; };
+    };
+    ownArchivePreview: {
+        parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
+        requestBody?: never;
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["ArchivePreview"]; }; }; };
     };
     publish: {
         parameters: {
@@ -7981,6 +8232,30 @@ export interface operations {
             };
         };
     };
+    restoreCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     removeCommunityPost: {
         parameters: {
             query?: never;
@@ -7990,7 +8265,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** #1080 (hand-written until the backend's snapshot): the reason and note the author is told */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CommunityRemoval"];
+            };
+        };
         responses: {
             /** @description OK */
             204: {
@@ -13918,6 +14198,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PushSettings"];
+                };
+            };
+        };
+    };
+    adminSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminSetupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminSetupResponse"];
+                };
+            };
+        };
+    };
+    sendEmailConfirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirmEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailConfirmationResponse"];
+                };
+            };
+        };
+    };
+    previewEmailConfirmation: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailConfirmationPreview"];
                 };
             };
         };

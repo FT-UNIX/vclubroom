@@ -56,6 +56,10 @@ public class InviteLink implements Persistable<UUID> {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
+    /** #1486: Clubroom, not the club, turned it off (to be safe). */
+    @Column(name = "revoked_by_clubroom", nullable = false)
+    private boolean revokedByClubroom;
+
     @Transient
     private boolean isNew = true;
 
@@ -126,4 +130,7 @@ public class InviteLink implements Persistable<UUID> {
     public Integer maxUses() { return maxUses; }
     public int uses() { return uses; }
     public Instant revokedAt() { return revokedAt; }
+
+    /** #1486: when Clubroom turned it off to be safe, or null (the club's own people turned it off, or nobody did). */
+    public Instant turnedOffByClubroomAt() { return revokedByClubroom ? revokedAt : null; }
 }

@@ -30,7 +30,7 @@ export function SettingsIndex() {
         <span className="[&>[data-slot=avatar]]:size-12"><ClubAvatar name={name} url={me?.avatarUrl} size="lg" /></span>
         <span className="min-w-0 flex-1">
           <span className="block font-bold">{name}</span>
-          <span className="block font-mono text-xs text-muted-foreground">@{me?.login} · edit profile</span>
+          <span className="block font-mono text-xs text-muted-foreground">@{me?.login} · edit profile</span>{/* rtl-ok: a login, ASCII only */}
         </span>
         <ChevronRightIcon aria-hidden="true" className="size-5 text-muted-foreground" />
       </Link>

@@ -2,7 +2,7 @@ import { NavLink } from "@/shared/navigation";
 import { usePendingFriendRequests } from "@/shared/api/friendRequests";
 import { friendRequests } from "@/shared/lib/countNames";
 import { cn } from "@/shared/lib/utils";
-import { CountBadge } from "@/shared/ui/CountBadge";
+import { BadgeSlot, CountBadge } from "@/shared/ui/CountBadge";
 
 /**
  * People in the top bar (E59-S03), last of the six (PM-1, E59-S10); active on /people and all its tabs. Friend
@@ -18,7 +18,7 @@ export function PeopleNavLink({ className, live = true }: {
     <NavLink to="/people" className={(state) => cn(className(state), "inline-flex items-center gap-1")}
              aria-label={waiting > 0 ? `People, ${friendRequests(waiting)}` : undefined}>
       People
-      <CountBadge count={waiting} />
+      <BadgeSlot><CountBadge count={waiting} /></BadgeSlot>
     </NavLink>
   );
 }

@@ -189,6 +189,35 @@ async fn a_notification_queues_a_push_per_device_once() {
     assert_eq!((quiet.inserted, quiet.device_pushes), (1, 0));
 }
 
+/// #1482 (the code review): a post renamed while a comment's push still waits: the push, whose title quotes the old
+/// post title, never goes; the bell keeps the notice, retitled.
+#[tokio::test]
+async fn a_retitled_notice_s_waiting_push_never_goes_with_the_old_title() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-retitle-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let key = format!("push-retitle-{}", Uuid::now_v7());
+    let mut request = tell(Type::NewComment, &key, &[ana]);
+    request.draft.title = "Carol commented on \u{201c}Old secret plan\u{201d} in Chess Club".into();
+    assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().device_pushes, 1);
+    assert_eq!(queued(&pool, phone).await.len(), 1, "waiting, with the old title");
+
+    let mut c = pool.acquire().await.unwrap();
+    let renamed = "Carol commented on \u{201c}Renamed\u{201d} in Chess Club";
+    assert_eq!(notify::inbox::retitle(&mut c, &key, renamed).await.unwrap(), 1);
+    assert!(queued(&pool, phone).await.is_empty(), "the waiting push is dropped");
+    let (sender, memory) = Sender::memory();
+    let outcomes = send_for(&pool, &sender, &[phone], NOW).await;
+    assert!(outcomes.is_empty(), "{outcomes:?}");
+    assert!(memory.lock().unwrap().sent.is_empty(), "nothing reached a lock screen");
+    let title: String = sqlx::query_scalar("SELECT title FROM notification.notifications WHERE dedup_key = $1")
+        .bind(&key)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(title, renamed, "the bell keeps the notice, retitled");
+}
+
 /// #541: a browser moving to another account leaves the last one's waiting pushes behind, and a subscription its
 /// browser stopped re-sending goes after 14 days.
 #[tokio::test]
@@ -271,6 +300,36 @@ async fn support_pushes_say_their_own_words_whatever_the_switch() {
     // SUPPORT_TICKET_RECEIVED is never pushed (Type::pushable: the bell and email only); the reply is, in our words
     let titles: Vec<Value> = queued(&pool, phone).await.iter().map(|p| p["title"].clone()).collect();
     assert_eq!(titles, [json!("The Clubroom team answered your request T-7")]);
+}
+
+/// HR-8 (#598 F2): an answer's and a question's push body is the request's title, never their words (#1148), and
+/// nothing with "Show message text in push" off.
+#[tokio::test]
+async fn support_push_bodies_are_the_request_title() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-f2-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let mut c = pool.acquire().await.unwrap();
+    let on = |kind| Choice { kind, in_app: true, email: false, push: Some(true) };
+    preferences::save(&mut c, ana, &[on(Type::SupportTicketReplied), on(Type::SupportTicketUpdated)]).await.unwrap();
+    let key = format!("push-f2-{}", Uuid::now_v7());
+    let send = |kind, n: usize| {
+        let mut request = tell(kind, &format!("{key}-{n}"), &[ana]);
+        request.draft.body = Some("The team's own words".to_owned());
+        request.draft.data = json!({"ticket": "T-8", "requestTitle": "The map is blank"});
+        request
+    };
+    for (n, kind) in [Type::SupportTicketReplied, Type::SupportTicketUpdated].into_iter().enumerate() {
+        dispatch::handle(&pool, &send(kind, n), NOW).await.unwrap();
+    }
+    let bodies: Vec<Value> = queued(&pool, phone).await.iter().map(|p| p["body"].clone()).collect();
+    assert_eq!(bodies, [json!("The map is blank"), json!("The map is blank")]);
+    push::save_settings(&mut c, ana, push::Settings { show_message_text: false }).await.unwrap();
+    for (n, kind) in [Type::SupportTicketReplied, Type::SupportTicketUpdated].into_iter().enumerate() {
+        dispatch::handle(&pool, &send(kind, n + 2), NOW).await.unwrap();
+    }
+    let bodies: Vec<Value> = queued(&pool, phone).await.iter().skip(2).map(|p| p["body"].clone()).collect();
+    assert_eq!(bodies, [Value::Null, Value::Null]);
 }
 
 #[tokio::test]
@@ -396,6 +455,14 @@ async fn deleted_posts_and_comments_and_cancelled_events_push_nothing() {
     .execute(&pool)
     .await
     .unwrap();
+    // Ana is a member, so the space is hers to read (the send-time check drops pushes about what she can't read)
+    sqlx::query("INSERT INTO membership.memberships (id, club_id, user_id, status, joined_at) VALUES ($1, $2, $3, 'ACTIVE', now())")
+        .bind(Uuid::now_v7())
+        .bind(club)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, body, status, created_at, last_activity_at)
          VALUES ($1, $2, $3, $4, $5, 1, 'Hello', 'PUBLISHED', $6, $6)",
@@ -698,4 +765,40 @@ async fn push_choices_store_only_what_differs() {
     // A group's push.
     let views = preferences::save_group(&mut c, ana, Group::Events, None, None, Some(false)).await.unwrap();
     assert!(views.iter().filter(|v| v.group == Group::Events).all(|v| !v.push));
+}
+
+/// #1482 (the design lead): a reminder waiting to go for an event its person can no longer see is never sent.
+#[tokio::test]
+async fn a_reminder_for_an_event_no_longer_mine_is_dropped_at_send_time() {
+    let Some(pool) = db().await else { return };
+    let (owner, ana) = (someone(&pool, "rem-owner").await, someone(&pool, "rem-ana").await);
+    let club = clubs::testing::club(&pool, owner, &[ana]).await;
+    let space = clubs::testing::space(&pool, club, "CLUB_MEMBERS", &[]).await;
+    let event = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO calendar.events (id, club_id, space_id, era, created_by, title, starts_at, ends_at, status, created_at,
+                                      updated_at)
+         VALUES ($1, $2, $3, 1, $4, 'Party', now() + interval '1 day', now() + interval '2 days', 'SCHEDULED', now(), now())",
+    )
+    .bind(event)
+    .bind(club)
+    .bind(space)
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (phone, _) = device(&pool, ana, None).await;
+    let mut request = tell(Type::EventReminder, &format!("EVENT_REMINDER:{event}:test"), &[ana]);
+    request.draft.data = json!({ "eventId": event });
+    request.through_busy = true;
+    assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().device_pushes, 1);
+    sqlx::query("UPDATE membership.memberships SET status = 'LEFT' WHERE club_id = $1 AND user_id = $2")
+        .bind(club)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (sender, _) = Sender::memory();
+    let outcomes = send_for(&pool, &sender, &[phone], NOW).await;
+    assert_eq!(outcomes, [Outcome::Dropped], "she left: the event isn't hers to see any more");
 }

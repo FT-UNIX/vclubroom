@@ -114,7 +114,11 @@ describe("MessagesPage (E27-S02)", () => {
     expect(screen.getByRole("link", { name: "Find people" }).getAttribute("href")).toBe("/people/discover");
     expect(screen.queryByText("Chats")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New message" }));
-    fireEvent.click(within(await screen.findByRole("list", { name: "Friends" })).getByRole("checkbox", { name: "Bob" }));
+    const friends = await screen.findByRole("list", { name: "Friends" });
+    fireEvent.click(screen.getByRole("button", { name: "Message" }));                              // #1702: nobody chosen yet
+    expect(screen.getByRole("alert").textContent).toBe("Choose someone first.");
+    fireEvent.click(within(friends).getByRole("checkbox", { name: "Bob" }));
+    expect(screen.queryByText("Choose someone first.")).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Group name (optional)" })).toBeNull();             // one person: direct
     fireEvent.click(screen.getByRole("button", { name: "Message" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations", { body: { userIds: ["u-bob"], title: undefined } }));
@@ -407,7 +411,7 @@ describe("groups (E27-S03)", () => {
     const box = screen.getByRole("combobox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "@c", selectionStart: 2 } });
     expect((await screen.findByRole("option", { name: /Cy/ })).textContent).toContain("Cy, Staff");
-    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     expect(within(await screen.findByRole("list", { name: "People" })).getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Cy, Staff")).toBeTruthy();
     expect(within(screen.getByRole("list", { name: "Friends to add" })).getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Dan, Guest")).toBeTruthy();
   });
@@ -417,9 +421,9 @@ describe("groups (E27-S03)", () => {
       "/api/me/friends": [{ person: bob }, { person: dan }] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText("Ada added Cy")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     const people = await screen.findByRole("list", { name: "People" });
-    fireEvent.click(within(people).getAllByRole("button", { name: "Remove" })[1]);
+    fireEvent.click(within(people).getByRole("button", { name: "Remove from group: Cy" }));          // GC-1
     const removed = lastUndoToast(toast);                                                            // DC-1: Undo first
     expect(removed.message).toBe("Cy was removed.");
     expect(api.DELETE).not.toHaveBeenCalled();
@@ -451,7 +455,7 @@ describe("groups (E27-S03)", () => {
       "/api/me/friends": [{ person: dan }] });
     vi.mocked(api.POST).mockResolvedValue({ data: { ...group, invited: [dan] } } as never);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
-    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(await screen.findByRole("button", { description: /Opens the group.s people/ }));
     fireEvent.click(within(await screen.findByRole("list", { name: "Friends to add" })).getByRole("button", { name: "Add" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dan was invited."));          // F357-6
   });
@@ -460,7 +464,7 @@ describe("groups (E27-S03)", () => {
     backend({ "/api/conversations/{conversationId}": group, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
       "/api/me/friends": [{ person: dan }] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
-    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(await screen.findByRole("button", { description: /Opens the group.s people/ }));
     const add = async () => fireEvent.click(within(await screen.findByRole("list", { name: "Friends to add" })).getByRole("button", { name: "Add" }));
     for (const [code, words] of [
       ["GROUP_ADD_NOT_ALLOWED", "Dan can't be added to this group."],
@@ -490,7 +494,7 @@ describe("groups (E27-S03)", () => {
       "/api/me/friends": [] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText(/Sunday walks/)).toBeTruthy();                                   // under the name, after "3 people"
-    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     const box = await screen.findByRole("textbox", { name: "Description" });
     fireEvent.change(box, { target: { value: "Sunday hikes" } });
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
@@ -508,8 +512,8 @@ describe("groups (E27-S03)", () => {
     backend({ "/api/conversations/{conversationId}": { ...group, createdBy: "u-bob" }, "/api/conversations/{conversationId}/messages": lines,
       "/api/me": me, "/api/me/friends": [] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }, { path: "/messages", element: <p>all messages</p> }]);
-    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
-    expect(within(await screen.findByRole("list", { name: "People" })).queryByRole("button", { name: "Remove" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { description: /Opens the group.s people/ }));
+    expect(within(await screen.findByRole("list", { name: "People" })).queryByRole("button", { name: /^Remove/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Leave group" }));
     fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversations/{conversationId}/participants/{userId}",

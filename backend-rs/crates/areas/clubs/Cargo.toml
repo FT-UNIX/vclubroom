@@ -16,6 +16,8 @@ serde.workspace = true
 serde_json.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
 time.workspace = true
+tokio = { workspace = true, features = ["time", "macros"] }
+tracing.workspace = true
 uuid = { workspace = true, features = ["serde", "v4"] }
 
 [features]

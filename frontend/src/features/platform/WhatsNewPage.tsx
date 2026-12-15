@@ -7,7 +7,9 @@ import { useLocation, useNavigate } from "@/shared/navigation";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/ErrorState";
-import { Markdown } from "@/shared/ui/Markdown";
+// #1689 (WP-2): the renderer itself, not the lazy wrapper, so the server's HTML has the headings and lists, never
+// raw "## …" for readers without JavaScript, the first paint and search engines
+import { Markdown } from "@/shared/ui/MarkdownRenderer";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Loading } from "@/shared/ui/Loading";

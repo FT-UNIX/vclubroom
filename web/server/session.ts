@@ -45,8 +45,19 @@ export async function requireMe(): Promise<Me | undefined> {
   return me;
 }
 
-/** Admin pages: someone logged in who isn't an admin gets the 403 page (forbidden.tsx), not a redirect (NX-3). */
+/**
+ * NX-6 (#1716): an admin held back until their setup is done (the account step, or two-factor) reads as no admin to the
+ * API; the shared RequireAuth shows them the setup step, so their pages aren't refused here.
+ */
+export function heldBackAdmin(me: { twoFactorSetupRequired?: boolean | null; adminSetup?: string | null }): boolean {
+  return !!me.twoFactorSetupRequired || me.adminSetup === "ACCOUNT" || me.adminSetup === "TWO_FACTOR";
+}
+
+/**
+ * Admin pages: someone logged in who isn't an admin gets the 403 page (forbidden.tsx), not a redirect (NX-3). A
+ * held-back admin passes: the (member) layout's RequireAuth shows Step 1 or 2 of 2, and the page loads once it's done.
+ */
 export async function requireAdmin(): Promise<void> {
   const me = await requireMe();
-  if (me && !me.admin) forbidden();
+  if (me && !me.admin && !heldBackAdmin(me)) forbidden();
 }

@@ -25,6 +25,7 @@ const MARKERS = {
 /** Keys that name a GitHub pull request, not an issue (release-notes-1-5.md wrote the pull request's number). */
 const PULL_REQUESTS = {
   "#375": 375,                       // screen readers hear direct and group messages through one announcer queue
+  "#1556": 693,                      // a faster first visit: the vendor file holds only what the first page loads
 };
 
 const args = new Set(process.argv.slice(2));

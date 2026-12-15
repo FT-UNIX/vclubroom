@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO community.team_pin (singleton, post_id, pinned_by, pinned_at, expires_at)\n         VALUES (true, $1, $2, $3, $4)\n         ON CONFLICT (singleton) DO UPDATE SET post_id = $1, pinned_by = $2, pinned_at = $3, expires_at = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4961eee00e2ab2fcf2ee8d7a406b4251b0ba6511a839f47db518cd97568a0e12"
+}
