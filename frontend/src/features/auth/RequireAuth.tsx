@@ -3,6 +3,7 @@ import { Navigate, useLocation } from "@/shared/navigation";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { ServerAway } from "./ServerAway";
 import { useWhoAmI } from "./useMe";
+import { endedByUpdateOnArrival } from "@/shared/lib/sessionEnded";
 
 // E21-S02: shown once or never (a first login, a reset password, an admin's two-factor setup), so they load when needed
 const AdminSetupGate = lazy(() => import("./AdminSetupGate").then((m) => ({ default: m.AdminSetupGate })));
@@ -27,7 +28,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (state === "unknown") return <ServerAway />;          // EF-1 (#1136): no answer is not "logged out"
   if (!me) {
     const returnTo = encodeURIComponent(location.pathname + location.search + location.hash);   // F351-3, LO-1: the #hash too (#tokens survives)
-    return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
+    // SWW-2 (#1611): a login the 1.5.0 cut ended says so on Log in, also on a fresh visit
+    return <Navigate to={`/login?${endedByUpdateOnArrival() ? "ended=update&" : ""}returnTo=${returnTo}`} replace />;
   }
   if (me.passwordChangeRequired) return <Suspense fallback={<FullPageSpinner />}><ChooseNewPasswordGate me={me} /></Suspense>;   // E37-S06
   if (setupOpen) {

@@ -15,6 +15,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useInviteLinkPreview, useJoinThroughInviteLink, usePublicInvite } from "./api";
 import { joinedLine } from "./JoinButton";
 import { copyText } from "@/shared/lib/copyText";
+import { isolate } from "@/shared/lib/bidi";
 
 /** A link's states that no longer let anyone in, and the join errors that mean the same (G-2). */
 const DEAD = ["EXPIRED", "USED_UP", "REVOKED"];
@@ -102,10 +103,18 @@ function MemberInvite({ token }: { token: string }) {
             {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See <bdi>{club.name}</bdi></Link>}
           </>
         )
+        : state === "SUSPENDED" ? (
+          // IJ-1 (AM-9): its own words, and a way to see it
+          <>
+            <p><bdi>{club.name}</bdi> is suspended while admins look into a problem, so nobody can join right now.</p>
+            {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See <bdi>{club.name}</bdi></Link>}
+          </>
+        )
         : state !== "ACTIVE" ? <><p>This club isn't accepting members right now.</p><BrowseClubs /></>
         : (
           <>
-            <Button size="lg" className="w-full" disabled={join.isPending || join.isSuccess} onClick={() => {
+            {/* IJ-2 (PT-30): busy, not disabled, so focus and the screen reader stay on it while joining */}
+            <Button size="lg" className="w-full" busy={join.isPending || join.isSuccess} onClick={() => {
               setJoinFailed(false);
               join.mutate(undefined, {
                 // AX-8: on the club's page first, then "Joined Go Club." once its name is there to land on (F388-3)
@@ -119,7 +128,7 @@ function MemberInvite({ token }: { token: string }) {
                   else setJoinFailed(true);
                 },
               });
-            }}>{join.isPending ? "Joining…" : `Join ${club.name}`}</Button>
+            }}>{join.isPending || join.isSuccess ? "Joining…" : `Join ${isolate(club.name)}`}</Button>
             {joinFailed && <p role="alert" className="text-destructive-ink">Couldn't join. Try again.</p>}
           </>
         )}

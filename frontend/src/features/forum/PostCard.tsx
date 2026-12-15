@@ -13,10 +13,10 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { Markdown } from "@/shared/ui/Markdown";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type Post, useDeletePost } from "./api";
-import { Comments } from "./Comments";
 import { PostActions } from "./PostActions";
 import { Reactions } from "./Reactions";
 import { personName } from "@/shared/lib/bidi";
+import { Comments } from "./LazyComments";
 
 /**
  * One post: author and time, optional title, Markdown body, players for its media, and its thread on demand.

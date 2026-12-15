@@ -44,7 +44,13 @@ describe("ProfilePage", () => {
     expect(await screen.findByText("This account isn't active.")).toBeTruthy();
     cleanup();
     renderAt("ghost", new ApiError(404, { status: 404, code: "USER_NOT_FOUND" }));
-    expect(await screen.findByText("Nobody by that name")).toBeTruthy();
+    expect(await screen.findByText("This profile isn't available.")).toBeTruthy();   // PF-1: never "Nobody by that name"
+    expect(screen.queryByText(/ghost/)).toBeNull();
+    expect(screen.getByRole("link", { name: "← People" }).getAttribute("href")).toBe("/people");
+    cleanup();
+    renderAt("ada", {});                                                                // PF-2: no person in the answer
+    expect(await screen.findByText(/Couldn't load this profile/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
   });
 
   it("blocks someone from the … menu after a confirmation that says what it does (E25-S01)", async () => {

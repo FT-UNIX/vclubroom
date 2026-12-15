@@ -241,12 +241,12 @@ public class CommunityService {
         return original;
     }
 
-    /** E32-S09: the community post someone pinned to their profile, if it's still there and they aren't across a block. */
+    /**
+     * E32-S09: the community post someone pinned to their profile, if it's still there. R9V-12 (U-152 A): across a
+     * block too, as the rest of the profile shows.
+     */
     @Transactional(readOnly = true)
     public java.util.Optional<CommunityPostView> pinnedOf(UUID me, UUID userId) {
-        if (!me.equals(userId) && blocks.eitherBlocked(me, userId)) {
-            return java.util.Optional.empty();
-        }
         return jdbc.queryForList("select post_id from community.pinned_posts where user_id = :u", new MapSqlParameterSource("u", userId),
                 UUID.class).stream().findFirst()
             .map(this::find).filter(r -> !r.deleted() && !r.hidden())

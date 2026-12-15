@@ -22,6 +22,10 @@ type Ask = {
   code?: boolean;
   /** Proof mode: the action failed for another reason; the dialog closes and the caller gets the error. */
   fail?: (error: unknown) => void;
+  /** SS-2: the action's own question as the title ("Turn off two-factor login?"), instead of "Confirm it's you". */
+  title?: string;
+  /** SS-2: what the action does, said before what the dialog asks for ("Your old codes stop working."). */
+  consequence?: string;
 };
 let asking: Ask | null = null;
 const listeners = new Set<() => void>();
@@ -66,8 +70,9 @@ export const needsProof = (error: unknown) => error instanceof ApiError && error
  * as an error, failure-copy.md). Cancelling rejects with ConfirmCancelled.
  */
 export async function withProof<T>(run: (proof: Proof) => Promise<T>,
-                                   { code = false, askFirst = false, first = {}, resume }: {
+                                   { code = false, askFirst = false, first = {}, resume, title, consequence }: {
                                      code?: boolean; askFirst?: boolean; first?: Proof; resume?: ConfirmResume;
+                                     title?: string; consequence?: string;
                                    } = {}): Promise<T> {
   if (!askFirst) {
     try {
@@ -80,7 +85,7 @@ export async function withProof<T>(run: (proof: Proof) => Promise<T>,
   asking?.resolve(false);                         // one prompt at a time: an older one is given up
   const ok = await new Promise<boolean>((resolve, reject) => {
     asking = {
-      resolve, resume, code,
+      resolve, resume, code, title, consequence,
       attempt: async (proof) => { result = await run(proof); },
       fail: (error) => { asking = null; changed(); reject(error); },
     };
