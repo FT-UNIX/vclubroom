@@ -10,6 +10,16 @@ export type AdminUser = components["schemas"]["AdminUserView"];
 export type NewLocalAccount = components["schemas"]["CreateLocalAccountRequest"];
 export type ClubStatusFilter = "PENDING_APPROVAL" | "ACTIVE" | "REJECTED" | "ARCHIVED";
 
+/**
+ * AF-1 (#1736, WA-5): another admin decided first: the error says so, and the queue refreshes so the card goes.
+ */
+const DECIDED_ELSEWHERE = new Set(["CLUB_NOT_PENDING", "REVIVAL_NOT_PENDING"]);
+function refreshIfDecided(queryClient: ReturnType<typeof useQueryClient>) {
+  return (error: unknown) => {
+    if (error instanceof ApiError && DECIDED_ELSEWHERE.has(error.code ?? "")) void queryClient.invalidateQueries({ queryKey: adminKeys.all() });
+  };
+}
+
 /** Query keys of the admin console (everything under ["admin"] is refreshed after an admin action). */
 export const adminKeys = {
   all: () => ["admin"] as const,
@@ -60,6 +70,7 @@ export function useApproveClub() {
       refreshPublicPages();             // the Next.js app's cached public pages too (E43-S04)
       return queryClient.invalidateQueries({ queryKey: adminKeys.all() });
     },
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -169,6 +180,7 @@ export function useApproveRevival() {
         queryClient.invalidateQueries({ queryKey: ["public"] }),
       ]);
     },
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -178,6 +190,7 @@ export function useRejectRevival() {
     mutationFn: async ({ requestId, reason }: { requestId: string; reason: string }) =>
       (await api.POST("/api/admin/revival-requests/{requestId}/reject", { params: { path: { requestId } }, body: { reason } })).data,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -187,6 +200,7 @@ export function useRejectClub() {
     mutationFn: async ({ clubId, reason }: { clubId: string; reason: string }) =>
       (await api.POST("/api/admin/clubs/{clubId}/reject", { params: { path: { clubId } }, body: { reason } })).data as AdminClub,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+    onError: refreshIfDecided(queryClient),
   });
 }
 

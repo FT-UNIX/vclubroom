@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { ApprovalQueuePage } from "./ApprovalQueuePage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
@@ -62,6 +63,15 @@ describe("ApprovalQueuePage", () => {
     fireEvent.click(confirm);
     await vi.waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/reject",
       { params: { path: { clubId: "c2" } }, body: { reason: "Same as the Chess Club" } }));
+  });
+
+  it("says another admin decided first, and the card goes (AF-1, #1736)", async () => {
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(422, { status: 422, code: "CLUB_NOT_PENDING", detail: "Club is not pending." } as never));
+    renderQueue();
+    fireEvent.click(within(await card("Chess Club")).getByRole("button", { name: "Approve" }));
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [pending[1]], page: 0, size: 100, totalElements: 1 } } as never);
+    await vi.waitFor(() => expect(screen.queryByText("Chess Club")).toBeNull());
+    expect(screen.getByText("Duplicate Club")).toBeTruthy();
   });
 
   it("says when there is nothing to review", async () => {

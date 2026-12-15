@@ -1,4 +1,5 @@
 import { HistoryIcon } from "lucide-react";
+import { toastError } from "@/shared/ui/toastError";
 import { useJumpToHash } from "@/shared/lib/useJumpToHash";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
@@ -53,7 +54,7 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
     approve.mutate(request.id!, {
       onSuccess: (club) => toast.success(`${isolate(club.name)} is back.`
         + (others === 0 ? "" : others === 1 ? " The other request for it is turned down." : ` The other ${others} requests for it are turned down.`)),
-      onError: () => toast.error("Couldn't approve the revival. Try again."),
+      onError: (error) => toastError(error, "approve the revival"),       // AF-1: says when another admin decided first
     });
   }
 
