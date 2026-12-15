@@ -57,7 +57,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
       <header className="flex items-center gap-3">
         <ClubAvatar name={name} url={person.avatarUrl} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-bold">{name}</h1>
+          <h1 className="line-clamp-2 break-words text-lg font-bold">{name}</h1>
           <Link to={`/u/${person.login}`} className="text-link text-sm underline underline-offset-4">Back to profile</Link>
         </div>
       </header>

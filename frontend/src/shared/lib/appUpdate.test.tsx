@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorView } from "@/app/ErrorView";
 import { TestRouter } from "@/shared/navigation/testing";
@@ -9,6 +9,17 @@ import { useHoldsUnsentFiles } from "./useAppUpdate";
 afterEach(() => {
   cleanup();
   act(resetAppUpdate);
+});
+
+
+/**
+ * #1709: the bar loads on first use (#482), and a plain stand-in with its own Reload shows meanwhile (#1696). Waiting
+ * for any Reload could catch the stand-in, and the next line (Dismiss…) failed under load: wait for the real bar's.
+ */
+const realReload = () => waitFor(() => {
+  const reload = screen.getByRole("button", { name: "Reload" });
+  expect(reload.getAttribute("data-slot")).toBe("button");
+  return reload;
 });
 
 describe("the update bar (UP-1, EF-4)", () => {
@@ -31,7 +42,7 @@ describe("the update bar (UP-1, EF-4)", () => {
     act(() => noteServerVersion("v1.4.9", "v1.5.0"));
     expect(screen.getByRole("status").textContent).toMatch(/^Clubroom went back to its previous version for now\. Reload to carry on\./);
     expect(screen.getByRole("status").textContent).not.toContain("was updated");
-    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();
+    expect(await realReload()).toBeTruthy();
   });
 
   it("isn't offered again for a release this tab already reloaded for (an old cached file can't keep it up)", async () => {
@@ -40,7 +51,7 @@ describe("the update bar (UP-1, EF-4)", () => {
     act(() => noteServerVersion("v1.5.1", "v1.5.0"));
     expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
     act(() => noteServerVersion("v1.5.2", "v1.5.0"));                    // a newer one still is
-    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
+    expect(await realReload()).toBeTruthy();   // the bar loads on first use (#482)
     sessionStorage.clear();
   });
 
@@ -48,7 +59,7 @@ describe("the update bar (UP-1, EF-4)", () => {
     sessionStorage.setItem("clubroom:reloaded-for", JSON.stringify({ version: "1.5.1", at: Date.now() - RELOADED_FOR_MS }));
     render(<UpdateBar />);
     act(() => noteServerVersion("v1.5.1", "v1.5.0"));
-    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
+    expect(await realReload()).toBeTruthy();   // the bar loads on first use (#482)
     expect(sessionStorage.getItem("clubroom:reloaded-for")).toBeNull();
   });
 
@@ -64,7 +75,7 @@ describe("the update bar (UP-1, EF-4)", () => {
     render(<UpdateBar />);
     act(() => noteServerVersion("v1.5.1", "v1.5.0"));
     expect(screen.getByRole("status").textContent).toContain("Clubroom was updated. Reload to get the new version.");
-    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
+    expect(await realReload()).toBeTruthy();   // the bar loads on first use (#482)
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
     expect(screen.getByRole("status").textContent).toBe("");
@@ -84,7 +95,7 @@ describe("the update bar (UP-1, EF-4)", () => {
   it("can't be hidden while the server is a major version ahead", async () => {
     render(<UpdateBar />);
     act(() => noteServerVersion("v2.0.0", "v1.5.0"));
-    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
+    expect(await realReload()).toBeTruthy();   // the bar loads on first use (#482)
     expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
   });
 
@@ -106,9 +117,9 @@ describe("a page whose code file is gone (UP-1)", () => {
 
   it("says Clubroom was updated, with Reload, instead of something went wrong", async () => {
     render(<TestRouter><ErrorView error={new TypeError("Failed to fetch dynamically imported module: /assets/x.js")} onRetry={() => {}} /></TestRouter>);
-    expect(screen.getByText("Clubroom was updated.")).toBeTruthy();
+    expect(await screen.findByText("Clubroom was updated.")).toBeTruthy();   // a test build has no version: the words decide
     expect(screen.getByText("Reload to get the new version.")).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
+    expect(await realReload()).toBeTruthy();   // the bar loads on first use (#482)
     expect(screen.queryByText(/Something went wrong/)).toBeNull();
   });
 });

@@ -35,7 +35,10 @@ export function guarded(next: Location, go: () => void): boolean {
 // --- Navigations in progress (E57-S08: the loading bar) -----------------------------------------------------------
 // The App Router runs a navigation as a React transition: started inside this one, its isPending stays true until the
 // new page has rendered, which is what useNavigationPending() reports.
-const Pending = createContext<{ pending: boolean; start: (go: () => void) => void }>({ pending: false, start: (go) => go() });
+// P1699-1: it also keeps where the latest one was going, so a slow one can be tried again there.
+type Target = { to: string; replace?: boolean };
+const Pending = createContext<{ pending: boolean; start: (go: () => void, target?: Target) => void; target: () => Target | null }>(
+  { pending: false, start: (go) => go(), target: () => null });
 
 /** Around the app (web/app/shell.tsx), so links and useNavigate share one transition. */
 /** Next.js announces each page change itself (its route announcer), so the shell doesn't do it twice (#1183, AX-7). */
@@ -43,7 +46,12 @@ export const routerAnnounces = true;
 
 export function NavigationProvider({ children }: { children: ReactNode }) {
   const [pending, startTransition] = useTransition();
-  const value = useMemo(() => ({ pending, start: startTransition }), [pending]);
+  const target = useRef<Target | null>(null);
+  const value = useMemo(() => ({
+    pending,
+    start: (go: () => void, next?: Target) => { target.current = next ?? null; startTransition(go); },
+    target: () => target.current,
+  }), [pending]);
   return <Pending.Provider value={value}>{children}</Pending.Provider>;
 }
 
@@ -52,10 +60,20 @@ export function useNavigationPending(): boolean {
   return useContext(Pending).pending;
 }
 
+/** P1699-1: goes again to the page on its way (not the one being left), or nothing when no page is on its way. */
+export function useNavigationRetry(): (() => void) | undefined {
+  const { pending, target } = useContext(Pending);
+  const go = useGo();
+  return useMemo(() => {
+    if (!pending) return undefined;
+    return () => { const next = target(); if (next) go(next.to, next.replace); else window.location.reload(); };
+  }, [pending, target, go]);
+}
+
 function useGo() {
   const router = useRouter();
   const { start } = useContext(Pending);
-  return useCallback((to: string, replace?: boolean) => start(() => { if (replace) router.replace(to); else router.push(to); }), [router, start]);
+  return useCallback((to: string, replace?: boolean) => start(() => { if (replace) router.replace(to); else router.push(to); }, { to, replace }), [router, start]);
 }
 
 // --- Links ---------------------------------------------------------------------------------------------------------

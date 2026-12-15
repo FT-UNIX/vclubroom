@@ -2,6 +2,7 @@ import { ArrowDownIcon, ArrowUpIcon, LockIcon, PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useOutletContext, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
+import { api } from "@/shared/api/client";
 import { useGroupNames } from "@/features/groups";
 import { can, useMyMembership } from "@/features/membership";
 import { Badge } from "@/shared/ui/badge";
@@ -26,7 +27,6 @@ import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { isolate } from "@/shared/lib/bidi";
 import { useMe } from "@/features/auth";
-import { api } from "@/shared/api/client";
 
 type Confirm = { title: string; description: string; label: string; action: string; run: () => Promise<unknown> } | null;
 
@@ -169,7 +169,7 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
           {channels.map((channel) => (
             <li key={channel.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
               <ChannelIcon type={channel.type} />
-              <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+              <span className="min-w-0 flex-1 line-clamp-2 break-words">{channel.name}</span>
               {channel.archived ? <Badge variant="secondary">Archived</Badge> : !space.archived && (
                 <span className="flex gap-1">
                   <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(channel.name)} up`} disabled={active[0]?.id === channel.id}
@@ -243,7 +243,37 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
     else onSave();
   }
 
-  function onSave() {
+  // #1146 (R3B-26): narrowing who can read it says who'd lose it first ("12 members will lose access to Leads.")
+  const [losing, setLosing] = useState<number | null>(null);
+  const [checking, setChecking] = useState(false);
+  const readChanged = !!space && JSON.stringify(rule(space, "read")) !== JSON.stringify(read);
+
+  async function onSave() {
+    if (save.isPending || checking) return;
+    if (readChanged && space?.id) {
+      setChecking(true);
+      try {
+        const { data } = await api.GET("/api/spaces/{spaceId}/access-preview", {
+          params: { path: { spaceId: space.id }, query: { readRule: read.level ?? "CLUB_MEMBERS", groups: (read.groupIds ?? []).join(",") || undefined } },
+        });
+        if ((data?.losing ?? 0) > 0) { setLosing(data!.losing); return; }
+      } catch {
+        // the count couldn't be had: save as before, the server still applies the rule
+      } finally {
+        setChecking(false);
+      }
+    }
+    commit();
+  }
+
+  function commit2(resolve: () => void, reject: (e: unknown) => void) {
+    save.mutate({ spaceId: space?.id, name: name.trim(), description: description.trim(), readRule: read, writeRule: write }, {
+      onSuccess: () => { toast.success(`${isolate(name.trim())} saved.`); resolve(); onClose(); },
+      onError: (error) => reject(error),
+    });
+  }
+
+  function commit() {
     save.mutate({ spaceId: space?.id, name: name.trim(), description: description.trim(), readRule: read, writeRule: write }, {
       onSuccess: () => {
         toast.success(space ? `${name.trim()} saved.` : `${name.trim()} created.`);
@@ -271,7 +301,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
         <AccessRuleEditor clubId={clubId} read={read} write={write} onChange={(r, w) => { setRead(r); setWrite(w); }} />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!name.trim() || emptyGroups || save.isPending} onClick={() => void onSaveAsked()}>{space ? "Save" : "Create space"}</Button>
+          <Button disabled={!name.trim() || emptyGroups} busy={save.isPending || checking} onClick={() => void onSaveAsked()}>{space ? "Save" : "Create space"}</Button>
         </DialogFooter>
       </DialogContent>
       {lockingOut && (
@@ -280,6 +310,11 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
                        confirmLabel="Save anyway" cancelLabel="Cancel"
                        onConfirm={() => { setLockingOut(false); onSave(); return Promise.resolve(); }} />
       )}
+      {/* #1146 (R3B-26, design lead): who'd lose reading it, before it's saved */}
+      <ConfirmDialog action="save the space" open={losing !== null} onClose={() => setLosing(null)} tone="default"
+                     title={`Change who can read ${isolate(space?.name ?? "this space")}?`}
+                     description={`${losing === 1 ? "1 member" : `${losing ?? 0} members`} will lose access to ${isolate(space?.name ?? "this space")}. They won't see its channels any more. You can open it to them again later.`}
+                     confirmLabel="Save" cancelLabel="Cancel" onConfirm={() => new Promise<void>((resolve, reject) => commit2(resolve, reject))} />
     </Dialog>
   );
 }

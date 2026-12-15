@@ -16,7 +16,7 @@ function renderDialog() {
 }
 
 async function ask(motivation: string) {
-  fireEvent.click(screen.getByRole("button", { name: "Request a revival" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask to revive…" }));
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText(/starts era 2 with you as its owner/)).toBeTruthy();
   const send = within(dialog).getByRole("button", { name: "Send request" });

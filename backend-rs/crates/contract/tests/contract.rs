@@ -47,3 +47,5 @@ mod probes;
 mod realtime;
 #[path = "scenarios/reports.rs"]
 mod reports;
+#[path = "scenarios/support.rs"]
+mod support;

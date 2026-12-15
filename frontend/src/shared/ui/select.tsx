@@ -6,7 +6,7 @@ import {
 } from "react"
 import { deferredModule } from "./deferred"
 import { DeferredBoundary } from "./deferredBoundary"
-import { askToOpen, lightChildren } from "./lightTrigger"
+import { askToOpen, isRefocusing, lightChildren, notePress } from "./lightTrigger"
 import type * as Real from "./select-real"
 import { selectTriggerClass } from "./select-styles"
 
@@ -87,6 +87,7 @@ function SelectTrigger({ className, size = "default", children, ...props }: Comp
     own.onKeyDown?.(event)
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
+      notePress(event.currentTarget)
       state.open()
     }
   }
@@ -95,8 +96,8 @@ function SelectTrigger({ className, size = "default", children, ...props }: Comp
             data-placeholder={state.empty ? "" : undefined} disabled={state.disabled} {...own}
             className={cn(selectTriggerClass, typeof className === "string" ? className : undefined)}
             onPointerEnter={(event) => { own.onPointerEnter?.(event); real.preload() }}
-            onFocus={(event) => { own.onFocus?.(event); real.preload() }}
-            onClick={(event) => { own.onClick?.(event); state.open() }}
+            onFocus={(event) => { own.onFocus?.(event); if (!isRefocusing()) real.preload() }}
+            onClick={(event) => { own.onClick?.(event); notePress(event.currentTarget); state.open() }}
             onKeyDown={openFromKeys}>
       {children}
       <ChevronDownIcon aria-hidden="true" className="pointer-events-none size-4 text-muted-foreground" />

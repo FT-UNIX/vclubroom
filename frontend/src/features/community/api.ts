@@ -241,6 +241,19 @@ export function useRepost() {
   });
 }
 
+/** #1146 (R3B-18): which of my posts is pinned to my profile, if any (the profile reads the same, by the same key). */
+export function useMyPinnedPostId(userId: string | undefined): string | null {
+  const { data } = useQuery({
+    queryKey: ["community", "pinned", userId ?? ""],
+    queryFn: async () => {
+      const { data: post } = await api.GET("/api/users/{userId}/pinned-community-post", { params: { path: { userId: userId ?? "" } } });
+      return (post ?? null) as CommunityPost | null;
+    },
+    enabled: !!userId,
+  });
+  return data?.id ?? null;
+}
+
 /** Pins one of my posts to my profile, or unpins (postId null) (E32-S09). */
 export function usePinToProfile() {
   const queryClient = useQueryClient();

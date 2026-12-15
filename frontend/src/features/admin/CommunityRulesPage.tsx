@@ -121,7 +121,7 @@ export function CommunityRulesPage() {
         <section aria-label="Edit the rules" className="max-w-prose space-y-4">
           {conflict && (
             <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
-              <span className="flex-1">Someone updated the rules since you opened them. Copy your text, then reload.</span>
+              <span className="flex-1">Another admin updated the rules since you opened them. Copy your text, then reload.</span>
               <Button size="sm" variant="outline" onClick={() => void copyText(draft, "Your text", { select: "rules-body" })}>Copy</Button>
               <Button size="sm" variant="outline" onClick={() => { stopEditing(); }}>Reload</Button>
             </div>

@@ -2,6 +2,7 @@
 //! blocked whom. Sign-in, sessions and the rest move here later (S11).
 
 pub mod picture_removal;
+pub mod two_factor_off;
 
 use std::collections::{HashMap, HashSet};
 
@@ -136,6 +137,20 @@ pub async fn find_by_login(db: &mut sqlx::PgConnection, login: &str) -> Result<O
     .await?;
     let Some(id) = id else { return Ok(None) };
     Ok(summaries(&mut *db, &[id]).await?.remove(&id))
+}
+
+/// #1338 (FA-2): turns someone's two-factor login off (their app and recovery codes), so they set it up again at their
+/// next login. Whether it was on.
+///
+/// # Errors
+/// The database's.
+pub async fn reset_two_factor(db: &mut sqlx::PgConnection, user: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query!("DELETE FROM identity.two_factor_recovery_codes WHERE user_id = $1", user).execute(&mut *db).await?;
+    let removed = sqlx::query!("DELETE FROM identity.two_factor WHERE user_id = $1", user)
+        .execute(&mut *db)
+        .await?
+        .rows_affected();
+    Ok(removed > 0)
 }
 
 /// #1630 (PF-1, NX-3; Java's `ProfileAccess`): whether `person`'s profile, or a part of it fetched by their id, isn't
