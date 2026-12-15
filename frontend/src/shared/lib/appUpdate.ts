@@ -12,7 +12,8 @@ declare const __CLUBROOM_VERSION__: string | undefined;
 export const BUILD_VERSION: string = typeof __CLUBROOM_VERSION__ === "string" ? __CLUBROOM_VERSION__ : "";
 
 type Semver = [number, number, number];
-const parse = (version: string | null | undefined): Semver | null => {
+/** A release's numbers, or null for anything else (a constant that kept its quotes, #1752). */
+export const parseVersion = (version: string | null | undefined): Semver | null => {
   const m = version?.trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 };
@@ -37,7 +38,7 @@ function reloadedFor(now = Date.now()): string | null {
   try {
     const saved = JSON.parse(sessionStorage.getItem(RELOADED_FOR) ?? "null") as { version?: unknown; at?: unknown } | null;
     const fresh = typeof saved?.version === "string" && typeof saved.at === "number" && now - saved.at < RELOADED_FOR_MS
-      && saved.version !== parse(BUILD_VERSION)?.join(".");
+      && saved.version !== parseVersion(BUILD_VERSION)?.join(".");
     if (!fresh) sessionStorage.removeItem(RELOADED_FOR);
     return fresh ? saved!.version as string : null;
   } catch {
@@ -52,8 +53,8 @@ function reloadedFor(now = Date.now()): string | null {
  * version skew (an old cached file) can't leave a bar that Reload can't clear.
  */
 export function noteServerVersion(header: string | null, build = BUILD_VERSION) {
-  const server = parse(header);
-  const mine = parse(build);
+  const server = parseVersion(header);
+  const mine = parseVersion(build);
   if (!server || !mine || reloadedFor() === server.join(".")) return;
   // FP-3 (#1611): the server went back to an older release (a rollback): Reload to match it, in its own words
   if (newer(mine, server)) {
@@ -149,10 +150,10 @@ const offline = () => typeof navigator !== "undefined" && navigator.onLine === f
 export async function whyLoadFailed(error: unknown): Promise<LoadFailureKind> {
   if (offline()) return "offline";
   if (!isStaleCodeError(error)) return "other";
-  const mine = parse(versionCheck.build);
+  const mine = parseVersion(versionCheck.build);
   if (!mine) return "stale";
   try {
-    const server = parse(await serverVersion());                   // 3 s at most: a timeout reads as an ordinary failure
+    const server = parseVersion(await serverVersion());            // 3 s at most: a timeout reads as an ordinary failure
     return server && server.join(".") !== mine.join(".") ? "stale" : "other";
   } catch {
     return offline() ? "offline" : "other";
