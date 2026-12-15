@@ -1,4 +1,6 @@
 import { PlusIcon, XIcon } from "lucide-react";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
+import { useLeaveConfirm } from "@/shared/ui/LeaveConfirm";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
@@ -34,6 +36,11 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
   const challenge = kind === "CHALLENGE";
   const today = clubToday();
   const itemWord = kind === "MILESTONES" ? "milestone" : "item";
+  // IV17-2/3 (#1385, PT-33): a goal half written isn't dropped by Cancel or by leaving the page without asking
+  const changed = differs({ title, description, kind, items: items.map((i) => [i.title, i.dueOn]) },
+    { title: "", description: "", kind: "MILESTONES", items: [["", ""]] });
+  const guard = useDiscardGuard({ changed, line: "The goal won't be started.", close: onDone });
+  const leave = useLeaveConfirm(() => changed && !create.isPending, "The goal won't be started.");
 
   // AX-2: after adding or removing an item, focus goes to the item meant (or to Add when none is left to go to)
   useEffect(() => {
@@ -161,9 +168,11 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
         </fieldset>
       )}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
+        <Button type="button" variant="ghost" onClick={guard.requestClose}>Cancel</Button>
         <Button type="submit" aria-disabled={create.isPending || undefined}>{create.isPending ? "Starting…" : "Start goal"}</Button>
       </div>
+      {guard.confirm}
+      {leave.confirm}
     </form>
   );
 }

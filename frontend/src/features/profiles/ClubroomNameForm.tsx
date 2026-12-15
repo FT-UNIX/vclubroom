@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
@@ -47,6 +48,8 @@ export function ClubroomNameForm() {
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);             // AC-3 (PT-19): a name change confirms first
   useEffect(() => setHandle(mine?.handle ?? ""), [mine?.handle]);
+  // IV17-3 (#1385): Settings › Profile asks before leaving with a new name typed and not saved
+  useUnsaved("clubroom-name", !!mine?.handle && !!handle.trim() && handle.trim().toLowerCase() !== mine.handle);
   if (!mine) return null;
   const coolingDown = !!mine.changeableFrom;
   const next = handle.trim().toLowerCase();

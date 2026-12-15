@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { PAGE_TITLES } from "@/shared/lib/pageTitles";
+import { useLeaveConfirm } from "@/shared/ui/LeaveConfirm";
 import { useUnsaved } from "@/shared/lib/unsaved";
 import { Link, useNavigate, useSearchParams } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
@@ -87,6 +88,8 @@ export function NewTicketPage() {
   const [tried, setTried] = useState(false);
   const [includePage, setIncludePage] = useState(true);
   // EF-1c (#1582): a help request being written survives logging back in
+  // IV17-3 (#1385, PT-33): leaving with a request half written asks first
+  const leave = useLeaveConfirm(() => !!(title.trim() || description.trim()), "Your request won't be sent.");
   useUnsaved("new-request", !!(title.trim() || description.trim()), {
     snapshot: () => ({ title, description }),
     restore: (value) => { const kept = value as { title?: string; description?: string }; setTitle(kept.title ?? ""); setDescription(kept.description ?? ""); },   // rtl-ok: a type
@@ -117,7 +120,7 @@ export function NewTicketPage() {
       follows,
     }, {
       // HR-3: the request's page says it was sent, in a status line there, not a toast
-      onSuccess: (ticket) => navigate(`/support/${ticket.number}?sent=1`),
+      onSuccess: (ticket) => { leave.allow(); void navigate(`/support/${ticket.number}?sent=1`); },
       onError: (error) => { if (!limitReached(error)) toastError(error, "send your request"); },   // the limit is said by the button (EF-7)
     });
   }
@@ -196,6 +199,7 @@ export function NewTicketPage() {
           {submit.isPending ? "Sending…" : "Send request"}
         </Button>
       </form>
+      {leave.confirm}
     </>
   );
 }
