@@ -119,7 +119,8 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
   });
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4">
+    <form noValidate className="space-y-4"
+          onSubmit={(event) => { if (form.formState.isSubmitting || cover.uploading) { event.preventDefault(); return; } void submit(event); }}>
       <DialogHeader>
         <DialogTitle>{event ? "Edit event" : "New event"}</DialogTitle>
         <DialogDescription>Times are in Lisbon time.</DialogDescription>
@@ -197,7 +198,8 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
       {/* PH-3 (#1585): the failure sits in the sticky footer, above the buttons, so it shows with the keyboard up */}
       <DialogFooter className="sm:flex-wrap">
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" disabled={form.formState.isSubmitting || cover.uploading}>
+        {/* EV-a (#1702, PT-30): busy while it saves or the cover uploads, never disabled */}
+        <Button type="submit" busy={form.formState.isSubmitting || cover.uploading}>
           {cover.uploading ? "Uploading…" : event ? "Save changes" : "Schedule event"}
         </Button>
         <FieldError errors={[errors.root]} className="order-last w-full sm:order-first sm:basis-full" />
