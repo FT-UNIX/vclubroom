@@ -15,14 +15,22 @@ commit() {   # <window: open|closed> <sql>: a commit on HEAD with one new migrat
     until=$(printf '%s\n' "$([ "$window" = open ] && echo open || echo 2000-01-01)" | git hash-object -w --stdin)
     GIT_INDEX_FILE=$idx git update-index --add --cacheinfo "100644,$blob,$dir/V209901010000__case.sql" \
         --cacheinfo "100644,$until,.github/java-rollback-until"
-    git commit-tree "$(GIT_INDEX_FILE=$idx git write-tree)" -p HEAD -m case
+    # its own identity: a CI runner has none, and without one commit-tree fails and leaves nothing to check
+    GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@invalid GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@invalid \
+        git commit-tree "$(GIT_INDEX_FILE=$idx git write-tree)" -p HEAD -m case
     rm -f "$idx"
 }
 case_() {   # <name> <exit when open> <exit when closed> <sql>
     local name=$1 want_open=$2 want_closed=$3 sql=$4 window want got
     for window in open closed; do
         want=$([ "$window" = open ] && echo "$want_open" || echo "$want_closed")
-        "$here/check-migrations.sh" "$main" "$(commit "$window" "$sql")" > /dev/null 2>&1
+        local head
+        if ! head=$(commit "$window" "$sql") || [ -z "$head" ]; then
+            echo "FAIL: $name, window $window: the throwaway commit wasn't made"
+            bad=1
+            continue
+        fi
+        "$here/check-migrations.sh" "$main" "$head" > /dev/null 2>&1
         got=$?
         if [ "$got" != "$want" ]; then
             echo "FAIL: $name, window $window: exit $got, wanted $want"
