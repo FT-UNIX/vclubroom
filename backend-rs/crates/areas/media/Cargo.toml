@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# #1468, the code review: the one-off job keeps a rewrite only if it still decodes to the same size
+image.workspace = true
 axum = { workspace = true, features = ["json"] }
 domain.workspace = true
 platform.workspace = true
@@ -24,6 +26,7 @@ uuid = { workspace = true, features = ["v7"] }
 testing = []
 
 [dev-dependencies]
+image.workspace = true                                  # scrub's tests: real pictures to strip
 media = { workspace = true, features = ["testing"] }   # its own fixtures, for tests/retention.rs
 platform = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
