@@ -101,12 +101,15 @@ class NotificationIntegrationTests {
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(member, false)))
             .andExpect(jsonPath("$.items[0].type").value("NEW_POST"))
-            .andExpect(jsonPath("$.items[0].title").value("Friday blitz"))
+            .andExpect(jsonPath("$.items[0].title").value(org.hamcrest.Matchers.containsString(   // NT-T3: who, what, where
+                " posted “Friday blitz” in " + club.name() + " › ")))
             .andExpect(jsonPath("$.items[0].link").value("/posts/" + postId)));
         mvc.perform(post("/api/posts/{id}/comments", postId).with(user(member, false)).with(xsrf(mvc))
             .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"See you there\"}")).andExpect(status().isCreated());
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(founder, false)))
-            .andExpect(jsonPath("$.items[0].type").value("NEW_COMMENT")));
+            .andExpect(jsonPath("$.items[0].type").value("NEW_COMMENT"))
+            .andExpect(jsonPath("$.items[0].title").value(org.hamcrest.Matchers.endsWith(
+                " commented on “Friday blitz” in " + club.name()))));                                         // NT-T1
         mvc.perform(get("/api/notifications").with(user(founder, false)))
             .andExpect(jsonPath("$.items[*].type", contains("NEW_COMMENT", "CLUB_APPROVED")));        // not about my own post
 

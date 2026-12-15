@@ -38,9 +38,9 @@ const clubRoles = [
   { id: "r2", name: "Member", system: true, permissions: [] },
 ];
 
-function renderPage(club: { status?: string } = {}) {
+function renderPage(club: { status?: string } = {}, url = "/c/chess/members") {
   // Like the app's client (app/queryClient.ts), a 4xx is not retried.
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/c/chess/members" path="/c/chess/members" outletContext={{ id: "c1", name: "Chess Club", ...club }}><MembersPage /></TestRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url={url} path="/c/chess/members" outletContext={{ id: "c1", name: "Chess Club", ...club }}><MembersPage /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {
@@ -49,6 +49,18 @@ afterEach(() => {
 });
 
 describe("MembersPage", () => {
+  it("filters by role from the address, and says when nobody has it (CM2-2, #1079)", async () => {
+    backend([], { items: [], page: 0, size: 50, totalElements: 0 });
+    renderPage({}, "/c/chess/members?role=treasurer");
+    expect(await screen.findByText("Nobody in Chess Club has the Treasurer role.", {}, { timeout: 3000 })).toBeTruthy();
+    expect((vi.mocked(api.GET).mock.calls as unknown as [string, unknown][]).some(([path, init]) => path === "/api/clubs/{clubId}/members"
+      && (init as { params: { query: { roleId?: string } } }).params.query.roleId === "r4")).toBe(true);
+    expect((screen.getByRole("combobox", { name: "Role" }) as HTMLSelectElement).value).toBe("treasurer");
+    expect(screen.getByRole("option", { name: "All roles" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show all members" }));
+    await waitFor(() => expect((screen.getByRole("combobox", { name: "Role" }) as HTMLSelectElement).value).toBe(""));
+  });
+
   it("lists members with their roles; an owner removes a member, never an owner", async () => {
     backend(["MEMBER_REMOVE"]);
     renderPage();
@@ -78,6 +90,8 @@ describe("MembersPage", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bob Martins was removed."));
     expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/members/{userId}",
       { params: { path: { clubId: "c1", userId: "u2" } }, body: { moderation: true, reason: "Broke the club's rules" } });
+    // PT-2 (#1079): Bob's was the last row, so focus goes to the row before it, never the page's body
+    await waitFor(() => expect(document.activeElement?.closest("li")?.textContent).toContain("Ada Founder"), { timeout: 3000 });
   });
 
   it("sends a plain removal as not moderation (CM2-10)", async () => {
@@ -119,8 +133,9 @@ describe("MembersPage", () => {
     expect(screen.queryByRole("button", { name: "Remove Cy Lead" })).toBeNull();              // Event lead can do more than I can
     expect(screen.queryByRole("button", { name: "Remove and block Cy Lead" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove Dee Treasurer" })).toBeNull();        // U-299 A: the same powers as mine
-    await waitFor(() => expect(screen.getAllByText("Has powers you don't have")).toHaveLength(1));      // Cy
-    expect(screen.getAllByText("Dee has the same powers as you, so only an owner can change their roles or remove them.")).toHaveLength(1);
+    await waitFor(() => expect(screen.getAllByText("Only an owner can change them")).toHaveLength(1));      // Cy
+    // CM2-2's split line: I can't give roles anyway, so it names only the removal
+    expect(screen.getAllByText("Dee has the same powers as you, so only an owner can remove them.")).toHaveLength(1);
 
     // the page is older than Bob's new role
     vi.mocked(api.DELETE).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "MEMBER_ABOVE_YOU",

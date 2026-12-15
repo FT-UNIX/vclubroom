@@ -136,4 +136,10 @@ describe("MediaPicker", () => {
     expect(screen.getByRole("button", { name: "Remove late.png" })).toBeTruthy();
   });
 
+  it("says how many files were left out over the limit (#963)", async () => {
+    vi.mocked(uploadMedia).mockImplementation(() => new Promise(() => {}));
+    render(<MediaPicker purpose="POST_ATTACHMENT" onChange={vi.fn()} max={2} />);
+    choose(...["a", "b", "c", "d"].map((n) => new File(["x"], `${n}.png`, { type: "image/png" })));
+    expect(await screen.findByText("You can add up to 2 files at a time. 2 were left out.")).toBeTruthy();
+  });
 });
