@@ -37,7 +37,8 @@ import tools.jackson.databind.node.ObjectNode;
 class ProfileAccessIntegrationTests {
 
     private static final List<String> ROUTES =
-        List.of("/api/users/{id}", "/api/users/{id}/follow", "/api/users/{id}/followers", "/api/users/{id}/following", "/api/users/{id}/look");
+        List.of("/api/users/{id}", "/api/users/{id}/follow", "/api/users/{id}/followers", "/api/users/{id}/following");
+    // The look isn't here: it asks no ProfileAccess (U-152 A, #677), a missing person's look is empty, as before #1630.
 
     @Autowired
     MockMvc mvc;
@@ -65,7 +66,7 @@ class ProfileAccessIntegrationTests {
     }
 
     @Test
-    void missingMergedAwayAndBlockedByThemAnswerAlikeOnEveryRoute() throws Exception {
+    void missingAndMergedAwayAnswerAlikeOnEveryRouteAndABlockDoesNot() throws Exception {
         User ana = person("Ana");
         User rui = person("Rui");
         User old = person("Old Ana");
@@ -75,16 +76,18 @@ class ProfileAccessIntegrationTests {
             ObjectNode missing = answer(route, UUID.randomUUID(), rui);
             assertThat(missing.get("code").asString()).as(route).isEqualTo("USER_NOT_FOUND");
             assertThat(missing.get("detail").asString()).as(route).isEqualTo("This profile isn't available.");
-            assertThat(answer(route, ana.id(), rui)).as(route + ", blocked by them").isEqualTo(missing);
             assertThat(answer(route, old.id(), rui)).as(route + ", merged away").isEqualTo(missing);
-            // the one who blocked still sees the other (to undo it)
+            // U-152 A: across a block, both still see the other's profile, either way
+            mvc.perform(get(route, ana.id()).with(user(rui.id(), false)))
+                .andExpect(r -> assertThat(r.getResponse().getStatus()).as(route + ", blocked by them").isNotEqualTo(404));
             mvc.perform(get(route, rui.id()).with(user(ana.id(), false)))
                 .andExpect(r -> assertThat(r.getResponse().getStatus()).as(route + ", the blocker's own view").isNotEqualTo(404));
         }
     }
 
     @Test
-    void acrossABlockThereIsNoFriendshipEitherWay() throws Exception {
+    void aBlockEndsTheFriendshipAndSaysNothingMore() throws Exception {
+        // U-152 A, E25-S01: the block ends any friendship (NONE both ways); nothing reads "blocked"
         User ana = person("Ana");
         User rui = person("Rui");
         mvc.perform(put("/api/me/blocks/{id}", rui.id()).with(user(ana.id(), false)).with(xsrf(mvc))).andExpect(status().isNoContent());

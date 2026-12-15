@@ -78,11 +78,9 @@ class FollowListIntegrationTests {
 
         as(viewer, put("/api/me/blocks/{id}", fans.get(5).id()), "").andExpect(status().isNoContent());
         as(viewer, get("/api/users/{id}/followers", ana.id()), "").andExpect(jsonPath("$.total").value(31));
-        // #1630 (PF-1) over #1351 (PV-2) on the blocked side: to someone Vera blocked, her profile isn't available,
-        // her lists included, the same 404 as a missing account, so a block can't be probed route by route.
-        as(fans.get(5), get("/api/users/{id}/followers", viewer.id()), "").andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
-        // The blocker's side keeps PV-2: their list, minus the pair, never USER_NOT_FOUND.
+        // #1351 (PV-2): across a block the list is there, minus the pair; never USER_NOT_FOUND.
+        as(fans.get(5), get("/api/users/{id}/followers", viewer.id()), "").andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1));                                   // Vera blocked them: her list, minus them
         as(viewer, get("/api/users/{id}/following", fans.get(5).id()), "").andExpect(status().isOk())
             .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].person.id").value(ana.id().toString()));
     }

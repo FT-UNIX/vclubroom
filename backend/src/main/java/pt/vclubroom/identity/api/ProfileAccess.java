@@ -4,9 +4,9 @@ import java.util.UUID;
 import pt.vclubroom.shared.error.NotFoundException;
 
 /**
- * #1630 (PF-1, NX-3): whether a person's profile, or any part of it fetched by their id, is someone's to see. Missing,
- * merged into another account (by id; by name, E37-S04's old names lead on) and blocked by them all answer the same 404,
- * so a block can't be probed by comparing routes.
+ * #1630 (PF-1, NX-3): whether a person's profile, or any part of it fetched by their id, is someone's to see. Missing
+ * and merged into another account (by id; by name, E37-S04's old names lead on) answer the same 404. A block doesn't
+ * (U-152 A): across one, both still see the other's profile, minus Follow, Friend and Message, and nothing says so.
  */
 public interface ProfileAccess {
 

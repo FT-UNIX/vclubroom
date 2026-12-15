@@ -91,7 +91,9 @@ async fn friend_requests_go_both_ways_silently_where_java_is_silent() {
     assert_eq!(notices(&pool, cy).await.len(), before, "nobody told");
     assert!(friends::requests(&mut c, cy).await.unwrap().received.is_empty());
     assert_eq!(code(friends::send(&mut c, cy, ana, now()).await), "FRIEND_REQUEST_NOT_ALLOWED");
-    assert_eq!(friends::friendship(&mut c, ana, cy).await.unwrap().status, "NONE", "across a block, #1630");
+    // U-152 A, E25-S01: hers reads as waiting; he never sees it
+    assert_eq!(friends::friendship(&mut c, ana, cy).await.unwrap().status, "REQUESTED", "silent across a block");
+    assert_eq!(friends::friendship(&mut c, cy, ana).await.unwrap().status, "NONE");
 }
 
 #[tokio::test]
@@ -190,7 +192,7 @@ async fn follow_lists_page_search_and_hide_who_hides() {
 }
 
 #[tokio::test]
-async fn looks_keep_javas_rules_and_hide_across_a_block() {
+async fn looks_keep_javas_rules_and_stay_whole_across_a_block() {
     let Some(pool) = platform::testing::database().await else { return };
     let p = people(&pool, "lk", 2).await;
     let (ana, rui) = (p[0], p[1]);
@@ -221,7 +223,8 @@ async fn looks_keep_javas_rules_and_hide_across_a_block() {
     assert!(due, "its icon is queued");
     assert_eq!(look::of(&mut c, &files, rui, ana).await.unwrap().accent.as_deref(), Some("teal"));
     blocks::block(&mut c, ana, rui, now()).await.unwrap();
-    assert_eq!(look::of(&mut c, &files, rui, ana).await.unwrap(), look::ProfileLook::empty());
+    // #677 (U-152 A): the profile stays as anyone sees it, links and accent included
+    assert_eq!(look::of(&mut c, &files, rui, ana).await.unwrap().accent.as_deref(), Some("teal"));
     assert_eq!(look::of(&mut c, &files, ana, ana).await.unwrap().accent.as_deref(), Some("teal"), "mine, always");
 }
 

@@ -77,14 +77,20 @@ fn friends_follows_and_blocks_answer_the_same() {
         );
         ana.browser.get("/api/me/feed").await.status(200).matches_schema("/api/me/feed");
 
-        // Ana blocks Rui: their friendship ends; to Rui her profile's parts answer the one 404 (#1630)
+        // Ana blocks Rui: their friendship ends; her profile stays as anyone sees it, and nothing says blocked (U-152 A)
         ana.browser.send(Method::PUT, &format!("/api/me/blocks/{}", rui.id), None).await.status(204);
         let blocked = ana.browser.get("/api/me/blocks").await;
         blocked.status(200).matches_schema("/api/me/blocks");
         assert_eq!(blocked.body[0]["person"]["id"], rui.id.as_str());
         assert_eq!(ana.browser.get("/api/me/friends").await.body, json!([]));
-        rui.browser.get(&format!("/api/users/{}/look", ana.id)).await.problem(404, "USER_NOT_FOUND");
-        rui.browser.get(&format!("/api/users/{}/follow", ana.id)).await.problem(404, "USER_NOT_FOUND");
+        rui.browser
+            .get(&format!("/api/users/{}/look", ana.id))
+            .await
+            .status(200)
+            .matches_schema("/api/users/{userId}/look");
+        rui.browser.get(&format!("/api/users/{}/follow", ana.id)).await.status(200);
+        let nobody = uuid::Uuid::new_v4();
+        rui.browser.get(&format!("/api/users/{nobody}/follow")).await.problem(404, "USER_NOT_FOUND"); // missing: the 404
         let none = rui.browser.get(&format!("/api/users/{}/friendship", ana.id)).await;
         assert_eq!(none.body["status"], "NONE");
         ana.browser
