@@ -515,8 +515,11 @@ pub async fn announce_finishes(
 ) -> Result<GoalView, Error> {
     let goal = find(conn, id).await?;
     require_member(conn, actor, goal.club_id).await?;
-    if on && !goal.is_challenge() {
-        // a goal that isn't a challenge is joined at its first tick: the switch works before it (#1750)
+    if on && !goal.is_challenge() && !goal.is_shared() {
+        // a personal goal is joined at its first tick: the switch works before it (#1750). Joining a shared goal stays
+        // an act of its own (it counts, lets you tick, puts its deadlines on your calendar); nothing joins an ended
+        // goal or an archived club's
+        require_writable(conn, &goal).await?;
         join_quietly(conn, id, actor.user, now).await?;
     }
     let changed = sqlx::query!(

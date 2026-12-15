@@ -545,6 +545,8 @@ async fn the_switch_joins_before_the_first_tick_and_share_says_who_finished() {
     );
 
     let shared = w.goal("SHARED", &[None, None]).await;
+    let unjoined = refused(g::announce_finishes(&mut c, w.ana, shared.id, true, NOW).await);
+    assert_eq!(unjoined, Refusal::GoalNotJoined, "a shared goal is joined on purpose, never by the switch");
     for who in [w.ana, w.rui] {
         g::join(&mut c, who, shared.id, true, NOW).await.unwrap();
     }
