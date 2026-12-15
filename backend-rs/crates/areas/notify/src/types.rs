@@ -381,7 +381,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 61);
+        assert_eq!(Type::ALL.len(), 62);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
