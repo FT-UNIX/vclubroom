@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.media_objects SET status = 'DELETED', version = version + 1\n         WHERE id = $1 AND owner_id = $2 AND status <> 'DELETED'\n         RETURNING bucket, storage_key AS key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bucket",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "media.media_objects",
+            "name": "bucket"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.media_objects",
+            "name": "storage_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "94779b2c3af277afbb0251640ffd3b6be0e7604ae0c8805cbfb9e37b66c840f8"
+}

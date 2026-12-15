@@ -4,6 +4,7 @@
 //! and reports, reading the same table.
 
 pub mod http;
+pub mod lookups;
 
 use std::collections::{HashMap, HashSet};
 

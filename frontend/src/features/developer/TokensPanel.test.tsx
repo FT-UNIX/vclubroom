@@ -49,7 +49,9 @@ describe("TokensPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /New token/ }, { timeout: 3000 }));
     const dialog = await screen.findByRole("dialog");
     const create = within(dialog).getByRole("button", { name: "Create token" }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
+    fireEvent.click(create);                                                          // #1702: says what's missing at the fields
+    expect(within(dialog).getByText("Give the token a name.")).toBeTruthy();
+    expect(within(dialog).getByText("Choose at least one scope.")).toBeTruthy();
 
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "  Discord bot " } });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Events: write" }));                 // ticks read too

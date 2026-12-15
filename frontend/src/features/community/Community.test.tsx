@@ -79,7 +79,7 @@ describe("CommunityTab (E32-S01)", () => {
       { body: { body: "Hello everyone", mediaIds: [], topicId: "t1" } }));
 
     fireEvent.click(screen.getByRole("button", { name: "General" }));
-    expect(await screen.findByText("No posts yet")).toBeTruthy();
+    expect(await screen.findByText("No posts yet.")).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "Topic" })).toBeNull();                              // the topic is the filter
     expect(screen.getByText("Talk about anything")).toBeTruthy();
   });
@@ -102,7 +102,7 @@ describe("CommunityTab (E32-S01)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /change topic/ }));
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Topics" })).getByRole("button", { name: "Everything" }));
-    expect(await screen.findByText("No posts yet")).toBeTruthy();                                // every topic: the posts
+    expect(await screen.findByText("No posts yet.")).toBeTruthy();                                // every topic: the posts
   });
 
   it("counts down near 500 characters and refuses more", async () => {
