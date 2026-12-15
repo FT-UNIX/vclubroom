@@ -1,5 +1,8 @@
-//! Spaces' and channels' routes (#596 slice A), as Java's `SpaceController` and `ChannelController` answer them:
-//! bean validation first (400 `VALIDATION_FAILED`, Java's words), then the service's codes.
+//! Roles' and groups' routes (#596 slice C), as Java's `RoleController`, `ClubGroupController` and
+//! `CampusGroupController` answer them: bean validation first (400 `VALIDATION_FAILED`, Java's words), then the
+//! services' codes. The admin's campus-group routes are the admin crate's (they write the audit log).
+
+use std::collections::HashSet;
 
 use axum::Json;
 use axum::extract::State;
@@ -8,39 +11,60 @@ use axum::response::{IntoResponse, Response};
 use domain::problem::{FieldError, Problem};
 use domain::text::java_len;
 use platform::AppState;
-use platform::http::{ApiProblem, ApiRoutes, Body, Params, PathParam, Scope};
+use platform::http::{ApiProblem, ApiRoutes, Body, PathParam, Scope};
 use serde::Deserialize;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::Actor;
-use crate::manage::{self, Change, Error, Kind, Level, NewSpace, Rule};
+use crate::groups::{self, RemoveError};
+use crate::roles::{self, Change, Perms};
 
-impl From<Error> for ApiProblem {
-    fn from(e: Error) -> Self {
+impl From<roles::Error> for ApiProblem {
+    fn from(e: roles::Error) -> Self {
         match e {
-            Error::Db(e) => e.into(),
-            Error::Refused(r) => r.problem().into(),
+            roles::Error::Db(e) => e.into(),
+            roles::Error::Refused(r) => r.problem().into(),
         }
     }
 }
 
-/// These routes, in the clubs area for tokens (Java's `ApiScopes`: `/api/clubs/**`, `/api/spaces/**`,
-/// `/api/channels/**`).
+impl From<groups::Error> for ApiProblem {
+    fn from(e: groups::Error) -> Self {
+        match e {
+            groups::Error::Db(e) => e.into(),
+            groups::Error::Refused(r) => r.problem().into(),
+        }
+    }
+}
+
+impl From<RemoveError> for ApiProblem {
+    fn from(e: RemoveError) -> Self {
+        match e {
+            RemoveError::Groups(e) => e.into(),
+            RemoveError::Roles(e) => e.into(),
+        }
+    }
+}
+
+/// These routes, in the clubs area for tokens (Java's `ApiScopes`).
 pub fn routes() -> ApiRoutes<AppState> {
     use Scope::{ClubsRead, ClubsWrite};
     ApiRoutes::new()
-        .get("/api/clubs/{clubId}/spaces", ClubsRead, list)
-        .post("/api/clubs/{clubId}/spaces", ClubsWrite, create)
-        .get("/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}", ClubsRead, archived_notice)
-        .get("/api/clubs/{clubId}/busy", ClubsRead, busy)
-        .get("/api/spaces/{spaceId}", ClubsRead, space)
-        .patch("/api/spaces/{spaceId}", ClubsWrite, update)
-        .post("/api/spaces/{spaceId}/archive", ClubsWrite, archive)
-        .post("/api/spaces/{spaceId}/channels", ClubsWrite, add_channel)
-        .get("/api/channels/{channelId}", ClubsRead, channel)
-        .patch("/api/channels/{channelId}", ClubsWrite, change_channel)
-        .post("/api/channels/{channelId}/archive", ClubsWrite, archive_channel)
+        .get("/api/permissions", ClubsRead, permissions)
+        .get("/api/clubs/{clubId}/roles", ClubsRead, list_roles)
+        .post("/api/clubs/{clubId}/roles", ClubsWrite, create_role)
+        .patch("/api/clubs/{clubId}/roles/{roleId}", ClubsWrite, update_role)
+        .delete("/api/clubs/{clubId}/roles/{roleId}", ClubsWrite, delete_role)
+        .put("/api/clubs/{clubId}/members/{userId}/roles", ClubsWrite, assign_roles)
+        .get("/api/clubs/{clubId}/groups", ClubsRead, list_groups)
+        .post("/api/clubs/{clubId}/groups", ClubsWrite, create_group)
+        .patch("/api/clubs/{clubId}/groups/{groupId}", ClubsWrite, update_group)
+        .delete("/api/clubs/{clubId}/groups/{groupId}", ClubsWrite, delete_group)
+        .get("/api/clubs/{clubId}/groups/{groupId}/members", ClubsRead, group_members)
+        .put("/api/clubs/{clubId}/groups/{groupId}/members/{userId}", ClubsWrite, add_group_member)
+        .delete("/api/clubs/{clubId}/groups/{groupId}/members/{userId}", ClubsWrite, remove_group_member)
+        .get("/api/campus-groups", ClubsRead, campus_groups)
 }
 
 type Answer<T> = Result<Json<T>, ApiProblem>;
@@ -49,271 +73,267 @@ fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc()
 }
 
-/// `?includeArchived=` (default false).
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ListParams {
-    include_archived: Option<bool>,
-}
-
-async fn list(
-    State(state): State<AppState>,
-    actor: Actor,
-    PathParam(club): PathParam<Uuid>,
-    Params(p): Params<ListParams>,
-) -> Answer<Vec<manage::SpaceView>> {
-    let mut conn = state.pool.acquire().await?;
-    Ok(Json(manage::list(&mut conn, actor, club, p.include_archived.unwrap_or(false)).await?))
-}
-
-async fn archived_notice(
-    State(state): State<AppState>,
-    actor: Actor,
-    PathParam((club, space, channel)): PathParam<(Uuid, String, String)>,
-) -> Result<Response, ApiProblem> {
-    let mut conn = state.pool.acquire().await?;
-    Ok(match manage::archived_notice(&mut conn, actor, club, &space, &channel).await? {
-        Some(notice) => Json(notice).into_response(),
-        None => StatusCode::NOT_FOUND.into_response(), // Java's ResponseEntity.of(empty): 404, no body
-    })
-}
-
-async fn busy(
-    State(state): State<AppState>,
-    actor: Actor,
-    PathParam(club): PathParam<Uuid>,
-) -> Answer<Vec<manage::BusyChannel>> {
-    let mut conn = state.pool.acquire().await?;
-    Ok(Json(manage::busy(&mut conn, actor, club, now()).await?))
-}
-
-async fn space(
-    State(state): State<AppState>,
-    actor: Actor,
-    PathParam(id): PathParam<Uuid>,
-) -> Answer<manage::SpaceView> {
-    let mut conn = state.pool.acquire().await?;
-    Ok(Json(manage::space(&mut conn, actor, id).await?))
-}
-
-async fn channel(
-    State(state): State<AppState>,
-    actor: Actor,
-    PathParam(id): PathParam<Uuid>,
-) -> Answer<manage::ChannelView> {
-    let mut conn = state.pool.acquire().await?;
-    Ok(Json(manage::channel(&mut conn, actor, id).await?))
-}
-
-/// A rule as sent: `level` (`PUBLIC`, `CLUB_MEMBERS`, `GROUPS`) and, for `GROUPS`, `groupIds`.
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RuleRequest {
-    pub level: Option<Level>,
-    pub group_ids: Option<Vec<Uuid>>,
-}
-
-impl RuleRequest {
-    fn rule(&self) -> Option<Rule> {
-        self.level.map(|level| Rule { level, groups: self.group_ids.clone().unwrap_or_default() })
-    }
-}
-
-/// `POST /api/clubs/{id}/spaces`.
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CreateSpace {
-    pub name: Option<String>,
-    pub description: Option<String>,
-    pub read_rule: Option<RuleRequest>,
-    pub write_rule: Option<RuleRequest>,
-}
-
-/// `PATCH /api/spaces/{id}`: whatever is present changes; `position` is the space's place (0 = first).
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateSpace {
-    pub name: Option<String>,
-    pub description: Option<String>,
-    pub position: Option<i32>,
-    pub read_rule: Option<RuleRequest>,
-    pub write_rule: Option<RuleRequest>,
-}
-
-/// `POST /api/spaces/{id}/channels`.
-#[derive(Debug, Default, Deserialize)]
-pub struct CreateChannel {
-    #[serde(rename = "type")]
-    pub kind: Option<Kind>,
-    pub name: Option<String>,
-}
-
-/// `PATCH /api/channels/{id}`: whatever is present changes.
-#[derive(Debug, Default, Deserialize)]
-pub struct UpdateChannel {
-    pub name: Option<String>,
-    pub position: Option<i32>,
-}
-
-/// Java's bean validation (`@NotBlank`, `@Size`, `@NotNull`, `@Valid`), in Java's words.
+/// Java's bean validation, in Java's words.
 #[derive(Default)]
-struct Check(Vec<FieldError>);
+pub struct Check(pub Vec<FieldError>);
 
 impl Check {
-    fn fail(&mut self, field: &str, message: impl Into<String>) {
+    pub fn fail(&mut self, field: &str, message: impl Into<String>) {
         self.0.push(FieldError { field: field.to_owned(), message: message.into() });
     }
 
-    fn not_blank(&mut self, field: &str, value: Option<&str>) {
-        if value.is_none_or(|v| v.trim().is_empty()) {
-            self.fail(field, "must not be blank");
-        }
-    }
-
-    fn not_null<T>(&mut self, field: &str, value: Option<&T>) {
-        if value.is_none() {
-            self.fail(field, "must not be null");
-        }
-    }
-
-    fn size(&mut self, field: &str, value: Option<&str>, min: usize, max: usize) {
+    pub fn size(&mut self, field: &str, value: Option<&str>, min: usize, max: usize) {
         if value.is_some_and(|v| !(min..=max).contains(&java_len(v))) {
             self.fail(field, format!("size must be between {min} and {max}"));
         }
     }
 
-    fn rule(&mut self, field: &str, rule: Option<&RuleRequest>, required: bool) {
-        match rule {
-            None if required => self.fail(field, "must not be null"),
-            Some(r) if r.level.is_none() => self.fail(&format!("{field}.level"), "must not be null"),
-            _ => {}
-        }
-    }
-
-    fn done(self) -> Result<(), ApiProblem> {
+    /// # Errors
+    /// 400 `VALIDATION_FAILED` listing each field.
+    pub fn done(self) -> Result<(), ApiProblem> {
         if self.0.is_empty() { Ok(()) } else { Err(Problem::validation_failed(self.0).into()) }
     }
 }
 
-#[derive(Debug, serde::Serialize)]
-struct CreatedBody {
-    id: Uuid,
-    slug: String,
+async fn permissions() -> Json<Vec<roles::PermissionInfo>> {
+    Json(roles::catalog())
 }
 
-fn created(c: manage::Created) -> Response {
-    (StatusCode::CREATED, Json(CreatedBody { id: c.id, slug: c.slug })).into_response()
-}
-
-async fn create(
+async fn list_roles(
     State(state): State<AppState>,
     actor: Actor,
     PathParam(club): PathParam<Uuid>,
-    Body(body): Body<Option<CreateSpace>>,
+) -> Answer<Vec<roles::RoleView>> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(roles::list(&mut conn, actor, club).await?))
+}
+
+/// `RoleRequest`: name 1-40, color `#rrggbb`, permissions (Java's enum: an unknown name is a 400 body error).
+#[derive(Debug, Default, Deserialize)]
+pub struct RoleRequest {
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub permissions: Option<Vec<Permission>>,
+}
+
+/// One of Java's `ClubPermission` names: anything else doesn't read, as Jackson refuses an unknown enum constant.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Permission {
+    ClubSettingsManage,
+    MemberApprove,
+    MemberRemove,
+    RoleManage,
+    GroupManage,
+    SpaceManage,
+    SpaceAccessAll,
+    ContentModerate,
+    EventManage,
+    GoalsManage,
+    EmojiManage,
+}
+
+impl Permission {
+    fn name(self) -> &'static str {
+        roles::ALL[self as usize]
+    }
+}
+
+fn perms(list: &[Permission]) -> Perms {
+    Perms::of(list.iter().map(|p| p.name()))
+}
+
+fn color_ok(c: &str) -> bool {
+    c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn check_role(body: &RoleRequest) -> Result<(), ApiProblem> {
+    let mut check = Check::default();
+    check.size("name", body.name.as_deref(), 1, 40);
+    if body.color.as_deref().is_some_and(|c| !color_ok(c)) {
+        check.fail("color", "must match \"#[0-9a-fA-F]{6}\"");
+    }
+    check.done()
+}
+
+async fn create_role(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(club): PathParam<Uuid>,
+    Body(body): Body<Option<RoleRequest>>,
 ) -> Result<Response, ApiProblem> {
     let body = body.unwrap_or_default();
-    let mut check = Check::default();
-    check.not_blank("name", body.name.as_deref());
-    check.size("name", body.name.as_deref(), 0, 60);
-    check.size("description", body.description.as_deref(), 0, 500);
-    check.rule("readRule", body.read_rule.as_ref(), true);
-    check.rule("writeRule", body.write_rule.as_ref(), true);
-    check.done()?;
-    let (Some(name), Some(read), Some(write)) = (
-        body.name,
-        body.read_rule.as_ref().and_then(RuleRequest::rule),
-        body.write_rule.as_ref().and_then(RuleRequest::rule),
-    ) else {
-        return Err(Problem::validation_failed(Vec::new()).into()); // can't happen: validated above
+    check_role(&body)?;
+    let (Some(name), Some(asked)) =
+        (body.name.as_deref().filter(|n| !n.trim().is_empty()), body.permissions.as_deref())
+    else {
+        return Err(roles::Refusal::RoleIncomplete.problem().into());
     };
-    let new = NewSpace { name, description: body.description, read, write };
     let mut tx = state.pool.begin().await?;
-    let made = manage::create(&mut tx, actor, club, &new, now()).await?;
+    let made = roles::create(&mut tx, actor, club, name, body.color.as_deref(), &perms(asked), now()).await?;
     tx.commit().await?;
-    Ok(created(made))
+    Ok((StatusCode::CREATED, Json(made)).into_response())
 }
 
-async fn update(
+async fn update_role(
     State(state): State<AppState>,
     actor: Actor,
-    PathParam(id): PathParam<Uuid>,
-    Body(body): Body<Option<UpdateSpace>>,
-) -> Result<StatusCode, ApiProblem> {
+    PathParam((club, role)): PathParam<(Uuid, Uuid)>,
+    Body(body): Body<Option<RoleRequest>>,
+) -> Answer<roles::RoleView> {
     let body = body.unwrap_or_default();
-    let mut check = Check::default();
-    check.size("name", body.name.as_deref(), 1, 60);
-    check.size("description", body.description.as_deref(), 0, 500);
-    check.rule("readRule", body.read_rule.as_ref(), false);
-    check.rule("writeRule", body.write_rule.as_ref(), false);
-    check.done()?;
-    let change = Change {
-        name: body.name,
-        description: body.description,
-        position: body.position,
-        read: body.read_rule.as_ref().and_then(RuleRequest::rule),
-        write: body.write_rule.as_ref().and_then(RuleRequest::rule),
-    };
+    check_role(&body)?;
+    let change = Change { name: body.name, color: body.color, permissions: body.permissions.as_deref().map(perms) };
     let mut tx = state.pool.begin().await?;
-    manage::update(&mut tx, actor, id, &change).await?;
+    let view = roles::update(&mut tx, actor, club, role, &change).await?;
     tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(view))
 }
 
-async fn archive(
+async fn delete_role(
     State(state): State<AppState>,
     actor: Actor,
-    PathParam(id): PathParam<Uuid>,
+    PathParam((club, role)): PathParam<(Uuid, Uuid)>,
 ) -> Result<StatusCode, ApiProblem> {
     let mut tx = state.pool.begin().await?;
-    manage::archive(&mut tx, actor, id, now()).await?;
+    roles::delete(&mut tx, actor, club, role).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn add_channel(
+/// `MemberRolesRequest`: the member's custom roles, all of them (`@NotNull`).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberRoles {
+    pub role_ids: Option<HashSet<Uuid>>,
+}
+
+async fn assign_roles(
     State(state): State<AppState>,
     actor: Actor,
-    PathParam(space): PathParam<Uuid>,
-    Body(body): Body<Option<CreateChannel>>,
+    PathParam((club, user)): PathParam<(Uuid, Uuid)>,
+    Body(body): Body<Option<MemberRoles>>,
+) -> Answer<Vec<Uuid>> {
+    let Some(wanted) = body.unwrap_or_default().role_ids else {
+        let missing = FieldError { field: "roleIds".to_owned(), message: "must not be null".to_owned() };
+        return Err(Problem::validation_failed(vec![missing]).into());
+    };
+    let mut tx = state.pool.begin().await?;
+    let held = roles::assign(&mut tx, actor, club, user, &wanted).await?;
+    tx.commit().await?;
+    Ok(Json(held))
+}
+
+/// `GroupRequest`: name 1-80, description up to 500.
+#[derive(Debug, Default, Deserialize)]
+pub struct GroupRequest {
+    pub name: Option<String>,
+    pub description: Option<String>,
+}
+
+impl GroupRequest {
+    /// # Errors
+    /// 400 `VALIDATION_FAILED`.
+    pub fn validate(&self) -> Result<(), ApiProblem> {
+        let mut check = Check::default();
+        check.size("name", self.name.as_deref(), 1, 80);
+        check.size("description", self.description.as_deref(), 0, 500);
+        check.done()
+    }
+
+    /// The name a new group needs (`GROUP_NAME_REQUIRED`).
+    ///
+    /// # Errors
+    /// 400 `GROUP_NAME_REQUIRED`.
+    pub fn required_name(&self) -> Result<&str, ApiProblem> {
+        self.name
+            .as_deref()
+            .filter(|n| !n.trim().is_empty())
+            .ok_or_else(|| groups::Refusal::NameRequired.problem().into())
+    }
+}
+
+async fn list_groups(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(club): PathParam<Uuid>,
+) -> Answer<Vec<groups::ClubGroupView>> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(groups::list(&mut conn, actor, club).await?))
+}
+
+async fn create_group(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(club): PathParam<Uuid>,
+    Body(body): Body<Option<GroupRequest>>,
 ) -> Result<Response, ApiProblem> {
     let body = body.unwrap_or_default();
-    let mut check = Check::default();
-    check.not_null("type", body.kind.as_ref());
-    check.not_blank("name", body.name.as_deref());
-    check.size("name", body.name.as_deref(), 0, 60);
-    check.done()?;
-    let (Some(kind), Some(name)) = (body.kind, body.name) else {
-        return Err(Problem::validation_failed(Vec::new()).into()); // can't happen: validated above
-    };
+    body.validate()?;
+    let name = body.required_name()?;
     let mut tx = state.pool.begin().await?;
-    let made = manage::add_channel(&mut tx, actor, space, kind, &name, now()).await?;
+    let made = groups::create(&mut tx, actor, club, name, body.description.as_deref(), now()).await?;
     tx.commit().await?;
-    Ok(created(made))
+    Ok((StatusCode::CREATED, Json(made)).into_response())
 }
 
-async fn change_channel(
+async fn update_group(
     State(state): State<AppState>,
     actor: Actor,
-    PathParam(id): PathParam<Uuid>,
-    Body(body): Body<Option<UpdateChannel>>,
-) -> Result<StatusCode, ApiProblem> {
+    PathParam((club, group)): PathParam<(Uuid, Uuid)>,
+    Body(body): Body<Option<GroupRequest>>,
+) -> Answer<groups::ClubGroupView> {
     let body = body.unwrap_or_default();
-    let mut check = Check::default();
-    check.size("name", body.name.as_deref(), 1, 60);
-    check.done()?;
+    body.validate()?;
     let mut tx = state.pool.begin().await?;
-    manage::change_channel(&mut tx, actor, id, body.name.as_deref(), body.position).await?;
+    let view = groups::update(&mut tx, actor, club, group, body.name.as_deref(), body.description.as_deref()).await?;
+    tx.commit().await?;
+    Ok(Json(view))
+}
+
+async fn delete_group(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam((club, group)): PathParam<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiProblem> {
+    let mut tx = state.pool.begin().await?;
+    groups::delete(&mut tx, actor, club, group).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn archive_channel(
+async fn group_members(
     State(state): State<AppState>,
     actor: Actor,
-    PathParam(id): PathParam<Uuid>,
+    PathParam((club, group)): PathParam<(Uuid, Uuid)>,
+) -> Answer<Vec<groups::GroupMemberView>> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(groups::members(&mut conn, actor, club, group).await?))
+}
+
+async fn add_group_member(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam((club, group, user)): PathParam<(Uuid, Uuid, Uuid)>,
 ) -> Result<StatusCode, ApiProblem> {
     let mut tx = state.pool.begin().await?;
-    manage::archive_channel(&mut tx, actor, id, now()).await?;
+    groups::add_member(&mut tx, actor, club, group, user, now()).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_group_member(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam((club, group, user)): PathParam<(Uuid, Uuid, Uuid)>,
+) -> Result<StatusCode, ApiProblem> {
+    let mut tx = state.pool.begin().await?;
+    groups::remove_member(&mut tx, actor, club, group, user).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn campus_groups(State(state): State<AppState>) -> Answer<Vec<groups::CampusGroupView>> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(groups::campus_list(&mut conn).await?))
 }

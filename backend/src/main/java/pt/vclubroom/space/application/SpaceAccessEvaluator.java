@@ -124,6 +124,12 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.Optional<String> channelName(UUID channelId) {
+        return channels.findById(channelId).map(pt.vclubroom.space.domain.Channel::name);
+    }
+
+    @Override
     public Set<UUID> readableChannels(UUID clubId, Actor actor, ChannelType type) {
         ClubSnapshot club = clubs.require(clubId);
         Set<UUID> result = new HashSet<>();
