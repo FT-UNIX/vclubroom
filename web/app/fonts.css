@@ -1,4 +1,11 @@
-/* NS-3 (#1728): the Next app's display font is next/font's (app/fonts.ts), with its size-adjusted fallback */
+/*
+ * NS-3 (#1728, P1728-2): the Next app's display font is next/font's (app/fonts.ts), with its size-adjusted fallback.
+ * theme.css's --font-display is resolved into the .font-display utility at build time (@theme inline), so the class is
+ * set here too; unlayered, it wins over the utilities layer.
+ */
 :root:root {
   --font-display: var(--font-jersey), ui-monospace, monospace;
+}
+.font-display {
+  font-family: var(--font-jersey), ui-monospace, monospace;
 }

@@ -6,7 +6,8 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/figtree";
 @import "@fontsource-variable/martian-mono";
-@import "@fontsource/jersey-10";
+/* Jersey 10 (--font-display) comes with each app: the SPA from @fontsource (main.tsx), the Next app through next/font
+   (web/app/fonts.ts, NS-3), so neither downloads it twice */
 
 /* Night shift design system (E34). Source of truth for values and usage:
    the "Clubroom Night shift" design system, tokens.json. Change values there first. */
@@ -550,6 +551,14 @@ html[data-short] [data-app-frame]:has([data-chat-frame]) {
 }
 @media (min-width: 40rem) {
   [data-app-frame]:has([data-chat-frame]) [data-app-main] { padding-block: 0.75rem; }
+}
+/* P1728-1: on a short screen the page scrolls and the chat grows with it; at least a screen tall from the start, the same
+   before React runs and after, so the messages don't grow (412 px to 682 at 200% text) under the reader */
+@media (max-height: 32.5rem) {
+  [data-app-frame] [data-chat-frame] { min-height: var(--vv-height, 100dvh); }
+}
+html[data-short] [data-app-frame] [data-chat-frame] {
+  min-height: var(--vv-height, 100dvh);
 }
 [data-app-frame]:has([data-chat-frame]) :is([data-site-footer], [data-chat-hide]) {
   display: none;
