@@ -1,4 +1,4 @@
-import { Fragment, type HTMLAttributes, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { Fragment, type HTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useShortScreen } from "@/shared/lib/visualViewport";
 import { formatDateTime, formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
@@ -180,12 +180,14 @@ export type MessageAuthor = { id?: string; login?: string; displayName?: string;
  * are compact, with their time in the gutter on hover. Times are "22:19", with the full date on hover. My own messages
  * keep the same left-aligned layout, with a faint duck tint: 5% over the card, 3% in dark, where yellow over navy reads as grey.
  */
-export function MessageRow({ id, author, createdAt, first, mine, above, status, actions, children, className }: {
+export function MessageRow({ id, author, createdAt, first, last = false, mine, above, status, actions, children, className }: {
   /** The element id, for jumping to a replied-to message. */
   id?: string;
   author?: MessageAuthor;
   createdAt?: string;
   first: boolean;
+  /** HV-1 (#1389): ends its group; on a phone (no hover) its time shows. */
+  last?: boolean;
   mine: boolean;
   /** E58-S02, my message before the server has it: at 60% with a clock while sending; "Not sent" when it failed. */
   /** No onRetry where the place can't be written to any more (WA-7): Delete only. */
@@ -204,13 +206,20 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
   const sending = !!status && "sending" in status;
   const { rowProps, lit, toolbar, sheet } = useMessageActions(status ? undefined : actions, createdAt ? formatTime(createdAt) : undefined);
   const clock = <ClockIcon role="img" aria-label="Sending" className="inline size-3 text-muted-foreground" />;
+  // HV-1 (#1389): no hover on a phone, so a group's last time shows, and a tap on any message shows its own
+  const [tapped, setTapped] = useState(false);
+  const tap = (event: ReactMouseEvent) => {
+    if (first || !window.matchMedia?.("(pointer: coarse)").matches) return;
+    if ((event.target as Element).closest("a, button, input, textarea, video, audio, [role=button], [role=dialog]")) return;
+    setTapped((on) => !on);
+  };
   const time = sending ? clock : createdAt && (
     <time dateTime={createdAt} title={full} className="font-mono text-xs font-normal text-muted-foreground tabular-nums">
       {formatTime(createdAt)}
     </time>
   );
   return (
-    <li id={id} data-first={first || undefined} {...rowProps}
+    <li id={id} data-first={first || undefined} {...rowProps} onClick={tap}
         className={cn(actions && "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]","group/row relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
                       first ? "mt-2.5 pt-1.5" : "", sending && "opacity-60", lit && "z-[60] bg-card shadow-lg ring-1 ring-border", mine && "rounded-none bg-[color-mix(in_srgb,var(--duck)_5%,transparent)] dark:bg-[color-mix(in_srgb,var(--duck)_3%,transparent)]", className)}>
       {above && <div className="col-start-2 min-w-0">{above}</div>}
@@ -223,7 +232,8 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
           </p>
         </>
       ) : (
-        <span className={cn("pt-0.5 text-right leading-5", !sending && "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100")}>
+        <span data-time="" className={cn("pt-0.5 text-right leading-5", !sending && "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
+                                     !sending && last && "pointer-coarse:opacity-100", tapped && "opacity-100")}>
           <span className="sr-only">{shown}, </span>
           {sending ? clock : createdAt && (
             <time dateTime={createdAt} title={full} className="font-mono text-xs tracking-tighter text-muted-foreground tabular-nums">
