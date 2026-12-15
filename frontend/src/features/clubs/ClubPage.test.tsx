@@ -161,7 +161,7 @@ describe("club page", () => {
     backend(new ApiError(404, { status: 404, code: "CLUB_NOT_FOUND" }));
     renderClubPage();
 
-    expect(await screen.findByText("This club isn't available.")).toBeTruthy();
+    expect(await screen.findByText("This page isn't available.")).toBeTruthy();       // UXW-69: the one page
     expect(document.body.textContent).not.toMatch(/does not exist|waiting for approval/);   // AP-1: nothing shows through
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
   });
