@@ -456,7 +456,13 @@ async fn finishes_are_announced_only_by_choice() {
     let Some(w) = world().await else { return };
     let goal = w.goal("PERSONAL", &[None]).await;
     let mut c = w.conn().await;
-    assert_eq!(refused(g::share_finish(&mut c, w.rui, goal.id, NOW).await), Refusal::NotFinished);
+    let not_yet = refused(g::share_finish(&mut c, w.rui, goal.id, NOW).await);
+    assert_eq!(not_yet, Refusal::NotFinished);
+    let p = not_yet.problem();
+    assert_eq!(
+        (p.code.as_str(), p.detail.as_deref()),
+        ("GOAL_NOT_FINISHED", Some("You haven't finished this goal yet."))
+    );
     g::tick(&mut c, w.rui, goal.items[0].id, true, NOW).await.unwrap();
     assert!(w.events(events::FINISHED).await.is_empty(), "finished, but nobody chose to say so");
     assert!(!g::get(&mut c, w.rui, goal.id, NOW).await.unwrap().announce_my_finishes);
@@ -467,7 +473,13 @@ async fn finishes_are_announced_only_by_choice() {
     assert!(on.announce_my_finishes);
     let off = GoalChange { announce_finish: Some(false), ..GoalChange::default() };
     g::change(&mut c, w.owner, goal.id, off, NOW).await.unwrap();
-    assert_eq!(refused(g::share_finish(&mut c, w.rui, goal.id, NOW).await), Refusal::AnnounceOff);
+    let club: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(w.club).fetch_one(&w.pool).await.unwrap();
+    let off = refused(g::share_finish(&mut c, w.rui, goal.id, NOW).await);
+    assert_eq!(off, Refusal::AnnounceOff(club.clone()));
+    let p = off.problem();
+    let words = format!("{club} doesn't share finishes in chat any more.");
+    assert_eq!((p.code.as_str(), p.detail.as_deref()), ("GOAL_ANNOUNCE_OFF", Some(words.as_str())));
     let outsider = Actor { user: identity::test_person(&w.pool, "nf", None).await, admin: false };
     assert_eq!(refused(g::share_finish(&mut c, outsider, goal.id, NOW).await), Refusal::MembersOnly);
 }
