@@ -133,3 +133,40 @@ async fn a_handoff_that_isnt_a_plain_string_is_none() {
     assert_eq!(sessions::read_handoff(&redis, &id).await.unwrap(), None);
     assert_eq!(sessions::read_handoff(&redis, &Uuid::new_v4().to_string()).await.unwrap(), None, "no session");
 }
+
+/// #598 F5: the gateway's sweep asks which sessions still hold, by whoami's handle, in one round trip.
+#[tokio::test]
+async fn session_alive_answers_for_each_handle_as_whoami_names_it() {
+    let Some(redis) = platform::testing::redis().await else { return };
+    let user = Uuid::new_v4();
+    let now = OffsetDateTime::now_utc();
+    let live_java = java_login(&redis, user, now - Duration::hours(1), true).await;
+    let gone_java = java_login(&redis, user, now - Duration::hours(1), false).await; // Spring let it go
+    let old_java = java_login(&redis, user, now - sessions::ABSOLUTE - Duration::hours(1), true).await; // past its time
+    let h = sessions::read_handoff(&redis, &live_java).await.unwrap().expect("handed off");
+    let rust = sessions::convert(&redis, &live_java, &h, now, None, None).await.unwrap().unwrap();
+    let rust_hash = sessions::hash(&rust.cookie);
+
+    let handles: Vec<sessions::Handle> = [
+        live_java.clone(),
+        gone_java,
+        old_java,
+        format!("rs:{rust_hash}"),
+        format!("rs:{}", sessions::hash("never-a-cookie")),
+    ]
+    .iter()
+    .map(|h| sessions::Handle::parse(h).expect("whoami's form"))
+    .collect();
+    assert_eq!(sessions::session_alive(&redis, &handles, now, None).await.unwrap(), [true, false, false, true, false]);
+    assert_eq!(sessions::session_alive(&redis, &[], now, None).await.unwrap(), Vec::<bool>::new());
+
+    // the cut-over ends a Java login from before it once the carry-over is over, as it ends the Rust one
+    let before = java_login(&redis, user, now - Duration::days(8), true).await; // within its idle and absolute limits
+    let before = [sessions::Handle::parse(&before).expect("an id")];
+    assert_eq!(sessions::session_alive(&redis, &before, now, None).await.unwrap(), [true]);
+    let cutover = Some(now - sessions::CARRY - Duration::minutes(1));
+    assert_eq!(sessions::session_alive(&redis, &before, now, cutover).await.unwrap(), [false]);
+
+    assert_eq!(sessions::Handle::parse("rs:not-a-hash"), None);
+    assert_eq!(sessions::Handle::parse("not-a-session-id"), None);
+}

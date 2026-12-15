@@ -368,6 +368,79 @@ pub fn handoff(bytes: &[u8]) -> Option<Handoff> {
     Some(Handoff { user: raw.user_id, started, last_active, auth_time, amr, last_proof: optional(raw.last_proof)? })
 }
 
+/// A session as whoami names it in `X-Vc-Session-Id`: Spring Session's id for a Java login, `rs:<hash>` for a Rust
+/// record (#598 F5: the gateway keeps it per socket and asks [`session_alive`]).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Handle {
+    Java(String),
+    Rust(String),
+}
+
+impl Handle {
+    /// The header's value as whoami writes it; none for anything else.
+    #[must_use]
+    pub fn parse(header: &str) -> Option<Self> {
+        if let Some(hash) = header.strip_prefix("rs:") {
+            return (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+                .then(|| Self::Rust(hash.to_owned()));
+        }
+        let parsed = Uuid::parse_str(header).ok()?;
+        (parsed.hyphenated().to_string() == header).then(|| Self::Java(header.to_owned()))
+    }
+}
+
+/// Whether each session still holds, in one Redis round trip (the gateway's sweep; it closes the sockets of those that
+/// don't). A Java login: Spring's `expires` marker (its session hash outlives the end by minutes) and, once Java
+/// handed it over, the same idle, absolute and cut-over ends a conversion would apply. A Rust record: [`judge`]
+/// says Accepted.
+///
+/// # Errors
+/// Redis's.
+pub async fn session_alive(
+    redis: &ConnectionManager,
+    handles: &[Handle],
+    now: OffsetDateTime,
+    cutover: Option<OffsetDateTime>,
+) -> redis::RedisResult<Vec<bool>> {
+    if handles.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut pipe = redis::pipe();
+    for handle in handles {
+        match handle {
+            Handle::Java(id) => {
+                pipe.cmd("EXISTS").arg(keys::java_expires(id));
+                pipe.cmd("HGET").arg(keys::java_session(id)).arg(HANDOFF_FIELD);
+            }
+            Handle::Rust(hash) => {
+                pipe.cmd("HGETALL").arg(keys::rust_session(hash));
+            }
+        }
+    }
+    let values: Vec<redis::Value> = pipe.query_async(&mut redis.clone()).await?;
+    let mut answers = values.into_iter();
+    let mut alive = Vec::with_capacity(handles.len());
+    for handle in handles {
+        alive.push(match handle {
+            Handle::Java(_) => {
+                let marked: bool = redis::from_redis_value(answers.next().unwrap_or(redis::Value::Nil))?;
+                let bytes: Option<Vec<u8>> = redis::from_redis_value(answers.next().unwrap_or(redis::Value::Nil))?;
+                marked
+                    && bytes.as_deref().and_then(handoff).is_none_or(|h| {
+                        (h.last_active + IDLE).min(h.started + ABSOLUTE) > now
+                            && !ended_by_update(cutover, h.started, now)
+                    })
+            }
+            Handle::Rust(hash) => {
+                let fields: HashMap<String, String> =
+                    redis::from_redis_value(answers.next().unwrap_or(redis::Value::Nil))?;
+                !fields.is_empty() && judge(&Record { hash: hash.clone(), fields }, now, cutover) == Verdict::Accepted
+            }
+        });
+    }
+    Ok(alive)
+}
+
 /// What Java handed over for its session `java_id`, if it did.
 ///
 /// # Errors
