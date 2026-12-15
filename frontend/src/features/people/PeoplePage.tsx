@@ -8,7 +8,8 @@ import { PeopleView } from "@/features/community";
 import { MessageButton } from "@/features/conversations";
 import { type Friend, type FriendRequests, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
 import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
-import { FollowList, useBlock, useProfile } from "@/features/profiles";
+import { BLOCK_CONSEQUENCE, FollowList, useBlock, useProfile } from "@/features/profiles";
+import { ReportDialog } from "@/features/reports";
 import { formatRelative } from "@/shared/lib/dates";
 import { previousPath } from "@/shared/lib/previousPath";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -25,6 +26,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { toastError } from "@/shared/ui/toastError";
+import { isolate } from "@/shared/lib/bidi";
 
 type Person = NonNullable<Friend["person"]>;
 type Request = NonNullable<FriendRequests["received"]>[number];
@@ -193,8 +195,8 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
                      description="They aren't told. You can send them a friend request again later."
                      confirmLabel="Remove friend" busyLabel="Removing…" onClose={() => setAsking(null)}
                      onConfirm={() => act.mutateAsync({ kind: "unfriend", userId: person.id! }).then(() => { toast.success(`${name} is no longer your friend.`); })} />
-      <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${name}?`}
-                     description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
+      <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${isolate(name)}?`} tone="danger"
+                     description={BLOCK_CONSEQUENCE}
                      confirmLabel="Block" busyLabel="Blocking…" onClose={() => setAsking(null)}
                      onConfirm={() => block.mutateAsync({ userId: person.id!, block: true }).then(() => {
                        void queryClient.invalidateQueries({ queryKey: ["friends"] });
@@ -234,7 +236,37 @@ function ReceivedRow({ request: r, undo, compact = false }: { request: Request; 
           <Button variant="outline" size="sm" disabled={act.isPending} onClick={decline} className="pointer-coarse:h-11 pointer-coarse:px-4">Decline</Button>
         </span>
       </span>
+      {/* PB-1: a request from someone unwelcome can be blocked or reported from here */}
+      {r.person?.id && <RequestMenu person={r.person} name={name} />}
     </li>
+  );
+}
+
+function RequestMenu({ person, name }: { person: Person; name: string }) {
+  const [asking, setAsking] = useState<"block" | "report" | null>(null);
+  const block = useBlock();
+  const queryClient = useQueryClient();
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${isolate(name)}`} className="size-9 shrink-0 pointer-coarse:size-11" />}>
+          <EllipsisIcon aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem variant="destructive" onClick={() => setAsking("block")}>Block {isolate(name)}…</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setAsking("report")}>Report {isolate(name)}…</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${isolate(name)}?`} tone="danger"
+                     description={BLOCK_CONSEQUENCE} confirmLabel="Block" busyLabel="Blocking…" onClose={() => setAsking(null)}
+                     onConfirm={() => block.mutateAsync({ userId: person.id!, block: true }).then(() => {
+                       void queryClient.invalidateQueries({ queryKey: ["friends"] });
+                       toast.success(`${isolate(name)} is blocked.`);
+                     })} />
+      {asking === "report" && (
+        <ReportDialog targetType="USER" targetId={person.id!} open onOpenChange={(open) => { if (!open) setAsking(null); }} />
+      )}
+    </>
   );
 }
 

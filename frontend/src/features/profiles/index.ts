@@ -13,3 +13,4 @@ export { ProfileLinksEditor } from "./ProfileLinksEditor";
 
 export { FollowList } from "./FollowListPage";
 export { profileTitle } from "./profileTitle";
+export { BLOCK_CONSEQUENCE } from "./blockWords";
