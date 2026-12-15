@@ -180,6 +180,9 @@ jobs:
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read                  # What's new's SHIPPED check reads which pull requests merged (#1659)
     defaults:
       run:
         working-directory: frontend
@@ -201,6 +204,13 @@ jobs:
         run: time npx tsc -b
       - run: npm run lint
       - run: npm test
+      # #1659: SHIPPED (What's new's guarded lines) never lists what hasn't merged; on main only, where it's decided.
+      # What merged but isn't listed yet is a warning here; the release lead runs it with --strict at the tag.
+      - name: What's new lists only what has shipped (#1659)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-shipped.mjs
       - run: npm run build
       - name: Size budget of the first visit (E21-S01-T4)
         run: npm run size
