@@ -36,7 +36,7 @@ export function HealthPage() {
         {isError && data && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive-ink">
             <span>Couldn't refresh. Showing what was checked at {formatTime(data.checkedAt)}.</span>
-            <Button variant="outline" size="sm" disabled={isRefetching} onClick={() => void refetch()}>{isRefetching ? "Trying again…" : "Try again"}</Button>
+            <Button variant="outline" size="sm" busy={isRefetching} onClick={() => void refetch()}>{isRefetching ? "Trying again…" : "Try again"}</Button>
           </div>
         )}
         {isPending ? <Loading label="Loading health checks…"><Skeleton className="h-64" /></Loading> : isError && !data ? (
