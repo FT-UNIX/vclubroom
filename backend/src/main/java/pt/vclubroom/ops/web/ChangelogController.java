@@ -10,13 +10,20 @@ import pt.vclubroom.ops.application.ReleaseNotes;
 class ChangelogController {
 
     private final ReleaseNotes releaseNotes;
+    private final pt.vclubroom.shared.config.Cutover cutover;
+    private final java.time.Clock clock;
 
-    ChangelogController(ReleaseNotes releaseNotes) {
+    ChangelogController(ReleaseNotes releaseNotes, pt.vclubroom.shared.config.Cutover cutover, java.time.Clock clock) {
         this.releaseNotes = releaseNotes;
+        this.cutover = cutover;
+        this.clock = clock;
     }
 
     @GetMapping("/api/public/changelog")
     Changelog changelog() {
-        return releaseNotes.changelog();
+        // #1611 SWW-4: when carried-over logins end, for public pages; FP-1: only once the cut-over has passed, so a
+        // cut-over set ahead of time isn't published on this public, cached page
+        return releaseNotes.changelog().withSessionsEndAt(cutover.passed(clock.instant())
+            ? cutover.at().plus(pt.vclubroom.shared.config.Cutover.CARRY) : null);
     }
 }

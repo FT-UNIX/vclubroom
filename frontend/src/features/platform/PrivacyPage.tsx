@@ -1,5 +1,7 @@
 import { formatDate } from "@/shared/lib/dates";
-import { Markdown } from "@/shared/ui/Markdown";
+// #1689 (WP-2): the renderer itself, not the lazy wrapper, so the server's HTML has the headings and lists, never
+// raw "## …" for readers without JavaScript, the first paint and search engines
+import { Markdown } from "@/shared/ui/MarkdownRenderer";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { BackTo } from "@/shared/ui/BackLink";
 import { useMe } from "@/features/auth";

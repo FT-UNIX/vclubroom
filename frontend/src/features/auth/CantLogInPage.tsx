@@ -1,4 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
@@ -9,7 +11,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, failureLine } from "@/shared/api/errors";
 
 const WHAT = [
   ["NEW_FORTY_TWO_LOGIN", "I'm new and Log in with 42 doesn't work"],
@@ -22,6 +24,7 @@ const WHAT = [
 
 /** /cant-log-in (E37-S06): a support ticket for someone who can't sign in; the team answers by email. */
 export function CantLogInPage() {
+  usePageTitle(PAGE_TITLES.cantLogIn);                              // PW-1 (#1613): the same title in both apps
   const [params] = useSearchParams();
   // FD-1, HR-6: Log in's "Can't log in?" and a public page's "Tell us about it" come with the reason that fits
   const chosen = WHAT.find(([value]) => value === params.get("what"))?.[0] ?? "LOST_42";
@@ -31,11 +34,13 @@ export function CantLogInPage() {
   // HS-2 (#1200): the answer's reference ("T-214") is what the person quotes, and what the confirmation email repeats
   // #1546: the answer carries no request number any more, so nothing is read from it
   const send = useMutation({ mutationFn: async () => { await api.POST("/api/public/support/cant-log-in", { body: form }); } });
+  // SU-1 (#1717): an address the browser takes ("ana@student") but we can't answer is said at its field, which takes focus
+  const emailMissing = send.error instanceof ApiError && send.error.code === "EMAIL_MISSING";
   return (
     <div className="mx-auto max-w-md py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Can't log in</CardTitle>
+          <CardTitle className="text-xl"><h1>Can't log in</h1></CardTitle>   {/* A2-39: a real heading */}
           <CardDescription>Tell us who you are and what happened. We'll get back to you by email, usually within 2 days.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -50,7 +55,9 @@ export function CantLogInPage() {
             <form className="space-y-3" onSubmit={(e) => {
               e.preventDefault();
               if (textLength(form.proof) > 2000) { setLong(true); document.getElementById("cli-proof")?.focus(); return; }   // FM-1
-              send.mutate();
+              send.mutate(undefined, {
+                onError: (error) => { if (error instanceof ApiError && error.code === "EMAIL_MISSING") document.getElementById("cli-email")?.focus(); },
+              });
             }}>
               <Field>
                 <FieldLabel htmlFor="cli-42">Your 42 login (if you have one)</FieldLabel>
@@ -66,7 +73,10 @@ export function CantLogInPage() {
               </Field>
               <Field>
                 <FieldLabel htmlFor="cli-email">Email we can reach you at</FieldLabel>
-                <Input id="cli-email" type="email" required autoComplete="email" value={form.email} onChange={set("email")} maxLength={320} />
+                <Input id="cli-email" type="email" required autoComplete="email" value={form.email} maxLength={320}
+                       aria-invalid={emailMissing || undefined} aria-describedby={emailMissing ? "cli-email-error" : undefined}
+                       onChange={(e) => { if (emailMissing) send.reset(); set("email")(e); }} />
+                {emailMissing && <p id="cli-email-error" role="alert" className="text-xs font-medium text-destructive-ink">Enter an email we can answer, like ana@example.com.</p>}
                 <p className="text-xs text-muted-foreground">We only use it to answer this request.</p>
               </Field>
               <RadioFieldset legend="What happened" value={form.what} onValueChange={(what) => setForm({ ...form, what: what as string })}>
@@ -80,11 +90,10 @@ export function CantLogInPage() {
                 {long && textLength(form.proof) > 2000 && <span id="cli-proof-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(form.proof), 2000)}</span>}
                 <p className="text-xs text-muted-foreground">For example, two clubs you're in, or the last event you went to.</p>
               </Field>
-              {send.isError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {/* HQ-1: from Can't log in the answer comes by email */}
-                  {send.error instanceof ApiError && send.error.code === "TOO_MANY_TICKETS"
-                    ? "You've already sent 3 requests today. We'll answer them by email." : send.error.message}
+              {send.isError && !emailMissing && (
+                <p role="alert" className="text-sm text-destructive-ink">
+                  {/* SX-1 (#1676): our words, never the error's own ("HTTP 502", "Failed to fetch"); the limit is the server's line */}
+                  {failureLine(send.error, "send your request")}
                 </p>
               )}
               <Button type="submit" className="w-full" disabled={!form.email.trim() || send.isPending}>Send</Button>

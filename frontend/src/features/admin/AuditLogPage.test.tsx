@@ -85,6 +85,24 @@ describe("AuditLogPage admin words (AC-12, #1251)", () => {
     }
     expect(within(log).getAllByText(/Admin rights removed/)).toHaveLength(2);
   });
+
+  it("names the Clubroom team's pin, its undo and its end in words, with the day it runs until (#1669, AL-1)", async () => {
+    const pin = (id: string, action: string, details: object = {}) => ({ id, at: "2026-12-03T10:00:00Z", actorId: "a1", action,
+      targetType: "COMMUNITY_POST", targetId: "p1", targetLabel: "Kit list", details });
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/admin/audit/actions" ? [] : path === "/api/admin/audit/actors" ? ["a1"]
+      : path === "/api/users/{userId}" ? { id: "a1", login: "omar", displayName: "Omar" }
+      : { items: [pin("p", "COMMUNITY_POST_TEAM_PINNED", { until: "2027-01-19T10:00:00Z", replaced: null, restored: false }),
+          pin("b", "COMMUNITY_POST_TEAM_PINNED", { until: "2027-01-19T10:00:00Z", replaced: null, restored: true }),
+          pin("u", "COMMUNITY_POST_TEAM_UNPINNED")], nextBefore: null } })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><AuditLogPage /></TestRouter></QueryClientProvider>);
+    const log = await screen.findByRole("list", { name: "Audit log" });
+    expect(within(log).getByText(/Pinned to the top of Community/)).toBeTruthy();
+    expect(within(log).getByText(/Pin put back/)).toBeTruthy();
+    expect(within(log).getByText(/Unpinned from the top of Community/)).toBeTruthy();
+    expect(within(log).getAllByText("Until: Tue 19 Jan 2027")).toHaveLength(2);
+    expect(within(log).queryByText(/restored|replaced/)).toBeNull();
+  });
 });
 
 describe("AuditLogPage person filter (U-21)", () => {

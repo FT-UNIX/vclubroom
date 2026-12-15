@@ -12,7 +12,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type RevivalRequest, useApproveRevival, useRejectRevival, useRevivalRequests } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
-import { isolate } from "@/shared/lib/bidi";
+import { clubName, isolate, personName } from "@/shared/lib/bidi";
 
 /**
  * /admin/revivals (E14-S02-T3): students asking to bring an archived club back, oldest first. Approving one starts
@@ -60,13 +60,13 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
           <div className="space-y-1">
             <CardTitle><Link to={`/c/${request.clubSlug}`} className="hover:underline">{request.clubName}</Link></CardTitle>
             <CardDescription>
-              {request.requesterName ?? "A student"} wants to revive it
+              {personName({ displayName: request.requesterName })} wants to revive it   {/* RV-1: never "A student" */}
               {request.createdAt && <> · <span suppressHydrationWarning>{formatRelative(request.createdAt)}</span></>}
             </CardDescription>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onReject}>Turn down</Button>
-            <Button onClick={onApprove} disabled={approve.isPending}>Approve</Button>
+            <Button onClick={onApprove} busy={approve.isPending}>Approve</Button>{/* AA-4 (#1472): focus stays */}
           </div>
         </div>
       </CardHeader>
@@ -81,8 +81,8 @@ function RejectRevivalDialog({ request, onClose }: { request: RevivalRequest | n
   const reject = useRejectRevival();
   const shown = useLastNonNull(request);                       // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog action="turn down the revival" open={request !== null} onClose={onClose} title={`Turn down the revival of ${shown?.clubName}?`}
-                   description={`${shown?.requesterName ?? "The student"} may ask again later.`}
+    <ConfirmDialog action="turn down the revival" open={request !== null} onClose={onClose} title={`Turn down the revival of ${clubName({ name: shown?.clubName })}?`}
+                   description={`${personName({ displayName: shown?.requesterName })} may ask again later.`}
                    reason={{ label: "Reason", hint: "It stays with the request.", required: true }}
                    confirmLabel="Turn down" busyLabel="Turning down…"
                    onConfirm={(reason) => reject.mutateAsync({ requestId: request?.id ?? "", reason: reason ?? "" })

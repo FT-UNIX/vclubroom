@@ -1,4 +1,5 @@
 import { InfoIcon, XIcon } from "lucide-react";
+import { AppBanner, BANNER_RANK } from "@/shared/ui/AppBanner";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { formatTime, lisbonDay } from "@/shared/lib/dates";
 import { personalKey } from "@/shared/lib/signedInAs";
@@ -19,14 +20,19 @@ export function sessionEndBannerDue(endsAt: string | null | undefined, now = Dat
   return now >= end - DAY_MS && now < end;
 }
 
-function dismissedToday(now: number): boolean {
+function storedDismissal(): string | null {
   const key = personalKey("session-end-banner");
   try {
-    return !!key && localStorage.getItem(key) === lisbonDay(now);
+    return key ? localStorage.getItem(key) : null;
   } catch {
-    return false;
+    return null;
   }
 }
+/** SWW-7 (#1611): another tab's Dismiss reaches this one (the storage event). */
+const onStorage = (changed: () => void) => {
+  window.addEventListener("storage", changed);
+  return () => window.removeEventListener("storage", changed);
+};
 
 /**
  * AN-1 (U-219 A, U-303 A; #1236): in the 24 h before carried-over logins end, every page says when, once a day:
@@ -50,9 +56,10 @@ export function SessionEndBanner({ now: fixedNow }: { now?: number }) {
   const { pathname } = useLocation();
   // the device's choice is read in the browser only: the server's render (the Next app) shows nothing, so they agree
   const inBrowser = useSyncExternalStore(noChange, () => true, () => false);
+  const dismissedOn = useSyncExternalStore(onStorage, storedDismissal, () => null);
   const [hidden, setHidden] = useState(false);
   const endsAt = me?.sessionEndsAt;
-  if (!inBrowser || !endsAt || hidden || dismissedToday(now) || !sessionEndBannerDue(endsAt, now)
+  if (!inBrowser || !endsAt || hidden || dismissedOn === lisbonDay(now) || !sessionEndBannerDue(endsAt, now)
     || NOT_ON.some((path) => pathname.startsWith(path))) return null;
   const dismiss = () => {
     const key = personalKey("session-end-banner");
@@ -62,7 +69,9 @@ export function SessionEndBanner({ now: fixedNow }: { now?: number }) {
     requestAnimationFrame(() => document.getElementById("main")?.focus());
   };
   return (
-    <div role="status" className="flex items-start gap-2 border-b bg-muted px-4 py-2 text-sm">
+    // HP-1: the fourth of the app banners (planned re-login)
+    <AppBanner rank={BANNER_RANK.sessionEnd}>
+    <div role="status" className="flex items-start gap-2 border-b bg-muted py-2 text-sm">
       <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <p className="flex-1">
         On {dayFormat.format(Date.parse(endsAt)).replace(",", "")} at {formatTime(endsAt)}, everyone needs to log in again once. Your messages, clubs and
@@ -70,5 +79,6 @@ export function SessionEndBanner({ now: fixedNow }: { now?: number }) {
       </p>
       <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={dismiss}><XIcon aria-hidden="true" /></Button>
     </div>
+    </AppBanner>
   );
 }

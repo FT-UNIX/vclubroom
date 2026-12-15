@@ -1,4 +1,6 @@
 import { CircleCheckIcon } from "lucide-react";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Link } from "@/shared/navigation";
@@ -39,6 +41,11 @@ export function CreateClubWizard() {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState<Club | null>(null);
   const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onSubmit" });
+  // EF-1c (#1582): the club being described survives logging back in
+  useUnsaved("create-club", form.formState.isDirty && !submitted, {
+    snapshot: () => form.getValues(),
+    restore: (value) => form.reset(value as ClubFormValues, { keepDefaultValues: true }),
+  });
   const requestClub = useRequestClub();
   const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("APPROVAL");      // D-10: Ask to join unless chosen
   // OJ-1 (#1392): a step change moves focus to the new step's heading, so it's heard ("Step 2 of 4, Description and
@@ -102,7 +109,7 @@ export function CreateClubWizard() {
         {/* the name as heard, exactly (a hidden comma between the spans gave different spacing in different engines) */}
         <h2 ref={heading} tabIndex={-1} className="grid gap-1 outline-hidden" aria-label={`Step ${step + 1} of ${STEPS.length}, ${isolate(STEPS[step].title)}`}>
           <span className="text-sm font-normal text-muted-foreground">Step {step + 1} of {STEPS.length}</span>
-          <span className="font-heading text-[17px] leading-snug font-bold">{STEPS[step].title}</span>
+          <span className="font-heading text-[1.0625rem] leading-snug font-bold">{STEPS[step].title}</span>
         </h2>
       </CardHeader>
       <CardContent>
@@ -233,7 +240,7 @@ function PreviewStep({ values, joinPolicy, onEditJoin }: { values: ClubFormValue
         : <p className="text-sm text-muted-foreground">No description yet.</p>}
       <div className="flex items-center justify-between gap-2 text-sm">
         <span>Join: {join}</span>
-        <Button type="button" variant="link" className="h-auto p-0" aria-label="Edit how people join" onClick={onEditJoin}>Edit</Button>
+        <Button type="button" variant="link" className={`h-auto p-0 ${HIT_AREA_44}`} aria-label="Edit how people join" onClick={onEditJoin}>Edit</Button>
       </div>
       <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
         An admin reviews every new club. Until it is approved, only you and the admins can see it.

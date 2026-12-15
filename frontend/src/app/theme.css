@@ -14,6 +14,10 @@
 @custom-variant dark (&:is(.dark *));
 /* TZ-2, S-A (#1089): under 520 px of visible height (landscape phones, iPad with the keyboard, 200% zoom). The data
    attribute follows the visual viewport (shared/lib/visualViewport.ts); the media query covers the first paint. */
+/* UXM-177 (#1646): the browser's text size at 150% or more (shared/lib/textSize.ts) */
+@custom-variant large-text {
+  &:where([data-large-text], [data-large-text] *) { @slot; }
+}
 @custom-variant short {
   @media (max-height: 32.5rem) { @slot; }
   &:where([data-short], [data-short] *) { @slot; }
@@ -60,6 +64,8 @@
     --color-on-spot: var(--on-spot);
     --color-live: var(--live);
     --color-live-ink: var(--live-ink);
+    --color-warning: var(--warning);
+    --color-warning-ink: var(--warning-ink);
     --color-on-destructive: var(--on-destructive);
     --color-destructive-ink: var(--destructive-ink);
     --color-toast: var(--toast);
@@ -138,8 +144,10 @@
     --on-duck-soft: #5a4300;
     --spot: #12152a;
     --on-spot: #ffd23f;
-    --live: #14a862;
+    --live: #11975a;                /* IV19-2: 3.48:1 on the background, 3.30:1 on muted, as a dot or bar */
     --live-ink: #0b7a45;
+    --warning: #a86b0f;             /* IV19-1: Away, 3:1 or more as a graphic */
+    --warning-ink: #8f5a00;         /* the same, as text: 5.36:1 on the background, 5.08:1 on muted */
     --on-destructive: #ffffff;
     --destructive-ink: #b3123f;
     --toast: #12152a;
@@ -213,6 +221,8 @@
     --on-spot: #12152a;
     --live: #3ddc97;
     --live-ink: #3ddc97;
+    --warning: #fbbf24;
+    --warning-ink: #fbbf24;
     --on-destructive: #12152a;
     --destructive-ink: #ff8fad;
     --toast: #2a3055;
@@ -328,7 +338,7 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
  * bar shows (signed in, under lg: U-151 A), which Sonner's own mobile breakpoint (600 px) and mobileOffset can't know.
  */
 :root {
-  --bottom-tabs-height: 4rem;                            /* the tab bar's row; it adds the safe area below it */
+  --bottom-tabs-height: min(4rem, 80px);                 /* the tab bar's row (UXM-177: at most 80 px at large text); plus the safe area */
   /*
    * E57-S10 (release-1-5-gaps.md SA-2): the safe area on each side, under the notch, the rounded corners and the home
    * indicator (viewport-fit=cover). Components use these, never env() itself, so a test or a mockup can fake a notch.
@@ -372,6 +382,14 @@ body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
 /* PT-25 (PW-A 1, #1074): nothing scrolls sideways. Long words, URLs, logins and IDs break where they must. */
 body {
   overflow-wrap: break-word;
+}
+/*
+ * PT-25's guard: production clips html sideways, so a stray wide element can't push a phone's page sideways. Only html,
+ * never a page wrapper: sticky headers keep working and focus rings and in-page popovers aren't cut. Development and the
+ * layout gates set data-no-clip and are told instead (shared/lib/sidewaysGuard.ts).
+ */
+html:not([data-no-clip]) {
+  overflow-x: clip;
 }
 
 /*
@@ -429,4 +447,78 @@ html[data-short]:not([data-keyboard="open"]) {
   outline: 2px solid var(--highlight-border);
   outline-offset: 2px;
   background-color: var(--duck-soft);
+}
+
+/*
+ * #1111 FC-1..FC-5: forced colors (Windows high contrast) drop backgrounds and box-shadows, so state drawn only by a
+ * fill vanishes. These draw it with system colours, outlines and underlines, which survive.
+ */
+@media (forced-colors: active) {
+  /* FC-1 switches: the thumb, and "on" */
+  [data-slot="switch-thumb"] { background: CanvasText; forced-color-adjust: none; }
+  [data-slot="switch"][data-checked] { background: Highlight; forced-color-adjust: none; }
+  [data-slot="switch"][data-checked] [data-slot="switch-thumb"] { background: HighlightText; }
+  /* FC-2 radios: the selected dot */
+  [data-slot="radio-indicator"] { background: CanvasText; forced-color-adjust: none; }
+  /* FC-3 the selected tab, segmented option or nav item: an underline */
+  [data-active], [data-pressed], [aria-current="page"], [aria-selected="true"] { text-decoration: underline 2px; text-underline-offset: 4px; }
+  /* FC-4 the highlighted menu or select item */
+  [role="menuitem"]:focus, [role="menuitemradio"]:focus, [role="menuitemcheckbox"]:focus, [role="option"][data-highlighted], [role="option"]:focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* FC-5 anything that focuses with a ring (a box-shadow) */
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+}
+
+/* MC-1 (#1111): asked for more contrast, the quiet text is full strength and borders are darker */
+@media (prefers-contrast: more) {
+  :root, .dark {
+    --muted-foreground: var(--foreground);
+    --border: color-mix(in oklab, var(--foreground) 55%, var(--background));
+    --input: color-mix(in oklab, var(--foreground) 55%, var(--background));
+  }
+}
+
+/*
+ * SM-2, SG-3 (#1697): a menu's, select's or dialog's trigger pressed while its code still loads, past 300 ms
+ * (shared/ui/lightTrigger.tsx): a spinner over it, whatever its shape, and its content dimmed. SG-4: a busy Button
+ * (aria-busy) shows a spinner before its label (the label says what it's doing). P1697-2: with reduced motion the
+ * global rule above stops them (shared-patterns: the busy label carries the meaning). P1697-3: the dimmed content at 0.5,
+ * so an icon or initials keep 3:1 (WCAG 1.4.11).
+ */
+@keyframes busy-spin {
+  to { transform: rotate(360deg); }
+}
+[data-light-busy] {
+  position: relative;
+}
+[data-light-busy] > * {
+  opacity: 0.5;
+}
+[data-light-busy]::before {               /* ::after is HIT_AREA_44's touch target */
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1rem;
+  height: 1rem;
+  margin: -0.5rem 0 0 -0.5rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: busy-spin 0.8s linear infinite;
+}
+[data-slot="button"][aria-busy="true"] > svg:only-child {
+  display: none;                           /* an icon-only button: the spinner takes the icon's place */
+}
+[data-slot="button"][aria-busy="true"]::before {
+  content: "";
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: busy-spin 0.8s linear infinite;
 }

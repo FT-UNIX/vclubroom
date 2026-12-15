@@ -18,7 +18,7 @@ class RecentSignInGate implements RecentSignIn {
 
     @Override
     public void require(HttpServletRequest request) {
-        confirmation.requireFresh(SecondFactorSessions.lastProof(request.getSession(false)));
+        confirmation.requireFresh(RustSessionAuthenticationFilter.lastProof(request));
     }
 
     @Override

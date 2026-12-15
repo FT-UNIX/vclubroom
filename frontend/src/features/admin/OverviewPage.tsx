@@ -6,6 +6,9 @@ import { cn } from "@/shared/lib/utils";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { useAdminClubs, useOwnerlessClubs, useRevivalRequests } from "./api";
 import { useHealthState } from "./OpsCard";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { EMAIL_NOT_SENT_KEY, notSentLine, useMe } from "@/features/auth";
+import { api } from "@/shared/api/client";
 
 type Count = {
   key: string;
@@ -51,6 +54,7 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader title="Needs you" />
+      <YourAccountSetup />
       {health === "late" && (
         <Link to="/admin/health" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4 font-semibold text-destructive-ink">
           Something on the platform is late. <span className="text-sm underline">Open Health</span>
@@ -68,7 +72,8 @@ export function OverviewPage() {
               return (
                 <li key={c.key} role="alert" className="flex h-full flex-col justify-between gap-2 rounded-xl border border-dashed p-4 text-sm">
                   <span>Couldn't check {c.what}.</span>
-                  <Button variant="outline" size="sm" disabled={retrying} onClick={() => c.queries.forEach((q) => { if (q.isError) void q.refetch(); })}>
+                  {/* HF-5 (PT-30): stays focusable while it tries */}
+                  <Button variant="outline" size="sm" aria-disabled={retrying || undefined} onClick={() => { if (!retrying) c.queries.forEach((q) => { if (q.isError) void q.refetch(); }); }}>
                     {retrying ? "Trying again…" : "Try again"}
                   </Button>
                 </li>
@@ -78,7 +83,7 @@ export function OverviewPage() {
             return (
               <li key={c.key}>
                 <Link to={c.to} className={cn("block h-full rounded-xl border bg-card p-4 hover:bg-muted/50")}>
-                  <span className="block font-display text-[44px] leading-none">{c.n}</span>
+                  <span className="block font-display text-[2.75rem] leading-none">{c.n}</span>
                   <span className="block text-sm font-semibold">{c.n === 1 ? c.one : c.many}</span>
                 </Link>
               </li>
@@ -90,5 +95,43 @@ export function OverviewPage() {
         Every admin action is in the <Link to="/admin/audit" className="text-link underline">Audit log</Link>.
       </p>
     </>
+  );
+}
+
+/**
+ * #1338 (FR-E1): what's left of the admin's own setup. Confirm your email, while it isn't (with Send again, and the
+ * mail-settings line when this install couldn't send the link), and, while they're the only admin, the tip that a
+ * second admin could reset their two-factor login.
+ */
+function YourAccountSetup() {
+  const { data: me } = useMe();
+  const queryClient = useQueryClient();
+  const notSent = queryClient.getQueryData<boolean>(EMAIL_NOT_SENT_KEY) === true;
+  const resend = useMutation({
+    mutationFn: async () => { await api.POST("/api/me/email/confirmation"); },
+    onSuccess: () => queryClient.setQueryData(EMAIL_NOT_SENT_KEY, false),
+    onError: () => queryClient.setQueryData(EMAIL_NOT_SENT_KEY, true),
+  });
+  const confirmEmail = !!me?.email && me.emailConfirmed === false;
+  if (!confirmEmail && !me?.soleAdmin) return null;
+  const failed = (notSent && !resend.isSuccess) || resend.isError;
+  return (
+    <div className="mb-4 space-y-3">
+      {confirmEmail && (
+        <section aria-labelledby="confirm-email-heading" className="space-y-2 rounded-xl border p-4">
+          <h2 id="confirm-email-heading" className="font-semibold">Confirm your email</h2>
+          <p role={failed ? "alert" : undefined} className={cn("text-sm", failed && "text-destructive-ink")}>
+            {failed ? notSentLine(true) : `Check ${me?.email}. We sent a link to confirm it.`}
+          </p>
+          <Button variant="outline" size="sm" className="max-[480px]:w-full" busy={resend.isPending}
+                  onClick={() => { if (!resend.isPending) resend.mutate(); }}>
+            {resend.isPending ? "Sending…" : "Send again"}
+          </Button>
+        </section>
+      )}
+      {me?.soleAdmin && (
+        <p className="text-sm text-muted-foreground">Tip: a second admin can reset your two-factor login if you lose your phone.</p>
+      )}
+    </div>
   );
 }

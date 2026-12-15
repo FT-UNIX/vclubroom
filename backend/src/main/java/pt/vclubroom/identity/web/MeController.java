@@ -24,16 +24,25 @@ class MeController {
 
     private final UserDirectoryService userDirectory;
     private final LocalAccountService accounts;
+    private final pt.vclubroom.shared.config.Cutover cutover;
+    private final java.time.Clock clock;
 
-    MeController(UserDirectoryService userDirectory, LocalAccountService accounts) {
+    MeController(UserDirectoryService userDirectory, LocalAccountService accounts,
+                 pt.vclubroom.shared.config.Cutover cutover, java.time.Clock clock) {
         this.userDirectory = userDirectory;
         this.accounts = accounts;
+        this.cutover = cutover;
+        this.clock = clock;
     }
 
     /** Both principals (42 and local) implement AuthenticatedUser, so this works for every login type. */
     @GetMapping
-    MeResponse me(@AuthenticationPrincipal AuthenticatedUser me) {
-        return userDirectory.requireMe(me.userId());
+    MeResponse me(@AuthenticationPrincipal AuthenticatedUser me, jakarta.servlet.http.HttpServletRequest request) {
+        // #1610: a login from before the cut-over ends 7 days after it (the AN-1 banner); null for any other login
+        jakarta.servlet.http.HttpSession session = request.getSession(false);
+        return userDirectory.requireMe(me.userId())
+            .withSessionEndsAt(session == null ? null : cutover.sessionEndsAt(
+                pt.vclubroom.identity.infrastructure.security.SessionClockFilter.started(session), clock.instant()));
     }
 
     record ProfileRequest(@Size(max = 600) String bio) { }
@@ -52,6 +61,13 @@ class MeController {
         userDirectory.welcomeSeen(me.userId());
     }
 
+    /** #1236 RD-5 (AN-3): the "Clubroom has been updated" card's Dismiss; See what's new doesn't dismiss it. */
+    @org.springframework.web.bind.annotation.PostMapping("/update-card/dismiss")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void dismissUpdateCard(@AuthenticationPrincipal AuthenticatedUser me) {
+        userDirectory.dismissUpdateCard(me.userId());
+    }
+
     /** Local accounts only (E15-S02): this browser stays logged in, the others are logged out. */
     @PutMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -59,6 +75,6 @@ class MeController {
                         HttpServletRequest http) {
         HttpSession session = http.getSession(false);
         accounts.changeOwnPassword(me.userId(), request.currentPassword(), request.newPassword(),
-            session == null ? null : session.getId(), Boolean.TRUE.equals(request.removeAccess()));
+            pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.currentSessionId(http), Boolean.TRUE.equals(request.removeAccess()));
     }
 }

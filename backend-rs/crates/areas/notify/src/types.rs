@@ -35,6 +35,8 @@ types! {
     ClubArchived = (true, true),
     ClubRevivalRequested = (true, false),
     ClubRevived = (true, true),
+    ClubRestored = (true, true),
+    ClubArchivedClosed = (true, true),
     JoinRequestReceived = (true, false),
     JoinRequestDecided = (true, true),
     OwnershipInvitationReceived = (true, true),
@@ -75,13 +77,25 @@ types! {
     NewDirectMessage = (true, false),
     DirectMessageMention = (true, false),
     CommunityContentRemoved = (true, false),
+    // #1080 (MO-14): an admin restored my removed Community post or room message (never quoting it)
+    CommunityContentRestored = (true, false),
     CommunityRulesUpdated = (true, false),
+    // #1096 (CO-2, CG-1): someone replied to or quoted my Community post (one switch); someone reposted it (off)
+    CommunityReply = (true, false),
+    CommunityRepost = (false, false),
     GoalDueSoon = (true, false),
     EventHostChanged = (true, true),
     GroupInvited = (true, false),
     GroupRemoved = (true, false),
     ClubMembershipRemoved = (true, true),
     FortyTwoAppRejected = (true, true),
+    CalendarLinkChanged = (true, false), // R9V-6 (#1246): a calendar link an app might have made was replaced
+    // #1338 (AE-1, AE-2): an address's confirmation link, and someone trying to use your address: by email only
+    EmailConfirmationLink = (false, true),
+    EmailAddressInUse = (false, true),
+    InviteLinkTurnedOff = (true, true), // #1486 (PT-29): Clubroom turned a club's invite link off to be safe; never pushed
+    ClubRolesChanged = (true, false), // #1070 (LM-4): roles given or taken in a club; bell and push, not locked
+    AccountDisabled = (false, true), // #1070 (LM-5): by email only, they can't log in; locked
 }
 
 /// The areas of the preferences form (E34-S05), each switched on or off at once.
@@ -139,7 +153,11 @@ impl Type {
             | Self::ClubRejected
             | Self::ClubArchived
             | Self::ClubRevived
-            | Self::ClubMembershipRemoved => Group::Clubs,
+            | Self::ClubMembershipRemoved
+            | Self::ClubRestored
+            | Self::ClubArchivedClosed
+            | Self::InviteLinkTurnedOff
+            | Self::ClubRolesChanged => Group::Clubs,
             Self::EventScheduled
             | Self::EventUpdated
             | Self::EventCancelled
@@ -151,9 +169,14 @@ impl Type {
             Self::GoalDueSoon => Group::Goals,
             Self::FriendRequestReceived
             | Self::FriendRequestAccepted
+            | Self::CommunityRulesUpdated
+            | Self::CommunityReply
+            | Self::CommunityRepost => Group::People, // UXW-90: Community kinds sit under People
+            // NS-1: what moderators did to my content is Moderation's.
+            Self::ReportReceived
+            | Self::ReportHandled
             | Self::CommunityContentRemoved
-            | Self::CommunityRulesUpdated => Group::People,
-            Self::ReportReceived | Self::ReportHandled => Group::Moderation,
+            | Self::CommunityContentRestored => Group::Moderation,
             Self::SupportTicketReceived
             | Self::SupportTicketReplied
             | Self::SupportTicketUpdated
@@ -171,7 +194,11 @@ impl Type {
             | Self::FtLoginShownAgain
             | Self::FtLoginHiddenByAdmin
             | Self::FtLoginShownByAdmin
-            | Self::ProfilePictureRemoved => Group::Account,
+            | Self::ProfilePictureRemoved
+            | Self::CalendarLinkChanged
+            | Self::EmailConfirmationLink
+            | Self::EmailAddressInUse
+            | Self::AccountDisabled => Group::Account,
             // #1363: the 42 app notice is about Clubroom itself, for its admins (and locked, so never in the form).
             Self::ClubCreationSubmitted
             | Self::ClubRevivalRequested
@@ -212,6 +239,9 @@ impl Type {
                 | Self::FtLoginShownByAdmin
                 | Self::ClubroomNameAssigned
                 | Self::ClubMembershipRemoved
+                | Self::EmailConfirmationLink // #1338: never in the form
+                | Self::EmailAddressInUse
+                | Self::AccountDisabled
         ) || self.admin()
     }
 
@@ -240,7 +270,7 @@ impl Type {
     /// outbox row isn't kept.
     #[must_use]
     pub const fn carries_secret(self) -> bool {
-        matches!(self, Self::PasswordResetLink | Self::SignInLink)
+        matches!(self, Self::PasswordResetLink | Self::SignInLink | Self::EmailConfirmationLink) // #1338: its link too
     }
 
     /// About one of your support tickets: sent as a support email, from its own address (E17-S03).
@@ -261,6 +291,10 @@ impl Type {
                 | Self::SupportTicketReceived
                 | Self::ClubMembershipRemoved
                 | Self::FortyTwoAppRejected
+                | Self::EmailConfirmationLink // #1338: by email only
+                | Self::EmailAddressInUse
+                | Self::InviteLinkTurnedOff // #1486: the bell and email only
+                | Self::AccountDisabled // #1070: by email only
         )
     }
 
@@ -296,6 +330,7 @@ impl Type {
                 | Self::GroupRemoved
                 | Self::NewComment
                 | Self::NewReply
+                | Self::CommunityReply
                 | Self::FriendRequestReceived
                 | Self::EventReminder
                 | Self::EventCancelled
@@ -308,6 +343,7 @@ impl Type {
                 | Self::SupportTicketUpdated
                 | Self::SupportTicketClosed
                 | Self::CommunityContentRemoved
+                | Self::CommunityContentRestored
                 | Self::ProfilePictureRemoved
                 | Self::SignInMethodChanged
                 | Self::SignInPaused
@@ -317,6 +353,7 @@ impl Type {
                 | Self::AccountMerged
                 | Self::TwoFactorLockouts
                 | Self::AdminRightsChanged
+                | Self::ClubRolesChanged // #1070 (notifications-cold.md:128): push, in Clubs
         )
     }
 
@@ -344,7 +381,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 51);
+        assert_eq!(Type::ALL.len(), 62);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -369,6 +406,9 @@ mod tests {
         assert!(Type::AccessRemoved.locked() && Type::AccessRemoved.security() && Type::AccessRemoved.push_default());
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
+        assert_eq!(Type::CalendarLinkChanged.group(), Group::Account);
+        assert_eq!(Type::CommunityContentRemoved.group(), Group::Moderation);
+        assert!(Type::CommunityContentRemoved.shown_to(false, false), "everyone can have content removed");
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
         assert_eq!(Type::AdminRightsChanged.name(), "ADMIN_RIGHTS_CHANGED");
         assert!(Type::AdminRightsChanged.shown_to(true, false) && !Type::AdminRightsChanged.shown_to(false, true));
@@ -377,14 +417,18 @@ mod tests {
         assert!(!Type::ReportReceived.shown_to(false, false));
         assert!(Type::ReportHandled.shown_to(false, false) && Type::NewPost.shown_to(false, false));
         assert_eq!(Type::NewPost.group(), Group::Clubs);
+        // NS-1, #1206: the archive's notices are the club's.
+        assert_eq!(Type::ClubRestored.group(), Group::Clubs);
+        assert_eq!(Type::ClubArchivedClosed.group(), Group::Clubs);
+        assert_eq!(Type::ClubArchivedClosed.name(), "CLUB_ARCHIVED_CLOSED");
         assert!(Type::PasswordResetLink.locked() && !Type::TwoFactorLockouts.locked());
         assert!(Type::TwoFactorLockouts.security() && Type::SignInLink.security() && !Type::AccountMerged.security());
         assert!(Type::SupportTicketReceived.support() && !Type::NewPost.support());
         assert_eq!(Type::SupportTicketReceived.defaults(), (false, true));
     }
 
-    /// SM-6 (#1328): admin actions on your account and an ownership offer always reach you. `ACCOUNT_DISABLED`,
-    /// `CLUB_MEMBERSHIP_REMOVED` and `CLUB_ROLES_CHANGED` join this list (and `locked()`) in the PRs that add them.
+    /// SM-6 (#1328): admin actions on your account and an ownership offer always reach you, and so does a disabled
+    /// account's notice (#1070, LM-5). A role change isn't locked (notifications-cold.md:128).
     #[test]
     fn what_must_reach_you_is_locked() {
         for name in [
@@ -393,17 +437,20 @@ mod tests {
             "FT_LOGIN_HIDDEN_BY_ADMIN",
             "FT_LOGIN_SHOWN_BY_ADMIN",
             "CLUBROOM_NAME_ASSIGNED",
+            "ACCOUNT_DISABLED",
         ] {
             assert!(Type::parse(name).is_some_and(Type::locked), "{name} must be locked");
         }
+        assert!(!Type::ClubRolesChanged.locked() && Type::ClubRolesChanged.defaults() == (true, false));
     }
 
     #[test]
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (27, 5)); // #1165 sign-in paused, #1399 access removed and R9A-10/11 admin changes
-        // push; #1142 club removal, #1363 42 app: never pushed
+        assert_eq!((on, never.len()), (30, 9)); // #1096 replies, #1080 restores, #1165 sign-in paused, #1399 access
+        // removed, R9A-10/11 admin changes and #1070 role changes push; #1142 club removal, #1363 42 app, #1070 a disabled
+        // account, #1338 two address notices, #1486 an invite link turned off: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

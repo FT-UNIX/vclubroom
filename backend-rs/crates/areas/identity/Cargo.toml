@@ -9,13 +9,14 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true, features = ["json"] }
-domain = { workspace = true, features = ["serde"] }
+domain = { workspace = true, features = ["serde"] }   # picture_removal (#598 F3)
+jiff.workspace = true
 media.workspace = true
 platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
-time = { workspace = true, features = ["macros"] }
+time = { workspace = true, features = ["macros"] }   # picture_removal (#598 F3) too
 unicode-normalization.workspace = true
 uuid = { workspace = true, features = ["serde", "v7"] }
 

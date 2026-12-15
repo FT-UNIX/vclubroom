@@ -44,6 +44,12 @@ public class ClubEra {
         this.endReason = reason;
     }
 
+    /** #1206: a restored club's era goes on. */
+    void reopen() {
+        this.endedAt = null;
+        this.endReason = null;
+    }
+
     public int number() { return number; }
     public Instant startedAt() { return startedAt; }
     public EraStartReason startReason() { return startReason; }

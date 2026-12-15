@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { onDemand } from "./onDemand";
 import { cn } from "@/shared/lib/utils";
 import { EmojiText } from "./customEmoji";
 
@@ -8,8 +8,9 @@ import { EmojiText } from "./customEmoji";
  * renders here as the renderer would render it, one paragraph with the place's custom emoji drawn.
  */
 const load = () => import("./MarkdownRenderer");
-const Renderer = lazy(() => load().then((m) => ({ default: m.Markdown })));
-const WordsRenderer = lazy(() => load().then((m) => ({ default: m.MarkdownWords })));
+// LZ-4 (#1697): a renderer that can't load leaves the text as written (its loading look), never the page's error
+const Renderer = onDemand(() => load().then((m) => m.Markdown));
+const WordsRenderer = onDemand(() => load().then((m) => m.MarkdownWords));
 
 /**
  * Starts loading the renderer as soon as data holding Markdown arrives (a feed page), before it renders, so the
@@ -66,7 +67,7 @@ export function markdownImages(body: string | undefined): { src: string; alt: st
 /** A Markdown excerpt as its words only (no ** or _), with the place's custom emoji drawn (E39-S02: feed excerpts). */
 export function MarkdownWords({ children }: { children: string }) {
   if (isPlainText(children)) return <EmojiText>{children.trim()}</EmojiText>;
-  return <Suspense fallback={children}><WordsRenderer>{children}</WordsRenderer></Suspense>;
+  return <WordsRenderer loading={children} failed={() => children}>{children}</WordsRenderer>;
 }
 
 /**
@@ -91,9 +92,5 @@ export function Markdown({ children, className, onImage, headingsBelow }: {
       {children.trim().split(/\n\s*\n/).map((paragraph, i) => <p key={i} className="whitespace-pre-wrap">{paragraph}</p>)}
     </div>
   );
-  return (
-    <Suspense fallback={fallback}>
-      <Renderer className={className} onImage={onImage} headingsBelow={headingsBelow}>{children}</Renderer>
-    </Suspense>
-  );
+  return <Renderer className={className} onImage={onImage} headingsBelow={headingsBelow} loading={fallback} failed={() => fallback}>{children}</Renderer>;
 }

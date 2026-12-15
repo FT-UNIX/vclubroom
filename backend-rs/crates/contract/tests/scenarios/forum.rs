@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use contract::{Answer, Client, Person, RUN, cast, person, run};
+use contract::{Answer, Client, Mode, Person, RUN, SETTINGS, cast, person, run};
 use reqwest::Method;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
@@ -153,6 +153,7 @@ fn posts_are_published_paged_edited_pinned_and_deleted() {
             (gone.body["deleted"].clone(), gone.body["deletedByModerator"].clone(), gone.body["body"].clone()),
             (json!(true), json!(true), Value::Null)
         );
+        assert_eq!(gone.body["title"], Value::Null, "E1482-1: a tombstone keeps no title either");
         assert_eq!((gone.body["pinned"].clone(), gone.body["canDelete"].clone()), (json!(false), json!(false)));
         owner.browser.delete(&format!("/api/posts/{third}")).await.problem(422, "POST_DELETED");
         patch(&member.browser, &format!("/api/posts/{third}"), json!({"body": "back"}))
@@ -181,6 +182,7 @@ async fn arrived(who: &Person, kind: &str) -> Vec<Value> {
 
 #[test]
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+#[allow(clippy::too_many_lines)] // one scenario, start to end: the notices follow the comments through edit and delete
 fn comments_and_replies_have_one_level_and_tell_the_author() {
     run(async {
         let p = people().await;
@@ -222,6 +224,25 @@ fn comments_and_replies_have_one_level_and_tell_the_author() {
         assert_eq!(ids(&rest.body), [reply.as_str()]);
         assert_eq!(owner.browser.get(&format!("/api/posts/{post}")).await.body["commentCount"], 2);
 
+        // Java's listeners still hear about it: the post's author is told of the comments, the members of the post.
+        let link = format!("/posts/{post}");
+        let new_post = arrived(member, "NEW_POST").await;
+        assert!(new_post.iter().any(|n| n["link"] == link.as_str()), "{new_post:?}");
+        let mut told = arrived(owner, "NEW_COMMENT").await;
+        for _ in 0..40 {
+            if told.len() >= 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            told = arrived(owner, "NEW_COMMENT").await;
+        }
+        let said = |told: &[Value]| {
+            let mut bodies: Vec<String> = told.iter().filter_map(|n| n["body"].as_str().map(str::to_owned)).collect();
+            bodies.sort();
+            bodies
+        };
+        assert_eq!(said(&told), ["Agreed", "Nice"], "{told:?}");
+
         // Its author edits it; the owner moderates it away; its reply stays.
         patch(&other.browser, &format!("/api/comments/{top}"), json!({"body": "Mine"}))
             .await
@@ -240,12 +261,61 @@ fn comments_and_replies_have_one_level_and_tell_the_author() {
         );
         assert_eq!(all.body["items"][0]["deletedByModerator"], true);
 
-        // Java's listeners still hear about it: the post's author is told of the comments.
-        let link = format!("/posts/{post}");
-        let told = arrived(owner, "NEW_COMMENT").await;
-        assert!(told.iter().any(|n| n["link"] == link.as_str()), "{told:?}");
-        let new_post = arrived(member, "NEW_POST").await;
-        assert!(new_post.iter().any(|n| n["link"] == link.as_str()), "{new_post:?}");
+        // #1482 is the Rust inbox's (inbox.rs rewrites what a notice says as the post and comments are now); the old
+        // Java-only pass keeps what was written, so it skips this part, as other Rust-only checks do
+        if SETTINGS.mode == Mode::Routed {
+            // #1482: the notices say what the comments say now: the edit, then nothing of the deleted one
+            assert_eq!(said(&arrived(owner, "NEW_COMMENT").await), ["Agreed", "This comment isn't available."]);
+            let titles: Vec<String> = arrived(owner, "NEW_COMMENT")
+                .await
+                .iter()
+                .filter_map(|n| n["title"].as_str().map(str::to_owned))
+                .collect();
+            assert!(titles.iter().any(|t| t.starts_with("A comment in ")), "a deleted comment's notice: {titles:?}");
+            let mine = |n: &&Value| n["link"] == link.as_str();
+            // NT-1 (#1617): the title Java's listener wrote (T3), and the one an edit writes, must be the same form
+            let before = arrived(member, "NEW_POST").await;
+            let written =
+                before.iter().find(mine).and_then(|n| n["title"].as_str()).expect("the post's notice").to_owned();
+            assert!(written.contains(" posted \u{201c}Comment here\u{201d} in "), "{written}");
+            patch(&owner.browser, &format!("/api/posts/{post}"), json!({"title": "Renamed", "body": "Went"}))
+                .await
+                .status(200);
+            let renamed = arrived(member, "NEW_POST").await;
+            assert_eq!(
+                renamed.iter().find(mine).map(|n| (n["title"].clone(), n["body"].clone())),
+                Some((
+                    json!(written.replace("\u{201c}Comment here\u{201d}", "\u{201c}Renamed\u{201d}")),
+                    json!("Went")
+                ))
+            );
+            // ...and the comments' T1 quote the new title
+            let quoting = arrived(owner, "NEW_COMMENT").await;
+            assert!(
+                quoting.iter().any(|n| n["title"]
+                    .as_str()
+                    .is_some_and(|t| t.contains(" commented on \u{201c}Renamed\u{201d} in "))),
+                "{quoting:?}"
+            );
+            owner.browser.delete(&format!("/api/posts/{post}")).await.status(204);
+            let gone = arrived(member, "NEW_POST").await;
+            let gone = gone.iter().find(mine).expect("the notice stays");
+            assert!(gone["title"].as_str().is_some_and(|t| t.starts_with("A post in ")), "{gone}"); // the club, not the post
+            assert_eq!(gone["body"], "This post isn't available.");
+            // the comment that stays loses the post's title too (NT-1 quotes it)
+            let comments_now = arrived(owner, "NEW_COMMENT").await;
+            assert!(
+                comments_now
+                    .iter()
+                    .any(|n| n["title"].as_str().is_some_and(|t| t.contains(" commented on a post in "))
+                        && n["body"] == "This post isn't available."),
+                "{comments_now:?}"
+            );
+        } else {
+            owner.browser.delete(&format!("/api/posts/{post}")).await.status(204);
+        }
+        let feed = member.browser.get("/api/me/feed").await;
+        assert!(!feed.body.to_string().contains(&post), "a deleted post leaves the feed: {}", feed.body);
     });
 }
 

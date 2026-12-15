@@ -261,6 +261,9 @@ class OAuthServerConfig {
                                                        OidcSigningKeys keys, Clock clock, OAuthAccessTokens appTokens,
                                                        AuthorizationServerSettings settings,
                                                        pt.vclubroom.identity.application.SessionRevocationService revocation,
+                                                       pt.vclubroom.shared.config.Cutover cutover,
+                                                       pt.vclubroom.identity.application.RustSessions rustSessions,
+                                                       pt.vclubroom.identity.persistence.UserRepository userRepository,
                                                        @org.springframework.beans.factory.annotation.Value("${app.session.idle:14d}") java.time.Duration idle,
                                                        @org.springframework.beans.factory.annotation.Value("${app.session.absolute:14d}") java.time.Duration absolute)
         throws Exception {
@@ -286,10 +289,12 @@ class OAuthServerConfig {
             .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
             .securityContext(ctx -> ctx.securityContextRepository(sessions))
             .requestCache(cache -> cache.requestCache(new NullRequestCache()))
-            .addFilterBefore(new pt.vclubroom.identity.infrastructure.security.SessionClockFilter(revocation, clock, idle, absolute),
+            .addFilterBefore(new pt.vclubroom.identity.infrastructure.security.SessionClockFilter(revocation, clock, idle, absolute, cutover, json),
                 SecurityContextHolderFilter.class)                                                 // #1188-1: the same limits here
+            .addFilterAfter(new pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter(rustSessions,
+                userRepository, clock), SecurityContextHolderFilter.class)                         // #1610 B: Rust sessions too
             .addFilterAfter(new ConsentAnswerFilter(json, clock), SecurityContextHolderFilter.class)
-            .addFilterAfter(new ReauthenticationFilter(clock), ConsentAnswerFilter.class)       // E28-S04
+            .addFilterAfter(new ReauthenticationFilter(clock, rustSessions), ConsentAnswerFilter.class)       // E28-S04
             .cors(cors -> cors.configurationSource(endpointCors()))
             .exceptionHandling(ex -> {
                 if (keys.enabled()) {                    // #603: apps call /userinfo, not browsers: 401, never the login page

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE space.channels SET position = $2 WHERE id = $1 AND position <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "13b4fc66fae1a9ec1e2e419233eacf590f540e85c4e28f8f54c83eb364b9a002"
+}

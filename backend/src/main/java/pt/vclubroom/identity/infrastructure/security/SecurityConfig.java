@@ -136,11 +136,17 @@ class SecurityConfig {
                                             SecondFactorSessions secondFactor, TwoFactorService twoFactor,
                                             SessionRevocationService revocation, TemporaryPasswords temporary,
                                             FortyTwoAppCheck fortyTwoApp, java.time.Clock clock,
+                                            pt.vclubroom.shared.config.Cutover cutover,
+                                            pt.vclubroom.identity.application.RustSessions rustSessions,
+                                            pt.vclubroom.identity.persistence.UserRepository userRepository,
                                             @org.springframework.beans.factory.annotation.Value("${app.session.idle:14d}") java.time.Duration idle,
                                             @org.springframework.beans.factory.annotation.Value("${app.session.absolute:14d}") java.time.Duration absolute)
         throws Exception {
         http
-            .addFilterBefore(new SessionClockFilter(revocation, clock, idle, absolute),                // #1188: idle and absolute limits
+            .addFilterBefore(new SessionClockFilter(revocation, clock, idle, absolute, cutover, json),                // #1188: idle and absolute limits
+                org.springframework.security.web.context.SecurityContextHolderFilter.class)
+            // #1610 B (FP-2): a Rust session signs this request in when Java's holds nobody
+            .addFilterAfter(new RustSessionAuthenticationFilter(rustSessions, userRepository, clock),
                 org.springframework.security.web.context.SecurityContextHolderFilter.class)
             .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
             .addFilterBefore(new PasswordChangeFilter(temporary, json), AuthorizationFilter.class)   // #1081
@@ -184,6 +190,12 @@ class SecurityConfig {
                     var session = request.getSession(false);
                     if (session != null && authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser user) {
                         revocation.signedOut(user.userId(), session.getId());
+                    }
+                })
+                .addLogoutHandler((request, response, authentication) -> {       // #1610 B: a Rust session goes too
+                    pt.vclubroom.identity.application.RustSessions.Record ended = RustSessionAuthenticationFilter.endRustSession(request, response, rustSessions);
+                    if (ended != null) {
+                        revocation.signedOutRust(ended.userId(), ended.hash());   // and its pushes stop
                     }
                 })
                 .addLogoutHandler((request, response, authentication) ->         // #1188 (SD-3): nothing of theirs stays cached

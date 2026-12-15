@@ -53,6 +53,48 @@ async fn comment_gone(pool: &PgPool, id: Uuid) -> bool {
         .unwrap()
 }
 
+/// A POSTED activity for the post and a notice by this dedup key, as Java's listeners make them.
+async fn echoes(pool: &PgPool, post: Uuid, author: Uuid, club: Uuid, dedup_key: &str) {
+    sqlx::query(
+        "INSERT INTO social.activities (id, kind, actor_id, club_id, target_id, title, excerpt, at)
+         VALUES ($1, 'POSTED', $2, $3, $4, 't', 'b', now()) ON CONFLICT DO NOTHING",
+    )
+    .bind(Uuid::new_v4())
+    .bind(author)
+    .bind(club)
+    .bind(post)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO notification.notifications (id, recipient_id, type, title, body, dedup_key, in_app, email_requested,
+                                                 created_at)
+         VALUES ($1, $2, split_part($3, ':', 1), 't', 'the original text', $3, true, false, now())",
+    )
+    .bind(Uuid::new_v4())
+    .bind(Uuid::new_v4())
+    .bind(dedup_key)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn notice(pool: &PgPool, dedup_key: &str) -> (String, Option<String>) {
+    sqlx::query_as("SELECT title, body FROM notification.notifications WHERE dedup_key = $1")
+        .bind(dedup_key)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn activity(pool: &PgPool, post: Uuid) -> bool {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM social.activities WHERE kind = 'POSTED' AND target_id = $1)")
+        .bind(post)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
 fn disabled(user: Uuid, by: Uuid, now: OffsetDateTime, since: Option<OffsetDateTime>) -> AccountDisabled {
     AccountDisabled { user_id: user, by, at: now, remove_posts_since: since }
 }
@@ -68,6 +110,16 @@ async fn only_what_they_wrote_inside_the_window_goes_and_a_replay_changes_nothin
     let old_comment = comment(&pool, old, spammer, now - Duration::days(3)).await;
     let someone_elses = post(&pool, club, other, now - Duration::hours(1)).await;
     let reply = comment(&pool, someone_elses, other, now - Duration::hours(1)).await;
+    let others_on_recent = comment(&pool, recent, other, now - Duration::hours(1)).await; // stays: not theirs
+    for (p, author, key) in [
+        (recent, spammer, format!("NEW_POST:{recent}")),
+        (recent, spammer, format!("NEW_COMMENT:{theirs_on_old}")),
+        (someone_elses, other, format!("NEW_POST:{someone_elses}")),
+        (someone_elses, other, format!("NEW_REPLY:{reply}")),
+        (recent, other, format!("NEW_COMMENT:{others_on_recent}")),
+    ] {
+        echoes(&pool, p, author, club, &key).await;
+    }
 
     // No scope: nothing is removed.
     account_disabled(&pool, disabled(spammer, admin, now, None)).await.unwrap();
@@ -82,6 +134,25 @@ async fn only_what_they_wrote_inside_the_window_goes_and_a_replay_changes_nothin
     assert!(!comment_gone(&pool, old_comment).await);
     assert!(!post_gone(&pool, someone_elses).await);
     assert!(!comment_gone(&pool, reply).await);
+    // #1482: nothing of what went lives on in the feed or the inbox; what stays is untouched
+    assert!(!activity(&pool, recent).await);
+    assert_eq!(
+        notice(&pool, &format!("NEW_POST:{recent}")).await,
+        ("A post".into(), Some("This post isn't available.".into())),
+        "the design lead's words; no club row in this test, so it isn't named"
+    );
+    assert_eq!(
+        notice(&pool, &format!("NEW_COMMENT:{theirs_on_old}")).await,
+        ("A comment".into(), Some("This comment isn't available.".into()))
+    );
+    assert_eq!(
+        notice(&pool, &format!("NEW_COMMENT:{others_on_recent}")).await,
+        ("Someone commented on a post".into(), Some("This post isn't available.".into())),
+        "a comment that stays loses the gone post's title (NT-1 quotes it)"
+    );
+    assert!(activity(&pool, someone_elses).await);
+    assert_eq!(notice(&pool, &format!("NEW_POST:{someone_elses}")).await.1.as_deref(), Some("the original text"));
+    assert_eq!(notice(&pool, &format!("NEW_REPLY:{reply}")).await.1.as_deref(), Some("the original text"));
 
     // A replayed message: the deleted rows keep their first deletion.
     let first: OffsetDateTime = sqlx::query_scalar("SELECT deleted_at FROM forum.posts WHERE id = $1")

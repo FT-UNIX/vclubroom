@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT root_id IS NOT NULL OR repost_of IS NOT NULL AS \"not_a_post!\" FROM community.posts\n           WHERE id = $1 AND deleted_at IS NULL AND hidden_at IS NULL FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "not_a_post!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "77c6963c117f10bcb51724b0d8eae889791486ef0af9df6bb92425c096242588"
+}

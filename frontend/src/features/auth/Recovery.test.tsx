@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { CantLogInPage } from "./CantLogInPage";
 import { ChooseNewPasswordGate } from "./ChooseNewPasswordGate";
 
@@ -32,6 +33,19 @@ describe("Recovery through support (E37-S06)", () => {
     expect((await screen.findByRole("status")).textContent).toBe("Request sent. We'll email you at ana@example.test.");   // #1546: no number
   });
 
+  it("says an email we can't answer at its field, with focus there (SU-1, #1717)", async () => {
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(400, { status: 400, code: "EMAIL_MISSING" }));
+    wrap(<CantLogInPage />);
+    const email = screen.getByLabelText("Email we can reach you at");
+    fireEvent.change(email, { target: { value: "ana@student" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter an email we can answer, like ana@example.com.");
+    expect(email.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(email));
+    fireEvent.change(email, { target: { value: "ana@example.test" } });
+    expect(screen.queryByRole("alert")).toBeNull();                       // typing clears it
+  });
+
   it("comes from the second-factor page's lost-phone link with that reason chosen (SR-1b)", () => {
     render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/cant-log-in?what=LOST_2FA"><CantLogInPage /></TestRouter></QueryClientProvider>);
     expect((screen.getByRole("radio", { name: "I lost my phone and my recovery codes" }) as HTMLInputElement).getAttribute("aria-checked")
@@ -46,4 +60,26 @@ describe("Recovery through support (E37-S06)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/sign-in-methods/temporary-password", { body: { newPassword: "my-own-password-1" } }));
   });
+
+describe("Can't log in's failures in our words (SX-1, #1676)", () => {
+  async function sendFailing(error: unknown) {
+    vi.mocked(api.POST).mockRejectedValue(error);
+    wrap(<CantLogInPage />);
+    fireEvent.change(screen.getByLabelText("Email we can reach you at"), { target: { value: "ana@example.test" } });
+    fireEvent.click(screen.getByRole("radio", { name: "I forgot my password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    return (await screen.findByRole("alert")).textContent;
+  }
+
+  it("never shows the browser's or the server's raw text", async () => {
+    expect(await sendFailing(new TypeError("Failed to fetch"))).toBe("You're offline. Try again when you're back.");
+    cleanup();
+    expect(await sendFailing(new ApiError(502, null))).toBe("Something went wrong on our side. Try again.");
+  });
+
+  it("says the server's own line about the daily limit (CANT_LOG_IN_LIMIT)", async () => {
+    expect(await sendFailing(new ApiError(429, { status: 429, code: "CANT_LOG_IN_LIMIT", detail: "You've already sent 3 requests today. We'll answer them by email." })))
+      .toBe("You've already sent 3 requests today. We'll answer them by email.");
+  });
+});
 });

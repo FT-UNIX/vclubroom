@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isolate, plainPersonName } from "@/shared/lib/bidi";
 
 /** How often a client says "I'm typing" while I type (the server drops more than one per 2 s anyway). */
 export const TYPING_SEND_EVERY_MS = 3000;
@@ -42,7 +43,7 @@ export function useTypists(myId: string | undefined, hidden?: ReadonlySet<string
 
   const typing = useCallback((who: Typist | undefined) => {
     if (!who?.id || who.id === myId || hiddenKey.split("\n").includes(who.id)) return;
-    const name = who.displayName || who.login || "Someone";
+    const name = plainPersonName(who);                           // typingText isolates it
     setTypists((all) => ({ ...all, [who.id!]: { name, until: Date.now() + TYPING_FADES_AFTER_MS } }));
   }, [myId, hiddenKey]);
 
@@ -62,8 +63,8 @@ export function useTypists(myId: string | undefined, hidden?: ReadonlySet<string
 /** "Ana is typing", "Ana and Rui are typing", "Several people are typing". */
 export function typingText(names: string[]): string | null {
   if (names.length === 0) return null;
-  if (names.length === 1) return `${names[0]} is typing`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} are typing`;
+  if (names.length === 1) return `${isolate(names[0])} is typing`;
+  if (names.length === 2) return `${isolate(names[0])} and ${isolate(names[1])} are typing`;
   return "Several people are typing";
 }
 

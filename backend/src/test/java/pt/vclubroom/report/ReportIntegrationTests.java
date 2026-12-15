@@ -302,6 +302,25 @@ class ReportIntegrationTests {
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("REPORT_ABOUT_YOU"));
     }
 
+    /** #1482: an admin's own reported post is for the other admins, never their own queue, as in every other queue. */
+    @Test
+    void anAdminsOwnReportedPostIsLeftOutOfTheirQueue() throws Exception {
+        User writer = person("Wes Writer", PlatformRole.ADMIN);
+        User other = person("Oda Other", PlatformRole.ADMIN);
+        send(post("/api/clubs/{id}/join", clubId), writer, "{}").andExpect(status().isCreated());
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", forum), writer, "{\"title\":\"Mine\",\"body\":\"hm\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        report(founder, "POST", postId).andExpect(status().isCreated());
+        String row = "$.items[?(@.report.targetId == '" + postId + "')]";
+
+        String theirs = send(get("/api/admin/reports/club-content").param("size", "100"), writer, "").andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<List<Object>>read(theirs, row)).isEmpty();
+        String others = send(get("/api/admin/reports/club-content").param("size", "100"), other, "").andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<List<Object>>read(others, row)).hasSize(1);
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<Number>read(others, "$.totalElements").longValue())
+            .isEqualTo(JsonPath.<Number>read(theirs, "$.totalElements").longValue() + 1);   // the count leaves it out too
+    }
+
     /**
      * E34-S06: the admins' queue across clubs: one row per reported item with how many reported it and every report id;
      * admins decide club reports too. Also people search by email and the orphaned-club filter, for the same console.

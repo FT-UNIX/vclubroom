@@ -44,6 +44,9 @@ class ModerationIntegrationTests {
     @Autowired
     UserRepository users;
 
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private final UUID admin = UUID.randomUUID();
 
     private User person(String name) {
@@ -124,5 +127,77 @@ class ModerationIntegrationTests {
             .andExpect(jsonPath("$.items[*].body", not(hasItem("rude message"))));
         String reportId = JsonPath.<List<String>>read(queue, "$[?(@.targetId == '" + messageId + "')].id").getFirst();
         as(admin, true, post("/api/reports/{id}/handled", reportId), "").andExpect(status().is2xxSuccessful());
+    }
+
+    /** #1531: removing a message its author deleted already removes and tells nothing; its open reports are decided. */
+    @Test
+    void removingWhatItsAuthorDeletedSaysSoAndClosesItsReports() throws Exception {
+        User ana = person("Ana Deleted");
+        User rui = person("Rui");
+        Number messageId = JsonPath.read(as(ana.id(), false, post("/api/community/topics/{slug}/messages", "help"),
+            "{\"body\":\"gone soon\"}").andReturn().getResponse().getContentAsString(), "$.id");
+        String report = as(rui.id(), false, post("/api/reports"),
+            "{\"targetType\":\"ROOM_MESSAGE\",\"targetId\":\"" + messageId + "\",\"reason\":\"SPAM\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        as(ana.id(), false, delete("/api/community/messages/{id}", messageId), "").andExpect(status().is2xxSuccessful());
+
+        as(admin, true, post("/api/community/messages/{id}/remove", messageId), "").andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("ALREADY_DELETED"))
+            .andExpect(jsonPath("$.detail").value("Ana Deleted already deleted this, so there's nothing to remove."));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+            mvc.perform(get("/api/community/reports").with(user(admin, true)))
+                .andExpect(jsonPath("$[*].targetId", not(hasItem(messageId.toString())))));
+        mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.items[*].type", not(hasItem("COMMUNITY_CONTENT_REMOVED"))));
+    }
+
+    /** #1080 (MO-3a, MO-14): why is kept and told; the remover's Undo takes it back; after it, only admins, with a reason. */
+    @Test
+    void theRemoverUndoesAndAdminsRestoreRoomMessagesWithAReason() throws Exception {
+        User mod = person("Mia Undo");
+        User leo = person("Leo Mod");
+        User ana = person("Ana Restored");
+        for (User m : List.of(mod, leo)) {
+            as(admin, true, put("/api/admin/community/moderators/{login}", m.login()), "").andExpect(status().isOk());
+        }
+        Number id = JsonPath.read(as(ana.id(), false, post("/api/community/topics/{slug}/messages", "help"), "{\"body\":\"oops\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        as(mod.id(), false, post("/api/community/messages/{id}/remove", id), "{\"reason\":\"" + "r".repeat(121) + "\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REMOVAL_REASON_TOO_LONG"));
+        as(mod.id(), false, post("/api/community/messages/{id}/remove", id), "{\"reason\":\"Spam\",\"note\":\"Links again\"}")
+            .andExpect(status().isNoContent());
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select hidden_reason || '|' || hidden_note from community.room_messages where id = ?", String.class, id.longValue()))
+            .isEqualTo("Spam|Links again");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.items[?(@.type == 'COMMUNITY_CONTENT_REMOVED')].body", hasItem(
+                "Reason: Spam.\nTheir note: “Links again”\nWhat you posted: oops\nThink this was a mistake? Tell us in Help & feedback."))));
+
+        // the remover's Undo: no reason; the unread removal notice goes, nothing new is said
+        as(mod.id(), false, post("/api/community/messages/{id}/restore", id), "").andExpect(status().isNoContent());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.items[*].type", not(hasItem("COMMUNITY_CONTENT_REMOVED")))));
+        mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.items[*].type", not(hasItem("COMMUNITY_CONTENT_RESTORED"))));
+        mvc.perform(get("/api/community/topics/{slug}/messages", "help").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.items[?(@.id == " + id + ")].body", hasItem("oops")));
+        as(admin, true, post("/api/community/messages/{id}/restore", id), "{\"reason\":\"x\"}")
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NOT_REMOVED"));
+
+        // removed again, past the Undo: moderators can't, an admin can with a reason
+        as(mod.id(), false, post("/api/community/messages/{id}/remove", id), "").andExpect(status().isNoContent());
+        jdbc.update("update community.room_messages set hidden_at = hidden_at - interval '1 minute' where id = ?", id.longValue());
+        as(mod.id(), false, post("/api/community/messages/{id}/restore", id), "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_AN_ADMIN"));
+        as(leo.id(), false, post("/api/community/messages/{id}/restore", id), "{\"reason\":\"x\"}").andExpect(status().isForbidden());
+        as(admin, true, post("/api/community/messages/{id}/restore", id), "")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        as(admin, true, post("/api/community/messages/{id}/restore", id), "{\"reason\":\"Removed by mistake\"}")
+            .andExpect(status().isNoContent());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.items[?(@.type == 'COMMUNITY_CONTENT_RESTORED')].body", hasItem("A moderator restored it."))));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForList(
+            "select details ->> 'reason' from audit.entries where action = 'ROOM_MESSAGE_RESTORED' and target_id = ? order by at",
+            String.class, id.toString())).containsExactly(null, "Removed by mistake");
     }
 }

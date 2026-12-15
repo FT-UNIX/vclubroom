@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.id, n.type AS kind, n.title, n.body, n.link, n.read_at, n.created_at,\n                  COALESCE(p.space_id, e.space_id) AS space, COALESCE(p.club_id, e.club_id) AS club,\n                  (SELECT coalesce(nullif(btrim(u.display_name), ''), u.handle) FROM forum.comments m\n                   JOIN identity.users u ON u.id = m.author_id\n                   WHERE n.type = 'NEW_COMMENT' AND n.dedup_key = 'NEW_COMMENT:' || m.id::text) AS \"commenter?\"\n           FROM notification.notifications n\n           LEFT JOIN forum.posts p ON n.type IN ('NEW_POST', 'NEW_COMMENT', 'NEW_REPLY')\n                                  AND p.id = CAST(n.data ->> 'postId' AS uuid)\n           LEFT JOIN calendar.events e ON n.type LIKE 'EVENT\\_%' AND e.id = CAST(n.data ->> 'eventId' AS uuid)\n           WHERE n.recipient_id = $1 AND n.in_app AND (NOT $2 OR n.read_at IS NULL)\n             AND (n.created_at < $3 OR (n.created_at = $3 AND n.id < $4))\n           ORDER BY n.created_at DESC, n.id DESC\n           LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "link",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "link"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "read_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "read_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "space",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "club",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "commenter?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "d59a160b91e179b67d193a0ad28aa1a424dced3595113ce21ceb67c773ebda07"
+}

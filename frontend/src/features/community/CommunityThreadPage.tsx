@@ -1,4 +1,5 @@
 import { ArrowLeftIcon } from "lucide-react";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { BackLink } from "@/shared/ui/BackLink";
 import { Link, useParams } from "@/shared/navigation";
 import { CustomEmojiProvider } from "@/features/emoji";
@@ -10,10 +11,12 @@ import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { ApiError } from "@/shared/api/errors";
+import { BlockedContent } from "@/features/profiles";
 
 /** /community/posts/:postId (E32-S01): a post, its replies oldest first, and a reply box. */
 export function CommunityThreadPage() {
   const { postId = "" } = useParams();
+  useClearPushTag(postId ? `post:${postId}` : undefined);      // PE-3: the post's own page clears its pushes too
   const thread = useCommunityThread(postId);
   const { data, isPending, error } = thread;
   // R3A-1 (S-3, PT-20): missing, deleted or not mine to see all read "isn't available", never "not found" and never
@@ -34,7 +37,12 @@ export function CommunityThreadPage() {
           <CommunityComposer replyTo={data.post.id} placeholder="Write a reply…" />
           {!!data.replies?.length && (
             <ul aria-label="Replies" className="divide-y rounded-xl border">
-              {data.replies.map((reply) => <CommunityPostCard key={reply.id} post={reply} linkToThread={false} />)}
+              {/* CP-3 (#1096): a blocked person's reply is a line with Show, so the count matches what's there */}
+              {data.replies.map((reply) => (
+                <BlockedContent key={reply.id} authorId={reply.author?.id} kind="reply" listItem>
+                  <CommunityPostCard post={reply} linkToThread={false} />
+                </BlockedContent>
+              ))}
             </ul>
           )}
         </>
