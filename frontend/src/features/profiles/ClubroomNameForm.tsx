@@ -48,6 +48,7 @@ export function ClubroomNameForm() {
     <div className="max-w-lg space-y-6">
       <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
+        if (change.isPending) return;                   // M-8: busy keeps focus, so Enter can still ask
         change.mutate(next, {
           onSuccess: () => toast.success("Clubroom name saved."),
           // SM-2: the field goes back to the saved name, so it never shows one that wasn't kept
@@ -73,7 +74,7 @@ export function ClubroomNameForm() {
                 : `Your profile address: /u/${mine.handle}. Lowercase letters, numbers, dots and underscores.`}
           </p>
         </Field>
-        <Button type="submit" disabled={coolingDown || !next || next === mine.handle || change.isPending}>Save</Button>
+        <Button type="submit" disabled={coolingDown || !next || next === mine.handle} busy={change.isPending}>Save</Button>
       </form>
 
       {mine.fortyTwoLogin && (

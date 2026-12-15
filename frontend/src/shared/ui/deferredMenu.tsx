@@ -1,6 +1,6 @@
 import { lazy, type MouseEvent, type ReactNode, startTransition, Suspense, useMemo, useState } from "react";
 import { DeferredBoundary } from "./deferredBoundary";
-import { clearPress, isRefocusing, notePress } from "./lightTrigger";
+import { clearPress, isRefocusing, notePress, useDoneOnMount, useLightPress } from "./lightTrigger";
 
 /**
  * A top-bar menu whose code loads on first use (E43-S03b, #718): the menus, their positioning and their items stay out
@@ -16,33 +16,34 @@ export function DeferredMenu<M>({ load, trigger, menu }: {
   load: () => Promise<M>;
   /** The trigger before the menu loads, given the props that load and open it. */
   trigger: (props: TriggerProps) => ReactNode;
-  /** The menu, opened, from its loaded module. */
-  menu: (module: M) => ReactNode;
+  /** The menu from its loaded module; `open`: whether it starts open (SM-3: not if focus went elsewhere meanwhile). */
+  menu: (module: M, open: boolean) => ReactNode;
 }) {
   const [used, setUsed] = useState(false);
+  const press = useLightPress();                                // SM-2, SM-3 (#1697)
   const [attempt, setAttempt] = useState(0);
   // a fresh lazy per attempt: React.lazy keeps a rejection, so a reused one would fail every later click too
   const Menu = useMemo(() => {
     void attempt;
     return lazy(() => load().then((module) => (clearPress(), {
-      default: function Loaded({ show }: { show: (module: M) => ReactNode }) { return show(module); },
+      default: function Loaded({ show, done }: { show: (module: M) => ReactNode; done: () => void }) { useDoneOnMount(done); return show(module); },
     })));
   }, [load, attempt]);
   const warm = () => isRefocusing() || void load().catch(() => { /* the click retries; a failed chunk is the boundary's */ });
   const props: TriggerProps = {
-    type: "button", "aria-haspopup": "menu", "aria-expanded": false,
+    type: "button", "aria-haspopup": "menu", "aria-expanded": false, ...press.attrs,
     onPointerEnter: warm, onFocus: warm,
-    onClick: (event) => { notePress(event.currentTarget); startTransition(() => setUsed(true)); },
+    onClick: (event) => { notePress(event.currentTarget); press.press(); startTransition(() => setUsed(true)); },
   };
   const failed = () => { setUsed(false); setAttempt((n) => n + 1); };
   return (
     <DeferredBoundary key={attempt} fallback={trigger(props)} onFailed={failed}>
-      <Suspense fallback={trigger(props)}>{used ? <Menu show={menu} /> : trigger(props)}</Suspense>
+      <Suspense fallback={trigger(props)}>{used ? <Menu show={(module) => menu(module, !press.left)} done={press.done} /> : trigger(props)}</Suspense>
     </DeferredBoundary>
   );
 }
 
 export type TriggerProps = {
-  type: "button"; "aria-haspopup": "menu"; "aria-expanded": false;
+  type: "button"; "aria-haspopup": "menu"; "aria-expanded": false; "aria-busy"?: boolean;
   onPointerEnter: () => void; onFocus: () => void; onClick?: (event: MouseEvent<HTMLElement>) => void;
 };

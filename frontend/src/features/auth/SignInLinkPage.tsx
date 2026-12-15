@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -53,7 +54,7 @@ export function SignInLinkPage() {
               <Link to="/login" className="text-link underline underline-offset-4">Go to Log in</Link>
             </>
           ) : preview.isPending ? <Skeleton className="h-10" /> : preview.isError ? (
-            <p role="alert">Couldn't check this link. <Button variant="link" className="h-auto p-0" onClick={() => void preview.refetch()}>Try again</Button></p>
+            <p role="alert">Couldn't check this link. <Button variant="link" className={`h-auto p-0 ${HIT_AREA_44}`} onClick={() => void preview.refetch()}>Try again</Button></p>
           ) : (
             <>
               {/* errors: shown under the button */}

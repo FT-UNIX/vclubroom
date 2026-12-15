@@ -539,6 +539,14 @@ async fn every_api_route_declares_its_access() {
             ("PUT", "/api/clubs/{clubId}/groups/{groupId}/members/{userId}", write),
             ("DELETE", "/api/clubs/{clubId}/groups/{groupId}/members/{userId}", write),
             ("GET", "/api/campus-groups", read),
+            // #596 slice D: ownership (the clubs area for tokens), owner rescue (admins)
+            ("POST", "/api/clubs/{clubId}/ownership-invitations", write),
+            ("GET", "/api/clubs/{clubId}/ownership-invitations", read),
+            ("GET", "/api/me/ownership-invitations", read),
+            ("POST", "/api/ownership-invitations/{invitationId}/accept", write),
+            ("POST", "/api/ownership-invitations/{invitationId}/decline", write),
+            ("DELETE", "/api/ownership-invitations/{invitationId}", write),
+            ("POST", "/api/clubs/{clubId}/owners/me/step-down", write),
             // #596 slice C: its administrators' routes
             ("POST", "/api/admin/campus-groups", Access::Admin),
             ("PATCH", "/api/admin/campus-groups/{groupId}", Access::Admin),
@@ -546,6 +554,9 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/campus-groups/{groupId}/members", Access::Admin),
             ("PUT", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
             ("DELETE", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
+            // #596 slice D: its administrators' routes
+            ("POST", "/api/admin/clubs/{clubId}/owners", Access::Admin),
+            ("DELETE", "/api/admin/clubs/{clubId}/owners/{userId}", Access::Admin),
             // support (#598 F2): Java's /api/support/** scopes, and "Can't log in" with no session
             ("POST", "/api/support/tickets", Access::Scope(Scope::SupportWrite)),
             ("GET", "/api/support/tickets", Access::Scope(Scope::SupportRead)),

@@ -2,17 +2,20 @@
 //! them, read-only over Java's `club`, `membership`, `space` and `groups` tables: Java keeps every write until this area
 //! moves (its catalog, `ClubAuthorization`, `SpaceAccessPolicy`).
 
+pub mod admission;
 pub mod groups;
 pub mod http;
 pub mod manage;
+pub mod ownership;
+pub mod ownership_http;
 pub mod profiles;
 pub mod roles;
 pub mod spaces;
 pub mod spaces_http;
 
-/// The clubs area's routes: spaces and channels (#596 slice A), roles and groups (slice C).
+/// The clubs area's routes: spaces and channels (#596 slice A), roles and groups (slice C), ownership (slice D).
 pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
-    spaces_http::routes().merge(http::routes())
+    spaces_http::routes().merge(http::routes()).merge(ownership_http::routes())
 }
 
 use std::collections::{HashMap, HashSet};

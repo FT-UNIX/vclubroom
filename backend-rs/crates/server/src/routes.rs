@@ -49,8 +49,9 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(clubs::profiles::routes()) // #597 A: the profile page (its clubs)
         .merge(admin::forty_two_logins::routes()) // #597 A: the 42-logins setting (admins)
         .merge(identity::security_http::routes()) // #597 B1: tokens, the second factor, sign-in methods
-        .merge(clubs::routes()) // #596 slices A and C: spaces and channels, roles and groups
+        .merge(clubs::routes()) // #596 slices A, C and D: spaces and channels, roles and groups, ownership
         .merge(admin::routes()) // #596 slice C: campus groups (admins)
+        .merge(admin::club_owners::routes()) // #596 slice D: owners (admins)
         .merge(support::routes())
 }
 

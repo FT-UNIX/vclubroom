@@ -52,6 +52,17 @@ describe("proxy", () => {
   // #1419: Next applies the matcher's source as a regex over the whole path
   const matched = (path: string) => new RegExp(`^${config.matcher[0]!.source}$`).test(path);
 
+  it("answers a club address with a malformed escape with the not-found page, never a 500 (#717)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+    try {
+      const response = await proxy(new NextRequest("http://localhost/clubs/%E0%A4%A/about"));
+      expect(response.headers.get("x-middleware-rewrite")).toMatch(/\/_missing$/);
+    } finally {
+      vi.unstubAllGlobals();
+      forgetClubs();
+    }
+  });
+
   it("runs on every page, even one whose path starts like an asset's", () => {
     for (const path of ["/logout", "/icons-x", "/healthzone", "/duckpond", "/manifesto", "/logo", "/messages", "/"]) {
       expect(matched(path), path).toBe(true);
