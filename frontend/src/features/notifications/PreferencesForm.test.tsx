@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -104,6 +104,19 @@ describe("PreferencesForm", () => {
       { body: [{ type: "NEW_POST", inApp: true, email: true }] }));
     expect(await screen.findByText("Changed")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("Saved.");                  // PU-4: said politely
+  });
+
+  it("says broadcasts reach the app only, with no email switch, until one-click unsubscribe (NT-7, #1178)", async () => {
+    renderForm({ stored: { CLUB_ARCHIVED: { inApp: true, email: true } } });
+    await expandAll();
+    const row = (await screen.findByText("A club I'm in is archived", {}, { timeout: 3000 })).closest("tr")!;
+    // email and push both say so (it can't push either), never "Email only" beside an email that isn't sent
+    expect(within(row).getAllByText("In the app only")).toHaveLength(2);
+    expect(within(row).queryByText("Email only")).toBeNull();
+    expect(within(row).queryByRole("switch", { name: /email/ })).toBeNull();
+    expect(within(row).getByText("Default: in-app only")).toBeTruthy();
+    expect(within(row).queryByText("Changed")).toBeNull();                 // its stored email choice is ignored
+    expect(within(row).getByRole("switch", { name: "A club I'm in is archived: in-app" })).toBeTruthy();
   });
 
   it("puts a switch back when the server refuses", async () => {

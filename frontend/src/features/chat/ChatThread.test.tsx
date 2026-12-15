@@ -35,6 +35,17 @@ setSignedInAs("u1");                       // drafts are kept per person (F408-1
 afterEach(cleanup);
 
 describe("one chat thread (E58-S05)", () => {
+  it("a reply to a message from before I joined says only that, and isn't a button (#1405)", () => {
+    render(<Thread messages={[
+      { id: 7, author: carol, body: "yes, that one", createdAt: at(1), replyTo: { id: 3, deleted: false, beforeYouJoined: true } },
+    ]} />);
+    const row = messageRows(screen.getByRole("list", { name: "Messages" }))[0]!;
+    expect(within(row).getByText("Original message from before you joined").className).toContain("italic");
+    expect(within(row).getByText("Reply to a message from before you joined").className).toContain("sr-only");
+    expect(within(row).queryByText("Someone")).toBeNull();                        // no author, no excerpt
+    expect(within(row).queryByRole("button", { name: /before you joined/ })).toBeNull();
+  });
+
   it("opens a new conversation on its composer (R7F-21)", () => {
     render(<Thread messages={[]} focusComposer write={{ send: () => Promise.resolve() }} />);
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Write a message" }));

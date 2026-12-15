@@ -1,6 +1,8 @@
 //! The campus and club calendars (Java's `CalendarQueryService`, calendar.md §8.2): one range query, then only the
 //! events of spaces the viewer can read (R-06), with their club and their answers in batches.
 
+use std::collections::HashMap;
+
 use clubs::{Actor, spaces};
 use sqlx::PgConnection;
 use time::{Duration, OffsetDateTime};
@@ -120,7 +122,14 @@ pub(crate) async fn in_range(
 async fn readable(conn: &mut PgConnection, actor: Actor, candidates: Vec<Event>) -> Result<Vec<CalendarItem>, Error> {
     let space_ids: Vec<Uuid> = candidates.iter().map(|e| e.space_id).collect();
     let readable = spaces::readable(conn, &space_ids, actor).await?;
-    let visible: Vec<Event> = candidates.into_iter().filter(|e| readable.contains(&e.space_id)).collect();
+    let mut shown: HashMap<Uuid, bool> = HashMap::new(); // #1119 (CE-2, HC-5): no events of a club not to be known
+    for club in candidates.iter().map(|e| e.club_id) {
+        if let std::collections::hash_map::Entry::Vacant(slot) = shown.entry(club) {
+            slot.insert(crate::events::club_shown(conn, club, actor).await?);
+        }
+    }
+    let visible: Vec<Event> =
+        candidates.into_iter().filter(|e| readable.contains(&e.space_id) && shown[&e.club_id]).collect();
     let clubs = clubs_by_id(conn, visible.iter().map(|e| e.club_id)).await?;
     let ids: Vec<Uuid> = visible.iter().map(|e| e.id).collect();
     let answers = rsvps::summaries(conn, &ids, actor.user).await?;

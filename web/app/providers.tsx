@@ -8,6 +8,7 @@ import { followSessionAcrossTabs } from "@/shared/lib/sessionTabs";
 import { reloadOnSessionEnd } from "@/shared/lib/reloadOnSessionEnd";
 import { listenForInstallPrompt } from "@/shared/lib/installPrompt";
 import { trackVisualViewport } from "@/shared/lib/visualViewport";
+import { watchSideways } from "@/shared/lib/sidewaysGuard";
 import { applyTheme, useThemeStore } from "@/shared/lib/theme";
 import { Toaster } from "@/shared/ui/sonner";
 
@@ -28,6 +29,7 @@ export function Providers({ state, children }: { state: DehydratedState; childre
   const theme = useThemeStore((s) => s.theme);
   useEffect(() => void bootstrapCsrf(), []);   // the XSRF-TOKEN cookie, before the first POST
   useEffect(() => trackVisualViewport(), []);   // E57-S10: the chat and sheets stay above the iOS keyboard
+  useEffect(() => watchSideways(process.env.NODE_ENV === "development"), []);   // PT-25: unclipped in development, and told
   useEffect(() => followSessionAcrossTabs(client), [client]);   // #1083: every tab follows the one session
   useEffect(() => reloadOnSessionEnd(), []);   // #1436: drafts saved, then one full load (the SPA keeps its in-page line)
   // When a page fails on the server, React renders the document again in the browser and <html> gets the server's

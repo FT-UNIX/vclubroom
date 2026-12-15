@@ -37,7 +37,7 @@ export type ThreadMessage = {
   /** A room message a moderator removed. */
   hidden?: boolean;
   media?: MediaItem[];
-  replyTo?: { id?: number; author?: Person; body?: string; deleted?: boolean };
+  replyTo?: { id?: number; author?: Person; body?: string; deleted?: boolean; beforeYouJoined?: boolean };   // #1405: author and body null then
   reactionCounts?: Record<string, number>;
   myReactions?: string[];
   /** The people a DM's mention tokens name. */
@@ -338,6 +338,15 @@ export function ChatThread<M extends ThreadMessage>({
 /** What a reply answers; a click jumps to it when it's loaded, and flashes it. Mine reads "You". */
 function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMessage["replyTo"]>; you: boolean; loaded: boolean; gone: boolean }) {
   const look = "block w-full truncate rounded-md border-l-2 border-muted-foreground/40 bg-muted/40 px-2 py-1 text-left text-xs text-muted-foreground";
+  if (reply.beforeYouJoined) {                              // #1405: no author, no excerpt, nothing to jump to
+    return (
+      <p className={look}>
+        <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
+        <span aria-hidden="true" className="italic">Original message from before you joined</span>
+        <span className="sr-only">Reply to a message from before you joined</span>
+      </p>
+    );
+  }
   if (gone) {                                               // DA-1: the hint lives in the reply, never as a row of its own
     return <p className={look}><CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" /><span className="italic">Original message deleted</span></p>;
   }
