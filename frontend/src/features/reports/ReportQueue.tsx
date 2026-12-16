@@ -116,8 +116,11 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
               {group ? <span className="font-semibold">{groupLine(group)}</span>
                 : <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>}
               <span className="text-muted-foreground">
-                {/* AD-5 (#1803): a person report is about them, not by them; a picture is theirs */}
-                {r.targetType === "USER" ? "" : r.targetType === "PROFILE_PICTURE" ? "of " : "by "}<bdi>{personName(r.targetAuthor)}</bdi>
+                {/* AD-5 (#1803): the report notice's own nouns (admin-phone.md:13): a person report is about their profile,
+                    not by them; a picture is their profile picture */}
+                {r.targetType === "USER" ? <><bdi>{personName(r.targetAuthor)}</bdi>'s profile</>
+                  : r.targetType === "PROFILE_PICTURE" ? <><bdi>{personName(r.targetAuthor)}</bdi>'s profile picture</>
+                  : <>by <bdi>{personName(r.targetAuthor)}</bdi></>}
                 {group ? <> · reported first <span suppressHydrationWarning>{firstAt(group.firstReportedAt)}</span></>
                   : r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
               </span>

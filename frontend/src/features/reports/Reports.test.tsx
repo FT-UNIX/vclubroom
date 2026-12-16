@@ -94,7 +94,7 @@ describe("reports (E25-S02)", () => {
     const { rerender } = render(view([r1, r2]));
     // AD-5: a person report names the person, never "by" them
     const person = within(screen.getByRole("list", { name: "Reports" })).getAllByRole("listitem")[1]!;
-    expect(person.textContent).toContain("Maria Costa");
+    expect(person.textContent?.replace(/[\u2066-\u2069]/g, "")).toContain("Maria Costa's profile");   // the notice's noun
     expect(person.textContent).not.toMatch(/by .*Maria/);
     fireEvent.click(screen.getAllByRole("button", { name: "Mark handled" })[0]!);
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
