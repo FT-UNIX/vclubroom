@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.vclubroom.TestRequests.user;
@@ -154,12 +155,14 @@ class SupportIntegrationTests {
             (?, 301, 'Pinned posts disappear after a reload', 'DONE', null, false, now())""", id, id);
 
         mvc.perform(get("/api/support/tickets/{n}", ticket).with(user(ada, false)))
-            .andExpect(jsonPath("$.linkedWork[0].ref").value("E09-S04"))
-            .andExpect(jsonPath("$.linkedWork[0].title").value("Edit, delete, pin and moderate"))
             .andExpect(jsonPath("$.linkedWork[0].state").value("IN_PROGRESS"))
             .andExpect(jsonPath("$.linkedWork[0].milestone").value("v1.2.0"))
-            .andExpect(jsonPath("$.linkedWork[1].ref").value("#301"))               // not a backlog item: its number
-            .andExpect(jsonPath("$.linkedWork[1].state").value("DONE"));
+            .andExpect(jsonPath("$.linkedWork[1].state").value("DONE"))
+            // #1823: never the private tracker's issue reference or title
+            .andExpect(jsonPath("$.linkedWork[*].ref").isEmpty())
+            .andExpect(jsonPath("$.linkedWork[*].title").isEmpty())
+            .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Pinned posts disappear"))))
+            .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("E09-S04"))));
     }
 
     @Test

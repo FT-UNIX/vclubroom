@@ -1,5 +1,4 @@
 import { Link } from "@/shared/navigation";
-import { formatRelative } from "@/shared/lib/dates";
 import { useOnline } from "@/shared/lib/useOnline";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/ErrorState";
@@ -11,6 +10,7 @@ import { isClosed, requestStatus } from "./requestStatus";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
 import { requestRef } from "./requestRef";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 const MONTH = 30 * 86_400_000;
 const time = (iso: string | undefined) => (iso ? Date.parse(iso) : 0);
@@ -32,7 +32,7 @@ function RequestRow({ request }: { request: Ticket }) {
           <span className="line-clamp-2 font-medium">{request.title}</span>
           <span className="block text-xs text-muted-foreground">
             {requestRef(request.number)} · {typeLabel(request.type)}
-            {updated && <> · Updated <span suppressHydrationWarning>{formatRelative(updated)}</span></>}
+            {updated && <> · Updated <RelativeTime value={updated} /></>}
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2">

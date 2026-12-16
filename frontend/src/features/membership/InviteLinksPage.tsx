@@ -123,7 +123,7 @@ export function InviteLinksPage() {
                   <p className="text-xs text-muted-foreground">
                     {/* #1486: a link Clubroom turned off for safety says so, never why it may have leaked */}
                     {link.turnedOffByClubroomAt ? `Turned off by Clubroom on ${formatDayMonth(link.turnedOffByClubroomAt)}, to be safe.` : (
-                      <>By <bdi>{personName(link.createdBy)}</bdi> · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}</>
+                      <>By <bdi translate="no">{personName(link.createdBy)}</bdi> · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}</>
                     )}
                   </p>
                 </div>

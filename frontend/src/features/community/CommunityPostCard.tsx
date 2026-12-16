@@ -7,7 +7,6 @@ import { LazyMediaGallery as MediaGallery } from "@/features/media";
 import { RemoveWithReasonDialog, ReportButton } from "@/features/reports";
 import { useMe } from "@/features/auth";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
-import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
@@ -19,6 +18,7 @@ import { EmojiText } from "@/shared/ui/customEmoji";
 import { toastError } from "@/shared/ui/toastError";
 import { discardDraft } from "@/shared/chat/discardDraft";
 import { isolate, personName } from "@/shared/lib/bidi";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
 function QuotedPost({ post }: { post: CommunityPost }) {
@@ -27,7 +27,7 @@ function QuotedPost({ post }: { post: CommunityPost }) {
   if (post.deleted || post.body == null) return <p className="rounded-lg border px-3 py-2 text-sm text-muted-foreground italic">This post isn't available.</p>;
   return (
     <Link to={`/community/posts/${post.id}`} className="block rounded-lg border px-3 py-2 text-sm hover:bg-muted/50">
-      <bdi className="font-medium">{personName(post.author)}</bdi>
+      <bdi translate="no" className="font-medium">{personName(post.author)}</bdi>
       {post.author?.displayName && post.author.login && <span className="ml-1.5 text-muted-foreground">@{post.author.login}</span>}
       {post.body && <span dir="auto" className="mt-1 line-clamp-3 block break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></span>}
     </Link>
@@ -75,9 +75,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
       <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
         <PersonLink login={post.author?.login} name={name} className="font-medium" />
         {post.author?.login && <span className="text-muted-foreground">@{post.author.login}</span>}
-        <time suppressHydrationWarning dateTime={post.createdAt} title={post.createdAt ? formatDateTime(post.createdAt) : ""} className="text-xs text-muted-foreground">
-          {post.createdAt ? formatRelative(post.createdAt) : ""}
-        </time>
+        {post.createdAt && <RelativeTime standalone value={post.createdAt} className="text-xs text-muted-foreground" />}
         {showTopic && post.topic && !post.rootId && (
           <span className="rounded-full bg-muted px-2 text-xs text-muted-foreground">{post.topic.name}</span>
         )}

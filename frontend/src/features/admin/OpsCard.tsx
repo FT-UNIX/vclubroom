@@ -1,7 +1,7 @@
 import { ActivityIcon, CircleAlertIcon, CircleCheckIcon, ExternalLinkIcon } from "lucide-react";
-import { formatRelative } from "@/shared/lib/dates";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { useOps, useServicesDown } from "./api";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /** A listener whose oldest unfinished event is older than this is shown as stuck. */
 export const STUCK_AFTER_MS = 5 * 60_000;
@@ -62,7 +62,7 @@ export function OpsCard() {
               <ul aria-label="Stuck listeners" className="mt-1 space-y-0.5">
                 {stuck.map((l) => (
                   <li key={`${l.listener}-${l.eventType}`} className="text-destructive">
-                    {l.listener} ({l.eventType}): {l.count}, oldest <span suppressHydrationWarning>{formatRelative(l.oldest!)}</span>
+                    {l.listener} ({l.eventType}): {l.count}, oldest <RelativeTime value={l.oldest!} />
                   </li>
                 ))}
               </ul>
@@ -81,7 +81,7 @@ export function OpsCard() {
               <p className="font-medium">Requests</p>
               <p className="text-muted-foreground">
                 {waitingForTracker === 0 ? "The tracker has every request." : `${waitingForTracker} waiting for the tracker.`}
-                {tickets.lastRead && <> Read <span suppressHydrationWarning>{formatRelative(tickets.lastRead)}</span>.</>}
+                {tickets.lastRead && <> Read <RelativeTime value={tickets.lastRead} />.</>}
               </p>
               {trackerLate && <p className="text-destructive">The tracker hasn't answered for a while.</p>}
               {tickets.lastError && <p className="mt-1 break-words text-xs text-muted-foreground">Last error: {tickets.lastError}</p>}

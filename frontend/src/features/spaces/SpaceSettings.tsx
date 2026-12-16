@@ -180,7 +180,7 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
           {channels.map((channel) => (
             <li key={channel.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
               <ChannelIcon type={channel.type} />
-              <span className="min-w-0 flex-1 line-clamp-2 break-words">{channel.name}</span>
+              <span translate="no" className="min-w-0 flex-1 line-clamp-2 break-words">{channel.name}</span>
               {channel.archived ? <Badge variant="secondary">Archived</Badge> : !space.archived && (
                 <span className="flex gap-1">
                   <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(channel.name)} up`} disabled={active[0]?.id === channel.id}

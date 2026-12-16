@@ -11,7 +11,7 @@ import { ForYou } from "@/features/feed";
 import { HomeCards } from "./HomeCards";
 import { TodayStrip } from "@/features/goals";
 import { useForumUnread } from "@/features/forum";
-import { formatDayLabel, formatTime } from "@/shared/lib/dates";
+import { formatDate, formatDayLabel, formatDayOfMonth, formatTime, formatWeekday } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -117,7 +117,7 @@ function MyClubs() {
               Find your first club <ArrowRightIcon aria-hidden="true" className="size-4" />
             </Link>
             <p className="text-sm text-muted-foreground">
-              Or <Link to="/clubs/new" className="text-link hover:underline">start a club</Link> of your own.
+              Or <Link to="/clubs/new" className="text-link underline underline-offset-4">start a club</Link> of your own.
             </p>
           </div>
         </div>
@@ -191,8 +191,8 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
               <li key={event.id}>
                 <Link to={`/events/${event.id}`} aria-label={nextUpLabel(event)} className="group flex items-center gap-3 rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">
                   <span className="grid w-12 shrink-0 justify-items-center rounded-md bg-duck py-1 text-on-duck">
-                    <span className="font-mono text-xs leading-3 lowercase">{weekday.format(start)}</span>
-                    <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
+                    <span className="font-mono text-xs leading-3 lowercase">{formatWeekday(start)}</span>
+                    <span className="font-display text-2xl leading-6">{formatDayOfMonth(start)}</span>
                   </span>
                   <span className="min-w-0">
                     <span className="line-clamp-2 break-words font-semibold group-hover:underline">{event.title}</span>
@@ -219,10 +219,8 @@ export function nextUpLabel(event: { start?: string; title?: string; clubName?: 
     : formatDayLabel(start, new Date(now.getTime() + 86_400_000)) === "Today" ? "Tomorrow" : formatDayLabel(start, now);
   return `${day}, ${timeOf(start)}, ${event.title}${event.clubName ? `, ${event.clubName}` : ""}${event.going ? `, ${event.going} going` : ""}`;   // rtl-ok: nextUpLabel, an accessible name
 }
-const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short" });
-const dayOfMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", day: "numeric" });
 
-const nextDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
+
 
 /**
  * QS-2 (#1181): Next up with nothing in two weeks says what comes after: "Nothing in the next two weeks. Next: Robot
@@ -238,7 +236,7 @@ function NothingSoon({ after }: { after: string }) {
     <div className="space-y-1">
       <p className="text-sm text-muted-foreground">
         Nothing in the next two weeks.
-        {next?.start && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start))}.</>}
+        {next?.start && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {formatDate(next.start)}.</>}
       </p>
       {next || elsewhere
         ? <Link to="/calendar" className={link}>See campus events</Link>

@@ -133,7 +133,7 @@ class MemberListIntegrationTests {
         mvc.perform(post("/api/clubs/{id}/ownership-invitations", clubId).with(user(founder, false)).with(xsrf(mvc))
                 .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"inviteeId\":\"" + bob + "\",\"transfer\":false}"))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("OWNERSHIP_INVITE_NOT_ALLOWED"))
-            .andExpect(jsonPath("$.detail").value("Bob Martins can't be invited."));
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.matchesPattern("Bob Martins can't be invited to own Chess .+\\.")));
     }
 
     @Test

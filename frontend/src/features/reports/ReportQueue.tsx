@@ -1,7 +1,7 @@
 import { FlagIcon } from "lucide-react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatListTime, formatRelative } from "@/shared/lib/dates";
+import { formatListTime } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -16,6 +16,7 @@ import { failedLoad, type LoadedQuery } from "@/shared/ui/failedLoad";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
 import { isolate, personName } from "@/shared/lib/bidi";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /**
  * RQ-1 (#1448): it's about me, in the screen's words. RQ-1 (#1673): someone else decided it first, or already sent it to
@@ -118,11 +119,11 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
               <span className="text-muted-foreground">
                 {/* AD-5 (#1803): the report notice's own nouns (admin-phone.md:13): a person report is about their profile,
                     not by them; a picture is their profile picture */}
-                {r.targetType === "USER" ? <><bdi>{personName(r.targetAuthor)}</bdi>'s profile</>
-                  : r.targetType === "PROFILE_PICTURE" ? <><bdi>{personName(r.targetAuthor)}</bdi>'s profile picture</>
-                  : <>by <bdi>{personName(r.targetAuthor)}</bdi></>}
+                {r.targetType === "USER" ? <><bdi translate="no">{personName(r.targetAuthor)}</bdi>'s profile</>
+                  : r.targetType === "PROFILE_PICTURE" ? <><bdi translate="no">{personName(r.targetAuthor)}</bdi>'s profile picture</>
+                  : <>by <bdi translate="no">{personName(r.targetAuthor)}</bdi></>}
                 {group ? <> · reported first <span suppressHydrationWarning>{firstAt(group.firstReportedAt)}</span></>
-                  : r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
+                  : r.createdAt && <> · reported <RelativeTime value={r.createdAt} /></>}
               </span>
             </p>
             {r.pictureUrl && (                                                   // E42-S02: the picture as it was reported
@@ -134,7 +135,7 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
               : r.deleted ? <p className="italic text-muted-foreground">Already deleted.</p>
               : r.excerpt && <blockquote dir="auto" className="border-l-2 pl-3 break-words">{r.excerpt}</blockquote>}
             {/* MO-13: every reporter's note, newest first, never who wrote it */}
-            {notes.map((note, i) => <p key={i} className="text-muted-foreground">“<bdi>{note}</bdi>”</p>)}
+            {notes.map((note, i) => <p key={i} className="text-muted-foreground">“<bdi translate="no">{note}</bdi>”</p>)}
             {r.sentToAdmins && <p className="text-xs text-muted-foreground">Sent to Clubroom admins.</p>}
             <div className="flex flex-wrap gap-2">
               {r.link && <Link to={r.link} className="text-link self-center underline underline-offset-4">Open</Link>}

@@ -12,6 +12,7 @@ import { useCreateGoal } from "./api";
 import { clubToday } from "./endsOn";
 import { TemplatePicker } from "./TemplatePicker";
 import { toastError } from "@/shared/ui/toastError";
+import { DateField } from "@/shared/ui/DateField";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 type Errors = { title?: string; description?: string; items?: string };
 
@@ -140,14 +141,17 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
                          if (errors.items) setErrors((x) => ({ ...x, items: undefined }));
                        }} />
               </div>
-              <div className="flex items-end gap-2">
-                <div className="space-y-1">
+              {/* DF-2a (#1233): at 200% on a phone the field, its calendar button and ✕ wrap rather than squeeze the date */}
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-0 space-y-1">
                   <label htmlFor={`${id}-due-${item.key}`} className="text-xs text-muted-foreground">
                     <span className="sr-only">{kind === "MILESTONES" ? "Milestone" : "Item"} {i + 1} </span>Due
                   </label>
-                  <Input type="date" id={`${id}-due-${item.key}`} className="w-40" value={item.dueOn}
-                         aria-describedby={item.dueOn && item.dueOn < today ? `${id}-past-${item.key}` : undefined}
-                         onChange={(e) => setItems((list) => list.map((x, j) => (j === i ? { ...x, dueOn: e.target.value } : x)))} />
+                  {/* R8C-7: day first and Lisbon's, whatever the browser's locale */}
+                  <DateField id={`${id}-due-${item.key}`} className="w-full max-w-48 min-w-0" value={item.dueOn}
+                             calendarLabel={`Choose ${itemWord} ${i + 1}'s due date on a calendar`}
+                             aria-describedby={item.dueOn && item.dueOn < today ? `${id}-past-${item.key}` : undefined}
+                             onChange={(day) => setItems((list) => list.map((x, j) => (j === i ? { ...x, dueOn: day } : x)))} />
                 </div>
                 {items.length > 1 && (
                   <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${itemWord} ${i + 1}`} onClick={() => removeItem(i)}>

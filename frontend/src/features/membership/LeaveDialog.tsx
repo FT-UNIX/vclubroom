@@ -72,9 +72,9 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
     const firstHosted = hosted[0];
     return (
       <>
-        {firstHosted && hostedCount === 1 && <li>You host <bdi>{firstHosted.title}</bdi> ({formatDate(firstHosted.startsAt)}). It passes to one of the club's owners.</li>}
+        {firstHosted && hostedCount === 1 && <li>You host <bdi translate="no">{firstHosted.title}</bdi> ({formatDate(firstHosted.startsAt)}). It passes to one of the club's owners.</li>}
         {firstHosted && hostedCount > 1 && (
-          <li>You host <bdi>{firstHosted.title}</bdi> ({formatDate(firstHosted.startsAt)}) and {hostedCount - 1} more {hostedCount === 2 ? "event" : "events"}. They pass to one of the club's owners.</li>
+          <li>You host <bdi translate="no">{firstHosted.title}</bdi> ({formatDate(firstHosted.startsAt)}) and {hostedCount - 1} more {hostedCount === 2 ? "event" : "events"}. They pass to one of the club's owners.</li>
         )}
         {answeredCount === 1 && <li>Your RSVP to {listed(answered, 1)} is removed (the host sees you're not going).</li>}
         {answeredCount > 1 && <li>Your {answeredCount} upcoming RSVPs are removed (the hosts see you're not going): {listed(answered, answeredCount)}.</li>}
@@ -88,7 +88,7 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   return (
     <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${isolate(club.name)}?`}
                    description={owner && coOwners.length > 0 ? `You'll stop being an owner. ${staysAsOwner(coOwners)}` : owner ? (
-                     <>You own <bdi>{club.name}</bdi>. If you're its only owner, invite a co-owner or transfer ownership in{" "}
+                     <>You own <bdi translate="no">{club.name}</bdi>. If you're its only owner, invite a co-owner or transfer ownership in{" "}
                        {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Settings › Ownership</Link> : "Settings › Ownership"} first.</>
                    ) : comeBack}
                    tone="danger" cancelLabel="Stay" confirmLabel="Leave club" busyLabel="Leaving…"      // LD-4

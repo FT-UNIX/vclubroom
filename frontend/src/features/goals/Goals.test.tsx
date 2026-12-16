@@ -220,7 +220,7 @@ describe("Club goals (E36-S01)", () => {
   it("says until when an ended goal can be reopened, then offers no Reopen, and a stale Reopen says why (GL-1)", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, archived: true, ended: true, reopenUntil: "2099-12-10" } } as never);
     inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
-    expect(await screen.findByText("You can reopen it until 10 Dec.")).toBeTruthy();
+    expect(await screen.findByText("You can reopen it until 10 Dec 2099.")).toBeTruthy();
     vi.mocked(api.PATCH).mockRejectedValue(new ApiError(409, { status: 409, code: "GOAL_REOPEN_EXPIRED", detail: "Too late." }));
     fireEvent.click(screen.getByRole("button", { name: "Reopen goal" }));
     await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Read Dune ended more than 7 days ago, so it can't be reopened.", expect.anything()));

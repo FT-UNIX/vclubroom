@@ -1,6 +1,6 @@
-import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import type { Notification } from "./api";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /** Title, body and time; unread ones carry a dot (and say so to screen readers). */
 export function NotificationItem({ notification, full = false }: {
@@ -18,9 +18,7 @@ export function NotificationItem({ notification, full = false }: {
         </span>
         {notification.body && <span className={cn("block break-words text-muted-foreground", !full && "line-clamp-2")}>{notification.body}</span>}
         {notification.createdAt && (
-          <time suppressHydrationWarning dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)} className="block text-xs text-muted-foreground">
-            {formatRelative(notification.createdAt)}
-          </time>
+          <RelativeTime standalone value={notification.createdAt} className="block text-xs text-muted-foreground" />
         )}
       </span>
     </span>

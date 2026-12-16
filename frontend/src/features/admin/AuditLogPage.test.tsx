@@ -98,7 +98,7 @@ describe("AuditLogPage admin words (AC-12, #1251)", () => {
     const log = await screen.findByRole("list", { name: "Audit log" });
     const rows = await waitFor(() => {
       const texts = within(log).getAllByRole("listitem").map((li) => li.querySelector("span")?.textContent?.replace(/[\u2066-\u2069]/g, ""));
-      expect(texts[0]).toBe("Ana Faria deleted an account on request (Help request #142) · Deleted account");   // never the old name
+      expect(texts[0]).toBe("Ana Faria deleted an account on request (Help request T-142) · Deleted account");   // never the old name; T-, not # (WQ-7)
       return texts;
     });
     expect(rows[1]).toBe("Ana Faria deleted an account on request · Deleted account");   // no reference: no parenthesis
