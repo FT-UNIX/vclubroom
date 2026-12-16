@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET avatar_source = $2, avatar_media_id = $3, avatar_upload_url = $4, avatar_url = $5,\n                updated_at = $6, version = version + 1\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "40f105c09de7ce15aed63907da74831a1390c58f04287c6c01d554ea3e47a1a7"
+}

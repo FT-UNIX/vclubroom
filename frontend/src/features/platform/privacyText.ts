@@ -3,9 +3,15 @@
  * something merges carries `needs`; it shows only when every one of those is in SHIPPED, or else its `otherwise` wording
  * shows (or nothing). Nothing here promises what Clubroom doesn't do yet.
  *
- * At the tag: add what merged to SHIPPED, and set LAST_UPDATED to the release's date.
+ * At the tag: set LAST_UPDATED to the release's date.
  */
-export const SHIPPED: readonly string[] = [];
+/**
+ * #1737 (SU-3): what has shipped, set from main by scripts/check-shipped.mjs (--write) with What's new's, never by hand.
+ * CI checks it on every push to main; the release lead runs it with --strict at the tag.
+ */
+export const SHIPPED: readonly string[] = [
+  "#1468", "#1436", "#1080", "#1531", "PV-2", "#1422",
+];
 
 /** "Last updated" under the text; the release's date at the tag. */
 export const LAST_UPDATED = "2026-12-14";
@@ -21,7 +27,7 @@ export const PRIVACY: readonly Section[] = [
   {
     heading: "Who runs Clubroom, and how to reach us",
     blocks: [
-      p("Clubroom is where 42 Lisboa students, staff, alumni and guests meet and run clubs. It's run by the FT_UNIX student club, which decides what Clubroom keeps and why. Clubroom and the FT_UNIX student club aren't run by, or directly affiliated with, 42 or 42 Lisboa."),
+      p("Clubroom is where 42 Lisboa students, staff, alumni and guests meet and run clubs. It's run by FT_UNIX, a group of students, who decide what Clubroom keeps and why. Clubroom and FT_UNIX aren't run by, or directly affiliated with, 42 or 42 Lisboa."),
       p("Questions about your data: open **Help & feedback** and pick **Privacy or my data**. Can't log in? Use the **[Can't log in](/cant-log-in)** page.",
         { md: "You can also write to support@clubroom.ft-unix.club.", needs: ["#1321"] }),
       p("For anything about your safety, also tell 42 Lisboa staff in person or at marvin@42lisboa.com."),

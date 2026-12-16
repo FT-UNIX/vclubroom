@@ -147,14 +147,40 @@ class SignInMethodsIntegrationTests {
             java.util.Base64.getEncoder().encodeToString(session.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
+    /**
+     * #1372: linking 42 (and unlinking it, and removing the password) takes a "Confirm it's you" from the last 10
+     * minutes in place of a password; without one, 403 SIGN_IN_AGAIN opens the app's dialog. With two-factor on, the
+     * password alone no longer does.
+     */
+    @Test
+    void aRecentConfirmationStandsInForThePasswordAndTwoFactorNeedsIt() throws Exception {
+        UUID me = users.save(User.createLocal("conf-" + TestRequests.suffix(), "Cy", null, passwords.encode("right-password-1"),
+            PlatformRole.USER, Instant.now())).id();
+        send(post("/api/me/sign-in-methods/forty-two"), me, "{}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"))
+            .andExpect(jsonPath("$.detail").value("Confirm it's you first."));
+        mvc.perform(post("/api/me/sign-in-methods/forty-two").with(user(me, false)).with(xsrf(mvc))
+                .cookie(TestRequests.proven(sessions, Instant.now())).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isOk());
+        mvc.perform(post("/api/me/sign-in-methods/forty-two").with(user(me, false)).with(xsrf(mvc))
+                .cookie(TestRequests.proven(sessions, Instant.now().minus(Duration.ofMinutes(11))))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"right-password-1\"}").andExpect(status().isOk());
+        jdbc.update("INSERT INTO identity.two_factor (user_id, secret, created_at, confirmed_at, last_used_step, failed_attempts)"
+            + " VALUES (?, ?, now(), now(), 0, 0)", me, new byte[] {1});
+        send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"right-password-1\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+    }
+
     /** #1331 (F369-7, AW-3): ten wrong passwords pause password checks for that username; the right one then waits too. */
     @Test
     void tenWrongPasswordsPauseThePasswordChecks() throws Exception {
         String login = "pause-" + TestRequests.suffix();
         UUID me = users.save(User.createLocal(login, "Pat", null, passwords.encode("right-password-1"), PlatformRole.USER, Instant.now())).id();
         for (int i = 0; i < 3; i++) {                                    // F404-4: empty ones don't count
-            send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"\"}")
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+            send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"\"}")      // #1372: "Confirm it's you"
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
         }
         for (int i = 0; i < 10; i++) {                                   // all ten are answered: no pause before the tenth
             send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"nope\"}")

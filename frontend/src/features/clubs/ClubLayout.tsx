@@ -1,4 +1,6 @@
-import { ChevronLeftIcon, SearchXIcon, SettingsIcon } from "lucide-react";
+import { ChevronLeftIcon, SettingsIcon } from "lucide-react";
+import { lazy, Suspense } from "react";
+import { CLUB_NOT_FOUND_TITLE, ClubNotFoundPage } from "@/features/discovery";
 import { Link, Navigate, Outlet, useLocation, useParams } from "@/shared/navigation";
 import { FILL, useInChatLayout } from "@/shared/chat";
 import { useMe } from "@/features/auth";
@@ -8,17 +10,23 @@ import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { useShortScreen } from "@/shared/lib/visualViewport";
 import { cn } from "@/shared/lib/utils";
+import { CURRENT_TAB } from "@/shared/ui/currentMark";
 import { buttonVariants } from "@/shared/ui/button";
 import { CustomEmojiProvider } from "@/features/emoji";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type Club, useClub } from "./api";
-import { ArchivedBanner } from "./ArchivedBanner";
+import { DeferredBoundary } from "@/shared/ui/deferredBoundary";
+import { ArchivedNotice } from "./ArchivedNotice";
+
+// #1393 (CM2-11): the owners' Restore and its confirm; most clubs are active, so they load only for an archived one,
+// off the club page's first load (the Next size budget), inside the notice drawn with the page (P648-1)
+const ArchivedActions = lazy(() => import("./ArchivedBanner").then((m) => ({ default: m.ArchivedActions })));
 import { visibleSettingsTabs } from "./settingsTabs";
 import { settingsTitle } from "./settingsTabs";
 import { NoChannels } from "./NoChannels";
+import { isolate } from "@/shared/lib/bidi";
 
 type Viewer = { membership: MembershipView | undefined; admin: boolean };
 
@@ -57,20 +65,13 @@ export function ClubLayout() {
   const shortChat = inChannel && chat && short;
   const missing = error instanceof ApiError && error.status === 404;
   // a fallback: a channel names itself more precisely ("#random · Chess Club")
-  usePageTitle(missing ? "Club isn't available" : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
+  usePageTitle(missing ? CLUB_NOT_FOUND_TITLE : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
     if (error instanceof ApiError && error.status === 404) {
-      return (
-        <EmptyState
-          icon={SearchXIcon}
-          // AP-1 (privacy, H4): the same words whether it doesn't exist, waits for approval or is hidden, so nothing
-          // about a club someone can't see shows through
-          title="This club isn't available."
-          action={<Link to="/clubs" className={buttonVariants({ variant: "outline" })}>Browse clubs</Link>}
-        />
-      );
+      // AP-1 (privacy, H4), UXW-69: the one page, the same whether it doesn't exist, waits for approval or is hidden
+      return <ClubNotFoundPage />;
     }
     throw error;                                   // the route's error page takes over
   }
@@ -82,16 +83,18 @@ export function ClubLayout() {
 
   const open = club.status === "ACTIVE" || club.status === "ARCHIVED";
   const viewer = { membership, admin: !!me?.admin };
-  const canManage = club.status === "ACTIVE" && visibleSettingsTabs(membership).length > 0;
+  // OC-1 (#1475): the founder of a club waiting for approval edits its profile too
+  const canManage = (club.status === "ACTIVE" || club.status === "PENDING_APPROVAL") && visibleSettingsTabs(membership, club.status).length > 0;
   const showRail = open && (current !== "Channels" || inChannel);
   return (
     // E58-S05 (design review): in a chat channel the club's chrome tightens, so the thread gets the height
-    <div className={cn(chat ? cn(FILL, "gap-2") : "space-y-4")}>
+    // NS-1 (#1728): data-chat-* let theme.css lay a chat out like this before React knows it's one
+    <div data-chat-fill="gap" className={cn(chat ? cn(FILL, "gap-2") : "space-y-4")}>
       {/* Phones: a channel is a screen of its own, with a way back to the list. */}
       {/* PW-69 (#1074): a chat channel carries its back link in its own header row (ChannelPage), one bar, not two */}
       {inChannel && !chat && (
-        <Link to={`/c/${slug}/channels`} className={cn("-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground", !shortChat && "md:hidden")}>
-          <ChevronLeftIcon aria-hidden="true" className="size-4" />{club.name} · Channels
+        <Link to={`/c/${slug}/channels`} data-chat-hide="" className={cn("-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground", !shortChat && "md:hidden")}>
+          <ChevronLeftIcon aria-hidden="true" className="size-4" />{isolate(club.name)} · Channels
         </Link>
       )}
       {/* CM2-7 (#1206): where a channel hides the club's banner (phones, and short screens), it says why it's read-only */}
@@ -103,8 +106,13 @@ export function ClubLayout() {
       )}
       <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden", inChannel && !shortChat && "md:block")}>
         <ClubHeader club={club} canManage={canManage} compact={chat} />
-        {!open && <ReviewNotice club={club} />}
-        {club.status === "ARCHIVED" && <ArchivedBanner club={club} />}
+        {!open && <ReviewNotice club={club} editable={club.status === "PENDING_APPROVAL" && !!membership?.owner} />}
+        {club.status === "ARCHIVED" && (
+          // the notice is there at once; its actions that don't load say so in a toast (DeferredBoundary), it stays
+          <ArchivedNotice club={club}>
+            <DeferredBoundary fallback={null} onFailed={() => {}}><Suspense fallback={null}><ArchivedActions club={club} /></Suspense></DeferredBoundary>
+          </ArchivedNotice>
+        )}
         {open && (
           <nav aria-label="Club" className="-mx-4 overflow-x-auto border-b px-4 sm:mx-0 sm:px-0">
             <ul className="flex gap-1">
@@ -113,9 +121,7 @@ export function ClubLayout() {
                   <Link to={path ? `/c/${slug}/${path}` : `/c/${slug}`} aria-current={current === label ? "page" : undefined}
                         className={cn(
                           chat ? "min-h-10 pointer-coarse:min-h-11" : "min-h-11", "relative flex items-center px-3 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                          current === label
-                            ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary"
-                            : "text-muted-foreground hover:text-foreground",
+                          current === label ? CURRENT_TAB : "text-muted-foreground hover:text-foreground",   // MK-1: stays in forced colours
                         )}>
                     {label}
                   </Link>
@@ -126,13 +132,13 @@ export function ClubLayout() {
         )}
       </div>
       {/* Laptops: the channel list stays on the left (U-08), except on the Channels tab, which is that list. */}
-      <div className={cn("grid gap-6", showRail && "md:grid-cols-[13rem_minmax(0,1fr)]", chat && "min-h-0 flex-1 grid-rows-[minmax(0,1fr)]")}>
+      <div data-chat-grid="" className={cn("grid gap-6", showRail && "md:grid-cols-[13rem_minmax(0,1fr)]", chat && "min-h-0 flex-1 grid-rows-[minmax(0,1fr)]")}>
         {showRail && (
           <aside aria-label="Channels" className={cn("hidden min-w-0 md:block", chat && "overflow-y-auto")}>
             <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} empty={<NoChannels club={club} compact />} />
           </aside>
         )}
-        <section className={cn("min-w-0", chat && FILL)}>
+        <section data-chat-fill="" className={cn("min-w-0", chat && FILL)}>
           {/* E39-S02: the club's own emoji in everything below, for its members */}
           <CustomEmojiProvider clubId={club.id ?? ""} label={club.name ?? "This club"} iconUrl={club.avatarUrl}
                                enabled={!!membership?.member || !!me?.admin}>
@@ -159,10 +165,12 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
     // E58-S05 (design review): while a chat channel is open, a 64 px header instead of the banner, so the chat gets the
     // height; the banner, the big title and the tagline come back on the club's other tabs.
     return (
-      <header className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-1.5">
-        <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} shape="square" />
-        <div className="flex min-w-0 flex-1 items-baseline gap-3">
-          <h1 data-club-title tabIndex={-1} className="truncate text-lg font-semibold outline-hidden">{club.name}</h1>
+      // LT-9 (PT-8b, #1722): at large text the title goes under the logo, whole, never clamped
+      <header className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-1.5 max-lg:large-text:flex-wrap">
+        <span className="contents max-lg:large-text:hidden"><ClubAvatar name={club.name ?? ""} url={club.avatarUrl} shape="square" /></span>
+        <div className="flex min-w-0 flex-1 items-baseline gap-3 max-lg:large-text:order-last max-lg:large-text:basis-full max-lg:large-text:flex-wrap">
+          {/* CL-3: a long name gets two lines before it's cut (at large text, all of them) */}
+          <h1 data-club-title tabIndex={-1} title={club.name} className="line-clamp-2 text-lg leading-snug font-semibold break-words outline-hidden max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{club.name}</h1>
           {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           <MemberLine club={club} />
         </div>
@@ -183,9 +191,10 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
         <div className="-mt-5 self-start rounded-[26%] bg-card p-1">
           <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" shape="square" />
         </div>
-        <div className="min-w-0 flex-1 space-y-1 pt-3">
+        {/* LT-9 (PT-8b): at large text the title takes the full width, under the logo */}
+        <div className="min-w-0 flex-1 space-y-1 pt-3 max-lg:large-text:basis-full">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 data-club-title tabIndex={-1} className="font-display text-[34px] leading-none font-normal break-words outline-hidden sm:text-[44px]">{club.name}</h1>
+            <h1 data-club-title tabIndex={-1} className="font-display text-[2.125rem] leading-none font-normal break-words outline-hidden sm:text-[2.75rem]">{club.name}</h1>
             {/* Members don't need to read "Active": only a club that isn't open says so. */}
             {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           </div>
@@ -193,7 +202,8 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
           <MemberLine club={club} />
         </div>
         {/* Its own row on phones, so the club's name keeps the width it needs. */}
-        <div className="flex w-full items-center gap-2 sm:w-auto">{actions}</div>
+        {/* VS-5 (#1758): at large text its buttons wrap, never cut by the header */}
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div>
       </div>
     </header>
   );
@@ -212,7 +222,7 @@ function MemberLine({ club }: { club: Club }) {
 }
 
 /** A club that is not open yet: only its founder and the admins can see this page. */
-function ReviewNotice({ club }: { club: Club }) {
+function ReviewNotice({ club, editable = false }: { club: Club; editable?: boolean }) {
   const rejected = club.status === "REJECTED";
   return (
     <div role="status" className={cn("rounded-xl border p-4 text-sm", rejected ? "border-destructive/40 bg-destructive/5" : "bg-muted/50")}>
@@ -222,6 +232,8 @@ function ReviewNotice({ club }: { club: Club }) {
           ? club.reviewNote ?? "No reason was given."
           : "An admin will review this request. Until then only you and the admins can see this page."}
       </p>
+      {/* OC-1 (#1475, MD-5): its picture and description can change while it waits */}
+      {editable && <Link to={`/c/${club.slug}/settings/profile`} className="mt-1 inline-flex min-h-11 items-center text-link underline underline-offset-4">Edit your request</Link>}
     </div>
   );
 }

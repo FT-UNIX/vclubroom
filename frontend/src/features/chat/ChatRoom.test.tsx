@@ -86,6 +86,15 @@ describe("ChatRoom", () => {
     expect(screen.queryByText("Message deleted.")).toBeNull();
   });
 
+  it("keeps messages that come without a nonce, each one (RT-3, #1358)", async () => {
+    backend();
+    renderRoom();
+    await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
+    push("message.created", message(6, "from a bot", null as unknown as string));
+    push("message.created", message(7, "and another", null as unknown as string));   // not "the same nonce" as the last
+    await waitFor(() => expect(bodies()).toEqual(["second", "third", "from a bot", "and another"]));
+  });
+
   it("offers a retry with the same nonce when sending fails", async () => {
     backend();
     vi.mocked(api.POST).mockRejectedValueOnce(new Error("Network down")).mockResolvedValueOnce({ data: message(6, "again?") } as never);
@@ -122,6 +131,17 @@ describe("ChatRoom", () => {
     renderRoom({ id: "ch2", canWrite: false, currentEra: 1 });
     await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
+    // FM-1 (#1455): only some roles may post here; it isn't archived
+    expect(screen.getByText(/You can read this channel, but only some members can post here\./)).toBeTruthy();
+    expect(screen.queryByText(/archived/)).toBeNull();
+  });
+
+  it("adds no line of its own under an archived channel's one banner (FM-1, #1455 review)", async () => {
+    backend();
+    renderRoom({ id: "ch2", canWrite: false, archived: true, currentEra: 1 });
+    await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
+    expect(screen.queryByText(/This channel was archived\./)).toBeNull();          // ChannelPage's banner says it
+    expect(screen.queryByText(/only some members can post/)).toBeNull();
   });
 
   it("sends a photo without text once it has uploaded, and shows attachments in the history", async () => {

@@ -1,4 +1,5 @@
 import { CheckIcon, Loader2Icon, StarIcon, XIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
@@ -38,7 +39,8 @@ export function answerFailure(error: Error): string {
 
 type Target = RsvpStatus | null;                                  // the answer to save; null takes it back
 
-export function RsvpButtons({ event }: { event: ClubEvent }) {
+/** `archivedClub`: the club's name when it's archived (EV-1), which is why answers are closed. */
+export function RsvpButtons({ event, archivedClub }: { event: ClubEvent; archivedClub?: string }) {
   const [failure, setFailure] = useState<{ line: string; retry?: { target: Target; button: RsvpStatus } } | null>(null);
   // EA-3, Q393-1: while offline the buttons say so and do nothing, following the connection as it comes and goes
   const offline = !useOnline();
@@ -87,7 +89,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
   }
 
   function answer(status: RsvpStatus) {
-    if (offline) return;
+    if (offline || saving) return;                              // PT-30: aria-disabled, so a press while busy does nothing
     save(mine === status ? null : status, status);
   }
 
@@ -103,14 +105,15 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
     return (
       <p className="text-sm text-muted-foreground">
         {/* ED-2: a cancelled event never "went" */}
-        {event.status === "CANCELLED" ? "Cancelled. Answers are closed." : event.going ? `Ended. ${event.going} said they'd go.` : "Ended."}
+        {archivedClub ? `${isolate(archivedClub)} is archived, so answers are closed.`
+          : event.status === "CANCELLED" ? "Cancelled. Answers are closed." : event.going ? `Ended. ${event.going} said they'd go.` : "Ended."}
       </p>
     );
   }
   const meaning = event.myRsvp === "INTERESTED" ? "You might go." : event.myRsvp === "NOT_GOING" ? "You can't go." : "";
   return (
     <div className="space-y-2">
-    <div role="group" aria-label="Your answer" aria-describedby={failure || offline ? `rsvp-failure-${event.id}` : undefined} className="flex flex-wrap gap-2">
+    <div role="group" aria-label="Your answer" aria-describedby={offline ? `rsvp-offline-${event.id}` : failure ? `rsvp-failure-${event.id}` : undefined} className="flex flex-wrap gap-2">
       {CHOICES.map(({ status, label, icon: Icon }) => {
         const pressed = mine === status;
         return (
@@ -129,8 +132,8 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
           there and whose text is replaced, so a change of answer is read once and lines never stack */}
       <p id={meaningId} role="status" className="basis-full text-sm text-muted-foreground empty:hidden">{meaning}</p>
     </div>
-    {/* F393-2: offline is visual only here; the app's offline banner says it once, so this line isn't an alert */}
-    {offline && <p className="text-sm text-muted-foreground">You're offline.</p>}
+    {/* F393-2, HP-1: offline is said once, by the app's banner; this line only describes the answers, never live */}
+    {offline && <p id={`rsvp-offline-${event.id}`} className="text-sm text-muted-foreground">You're offline.</p>}
     <div id={`rsvp-failure-${event.id}`} role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive-ink empty:hidden">
       {!offline && failure && <>
         {failure.line}

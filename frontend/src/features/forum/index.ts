@@ -2,4 +2,4 @@
 export { ChannelFeed, type FeedChannel } from "./ChannelFeed";
 export { ClubFeed } from "./ClubFeed";
 
-export { useForumUnread } from "./api";
+export { useForumUnread } from "./unread";

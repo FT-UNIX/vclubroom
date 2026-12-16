@@ -4,6 +4,8 @@
 //! A badge names its club and goal only to a viewer who may know the club (#1092, PS-1), exactly the rule of a
 //! profile's club list (Java's `ProfileService`): an active club the viewer is in too, or one the person owns. Others
 //! see "A club badge": no club, no goal title. When hidden clubs come (hidden-clubs.md), both rules change together.
+//! A goal's title is for its club's members (goals are members-only), so a club named only because the person owns it
+//! shows its badges without the goal (#1246 R9V-5).
 
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -31,11 +33,14 @@ pub async fn of(conn: &mut PgConnection, viewer: Uuid, person: Uuid) -> Result<B
     club_ids.sort_unstable();
     club_ids.dedup();
     let clubs = clubs::find_many(&mut *conn, &club_ids).await?;
-    let known: std::collections::HashSet<Uuid> = if me {
-        club_ids.iter().copied().collect()
+    // Clubs named to this viewer, and whether they're in them (who may read its goals).
+    let known: std::collections::HashMap<Uuid, bool> = if me {
+        club_ids.iter().map(|id| (*id, true)).collect()
     } else {
-        sqlx::query_scalar!(
-            r#"SELECT c.id AS "id!" FROM club.clubs c WHERE c.id = ANY($1) AND c.status = 'ACTIVE' AND (
+        sqlx::query!(
+            r#"SELECT c.id AS "id!", EXISTS (SELECT 1 FROM membership.memberships m
+                            WHERE m.club_id = c.id AND m.user_id = $2 AND m.status = 'ACTIVE') AS "member!"
+               FROM club.clubs c WHERE c.id = ANY($1) AND c.status = 'ACTIVE' AND (
                  EXISTS (SELECT 1 FROM membership.memberships m
                             WHERE m.club_id = c.id AND m.user_id = $2 AND m.status = 'ACTIVE')
                  OR EXISTS (SELECT 1 FROM membership.memberships m
@@ -49,20 +54,22 @@ pub async fn of(conn: &mut PgConnection, viewer: Uuid, person: Uuid) -> Result<B
         .fetch_all(&mut *conn)
         .await?
         .into_iter()
+        .map(|r| (r.id, r.member))
         .collect()
     };
     let badges = rows
         .into_iter()
         .filter_map(|r| {
             let club = clubs.get(&r.club_id)?;
-            let named = known.contains(&club.id);
+            let member = known.get(&club.id).copied();
+            let named = member.is_some();
             Some(Badge {
                 kind: r.kind,
                 club_id: named.then_some(club.id),
                 club_slug: named.then(|| club.slug.clone()),
                 club_name: named.then(|| club.name.clone()),
                 earned_at: r.earned_at,
-                goal_title: if named { r.goal_title } else { None },
+                goal_title: if member == Some(true) { r.goal_title } else { None },
                 cadence: r.cadence,
             })
         })

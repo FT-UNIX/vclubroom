@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT issue, title, state, milestone, released FROM support.ticket_links WHERE ticket_id = $1 ORDER BY issue",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "support.ticket_links",
+            "name": "issue"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "support.ticket_links",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "state",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "support.ticket_links",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "milestone",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "support.ticket_links",
+            "name": "milestone"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "released",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "support.ticket_links",
+            "name": "released"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "b260c5e2d9a1b80f4247020eadf3f271c65351dde2244c81f15ffcdd2bf2d94e"
+}

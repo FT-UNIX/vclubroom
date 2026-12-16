@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification.push_deliveries d SET payload = u.payload\n         FROM UNNEST($1::uuid[], $2::jsonb[]) AS u(notification, payload)\n         WHERE d.notification_id = u.notification AND d.sent_at IS NULL AND d.failed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "146127d54ed7152e5c15f6f050620aa06ee0392ca04dc2b816223dbd027e7a96"
+}

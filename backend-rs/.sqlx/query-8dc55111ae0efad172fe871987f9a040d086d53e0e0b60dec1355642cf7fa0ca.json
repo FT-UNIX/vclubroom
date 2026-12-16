@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.name AS club, coalesce(ch.name, s.name) AS \"space!\" FROM forum.posts p\n                       JOIN club.clubs c ON c.id = p.club_id JOIN space.spaces s ON s.id = p.space_id\n                       LEFT JOIN space.channels ch ON ch.id = p.channel_id WHERE p.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "club",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "club.clubs",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "space!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "8dc55111ae0efad172fe871987f9a040d086d53e0e0b60dec1355642cf7fa0ca"
+}

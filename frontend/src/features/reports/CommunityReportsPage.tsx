@@ -16,7 +16,7 @@ export function CommunityReportsPage() {
       </BackLink>
       <PageHeader title="Community reports" description="Open each one, remove it if it breaks the rules, then mark the report handled." />
       {/* #1064 AC-7: only a refusal says who sees them; any other failure is a failure, with Try again */}
-      {forbidden ? <p className="text-sm">Only community moderators see these reports.</p> : <ReportQueue query={reports} />}
+      {forbidden ? <p className="text-sm">Only Community moderators see these reports.</p> : <ReportQueue query={reports} />}
     </div>
   );
 }

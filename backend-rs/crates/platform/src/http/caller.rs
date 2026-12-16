@@ -27,6 +27,8 @@ pub enum Caller {
     Token { user: UserId, token: TokenId, scopes: Scopes },
     /// An `Authorization: Bearer` header that isn't a valid token now.
     InvalidToken,
+    /// #1610: a login from before the update, past its carry-over (Java's `ended-update`): signed out, and told why.
+    EndedByUpdate,
 }
 
 impl Caller {
@@ -53,6 +55,7 @@ impl Caller {
             None if !headers.contains_key("x-vc-auth") => Ok(Self::Anonymous),
             Some("anonymous") => Ok(Self::Anonymous),
             Some("invalid-token") => Ok(Self::InvalidToken),
+            Some("ended-update") => Ok(Self::EndedByUpdate),
             Some("second-factor-pending") => Ok(Self::SecondFactorPending { user: user()? }),
             Some("password-change-required") => Ok(Self::PasswordChangeRequired { user: user()? }),
             Some("session") => Ok(Self::Session {
@@ -122,6 +125,25 @@ impl<S: Send + Sync> FromRequestParts<S> for RecentProof {
     }
 }
 
+/// #597 B1: for a handler that needs this session's own facts (its sign-in alone, how, its id): a signed-in session
+/// (not a token), else 401 like [`Me`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThisSession {
+    pub user: UserId,
+    pub facts: super::edge::SessionFacts,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for ThisSession {
+    type Rejection = EdgeError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let caller = Caller::from_request_parts(parts, state).await?;
+        let Caller::Session { user, .. } = caller else { return Err(EdgeError::Unauthenticated) };
+        let facts = parts.extensions.get::<RequestContext>().map(|c| c.session.clone()).unwrap_or_default();
+        Ok(Self { user, facts })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,6 +161,8 @@ mod tests {
         let user: UserId = USER.parse().unwrap();
         assert_eq!(Caller::from_trusted_headers(&headers(&[])), Ok(Caller::Anonymous));
         assert_eq!(Caller::from_trusted_headers(&headers(&[("x-vc-auth", "anonymous")])), Ok(Caller::Anonymous));
+        // #1610: a stale login past the update's carry-over is signed out, never a broken bridge (a 500)
+        assert_eq!(Caller::from_trusted_headers(&headers(&[("x-vc-auth", "ended-update")])), Ok(Caller::EndedByUpdate));
         assert_eq!(Caller::from_trusted_headers(&headers(&[("x-vc-auth", "invalid-token")])), Ok(Caller::InvalidToken));
         assert_eq!(
             Caller::from_trusted_headers(&headers(&[("x-vc-auth", "second-factor-pending"), ("x-vc-user-id", USER)])),

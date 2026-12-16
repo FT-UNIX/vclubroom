@@ -32,6 +32,14 @@ export function personName(person: { displayName?: string | null; login?: string
   return "Deleted account";
 }
 
+/**
+ * personName's words without the isolation marks (CH-1): for what isolates later (typingText, a sentence's isolate()),
+ * splits a name into words, or draws initials from it. Never the word Someone (PD-1).
+ */
+export function plainPersonName(person: { displayName?: string | null; login?: string | null } | null | undefined): string {
+  return person?.displayName || (person?.login ? `@${person.login}` : "Deleted account");
+}
+
 /** A club's (or group's, channel's) name in our sentences, isolated. */
 export function clubName(club: { name?: string | null } | null | undefined): string {
   return isolate(club?.name ?? "");

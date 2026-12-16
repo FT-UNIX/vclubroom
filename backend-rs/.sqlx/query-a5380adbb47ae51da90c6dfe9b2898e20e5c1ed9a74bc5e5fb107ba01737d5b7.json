@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.two_factor SET failed_attempts = 0, locked_until = $2 WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a5380adbb47ae51da90c6dfe9b2898e20e5c1ed9a74bc5e5fb107ba01737d5b7"
+}

@@ -2,7 +2,21 @@
 //! them, read-only over Java's `club`, `membership`, `space` and `groups` tables: Java keeps every write until this area
 //! moves (its catalog, `ClubAuthorization`, `SpaceAccessPolicy`).
 
+pub mod admission;
+pub mod groups;
+pub mod http;
+pub mod manage;
+pub mod ownership;
+pub mod ownership_http;
+pub mod profiles;
+pub mod roles;
 pub mod spaces;
+pub mod spaces_http;
+
+/// The clubs area's routes: spaces and channels (#596 slice A), roles and groups (slice C), ownership (slice D).
+pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
+    spaces_http::routes().merge(http::routes()).merge(ownership_http::routes())
+}
 
 use std::collections::{HashMap, HashSet};
 
@@ -139,6 +153,27 @@ pub async fn active_member_ids(db: impl PgExecutor<'_>, club: Uuid) -> Result<Ha
     Ok(ids.into_iter().collect())
 }
 
+/// `CLUB_NOT_ACTIVE`'s words for a change to a club that isn't active (#1768, failure-copy): archived says so, any
+/// other status is read-only for now; never the raw status. Java's `ClubStatus.readOnly`.
+#[must_use]
+pub fn read_only(status: &str) -> &'static str {
+    if status == "ARCHIVED" { "This club is archived." } else { "This club is read-only for now." }
+}
+
+/// 403 `PERMISSION_DENIED` for a club permission, in the person's words (#1768, failure-copy): "You need the “Approve
+/// members” permission in Robot Lab for this.", the role editor's label, with the code in `permission`. Java's
+/// `PermissionCatalog.denied`.
+#[must_use]
+pub fn denied(code: &str, club: &str) -> domain::problem::Problem {
+    let label = roles::catalog().into_iter().find(|p| p.code == code).map_or(code, |p| p.label);
+    domain::problem::Problem::new(
+        403,
+        "PERMISSION_DENIED",
+        format!("You need the “{label}” permission in {club} for this."),
+    )
+    .with("permission", code)
+}
+
 /// The club permissions other areas check (Java's `ClubPermission`; the stored names).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Permission {
@@ -146,6 +181,11 @@ pub enum Permission {
     EmojiManage,
     ContentModerate,
     EventManage,
+    /// Approving joins and making invite links.
+    MemberApprove,
+    SpaceManage,
+    /// Reads every space of the club, restricted ones too (#598 F3: a report whose channel is gone).
+    SpaceAccessAll,
 }
 
 impl Permission {
@@ -156,6 +196,9 @@ impl Permission {
             Self::EmojiManage => "EMOJI_MANAGE",
             Self::ContentModerate => "CONTENT_MODERATE",
             Self::EventManage => "EVENT_MANAGE",
+            Self::MemberApprove => "MEMBER_APPROVE",
+            Self::SpaceManage => "SPACE_MANAGE",
+            Self::SpaceAccessAll => "SPACE_ACCESS_ALL",
         }
     }
 }
@@ -186,6 +229,24 @@ pub async fn has_permission(
     .fetch_one(db)
     .await?;
     Ok(held)
+}
+
+/// The club's active members who hold `permission` through a role, owners always (as [`has_permission`] decides it
+/// for one person; admins aren't members, so they're not among them).
+///
+/// # Errors
+/// The database's.
+pub async fn holders(db: impl PgExecutor<'_>, club: Uuid, permission: Permission) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT DISTINCT m.user_id FROM membership.memberships m
+         JOIN membership.membership_roles mr ON mr.membership_id = m.id
+         JOIN membership.club_roles r ON r.id = mr.role_id
+         WHERE m.club_id = $1 AND m.status = 'ACTIVE' AND (r.system_role = 'OWNER' OR $2 = ANY(r.permissions))",
+        club,
+        permission.as_str()
+    )
+    .fetch_all(db)
+    .await
 }
 
 /// For tests in other areas: an active club, its owner (holding the owner role) and members, written straight into
@@ -223,6 +284,17 @@ pub mod testing {
         .execute(pool)
         .await
         .expect("the owner role");
+        // Java's provisioning: every membership holds the Member role too (the owner's as well)
+        let member_role = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO membership.club_roles (id, club_id, name, color, system_role, permissions, position, created_at)
+             VALUES ($1, $2, 'Member', '#64748b', 'MEMBER', '{}', 1000, now())",
+        )
+        .bind(member_role)
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("the member role");
         for (user, role) in std::iter::once((owner, Some(owner_role))).chain(members.iter().map(|m| (*m, None))) {
             let membership = Uuid::now_v7();
             sqlx::query(
@@ -235,13 +307,13 @@ pub mod testing {
             .execute(pool)
             .await
             .expect("a membership");
-            if let Some(role) = role {
+            for role in role.into_iter().chain([member_role]) {
                 sqlx::query("INSERT INTO membership.membership_roles (membership_id, role_id) VALUES ($1, $2)")
                     .bind(membership)
                     .bind(role)
                     .execute(pool)
                     .await
-                    .expect("the owner's role");
+                    .expect("the membership's roles");
             }
         }
         id
@@ -309,5 +381,21 @@ pub mod testing {
         .execute(pool)
         .await
         .expect("leaving");
+    }
+}
+
+#[cfg(test)]
+mod words {
+    /// #1768: failure-copy's `CLUB_NOT_ACTIVE` and `PERMISSION_DENIED`, as Java says them.
+    #[test]
+    fn the_status_is_never_said_and_the_permission_is_the_editors() {
+        assert_eq!(super::read_only("ARCHIVED"), "This club is archived.");
+        for status in ["PENDING_APPROVAL", "REJECTED"] {
+            assert_eq!(super::read_only(status), "This club is read-only for now.");
+        }
+        let p = super::denied("MEMBER_APPROVE", "Robot Lab");
+        assert_eq!((p.status, p.code.as_str()), (403, "PERMISSION_DENIED"));
+        assert_eq!(p.detail.as_deref(), Some("You need the “Approve members” permission in Robot Lab for this."));
+        assert_eq!(p.extensions.get("permission").map(String::as_str), Some("MEMBER_APPROVE"));
     }
 }

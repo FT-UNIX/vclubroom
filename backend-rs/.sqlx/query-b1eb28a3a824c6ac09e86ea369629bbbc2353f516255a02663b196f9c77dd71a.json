@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE goals.joins SET announce_finishes = $3 WHERE goal_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b1eb28a3a824c6ac09e86ea369629bbbc2353f516255a02663b196f9c77dd71a"
+}

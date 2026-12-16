@@ -25,7 +25,15 @@ describe("/privacy's text (#1593, U-304 A)", () => {
     expect(later).toContain("- **Online status** shows only to friends");
   });
 
-  it("ships with nothing claimed that hasn't merged (filled at the tag)", () => {
-    expect(SHIPPED).toEqual([]);
+  it("claims only keys its lines name (#1737: check-shipped keeps SHIPPED from main)", () => {
+    const named = new Set(PRIVACY.flatMap((section) => section.blocks.flatMap((block) => block.parts.flatMap((part) => part.needs ?? []))));
+    for (const key of SHIPPED) expect([...named], `SHIPPED names ${key}, which no line needs`).toContain(key);
+  });
+
+  it("shows what has merged by default (#1737: #1468's photo details, #1436's login end)", () => {
+    const md = privacyMarkdown();
+    expect(md).toContain("Photos you upload lose their location and camera details");
+    expect(md).toContain("**When a login ends:**");
+    expect(md).not.toContain("**Help & feedback requests:** kept for 1 year after the request is closed, then deleted.");   // #1566 not yet
   });
 });

@@ -1,7 +1,8 @@
-import { lazy, Suspense } from "react";
+import { onDemand } from "@/shared/ui/onDemand";
 import { useMyInvitations } from "./api";
 
-const List = lazy(() => import("./OwnershipInvitationsList").then((m) => ({ default: m.OwnershipInvitationsList })));
+// LZ-6 (#1697): a list that can't load is left out (it's above every page)
+const List = onDemand(() => import("./OwnershipInvitationsList").then((m) => m.OwnershipInvitationsList));
 
 /**
  * Above every page for logged-in people (E13-S01): asks whether ownership invitations wait, and loads the list that
@@ -10,5 +11,5 @@ const List = lazy(() => import("./OwnershipInvitationsList").then((m) => ({ defa
 export function OwnershipInvitations() {
   const { data: invitations } = useMyInvitations();
   if (!invitations?.length) return null;
-  return <Suspense fallback={null}><List /></Suspense>;
+  return <List />;
 }

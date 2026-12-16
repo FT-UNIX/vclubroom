@@ -10,6 +10,16 @@ export const calendarKeys = {
 };
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
+
+/**
+ * Home's Next up (HomePage): from 6 hours ago (what's on now) to two weeks on, from this hour, rounded so the key stays
+ * the same while the page is open, and the server's prefetch (PF-1, #1733) asks the key the browser will.
+ */
+export function homeRange(now = Date.now()): CalendarRange {
+  const from = Math.floor(now / HOUR) * HOUR;
+  return { from: new Date(from - 6 * HOUR).toISOString(), to: new Date(from + 14 * DAY).toISOString() };
+}
 
 /**
  * The next two months from this hour (UpcomingEvents): rounded, so the query key stays the same while the page is

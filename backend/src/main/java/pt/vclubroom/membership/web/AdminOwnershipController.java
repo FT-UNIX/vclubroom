@@ -37,7 +37,7 @@ class AdminOwnershipController {
     void assign(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                 @Valid @RequestBody AssignOwnerRequest request) {
         String reason = pt.vclubroom.shared.error.AuditReasons.require(request.reason());   // #496 (U-21, R9A): before acting
-        ownership.assignOwner(me.actor(), clubId, request.userId());
+        ownership.assignOwner(me.actor(), clubId, request.userId(), reason);
         audit.record(me.userId(), "CLUB_OWNER_ADDED", "CLUB", clubId.toString(), clubs.findById(clubId).map(c -> c.name()).orElse(null),
             java.util.Map.of("userId", request.userId().toString(), "reason", reason));                                  // E35
     }
@@ -50,7 +50,7 @@ class AdminOwnershipController {
                 @org.springframework.web.bind.annotation.RequestBody(required = false) RemoveOwnerRequest request) {
         // #496 (U-21, R9A): a reason in the body, never the URL (F384-6, R9A-7), as deleting a campus group
         String reason = pt.vclubroom.shared.error.AuditReasons.require(request == null ? null : request.reason());
-        ownership.removeOwner(me.actor(), clubId, userId);
+        ownership.removeOwner(me.actor(), clubId, userId, reason);
         audit.record(me.userId(), "CLUB_OWNER_REMOVED", "CLUB", clubId.toString(), clubs.findById(clubId).map(c -> c.name()).orElse(null),
             java.util.Map.of("userId", userId.toString(), "reason", reason));
     }

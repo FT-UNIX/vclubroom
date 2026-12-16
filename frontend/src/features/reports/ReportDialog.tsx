@@ -1,4 +1,5 @@
 import { ExternalLinkIcon } from "lucide-react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
@@ -11,6 +12,7 @@ import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { WHAT } from "./ReportButton";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { toastError } from "@/shared/ui/toastError";
+import { useDiscardGuard } from "@/shared/ui/discardGuard";
 
 const REASONS: { value: ReportReason; label: string }[] = [
   { value: "SPAM", label: "Spam or advertising" },
@@ -20,16 +22,21 @@ const REASONS: { value: ReportReason; label: string }[] = [
 ];
 
 /** The report form: a reason and optional details. Loaded when it first opens (ReportButton.tsx, E43-S03b). */
-export function ReportDialog({ targetType, targetId, toAdmins = false, open, onOpenChange: setOpen }: {
+export function ReportDialog({ targetType, targetId, toAdmins = false, open, onOpenChange: setOpen, finalFocus }: {
   targetType: ReportTarget; targetId: string; toAdmins?: boolean; open: boolean; onOpenChange: (open: boolean) => void;
+  /** A2-24 (#1778): where focus goes on close, when what opened it is gone (a menu item). */
+  finalFocus?: () => HTMLElement | null;
 }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
   const [noReason, setNoReason] = useState(false);
   const reasons = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);                 // FM-1: tried to send a text over the limit
+  useUnsaved("report", !!(reason || details.trim()));     // EF-1c (#1582): Log in opens in a new tab while it's filled in
   const file = useFileReport();
   const what = WHAT[targetType];
+  // PT-33 (#1638): a reason picked or details typed aren't lost without asking
+  const guard = useDiscardGuard({ changed: reason !== null || details.trim() !== "", line: "Your report won't be sent.", close: () => setOpen(false) });
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -43,15 +50,16 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
     file.mutate({ targetType, targetId, reason, details: details.trim() || undefined }, {
       onSuccess: () => { setOpen(false); toast.success("Thanks for telling us. The people who look after this will review it."); },
       onError: (error) => {
-        if (error instanceof ApiError && error.code === "ALREADY_REPORTED") { setOpen(false); toast.info?.(error.message); return; }
+        if (error instanceof ApiError && error.code === "ALREADY_REPORTED") { setOpen(false); toast.info?.("You've already reported this. Moderators will look at it."); return; }
         toastError(error, "send the report");
       },
     });
   }
 
   return (
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+    <>
+      <Dialog open={open} onOpenChange={guard.onOpenChange}>
+        <DialogContent finalFocus={finalFocus}>
           <form onSubmit={submit} className="space-y-4">
             <DialogHeader>
               <DialogTitle>Report this {what}</DialogTitle>
@@ -80,11 +88,13 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
               {long && textLength(details.trim()) > 1000 && <span id="report-details-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(details.trim()), 1000)}</span>}
             </Field>
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="button" variant="ghost" onClick={guard.requestClose}>Cancel</Button>
               <Button type="submit" busy={file.isPending}>Send report</Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+      {guard.confirm}
+    </>
   );
 }

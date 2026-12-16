@@ -34,6 +34,7 @@ describe("confirm it's you (SD-2b, #1188)", () => {
     act(() => { result = confirmed(action); });
 
     expect(await screen.findByText("This is a sensitive change. Enter your password.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Confirm it's you" })).toBeTruthy();         // SS-2: other actions keep the generic words
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "s3cret" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await expect(result).resolves.toBe("token made");
@@ -81,7 +82,11 @@ describe("confirm it's you (SD-2b, #1188)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
     fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("That's not your password.");
+    // #1146: said at the field, which describes it, not as a separate alert
+    expect(await screen.findByText("That password isn't right.")).toBeTruthy();
+    expect(screen.getByLabelText("Password").getAttribute("aria-describedby")).toBe("confirm-password-wrong");
+    expect(screen.getByLabelText("Password").getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Password")));
     expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("nope");
 
     vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(400, { status: 400, code: "CODE_WRONG", detail: "Wrong code." }));

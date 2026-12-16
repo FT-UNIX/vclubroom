@@ -1,4 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { isolate, personName } from "@/shared/lib/bidi";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { ArrowLeftIcon, EllipsisIcon, SearchIcon, UsersIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
@@ -6,9 +8,10 @@ import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { PeopleView } from "@/features/community";
 import { MessageButton } from "@/features/conversations";
-import { type Friend, type FriendRequests, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
+import { type Friend, type FriendRequests, RemoveFriendDialog, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
 import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
-import { FollowList, useBlock, useProfile } from "@/features/profiles";
+import { BLOCK_CONSEQUENCE, FollowList, useBlock, useProfile } from "@/features/profiles";
+import { ReportDialog } from "@/features/reports";
 import { formatRelative } from "@/shared/lib/dates";
 import { previousPath } from "@/shared/lib/previousPath";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -45,6 +48,7 @@ type Tab = keyof typeof TITLES;
 export function PeoplePage() {
   const { tab: param = "friends" } = useParams();
   const tab: Tab = param in TITLES ? (param as Tab) : "friends";
+  useClearPushTag(tab === "requests" ? "friend" : undefined, { prefix: true });   // PN-1, NM-7: "friend" and friend:{id}
   const { data: me } = useMe();
   const { data: stats } = useFollowStats(me?.id);
   const requests = useFriendRequests();
@@ -156,11 +160,11 @@ function PersonAvatar({ person, presence, size = 40, withLine = false }: { perso
 /** Name, @login and a line under: one person at the start of a row, linking to their profile. `wrap` lets the line take
  * two lines instead of cutting it (a request's shared clubs are why you'd accept it). */
 function Who({ person, line, wrap = false }: { person?: Person; line: ReactNode; wrap?: boolean }) {
-  const name = person?.displayName ?? person?.login ?? "Someone";
+  const name = personName(person);
   return (
-    <span className="min-w-0 flex-1">
-      <span className="flex min-w-0 items-baseline gap-1.5">
-        <Link to={`/u/${person?.login}`} className="truncate font-semibold hover:underline">{name}</Link>
+    <span className="min-w-0 flex-1 max-lg:large-text:basis-[calc(100%-40px-0.75rem)]">
+      <span className="flex min-w-0 items-baseline gap-1.5 max-lg:large-text:flex-wrap">
+        <Link to={`/u/${person?.login}`} className="line-clamp-2 break-words font-semibold hover:underline large-text:line-clamp-3">{name}</Link>
         <AccountLabel label={person?.label} />
         {person?.login && <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">@{person.login}</span>}
       </span>
@@ -172,7 +176,6 @@ function Who({ person, line, wrap = false }: { person?: Person; line: ReactNode;
 function FriendRow({ person, presence }: { person: Person; presence?: Presence }) {
   const name = person.displayName ?? person.login ?? "them";
   const [asking, setAsking] = useState<"unfriend" | "block" | null>(null);
-  const act = useFriendAction();
   const block = useBlock();
   const queryClient = useQueryClient();
   return (
@@ -181,24 +184,22 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
       <MessageButton userId={person.id!} friend name={name} className="max-sm:hidden" />
       <MessageButton userId={person.id!} friend iconOnly name={name} className="sm:hidden" />
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${name}`} className="size-9 pointer-coarse:size-11" />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${isolate(name)}`} className="size-9 pointer-coarse:size-11" />}>
           <EllipsisIcon aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => setAsking("unfriend")}>Remove friend</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setAsking("unfriend")}>Remove friend…</DropdownMenuItem>{/* #1671: it asks first */}
           <DropdownMenuItem variant="destructive" onClick={() => setAsking("block")}>Block</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ConfirmDialog action="remove the friend" open={asking === "unfriend"} title={`Remove ${name} as a friend?`}
-                     description="They aren't told. You can send them a friend request again later."
-                     confirmLabel="Remove friend" busyLabel="Removing…" onClose={() => setAsking(null)}
-                     onConfirm={() => act.mutateAsync({ kind: "unfriend", userId: person.id! }).then(() => { toast.success(`${name} is no longer your friend.`); })} />
-      <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${name}?`}
-                     description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
+      {/* PF-1 (#1671): the one shared confirm, as a profile's Friends button */}
+      <RemoveFriendDialog userId={person.id!} name={name} open={asking === "unfriend"} onClose={() => setAsking(null)} />
+      <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${isolate(name)}?`} tone="danger"
+                     description={BLOCK_CONSEQUENCE}
                      confirmLabel="Block" busyLabel="Blocking…" onClose={() => setAsking(null)}
                      onConfirm={() => block.mutateAsync({ userId: person.id!, block: true }).then(() => {
                        void queryClient.invalidateQueries({ queryKey: ["friends"] });
-                       toast.success(`${name} is blocked.`);
+                       toast.success(`${isolate(name)} is blocked.`);
                      })} />
     </>} />
   );
@@ -207,7 +208,7 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
 /** "In Chess Club and Robot Lab with you", from their profile's shared clubs; nothing when there are none. */
 function SharedClubs({ login }: { login?: string }) {
   const { data } = useProfile(login ?? "");
-  const shared = (data?.clubs ?? []).filter((c) => c.shared).map((c) => c.name ?? "");
+  const shared = (data?.clubs ?? []).filter((c) => c.shared).map((c) => isolate(c.name ?? ""));   // PT-8: each name whole
   if (shared.length === 0) return null;
   const names = shared.length <= 2 ? shared.join(" and ") : `${shared.slice(0, 2).join(", ")} and ${shared.length - 2} more`;
   return <>In {names} with you</>;
@@ -219,12 +220,12 @@ function ReceivedRow({ request: r, undo, compact = false }: { request: Request; 
   const act = useFriendAction();
   const name = r.person?.displayName ?? r.person?.login ?? "they";
   const accept = () => act.mutate({ kind: "accept", requestId: r.id ?? "" },
-                                  { onSuccess: () => toast.success(`You and ${name} are friends.`), onError: (e) => toastError(e, "accept the request") });
+                                  { onSuccess: () => toast.success(`You and ${isolate(name)} are friends.`), onError: (e) => toastError(e, "accept the request") });
   const decline = () => undo.run(r.id ?? "", { action: "decline the friend request",
-    message: `Request from ${name} declined.`, commit: () => act.mutateAsync({ kind: "decline", requestId: r.id ?? "" }),
+    message: `Request from ${isolate(name)} declined.`, commit: () => act.mutateAsync({ kind: "decline", requestId: r.id ?? "" }),
   });
   return (
-    <li className={cn("flex items-start gap-3", !compact && "px-3 py-3 sm:px-4")}>
+    <li className={cn("flex items-start gap-3 max-lg:large-text:flex-wrap", !compact && "px-3 py-3 sm:px-4")}>   {/* LT-8 (PT-8b) */}
       <PersonAvatar person={r.person} size={compact ? 36 : 44} />
       <span className="min-w-0 flex-1">
         <Who person={r.person} line={<SharedClubs login={r.person?.login} />} wrap />
@@ -234,7 +235,37 @@ function ReceivedRow({ request: r, undo, compact = false }: { request: Request; 
           <Button variant="outline" size="sm" disabled={act.isPending} onClick={decline} className="pointer-coarse:h-11 pointer-coarse:px-4">Decline</Button>
         </span>
       </span>
+      {/* PB-1: a request from someone unwelcome can be blocked or reported from here */}
+      {r.person?.id && <RequestMenu person={r.person} name={name} />}
     </li>
+  );
+}
+
+function RequestMenu({ person, name }: { person: Person; name: string }) {
+  const [asking, setAsking] = useState<"block" | "report" | null>(null);
+  const block = useBlock();
+  const queryClient = useQueryClient();
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${isolate(name)}`} className="size-9 shrink-0 pointer-coarse:size-11" />}>
+          <EllipsisIcon aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem variant="destructive" onClick={() => setAsking("block")}>Block {isolate(name)}…</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setAsking("report")}>Report {isolate(name)}…</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${isolate(name)}?`} tone="danger"
+                     description={BLOCK_CONSEQUENCE} confirmLabel="Block" busyLabel="Blocking…" onClose={() => setAsking(null)}
+                     onConfirm={() => block.mutateAsync({ userId: person.id!, block: true }).then(() => {
+                       void queryClient.invalidateQueries({ queryKey: ["friends"] });
+                       toast.success(`${isolate(name)} is blocked.`);
+                     })} />
+      {asking === "report" && (
+        <ReportDialog targetType="USER" targetId={person.id!} open onOpenChange={(open) => { if (!open) setAsking(null); }} />
+      )}
+    </>
   );
 }
 
@@ -266,7 +297,7 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
           <h2 id="requests-sent" className="text-sm font-semibold text-muted-foreground">You sent · {sent.length}</h2>
           <ul className="divide-y rounded-xl border bg-card">
             {sent.map((r) => (
-              <PersonRow key={r.id} avatar={<PersonAvatar person={r.person} />} name={r.person?.displayName ?? r.person?.login ?? "Someone"} login={r.person?.login}
+              <PersonRow key={r.id} avatar={<PersonAvatar person={r.person} />} name={personName(r.person)} login={r.person?.login}
                          tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <>Sent <span suppressHydrationWarning>{formatRelative(r.sentAt)}</span></> : "Sent"} actions={<>
                 <Button variant="outline" size="sm" disabled={act.isPending} className="pointer-coarse:h-11"
                         onClick={() => act.mutate({ kind: "cancel", requestId: r.id ?? "" },

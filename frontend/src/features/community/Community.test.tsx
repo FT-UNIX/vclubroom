@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { TestRouter } from "@/shared/navigation/testing";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -24,9 +24,11 @@ const post = { id: "p1", topic: topics[1], author: ana, body: "How do I join a c
   createdAt: "2026-12-02T10:00:00Z", deleted: false, mine: false };
 
 function renderAt(path: string, element: React.ReactNode, route = path) {
+  let router: TestRouterHandle | undefined;
   render(<QueryClientProvider client={new QueryClient()}>
-    <TestRouter url={path} path={route}>{element}</TestRouter>
+    <TestRouter url={path} path={route} onReady={(r) => { router = r; }}>{element}</TestRouter>
   </QueryClientProvider>);
+  return { location: () => router!.location() };
 }
 
 afterEach(() => {
@@ -37,12 +39,23 @@ afterEach(() => {
 describe("CommunityTab (E32-S01)", () => {
   it("opens a linked room, and says when a linked room isn't there (#1080)", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/community/topics" ? topics
-      : { items: [], nextBefore: null } })) as never);
+      : path === "/api/me/blocks" ? [] : { items: [], nextBefore: null } })) as never);
     renderAt(`/community?room=${topics[1]!.slug}&message=7`, <CommunityTab />, "/community");
     expect((await screen.findAllByLabelText("Help room", {}, { timeout: 3000 })).length).toBeGreaterThan(0);   // the room, in Chat
     cleanup();
-    renderAt("/community?room=gone&message=7", <CommunityTab />, "/community");
+    const gone = renderAt("/community?room=gone&message=7", <CommunityTab />, "/community");
     await waitFor(() => expect(toast).toHaveBeenCalledWith("This message isn't available."));
+    // L: the link leaves the address once used, so a reload or Back doesn't say it again
+    await waitFor(() => expect(gone.location().search).toBe(""));
+  });
+
+  it("drops a room link without a message from the address once the room is open (#1080)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/community/topics" ? topics
+      : path === "/api/me/blocks" ? [] : { items: [], nextBefore: null } })) as never);
+    const page = renderAt(`/community?room=${topics[1]!.slug}`, <CommunityTab />, "/community");
+    expect((await screen.findAllByLabelText("Help room", {}, { timeout: 3000 })).length).toBeGreaterThan(0);
+    await waitFor(() => expect(page.location().search).toBe(""));
+    expect(screen.getAllByLabelText("Help room").length).toBeGreaterThan(0);                 // still in the room
   });
 
   it("lists everyone's posts, filters by topic, and posts in the chosen topic", async () => {
@@ -59,16 +72,46 @@ describe("CommunityTab (E32-S01)", () => {
     // CF2-1 (#1209): the composer keeps the rules in reach
     expect(screen.getAllByRole("link", { name: "Community rules" })[0]!.getAttribute("href")).toBe("/rules");
     fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "Hello everyone" } });
-    expect((screen.getByRole("button", { name: "Post" }) as HTMLButtonElement).disabled).toBe(true);    // no topic yet
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));                  // IV6-1 (#1384): pressable, says what's missing
+    expect(screen.getByText("Choose a topic.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
     await choose(screen.getByRole("combobox", { name: "Topic" }), "General");
     fireEvent.click(screen.getByRole("button", { name: "Post" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts",
       { body: { body: "Hello everyone", mediaIds: [], topicId: "t1" } }));
 
     fireEvent.click(screen.getByRole("button", { name: "General" }));
-    expect(await screen.findByText("No posts yet")).toBeTruthy();
+    expect(await screen.findByText("No posts yet.")).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "Topic" })).toBeNull();                              // the topic is the filter
     expect(screen.getByText("Talk about anything")).toBeTruthy();
+  });
+
+  it("shows my new post at once and keeps others' new posts behind \"N new posts\" (CH-1, #1505)", async () => {
+    const later = { ...post, id: "p9", body: "Anyone up for chess?", createdAt: "2026-12-02T12:00:00Z" };
+    let first = [post];
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/community/topics" ? topics
+      : { items: first, nextBefore: null } })) as never);
+    vi.mocked(api.POST).mockResolvedValue({ data: { ...post, id: "p2", body: "Hello everyone", topic: topics[0], mine: true,
+      createdAt: "2026-12-02T11:00:00Z" } } as never);
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}><TestRouter url="/feed"><CommunityTab /></TestRouter></QueryClientProvider>);
+    const list = await screen.findByRole("list", { name: "Community posts" });
+    expect(screen.getByText("You're all caught up.")).toBeTruthy();                   // CH-3: the last page is in
+    const lists = () => (vi.mocked(api.GET).mock.calls as unknown as [string][]).filter(([path]) => path === "/api/community/posts").length;
+    const asked = lists();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "Hello everyone" } });
+    await choose(screen.getByRole("combobox", { name: "Topic" }), "General");
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    expect(await within(list).findByText("Hello everyone")).toBeTruthy();             // mine: at once, on top
+    expect(lists()).toBe(asked);                                                      // without reading the list again
+
+    first = [later, post];                                                            // someone else posted meanwhile
+    await client.refetchQueries({ queryKey: ["community", "peek"] });
+    const shownNew = await screen.findByRole("button", { name: "1 new post" });
+    expect(within(list).queryByText("Anyone up for chess?")).toBeNull();               // it waits
+    fireEvent.click(shownNew);
+    expect(await screen.findByText("Anyone up for chess?")).toBeTruthy();
   });
 
   it("gives a room on a phone one row: the topic opens a sheet of topics and People (E58-S05)", async () => {
@@ -89,7 +132,7 @@ describe("CommunityTab (E32-S01)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /change topic/ }));
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Topics" })).getByRole("button", { name: "Everything" }));
-    expect(await screen.findByText("No posts yet")).toBeTruthy();                                // every topic: the posts
+    expect(await screen.findByText("No posts yet.")).toBeTruthy();                                // every topic: the posts
   });
 
   it("counts down near 500 characters and refuses more", async () => {
@@ -100,7 +143,8 @@ describe("CommunityTab (E32-S01)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Help" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "x".repeat(501) } });
     expect(screen.getByText("-1")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Post" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    expect(screen.getByText("Use 500 characters or fewer.")).toBeTruthy();
   });
 });
 
@@ -125,6 +169,18 @@ describe("CommunityThreadPage (E32-S01)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Write a reply" }), { target: { value: "Thanks!" } });
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts", { body: { body: "Thanks!", mediaIds: [], replyTo: "p1" } }));
+  });
+
+  it("collapses a reply from someone I blocked to a line with Show (CP-3, #1096)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/blocks"
+      ? [{ person: { id: "u9", login: "pest", displayName: "Pest" } }]
+      : { post, replies: [{ id: "r1", rootId: "p1", author: { id: "u9", login: "pest", displayName: "Pest" }, body: "Rude reply", media: [], mine: false, deleted: false }] } })) as never);
+    renderAt("/community/posts/p1", <CommunityThreadPage />, "/community/posts/:postId");
+    const replies = await screen.findByRole("list", { name: "Replies" });
+    expect(await within(replies).findByText("A reply from someone you blocked.")).toBeTruthy();
+    expect(within(replies).queryByText("Rude reply")).toBeNull();
+    fireEvent.click(within(replies).getByRole("button", { name: "Show" }));
+    expect(within(replies).getByText("Rude reply")).toBeTruthy();
   });
 
   it("says so when the post is gone", async () => {

@@ -189,6 +189,35 @@ async fn a_notification_queues_a_push_per_device_once() {
     assert_eq!((quiet.inserted, quiet.device_pushes), (1, 0));
 }
 
+/// #1482 (the code review): a post renamed while a comment's push still waits: the push, whose title quotes the old
+/// post title, never goes; the bell keeps the notice, retitled.
+#[tokio::test]
+async fn a_retitled_notice_s_waiting_push_never_goes_with_the_old_title() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-retitle-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let key = format!("push-retitle-{}", Uuid::now_v7());
+    let mut request = tell(Type::NewComment, &key, &[ana]);
+    request.draft.title = "Carol commented on \u{201c}Old secret plan\u{201d} in Chess Club".into();
+    assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().device_pushes, 1);
+    assert_eq!(queued(&pool, phone).await.len(), 1, "waiting, with the old title");
+
+    let mut c = pool.acquire().await.unwrap();
+    let renamed = "Carol commented on \u{201c}Renamed\u{201d} in Chess Club";
+    assert_eq!(notify::inbox::retitle(&mut c, &key, renamed).await.unwrap(), 1);
+    assert!(queued(&pool, phone).await.is_empty(), "the waiting push is dropped");
+    let (sender, memory) = Sender::memory();
+    let outcomes = send_for(&pool, &sender, &[phone], NOW).await;
+    assert!(outcomes.is_empty(), "{outcomes:?}");
+    assert!(memory.lock().unwrap().sent.is_empty(), "nothing reached a lock screen");
+    let title: String = sqlx::query_scalar("SELECT title FROM notification.notifications WHERE dedup_key = $1")
+        .bind(&key)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(title, renamed, "the bell keeps the notice, retitled");
+}
+
 /// #541: a browser moving to another account leaves the last one's waiting pushes behind, and a subscription its
 /// browser stopped re-sending goes after 14 days.
 #[tokio::test]
@@ -244,6 +273,65 @@ async fn busy_holds_pushes_back_unless_they_must_get_through() {
     assert_eq!(queued(&pool, phone).await.len(), 1);
 }
 
+/// HR-8 (#1422): support notices push Clubroom's own words with the ticket's number, whatever the switch says; the
+/// request's own title never reaches a lock screen.
+#[tokio::test]
+async fn support_pushes_say_their_own_words_whatever_the_switch() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-hr8-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let mut c = pool.acquire().await.unwrap();
+    assert!(push::settings(&mut c, ana).await.unwrap().show_message_text, "on: the switch would let any title through");
+    let on = |kind| Choice { kind, in_app: true, email: false, push: Some(true) };
+    preferences::save(&mut c, ana, &[on(Type::SupportTicketReceived), on(Type::SupportTicketReplied)]).await.unwrap();
+    let key = format!("push-hr8-{}", Uuid::now_v7());
+    for (i, (kind, title)) in [
+        (Type::SupportTicketReceived, "T-7 received: My private trouble"),
+        (Type::SupportTicketReplied, "Re: My private trouble"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut request = tell(kind, &format!("{key}-{i}"), &[ana]);
+        request.draft.title = title.to_owned();
+        request.draft.data = json!({"ticket": "T-7"});
+        dispatch::handle(&pool, &request, NOW).await.unwrap();
+    }
+    // SUPPORT_TICKET_RECEIVED is never pushed (Type::pushable: the bell and email only); the reply is, in our words
+    let titles: Vec<Value> = queued(&pool, phone).await.iter().map(|p| p["title"].clone()).collect();
+    assert_eq!(titles, [json!("The Clubroom team answered your request T-7")]);
+}
+
+/// HR-8 (#598 F2): an answer's and a question's push body is the request's title, never their words (#1148), and
+/// nothing with "Show message text in push" off.
+#[tokio::test]
+async fn support_push_bodies_are_the_request_title() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-f2-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let mut c = pool.acquire().await.unwrap();
+    let on = |kind| Choice { kind, in_app: true, email: false, push: Some(true) };
+    preferences::save(&mut c, ana, &[on(Type::SupportTicketReplied), on(Type::SupportTicketUpdated)]).await.unwrap();
+    let key = format!("push-f2-{}", Uuid::now_v7());
+    let send = |kind, n: usize| {
+        let mut request = tell(kind, &format!("{key}-{n}"), &[ana]);
+        request.draft.body = Some("The team's own words".to_owned());
+        request.draft.data = json!({"ticket": "T-8", "requestTitle": "The map is blank"});
+        request
+    };
+    for (n, kind) in [Type::SupportTicketReplied, Type::SupportTicketUpdated].into_iter().enumerate() {
+        dispatch::handle(&pool, &send(kind, n), NOW).await.unwrap();
+    }
+    let bodies: Vec<Value> = queued(&pool, phone).await.iter().map(|p| p["body"].clone()).collect();
+    assert_eq!(bodies, [json!("The map is blank"), json!("The map is blank")]);
+    push::save_settings(&mut c, ana, push::Settings { show_message_text: false }).await.unwrap();
+    for (n, kind) in [Type::SupportTicketReplied, Type::SupportTicketUpdated].into_iter().enumerate() {
+        dispatch::handle(&pool, &send(kind, n + 2), NOW).await.unwrap();
+    }
+    let bodies: Vec<Value> = queued(&pool, phone).await.iter().skip(2).map(|p| p["body"].clone()).collect();
+    assert_eq!(bodies, [Value::Null, Value::Null]);
+}
+
 #[tokio::test]
 async fn message_text_can_stay_off_the_lock_screen() {
     let Some(pool) = db().await else { return };
@@ -278,7 +366,7 @@ async fn message_text_can_stay_off_the_lock_screen() {
         [
             (json!("Someone posted"), hidden.clone()),
             (json!("The Clubroom team answered your request T-12"), Value::Null),
-            (json!("Something is due tomorrow"), hidden),
+            (json!("A goal item is due today"), hidden), // NT-T6, sent on the day
             (json!("An event starts soon"), Value::Null),
             (json!("Carol commented on your post"), json!("Nice photo!")),
         ]
@@ -367,6 +455,14 @@ async fn deleted_posts_and_comments_and_cancelled_events_push_nothing() {
     .execute(&pool)
     .await
     .unwrap();
+    // Ana is a member, so the space is hers to read (the send-time check drops pushes about what she can't read)
+    sqlx::query("INSERT INTO membership.memberships (id, club_id, user_id, status, joined_at) VALUES ($1, $2, $3, 'ACTIVE', now())")
+        .bind(Uuid::now_v7())
+        .bind(club)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, body, status, created_at, last_activity_at)
          VALUES ($1, $2, $3, $4, $5, 1, 'Hello', 'PUBLISHED', $6, $6)",
@@ -575,6 +671,27 @@ async fn signing_out_stops_that_browser_s_pushes() {
     assert_eq!(push::signed_out(&pool, &all).await.unwrap(), 1);
 }
 
+/// #597 C1: a login Rust turned over takes its push devices with it, so the Rust session's logout stops them; a
+/// Rust session's id (`rs:<hash>`) is named by that hash.
+#[tokio::test]
+async fn a_turned_over_login_keeps_its_pushes_under_the_rust_session() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-moved-ana").await;
+    let (phone, _) = device(&pool, ana, Some("java-id")).await;
+    let (other, _) = device(&pool, ana, Some("other-java-id")).await;
+    let rust_hash = "a".repeat(64);
+    let moved = push::SessionConverted { user_id: ana, from: push::session_hash("java-id"), to: rust_hash.clone() };
+    assert_eq!(push::session_converted(&pool, &moved).await.unwrap(), 1);
+    assert_eq!(push::session_hash(&format!("rs:{rust_hash}")), rust_hash, "a Rust session is named by its hash");
+    let mut c = pool.acquire().await.unwrap();
+    let mine = push::list(&mut c, ana, Some(&format!("rs:{rust_hash}"))).await.unwrap();
+    assert!(mine.iter().any(|d| d.id == phone && d.this_device), "{mine:?}");
+    let out = SignedOut { user_id: ana, session_hash: Some(rust_hash), kept_session_hash: None };
+    assert_eq!(push::signed_out(&pool, &out).await.unwrap(), 1);
+    let left: Vec<Uuid> = push::list(&mut c, ana, None).await.unwrap().into_iter().map(|d| d.id).collect();
+    assert_eq!(left, vec![other]);
+}
+
 /// #1423: a browser not seen for a session's length (its session ended) gets no pushes, and the sender drops it; seen
 /// again (the page re-sends its subscription after signing in), it follows the new session.
 #[tokio::test]
@@ -688,4 +805,143 @@ async fn push_choices_store_only_what_differs() {
     // A group's push.
     let views = preferences::save_group(&mut c, ana, Group::Events, None, None, Some(false)).await.unwrap();
     assert!(views.iter().filter(|v| v.group == Group::Events).all(|v| !v.push));
+}
+
+/// #1482 (the design lead): a reminder waiting to go for an event its person can no longer see is never sent.
+#[tokio::test]
+async fn a_reminder_for_an_event_no_longer_mine_is_dropped_at_send_time() {
+    let Some(pool) = db().await else { return };
+    let (owner, ana) = (someone(&pool, "rem-owner").await, someone(&pool, "rem-ana").await);
+    let club = clubs::testing::club(&pool, owner, &[ana]).await;
+    let space = clubs::testing::space(&pool, club, "CLUB_MEMBERS", &[]).await;
+    let event = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO calendar.events (id, club_id, space_id, era, created_by, title, starts_at, ends_at, status, created_at,
+                                      updated_at)
+         VALUES ($1, $2, $3, 1, $4, 'Party', now() + interval '1 day', now() + interval '2 days', 'SCHEDULED', now(), now())",
+    )
+    .bind(event)
+    .bind(club)
+    .bind(space)
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (phone, _) = device(&pool, ana, None).await;
+    let mut request = tell(Type::EventReminder, &format!("EVENT_REMINDER:{event}:test"), &[ana]);
+    request.draft.data = json!({ "eventId": event });
+    request.through_busy = true;
+    assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().device_pushes, 1);
+    sqlx::query("UPDATE membership.memberships SET status = 'LEFT' WHERE club_id = $1 AND user_id = $2")
+        .bind(club)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (sender, _) = Sender::memory();
+    let outcomes = send_for(&pool, &sender, &[phone], NOW).await;
+    assert_eq!(outcomes, [Outcome::Dropped], "she left: the event isn't hers to see any more");
+}
+
+/// NT-7 (#1125): a grouped report notice pushes when it's new; said again in place it sounds at most once per
+/// 10 minutes, with the newest words; a new round (a new key) pushes at once. Report pushes are on by default.
+#[tokio::test]
+async fn a_grouped_notice_said_again_sounds_at_most_once_per_10_minutes() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-group-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let key = format!("REPORT_RECEIVED:POST:{}:{}", Uuid::now_v7(), Uuid::now_v7());
+    let said = |title: &str, key: &str| {
+        let mut r = tell(Type::ReportReceived, key, &[ana]);
+        r.draft.title = title.into();
+        r.draft.data = json!({});
+        r
+    };
+    let first = dispatch::handle(&pool, &said("New report in Chess Club", &key), NOW).await.unwrap();
+    assert_eq!(first.device_pushes, 1, "on by default, and new");
+    let soon = NOW + time::Duration::minutes(5);
+    let quiet = dispatch::handle_rewrite(&pool, &said("2 new reports in Chess Club", &key), soon).await.unwrap();
+    assert_eq!((quiet.rewritten, quiet.device_pushes), (1, 0), "within 10 minutes: the bell only");
+    let later = NOW + time::Duration::minutes(11);
+    let rings = dispatch::handle_rewrite(&pool, &said("3 new reports in Chess Club", &key), later).await.unwrap();
+    assert_eq!((rings.rewritten, rings.device_pushes), (1, 1), "past 10 minutes: one sound");
+    let payloads = queued(&pool, phone).await;
+    assert_eq!(payloads.len(), 2);
+    assert_eq!(payloads[1]["title"], "3 new reports in Chess Club", "the newest words");
+    let again = dispatch::handle_rewrite(&pool, &said("4 new reports in Chess Club", &key), later).await.unwrap();
+    assert_eq!(again.device_pushes, 0, "and quiet again");
+
+    let next = format!("{key}-next-round");
+    let round = dispatch::handle(&pool, &said("New report in Chess Club", &next), later).await.unwrap();
+    assert_eq!(round.device_pushes, 1, "a new round pushes at once");
+}
+
+/// #1743: a report nobody acted on for 2 hours pushes to the admins by default; Busy (quiet hours) still holds it back,
+/// keeping it in the bell.
+#[tokio::test]
+async fn a_waiting_report_pushes_to_admins_unless_they_are_busy() {
+    let Some(pool) = db().await else { return };
+    let (ana, rui) = (someone(&pool, "push-wait-ana").await, someone(&pool, "push-wait-rui").await);
+    let (phone, _) = device(&pool, ana, None).await;
+    let (laptop, _) = device(&pool, rui, None).await;
+    sqlx::query("INSERT INTO social.statuses (user_id, mode) VALUES ($1, 'BUSY')")
+        .bind(rui)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let key = format!("REPORT_WAITING:POST:{}:{}", Uuid::now_v7(), Uuid::now_v7());
+    let mut waiting = tell(Type::ReportWaiting, &key, &[ana, rui]);
+    waiting.draft.title = "A report in Chess Club is waiting".into();
+    waiting.draft.data = json!({});
+    let told = dispatch::handle(&pool, &waiting, NOW).await.unwrap();
+    assert_eq!((told.inserted, told.device_pushes), (2, 1), "both in the bell; only Ana's phone");
+    assert_eq!(queued(&pool, phone).await[0]["title"], "A report in Chess Club is waiting");
+    assert!(queued(&pool, laptop).await.is_empty(), "Busy holds it back");
+}
+
+/// #1730: a notice said again quietly never sounds, however long since the last push; and a push still waiting when
+/// a notice is said again goes with the newest words (retitled, not dropped: it's the one alert).
+#[tokio::test]
+async fn a_quiet_rewrite_never_sounds_and_a_waiting_push_takes_the_newest_words() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-quiet-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let said = |title: &str, key: &str| {
+        let mut r = tell(Type::ReportReceived, key, &[ana]);
+        r.draft.title = title.into();
+        r.draft.body = Some(format!("{title} body"));
+        r.draft.data = json!({});
+        r
+    };
+    let key = format!("REPORT_SENT_TO_ADMINS:POST:{}:{}", Uuid::now_v7(), Uuid::now_v7());
+    assert_eq!(
+        dispatch::handle(&pool, &said("Report from Chess Club needs an admin", &key), NOW).await.unwrap().device_pushes,
+        1
+    );
+    // still waiting (not sent): said again within the window, the waiting push takes the new words
+    let soon = NOW + time::Duration::minutes(5);
+    let again = dispatch::handle_rewrite(&pool, &said("2 reports in Chess Club", &key), soon).await.unwrap();
+    assert_eq!(again.device_pushes, 0);
+    let waiting = queued(&pool, phone).await;
+    assert_eq!(waiting.len(), 1, "one alert, not two");
+    assert_eq!(
+        (waiting[0]["title"].as_str(), waiting[0]["body"].as_str()),
+        (Some("2 reports in Chess Club"), Some("2 reports in Chess Club body"))
+    );
+    // past the window, quietly: no new push; the waiting one has the newest words
+    let later = NOW + time::Duration::minutes(30);
+    let quiet = dispatch::handle_rewrite_quietly(&pool, &said("3 reports in Chess Club", &key), later).await.unwrap();
+    assert_eq!((quiet.rewritten, quiet.device_pushes), (1, 0), "said again, no sound");
+    let waiting = queued(&pool, phone).await;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0]["title"], "3 reports in Chess Club");
+    // sent pushes keep what they said
+    sqlx::query("UPDATE notification.push_deliveries SET sent_at = $2 WHERE subscription_id = $1")
+        .bind(phone)
+        .bind(later)
+        .execute(&pool)
+        .await
+        .unwrap();
+    dispatch::handle_rewrite_quietly(&pool, &said("4 reports in Chess Club", &key), later).await.unwrap();
+    assert_eq!(queued(&pool, phone).await[0]["title"], "3 reports in Chess Club", "what went, went");
 }

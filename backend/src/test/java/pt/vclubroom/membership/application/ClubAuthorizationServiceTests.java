@@ -67,7 +67,11 @@ class ClubAuthorizationServiceTests {
     void requireRefusesWithoutThePermission() {
         authorization.require(club, organiser, ClubPermission.EVENT_MANAGE);         // passes
         assertThatThrownBy(() -> authorization.require(club, organiser, ClubPermission.MEMBER_REMOVE))
-            .isInstanceOfSatisfying(ForbiddenException.class, e -> assertThat(e.code()).isEqualTo("PERMISSION_DENIED"));
+            .isInstanceOfSatisfying(ForbiddenException.class, e -> {
+                assertThat(e.code()).isEqualTo("PERMISSION_DENIED");
+                assertThat(e.getMessage()).isEqualTo("You need the “Remove members” permission in Chess Club for this.");  // #1768
+                assertThat(e.details()).containsEntry("permission", "MEMBER_REMOVE");
+            });
     }
 
     @Test
@@ -80,7 +84,10 @@ class ClubAuthorizationServiceTests {
     void clubsThatAreNotActiveAreReadOnlyForEveryone() {
         given(clubs.require(club)).willReturn(snapshot(ClubStatus.ARCHIVED));
         assertThatThrownBy(() -> authorization.require(club, admin, ClubPermission.EVENT_MANAGE))
-            .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.code()).isEqualTo("CLUB_NOT_ACTIVE"));
+            .isInstanceOfSatisfying(BusinessRuleException.class, e -> {
+                assertThat(e.code()).isEqualTo("CLUB_NOT_ACTIVE");
+                assertThat(e.getMessage()).isEqualTo("This club is archived.");            // #1768: never the raw status
+            });
     }
 
     @Test

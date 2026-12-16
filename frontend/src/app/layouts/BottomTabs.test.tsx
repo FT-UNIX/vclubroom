@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { Link } from "@/shared/navigation";
 import { TestRouter } from "@/shared/navigation/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { BottomTabs } from "./BottomTabs";
 
@@ -31,6 +31,12 @@ describe("the phone's bottom tabs (E59-S03)", () => {
     renderAt("/people/requests");
     expect(community().getAttribute("aria-current")).toBeNull();
     expect(community().getAttribute("href")).toBe("/community");
+  });
+
+  it("keep Clubs current on a club's pages, one tab current at a time (CB-3)", () => {
+    renderAt("/c/robot-lab/events");
+    const current = screen.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.getAttribute("href"))).toEqual(["/clubs"]);
   });
 
   it("mark Messages current on People, which opens from Messages on a phone (PM-5)", () => {
@@ -72,5 +78,40 @@ describe("the phone's bottom tabs (E59-S03)", () => {
     unread = 1;
     renderAt("/", Array.from({ length: 12 }, (_, i) => ({ id: `r${i}` })));
     expect((await screen.findByRole("link", { name: "Messages, 1 unread conversation, 12 friend requests" })).textContent).toBe("Messages9+");
+  });
+
+  describe("labels that don't fit (UXM-177: aA zoom and browser zoom keep a 16 px root)", () => {
+    const observers: (() => void)[] = [];
+    const resize = () => observers.forEach((run) => run());
+    let rowWidth = 360;
+    let labelWidth = 60;
+    beforeEach(() => {
+      observers.length = 0;
+      vi.stubGlobal("ResizeObserver", class { constructor(run: () => void) { observers.push(run); } observe() {} disconnect() {} });
+      Object.defineProperty(HTMLUListElement.prototype, "clientWidth", { configurable: true, get: () => rowWidth });
+      Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true,
+        get(this: HTMLElement) { return this.parentElement?.hasAttribute("data-tab-ruler") ? labelWidth : 0; } });
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(HTMLUListElement.prototype, "clientWidth");
+      Reflect.deleteProperty(HTMLElement.prototype, "offsetWidth");
+      rowWidth = 360; labelWidth = 60;
+    });
+    const label = () => within(screen.getByRole("navigation", { name: "Main" })).getByText("Messages", { selector: "a span" });
+
+    it("hides the labels on screen when one is wider than its tab, keeping the names, and shows them again when there's room", () => {
+      renderAt("/");
+      expect(label().classList.contains("sr-only")).toBe(false);                         // 72 px needed, 72 px each: fits
+      labelWidth = 90;                                                              // zoomed: wider than a fifth
+      act(() => resize());
+      expect(label().classList.contains("sr-only")).toBe(true);
+      expect(screen.getByRole("link", { name: "Messages" })).toBeTruthy();         // still the link's name
+      act(() => resize());                                                         // hidden, measured again: no flapping
+      expect(label().classList.contains("sr-only")).toBe(true);
+      rowWidth = 600;                                                               // rotated to landscape: room again
+      act(() => resize());
+      expect(label().classList.contains("sr-only")).toBe(false);
+    });
   });
 });

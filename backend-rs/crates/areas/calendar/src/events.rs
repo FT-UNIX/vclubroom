@@ -96,12 +96,40 @@ async fn require_manage(conn: &mut PgConnection, club: Uuid, actor: Actor) -> Re
         return Err(Error::ClubNotActive(club.status));
     }
     if !clubs::has_permission(&mut *conn, club.id, actor, Permission::EventManage).await? {
-        return Err(Refusal::PermissionDenied.into());
+        return Err(Error::PermissionDenied(club.name));
     }
     Ok(())
 }
 
 /// The space's access, refusing as Java does: `SPACE_NOT_FOUND`, then `SPACE_READ_DENIED`.
+/// #1119 (CE-2, HC-5): whether this person may know the club's events exist. A public club's (active or archived) are
+/// for whoever can read their space; any other club's (waiting, rejected, and E55's hidden ones once they exist) are
+/// for its members and administrators only, and read to everyone else exactly as if there were no such event.
+///
+/// # Errors
+/// The database's.
+pub(crate) async fn club_shown(conn: &mut PgConnection, club: Uuid, actor: Actor) -> Result<bool, sqlx::Error> {
+    if actor.admin {
+        return Ok(true);
+    }
+    let public = sqlx::query_scalar!(
+        r#"SELECT status IN ('ACTIVE', 'ARCHIVED') AS "public!" FROM club.clubs WHERE id = $1"#,
+        club
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    match public {
+        Some(true) => Ok(true),
+        Some(false) => clubs::is_active_member(&mut *conn, club, actor.user).await,
+        None => Ok(false),
+    }
+}
+
+/// [`club_shown`] for one event: `EVENT_NOT_FOUND` when its club isn't to be known (HC-5: same status, same body).
+pub(crate) async fn require_shown(conn: &mut PgConnection, event: &Event, actor: Actor) -> Result<(), Error> {
+    if club_shown(conn, event.club_id, actor).await? { Ok(()) } else { Err(Refusal::EventNotFound.into()) }
+}
+
 pub(crate) async fn require_read(
     conn: &mut PgConnection,
     space: Uuid,
@@ -194,6 +222,23 @@ pub async fn schedule(
         occurred_at: now,
     };
     bridge::raise(tx, bridge::SCHEDULED, &scheduled).await?;
+    // #1634: the feed's SCHEDULED_EVENT row (Java's ActivityRecorder took it from EventScheduled)
+    platform::activity::queue(
+        tx,
+        &platform::activity::Activity {
+            kind: "SCHEDULED_EVENT".into(),
+            actor_id: actor.user,
+            club_id: event.club_id,
+            space_id: Some(event.space_id),
+            target_id: event.id,
+            title: Some(event.title.clone()),
+            excerpt: None,
+            at: now,
+            private_join: false,
+            closed_join: false,
+        },
+    )
+    .await?;
     view(tx, files, &event, actor, now).await
 }
 
@@ -299,6 +344,7 @@ pub async fn get(
     now: OffsetDateTime,
 ) -> Result<EventView, Error> {
     let event = load(conn, id, false).await?;
+    require_shown(conn, &event, actor).await?;
     require_read(conn, event.space_id, actor).await?;
     view(conn, files, &event, actor, now).await
 }

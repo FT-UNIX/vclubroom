@@ -28,14 +28,22 @@ public class SessionRevocationService {
     public static final String SIGNED_OUT = "identity.signed_out";
     /** #1188: the session attributes the session clock keeps (identity's SessionClockFilter). */
     public static final String LAST_ACTIVE = "vclubroom.lastActive";
+    /** When the session's sign-in completed (SecondFactorSessions.AUTH_TIME's key): an id rotation keeps creation time. */
+    public static final String AUTH_TIME = "vclubroom.authTime";
     public static final String USER_AGENT = "vclubroom.userAgent";
+
+    /** #1610 B: a kept session that's a Rust one names its record's hash after this. */
+    public static final String RUST = "rs:";
 
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
     private final OutboxWriter outbox;
+    private final RustSessions rust;
 
-    public SessionRevocationService(FindByIndexNameSessionRepository<? extends Session> sessions, OutboxWriter outbox) {
+    public SessionRevocationService(FindByIndexNameSessionRepository<? extends Session> sessions, OutboxWriter outbox,
+                                    RustSessions rust) {
         this.sessions = sessions;
         this.outbox = outbox;
+        this.rust = rust;
     }
 
     /** On disable, role change or a password reset by an admin. */
@@ -44,17 +52,41 @@ public class SessionRevocationService {
         revokeAllExcept(userId, null);
     }
 
+    /**
+     * #1338: the server's break-glass reset ends the sessions signed in before it, never one signed in after (a late
+     * delivery mustn't sign out the fresh sign-in). It goes by the sign-in's own moment, AUTH_TIME, not the session's
+     * creation: signing in rotates the id but keeps the creation time, so a tab that was stuck on the code step and
+     * signs in again after the reset is the same session. No AUTH_TIME: a sign-in still in progress from before, which
+     * ends. Rust is told per browser, so the new browser's pushes stay. How many went.
+     */
+    @Transactional
+    public int revokeSignedInBefore(UUID userId, Instant before) {
+        List<String> ended = sessions.findByPrincipalName(userId.toString()).entrySet().stream()
+            .filter(e -> !(e.getValue().getAttribute(AUTH_TIME) instanceof Instant at) || at.isBefore(before))
+            .map(Map.Entry::getKey).toList();
+        for (String id : ended) {
+            sessions.deleteById(id);
+            outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, Map.of("userId", userId, "sessionHash", hash(id)));
+        }
+        return ended.size();
+    }
+
     /** After changing your own password: every other browser is logged out, this one stays. How many went. */
     @Transactional
     public int revokeAllExcept(UUID userId, String keptSessionId) {
+        String keptRust = keptSessionId != null && keptSessionId.startsWith(RUST) ? keptSessionId.substring(RUST.length()) : null;
         List<String> others = sessions.findByPrincipalName(userId.toString()).keySet().stream()
             .filter(id -> !id.equals(keptSessionId)).toList();
         others.forEach(sessions::deleteById);
+        // #1610 B (FP-2): the person's Rust sessions go too, through their index (Rust's revocations reach Java's
+        // sessions with the port)
+        int rustGone = rust.revokeAll(userId, keptRust);
         Map<String, Object> payload = new HashMap<>();
         payload.put("userId", userId);
-        payload.put("keptSessionHash", keptSessionId == null ? null : hash(keptSessionId));
+        // a kept Rust session is named by its record's hash, as its push devices are (#597 C1), never hashed again
+        payload.put("keptSessionHash", keptSessionId == null ? null : keptRust != null ? keptRust : hash(keptSessionId));
         outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, payload);
-        return others.size();
+        return others.size() + rustGone;
     }
 
     /** #1188 (SD-1): one of my signed-in browsers, as Settings › Security lists it. */
@@ -89,6 +121,12 @@ public class SessionRevocationService {
     @Transactional
     public void signedOut(UUID userId, String sessionId) {
         outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, Map.of("userId", userId, "sessionHash", hash(sessionId)));
+    }
+
+    /** A Rust session signed out (logout): its push devices are named by the record's hash itself. */
+    @Transactional
+    public void signedOutRust(UUID userId, String recordHash) {
+        outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, Map.of("userId", userId, "sessionHash", recordHash));
     }
 
     /** What a push subscription keeps of its session: SHA-256 of the session id, hex (the Rust side's {@code session_hash}). */

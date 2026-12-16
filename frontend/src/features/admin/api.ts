@@ -10,6 +10,27 @@ export type AdminUser = components["schemas"]["AdminUserView"];
 export type NewLocalAccount = components["schemas"]["CreateLocalAccountRequest"];
 export type ClubStatusFilter = "PENDING_APPROVAL" | "ACTIVE" | "REJECTED" | "ARCHIVED";
 
+/**
+ * AF-1 (#1736, WA-5): another admin decided first: the error says so, and the queue refreshes so the card goes.
+ */
+const DECIDED_ELSEWHERE = new Set(["CLUB_NOT_PENDING", "REVIVAL_NOT_PENDING"]);
+export const decidedElsewhere = (error: unknown) => error instanceof ApiError && DECIDED_ELSEWHERE.has(error.code ?? "");
+function refreshIfDecided(queryClient: ReturnType<typeof useQueryClient>) {
+  return (error: unknown) => {
+    if (decidedElsewhere(error)) void queryClient.invalidateQueries({ queryKey: adminKeys.all() });
+  };
+}
+
+/**
+ * P1736-1: where focus goes once a card another admin decided leaves: the next card's first action, or the queue's
+ * heading when it was the last.
+ */
+export function nextInQueue(cardId: string, headingId: string): HTMLElement | null {
+  let next = document.getElementById(cardId)?.nextElementSibling;
+  while (next && !next.querySelector("button")) next = next.nextElementSibling;
+  return next?.querySelector<HTMLElement>("button") ?? document.getElementById(headingId);
+}
+
 /** Query keys of the admin console (everything under ["admin"] is refreshed after an admin action). */
 export const adminKeys = {
   all: () => ["admin"] as const,
@@ -60,6 +81,7 @@ export function useApproveClub() {
       refreshPublicPages();             // the Next.js app's cached public pages too (E43-S04)
       return queryClient.invalidateQueries({ queryKey: adminKeys.all() });
     },
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -169,6 +191,7 @@ export function useApproveRevival() {
         queryClient.invalidateQueries({ queryKey: ["public"] }),
       ]);
     },
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -178,6 +201,7 @@ export function useRejectRevival() {
     mutationFn: async ({ requestId, reason }: { requestId: string; reason: string }) =>
       (await api.POST("/api/admin/revival-requests/{requestId}/reject", { params: { path: { requestId } }, body: { reason } })).data,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -187,6 +211,7 @@ export function useRejectClub() {
     mutationFn: async ({ clubId, reason }: { clubId: string; reason: string }) =>
       (await api.POST("/api/admin/clubs/{clubId}/reject", { params: { path: { clubId } }, body: { reason } })).data as AdminClub,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+    onError: refreshIfDecided(queryClient),
   });
 }
 
@@ -211,8 +236,9 @@ export type Restored = { method?: string; sentTo?: string; temporaryPassword?: s
 /** E37-S06: restore someone's access (never an admin's): a sign-in link by email, or a temporary password. */
 export function useRestoreAccess() {
   return useMutation({
-    mutationFn: async ({ userId, method, ticket }: { userId: string; method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD"; ticket?: string }) =>
-      (await api.POST("/api/admin/users/{userId}/restore-access", { params: { path: { userId } }, body: { method, ticket } })).data as Restored,
+    // #1525 (AF-10): the audit log's reason, required (hand-written in the body until the backend's snapshot)
+    mutationFn: async ({ userId, method, ticket, reason }: { userId: string; method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD"; ticket?: string; reason: string }) =>
+      (await api.POST("/api/admin/users/{userId}/restore-access", { params: { path: { userId } }, body: { method, ticket, reason } as never })).data as Restored,
   });
 }
 
@@ -404,8 +430,9 @@ export function usePeopleNames(ids: string[]) {
   return useQuery({
     queryKey: ["people-names", ...unique],
     queryFn: async () => {
+      // AL-2 (#1679): a person who's gone answers 404; the others still get their names ("Deleted account" for theirs)
       const people = await Promise.all(unique.map(async (id) =>
-        (await api.GET("/api/users/{userId}", { params: { path: { userId: id } } })).data));
+        (await api.GET("/api/users/{userId}", { params: { path: { userId: id } } }).catch(() => ({ data: undefined }))).data));
       return new Map(people.filter(Boolean).map((p) => [p!.id ?? "", p!.displayName ?? p!.login ?? ""]));
     },
     enabled: unique.length > 0,
@@ -437,6 +464,22 @@ export function useFortyTwoLoginsSetting() {
   return useQuery({
     queryKey: [...adminKeys.all(), "forty-two-logins"],
     queryFn: async () => (await api.GET("/api/admin/settings/forty-two-logins")).data as { mode: "SHOWN" | "HIDDEN"; toRename: number },
+  });
+}
+
+/**
+ * How many people a switch would email (NT-7, #1178): admins see the reach before Save. Null while it loads or when the
+ * server can't tell; the dialog then just leaves the line out.
+ */
+export function useFortyTwoLoginsReach(mode: "SHOWN" | "HIDDEN") {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "forty-two-logins", "reach", mode],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/admin/settings/forty-two-logins/reach", { params: { query: { mode } } });
+      if (error) throw new Error("Couldn't count who gets an email.");
+      return data.emails;
+    },
+    retry: false,
   });
 }
 
@@ -509,12 +552,12 @@ export type HealthService = {
 export type PlatformHealth = { checkedAt: string; deploy: { since: string; version: string | null } | null; services: HealthService[] };
 
 /** Asked every 15 s unless paused (SP-3). */
-/** HE-3 (#1064): the rail's and Overview's own look at the services, every 30 s, apart from the Health page's (which pauses). */
+/** HE-3 (#1064): the rail's and Overview's own look at the services, every 15 s (UXW-62), apart from the Health page's (which pauses). */
 export function useServicesDown() {
   const { data } = useQuery({
     queryKey: ["admin", "platform-health", "frame"],
     queryFn: async () => (await api.GET("/api/admin/platform/health" as never)).data as unknown as PlatformHealth,
-    refetchInterval: 30_000,
+    refetchInterval: 15_000,
     select: (health) => (health?.services ?? []).some((service) => service.status === "DOWN"),
   });
   return data === true;

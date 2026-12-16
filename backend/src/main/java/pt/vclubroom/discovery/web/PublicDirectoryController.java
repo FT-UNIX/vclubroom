@@ -54,6 +54,6 @@ class PublicDirectoryController {
     @GetMapping("/clubs/{slug}")
     ClubProfileResponse club(@PathVariable("slug") String slug) {
         return directory.profile(slug).map(ClubProfileResponse::from)
-            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
     }
 }

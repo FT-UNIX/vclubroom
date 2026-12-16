@@ -146,7 +146,7 @@ public class OAuthAppService {
             Boolean.class, appId, ownerId);
         RegisteredClient client = Boolean.TRUE.equals(mine) ? clients.findById(appId) : null;
         if (client == null) {
-            throw new NotFoundException("APP_NOT_FOUND", "No such app.");
+            throw new NotFoundException("APP_NOT_FOUND", "This app isn't available.");
         }
         return client;
     }
@@ -181,7 +181,7 @@ public class OAuthAppService {
     @Transactional
     public AppView setTrusted(String appId, boolean trusted) {
         if (jdbc.update("update identity.oauth_apps set trusted = ? where id = ?", trusted, appId) == 0) {
-            throw new pt.vclubroom.shared.error.NotFoundException("APP_NOT_FOUND", "App not found");
+            throw new pt.vclubroom.shared.error.NotFoundException("APP_NOT_FOUND", "This app isn't available.");
         }
         return view(appId).orElseThrow();
     }
