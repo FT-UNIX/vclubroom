@@ -34,7 +34,9 @@ export function CommunityThreadPage() {
       ) : (
         <>
           <ul aria-label="Post" className="rounded-xl border"><CommunityPostCard post={data.post} linkToThread={false} /></ul>
-          <CommunityComposer replyTo={data.post.id} placeholder="Write a reply…" />
+          {/* PT-20 (#1096): a deleted or removed first post keeps its thread and replies, but takes no new ones (the server
+              refuses them, S09C-1) */}
+          {!data.post.deleted && !data.post.hidden && <CommunityComposer replyTo={data.post.id} placeholder="Write a reply…" />}
           {!!data.replies?.length && (
             <ul aria-label="Replies" className="divide-y rounded-xl border">
               {/* CP-3 (#1096): a blocked person's reply is a line with Show, so the count matches what's there */}
