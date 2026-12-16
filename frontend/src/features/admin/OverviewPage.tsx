@@ -66,7 +66,7 @@ export function OverviewPage() {
           <ul className="space-y-2">
             {health.problems.map((p) => (
               <li key={p.key}>
-                <Link to={p.to} data-health-line={p.key} onClick={() => rememberLine(p.key)} className={cn("flex items-center justify-between gap-3 rounded-xl border p-4 font-semibold",
+                <Link to={p.to} data-health-line={p.key} onClick={() => rememberLine(p.key)} className={cn("flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 font-semibold",   // AD-1 (#1803): wraps at 200%
                   p.tone === "destructive" ? "border-destructive/40 bg-destructive/5 text-destructive-ink" : "border-warning/40 bg-warning/5 text-warning-ink")}>
                   {p.line} <span className="shrink-0 text-sm underline">Open Health</span>
                 </Link>
