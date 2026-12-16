@@ -50,8 +50,6 @@ fn retry(e: sqlx::Error) -> Failure {
 }
 
 impl Handlers {
-    /// #1215 (MO-4): a disabled account's forum posts and Community posts and room messages (when asked; #1773: their
-    /// reports decided with them), and hosted events; all idempotent.
     /// #1825: "finished Robot arm" in the club's chat, as Java's `GoalChatAnnouncements` said it; once per goal and
     /// person (its nonce), so a retry says nothing again.
     async fn goal_finished(&self, delivery: &Delivery) -> Result<(), Failure> {
@@ -73,6 +71,8 @@ impl Handlers {
         }
     }
 
+    /// #1215 (MO-4): a disabled account's forum posts and Community posts and room messages (when asked; #1773: their
+    /// reports decided with them), and hosted events; all idempotent.
     async fn account_disabled(&self, delivery: &Delivery) -> Result<(), Failure> {
         let disabled: posts::bridge::AccountDisabled = payload(delivery)?;
         moderation::removals::account_disabled(
