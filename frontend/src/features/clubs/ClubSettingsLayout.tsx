@@ -24,9 +24,9 @@ export function ClubSettingsLayout() {
   const failed = failedLoad(membershipQuery, "this club's settings");
   if (failed) return failed;
   if (!membership) return <FullPageSpinner />;
-  const tabs = visibleSettingsTabs(membership);
+  const tabs = visibleSettingsTabs(membership, club.status);
   // CM2-4 (#1079): a page opened by its address without the permission says so, with the way back
-  const denied = deniedSettingsTab(pathname, membership);
+  const denied = deniedSettingsTab(pathname, membership, club.status);
   if (denied) {
     return (
       <EmptyState icon={LockIcon} title={`You can't manage ${denied.what} in ${isolate(club.name ?? "this club")}.`}
@@ -62,6 +62,6 @@ export function ClubSettingsIndex() {
   const club = useCurrentClub();
   const { slug = "" } = useParams();
   const { data: membership } = useMyMembership(club.id ?? "");
-  const first = visibleSettingsTabs(membership)[0];
+  const first = visibleSettingsTabs(membership, club.status)[0];
   return first ? <Navigate to={`/c/${slug}/settings/${first.path}`} replace /> : null;
 }
