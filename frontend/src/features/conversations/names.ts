@@ -8,7 +8,8 @@ export function othersIn(conversation: Conversation | undefined, meId?: string):
   return (conversation?.people ?? []).filter((p) => !meId || p.id !== meId);
 }
 
-const nameOf = (p: Person) => plainPersonName(p);                   // CH-1 (PD-1): never the word Someone
+// CH-1 (PD-1): never the word Someone; DM-2 (#1455, DB-10): a deleted account, as its summary says
+const nameOf = (p: Person) => (p as { deleted?: boolean }).deleted ? "Deleted account" : plainPersonName(p);
 
 /**
  * A conversation's name: its title, or the other people (E27-S02, E58-S06): "Carol Silva" in a 1:1, "Carol and Dave",
