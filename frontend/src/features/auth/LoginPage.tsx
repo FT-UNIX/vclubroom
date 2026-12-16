@@ -113,7 +113,9 @@ export function LoginPage() {
           <p role="status" className={notice ? "rounded-lg bg-muted px-3 py-2 text-sm" : "sr-only"}>{notice}</p>
           {!piscine && params.get("error") === "link" && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              This login link has expired or was already used. Ask an admin for a new one.
+              {/* SD-9 (#1771): the dead link's words, as on its own page */}
+              This login link doesn't work any more. It was already used, or it's too old. Ask for a new one, and say an
+              admin sent you a link. <Link to="/cant-log-in?what=OTHER" className="font-semibold text-link underline underline-offset-4">Can't log in?</Link>
             </p>
           )}
           {piscine && (
@@ -159,8 +161,10 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
   // LG-2: after app_rejected the password is the way in
   useEffect(() => { if (focusPassword) form.setFocus("password"); }, [focusPassword, form]);
   const { errors, isSubmitting } = form.formState;
+  const [disabled, setDisabled] = useState(false);              // #1771: a disabled account, told how to ask
 
   const onSubmit = form.handleSubmit(async (credentials) => {
+    setDisabled(false);
     try {
       const { data } = await api.POST("/api/auth/login", { body: credentials });
       queryClient.setQueryData(["me"], data ?? null);   // LoginPage re-renders and redirects to returnTo
@@ -172,8 +176,12 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
       }
       // FC2 (#1222): past a wrong password, the shared words: too many tries (the proxy's LOGIN_RATE_LIMITED, DZ-6),
       // offline, or our side (a 5xx)
+      // #1771 (FD-1): a disabled account in its own words, never the club-owner line
+      if (error instanceof ApiError && error.code === "ACCOUNT_DISABLED") setDisabled(true);
       form.setError("root", {
-        message: error instanceof ApiError && error.status === 401
+        message: error instanceof ApiError && error.code === "ACCOUNT_DISABLED"
+          ? "This account is disabled. If you think that's a mistake, tell us."
+          : error instanceof ApiError && error.status === 401
           ? "That Clubroom name or password isn't right."
           : failureText(error, { action: "log in" }).text,
       });
@@ -208,6 +216,7 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
           <FieldError errors={[errors.password]} />
         </Field>
         <FieldError errors={[errors.root]} />
+        {disabled && <Link to="/cant-log-in?what=OTHER" className="text-sm font-semibold text-link underline underline-offset-4">Can't log in?</Link>}
         {/* FR-1 (#1702, PT-30): busy, not disabled, so focus stays on it; Enter while it works does nothing */}
         <Button type="submit" variant="outline" busy={isSubmitting}>
           {isSubmitting ? "Logging in…" : "Log in with password"}

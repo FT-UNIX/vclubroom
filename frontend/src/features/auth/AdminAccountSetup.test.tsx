@@ -49,7 +49,7 @@ describe("the first admin's account step (#1338, FR-E1)", () => {
     const client = renderSetup();
     fill();
     fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
-    expect(await screen.findByText("Use 60 characters or fewer.")).toBeTruthy();
+    expect(await screen.findByText("Use 100 characters or fewer.")).toBeTruthy();
 
     vi.mocked(api.PUT).mockRejectedValueOnce(new ApiError(400, { status: 400, errors: [{ field: "email", code: "EMAIL_TAKEN", message: "" }] }));
     fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
