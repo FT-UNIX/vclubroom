@@ -210,6 +210,15 @@ async function checkPage(page: Page, path: string, phone = false) {
   page.on("console", (message) => {
     if (message.type() === "error" && !allowedConsole.some((pattern) => pattern.test(message.text()))) errors.push(message.text());
   });
+  // #1848: a console "Failed to load resource" doesn't say which; the refused request's status and path do (no query:
+  // it can carry tokens)
+  page.on("response", (response) => {
+    // 401 is a signed-out session check (allowed as a console line above); everything else at 400 or more is said
+    if (response.status() >= 400 && response.status() !== 401) {
+      const url = new URL(response.url());
+      errors.push(`${response.status()} ${response.request().method()} ${url.pathname}`);
+    }
+  });
   const response = await page.goto(path, { waitUntil: "networkidle" });
   expect.soft(response?.status() ?? 200, `${path} answers`).toBeLessThan(400);
   await checkHere(page, path, phone, errors);
