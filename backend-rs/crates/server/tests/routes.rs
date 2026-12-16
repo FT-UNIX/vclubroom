@@ -517,6 +517,10 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/me/sign-in-methods", Access::SessionOnly),
             ("PUT", "/api/me/sign-in-methods/password", Access::SessionOnly),
             ("DELETE", "/api/me/sign-in-methods/password", Access::SessionOnly),
+            // #1807: Settings › Security's sessions
+            ("GET", "/api/me/sessions", Access::SessionOnly),
+            ("DELETE", "/api/me/sessions/{id}", Access::SessionOnly),
+            ("POST", "/api/me/sessions/log-out-others", Access::SessionOnly),
             // #596 slice A: spaces and channels, the clubs area for tokens
             ("GET", "/api/clubs/{clubId}/spaces", read),
             ("POST", "/api/clubs/{clubId}/spaces", write),
