@@ -31,7 +31,7 @@ impl Refusal {
     #[must_use]
     pub fn problem(self) -> domain::problem::Problem {
         match self {
-            Self::UserNotFound => domain::problem::Problem::new(404, "USER_NOT_FOUND", "User not found"),
+            Self::UserNotFound => domain::problem::Problem::new(404, "USER_NOT_FOUND", "We couldn't find that person."),
             Self::PictureChanged => domain::problem::Problem::new(
                 409,
                 "PICTURE_CHANGED",
