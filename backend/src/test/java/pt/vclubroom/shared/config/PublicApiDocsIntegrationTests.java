@@ -41,6 +41,6 @@ class PublicApiDocsIntegrationTests {
             "`/oauth2/authorize`", "PKCE",
             "Signed-in browser sessions (the app) have their own limits on changes");   // E25-S03
         assertThat(JsonPath.<String>read(docs, "$.info.description")).doesNotContain("Browser sessions aren't limited");
-        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isNotFound());   // #1766: Swagger UI is removed
     }
 }

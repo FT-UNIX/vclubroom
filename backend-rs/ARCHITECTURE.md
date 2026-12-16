@@ -473,7 +473,8 @@ The published `/v3/api-docs` and `/v3/api-docs.yaml` (#1766, U-328 B) are served
 role) from the saved description, `routes/java-openapi.json`: without `/api/admin/**`, as Java's production profile
 published it, with OpenApiConfig's introduction and the rate limits Rust applies. While Java runs, its snapshot test
 keeps the file equal to its live document; after Java is off, the contract scenarios' schema checks and the route
-inventory (§13) keep it true to what's served. Swagger UI stays retired (its links go to `/developers/api`).
+inventory (§13) keep it true to what's served. Swagger UI is removed (owner, 2026-12-16): nginx sends
+`/swagger-ui.html` and `/swagger-ui/…` to `/developers/api` (301), and Java's production profile no longer serves it.
 
 ## 13. Nothing gets lost: the route inventory
 

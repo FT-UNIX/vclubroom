@@ -46,12 +46,52 @@ pub fn document(limits: &Limits) -> Value {
     if let Some(paths) = doc.get_mut("paths").and_then(Value::as_object_mut) {
         paths.retain(|path, _| !path.starts_with(UNPUBLISHED));
     }
+    keep_reachable_schemas(&mut doc);
     doc["info"] = json!({
         "title": "Clubroom App API",
         "version": "v1",
         "description": format!("{INTRODUCTION}\n\n{}", rate_limits(limits)),
     });
     doc
+}
+
+/// Where a schema reference points.
+const SCHEMA_REF: &str = "#/components/schemas/";
+
+/// Keeps only the schemas the published paths use, directly or through other schemas: an admin endpoint's types
+/// (`AdminUserView`, `OpsReport`…) leave with it, as from Java's production document.
+fn keep_reachable_schemas(doc: &mut Value) {
+    let mut wanted = std::collections::BTreeSet::new();
+    let mut todo = Vec::new();
+    refs(&doc["paths"], &mut todo);
+    while let Some(name) = todo.pop() {
+        if wanted.insert(name.clone()) {
+            refs(&doc["components"]["schemas"][&name], &mut todo);
+        }
+    }
+    if let Some(schemas) = doc.pointer_mut("/components/schemas").and_then(Value::as_object_mut) {
+        schemas.retain(|name, _| wanted.contains(name));
+    }
+}
+
+/// The schema names a value refers to (`"$ref": "#/components/schemas/X"`), at any depth.
+fn refs(value: &Value, into: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map {
+                match (key.as_str(), inner) {
+                    ("$ref", Value::String(target)) => {
+                        if let Some(name) = target.strip_prefix(SCHEMA_REF) {
+                            into.push(name.to_owned());
+                        }
+                    }
+                    _ => refs(inner, into),
+                }
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|inner| refs(inner, into)),
+        _ => {}
+    }
 }
 
 /// Java's paragraph on the limits (E20-S03), from the ones applied here: `/api/public` is the Rust backend's per-address
@@ -181,6 +221,25 @@ mod tests {
         assert!(admin.is_empty(), "{admin:?}");
         let saved: Value = serde_json::from_str(SAVED).unwrap();
         assert!(saved["paths"].as_object().unwrap().keys().any(|p| p.starts_with(UNPUBLISHED)), "the file has them");
+    }
+
+    /// An admin endpoint's types leave with it, and every reference left still resolves.
+    #[test]
+    fn only_the_published_paths_schemas_are_published() {
+        let saved: Value = serde_json::from_str(SAVED).unwrap();
+        let doc = document(&Limits::default());
+        let schemas = doc["components"]["schemas"].as_object().expect("schemas");
+        for admin in ["AdminUserView", "OpsReport", "AuditEntry", "MergePreview", "UpdateUserRequest"] {
+            assert!(saved["components"]["schemas"].get(admin).is_some(), "the file has {admin}");
+            assert!(!schemas.contains_key(admin), "{admin} is published");
+        }
+        assert!(schemas.len() > 200, "the API's own are there: {}", schemas.len());
+        let mut used = Vec::new();
+        refs(&doc, &mut used);
+        let dangling: Vec<&String> = used.iter().filter(|name| !schemas.contains_key(name.as_str())).collect();
+        assert!(dangling.is_empty(), "{dangling:?}");
+        let unused: Vec<&String> = schemas.keys().filter(|name| !used.contains(name)).collect();
+        assert!(unused.is_empty(), "nothing unreachable stays: {unused:?}");
     }
 
     #[test]
