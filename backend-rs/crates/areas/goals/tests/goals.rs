@@ -454,3 +454,25 @@ async fn shared_goals_announce_once_and_credit_every_ticker() {
         assert_eq!(badges::of(&mut c, who.user, who.user).await.unwrap().badges[0].kind, "FIRST_FINISH");
     }
 }
+
+/// #1768 review: Manage goals' refusal names the club only when it's active. Someone who has only the id of a pending
+/// (or rejected) club never learns its name from it.
+#[tokio::test]
+async fn a_club_that_isnt_active_is_never_named_in_a_refusal() {
+    let Some(w) = world().await else { return };
+    let new = || NewGoal { title: Some("x".into()), items: Some(vec![Some(NewItem::default())]), ..NewGoal::default() };
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(w.club).fetch_one(&w.pool).await.unwrap();
+    let mut c = w.conn().await;
+    assert_eq!(denied(g::create(&mut c, w.ana, w.club, new(), NOW).await), name, "active: named");
+    let outsider = Actor { user: identity::test_person(&w.pool, "unnamed", None).await, admin: false };
+    for status in ["PENDING_APPROVAL", "REJECTED"] {
+        sqlx::query("UPDATE club.clubs SET status = $2 WHERE id = $1")
+            .bind(w.club)
+            .bind(status)
+            .execute(&w.pool)
+            .await
+            .unwrap();
+        assert_eq!(denied(g::create(&mut c, outsider, w.club, new(), NOW).await), "this club", "{status}");
+    }
+}

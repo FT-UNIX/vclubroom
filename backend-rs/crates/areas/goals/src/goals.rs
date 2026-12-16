@@ -720,8 +720,10 @@ pub(crate) async fn require_member(conn: &mut PgConnection, actor: Actor, club: 
 async fn require_manager(conn: &mut PgConnection, actor: Actor, club: Uuid) -> Result<(), Error> {
     let found = clubs::find(&mut *conn, club).await?;
     if !clubs::has_permission(&mut *conn, club, actor, Permission::GoalsManage).await? {
-        // #1768: named; a club that isn't there is "this club" (the permission comes first, as Java's)
-        return Err(Error::PermissionDenied(found.map_or_else(|| "this club".to_owned(), |c| c.name)));
+        // #1768: named only when active; a pending, rejected or missing one is "this club" (whoever holds its id
+        // mustn't learn its name; the permission comes first, as Java's)
+        let named = found.filter(clubs::Club::is_active).map(|c| c.name);
+        return Err(Error::PermissionDenied(named.unwrap_or_else(|| "this club".to_owned())));
     }
     match found {
         None => Err(Refusal::ClubNotFound.into()),

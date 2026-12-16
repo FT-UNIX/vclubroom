@@ -408,7 +408,8 @@ public class GoalService {
         if (!members.hasPermission(clubId, actor, ClubPermission.GOALS_MANAGE)) {
             throw new ForbiddenException("PERMISSION_DENIED",                                      // #1768
                 "You need the “Manage goals” permission in "
-                    + clubs.findById(clubId).map(pt.vclubroom.club.api.ClubSnapshot::name).orElse("this club") + " for this.",
+                    + clubs.findById(clubId).filter(pt.vclubroom.club.api.ClubSnapshot::isActive)   // a pending one stays unnamed
+                        .map(pt.vclubroom.club.api.ClubSnapshot::name).orElse("this club") + " for this.",
                 java.util.Map.of("permission", ClubPermission.GOALS_MANAGE.name()));
         }
         if (!clubs.require(clubId).isActive()) {
