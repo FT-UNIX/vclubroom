@@ -74,8 +74,9 @@ export function ProfilePage() {
   const name = person.displayName ?? person.login ?? "";
   const isMe = !!me?.id && me.id === person.id;
   const isBlocked = !!person.id && blocked.has(person.id);
-  // PP-2 (U-152 A): across a block either way the profile shows as usual, without ways to connect; the server says so
-  // for the side I can't see (they blocked me), never saying why
+  // PP-2 (U-152 A): when they blocked me, the server says canConnect: false, and the profile shows as usual without
+  // Follow, Friend and Message (not even the Message button's "can't get messages" line), never saying why. My own
+  // blocks are PS-B's reduced page (`shown` below)
   const connect = !isBlocked && profile.canConnect !== false;
   const presence = presenceMap?.get(person.id ?? "");
   // PR-a (PS-B, #1713): someone I blocked shows name, picture and @login, then "You blocked …" with Unblock; nothing else
