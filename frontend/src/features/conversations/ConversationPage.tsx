@@ -1,7 +1,7 @@
 import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
 import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { isolate, personName } from "@/shared/lib/bidi";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBlock, useBlockedIds } from "@/features/profiles";
 import { toastError } from "@/shared/ui/toastError";
@@ -16,8 +16,10 @@ import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
-  useSendDirectMessage } from "./api";
+import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead,
+  useReactToDirectMessage, useSendDirectMessage } from "./api";
+import { useMessageAccess } from "./messageAccess";
+import { FriendButton } from "@/features/friends";
 import { GroupPanel, LeaveGroupDialog } from "./GroupPanel";
 import { conversationName, othersIn } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
@@ -58,6 +60,16 @@ export function ConversationPage() {
   const openedHere = useMemo(() => wasOpened(id), [id]);
   useEffect(() => { forgetOpened(id); }, [id]);
   const blocked = useBlockedIds();
+  // MD-3 (#1761): a 1:1 I can't write to and didn't block says why, in that setting's words (FRIENDS_ONLY, NO_SHARED_CLUB)
+  const other = conversation && conversation.kind !== "GROUP" ? othersIn(conversation, me?.id)[0] : undefined;
+  const access = useMessageAccess(other?.id, !!conversation && !conversation.canWrite && !blocked.has(other?.id ?? ""));
+  // MD-1 (#1761): after Unblock, focus goes to the composer if it comes back, else to the note that replaces it
+  const [unblocked, setUnblocked] = useState(false);
+  const note = useRef<HTMLSpanElement>(null);
+  const settled = !!conversation && !conversationQuery.isFetching;
+  useEffect(() => {
+    if (unblocked && settled && !conversation?.canWrite) note.current?.focus();
+  }, [unblocked, settled, conversation?.canWrite]);
 
   // Where I had stopped, captured once per conversation before anything marks it read.
   useEffect(() => {
@@ -165,9 +177,14 @@ export function ConversationPage() {
                     // errors: the thread shows "Not sent" with Retry
                     return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id }).then((sent) => { setSentHere(true); return sent; });
                   },
-                } : { note: blockedPerson
-                  ? <BlockedNote person={blockedPerson} conversationId={id} />
-                  : "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
+                } : { note: (
+                  <span ref={note} tabIndex={-1} className="outline-hidden">
+                    {blockedPerson ? <BlockedNote person={blockedPerson} conversationId={id} onUnblocked={() => setUnblocked(true)} />
+                      : other?.id && whyNot(access.data?.reason, personName(other))
+                        ? <>{whyNot(access.data?.reason, personName(other))}{" "}<FriendButton userId={other.id} name={personName(other)} inList /></>
+                        : "You can't send messages here any more. You can still read the conversation and remove your own messages."}
+                  </span>
+                ) }}
                 typing={{ names: typing.names }}
                 // F345-12: only above a composer someone can write in (never blocked, archived or read-only)
                 aboveComposer={conversation.canWrite ? <>{busyLine}{offer}</> : undefined}
@@ -179,13 +196,20 @@ export function ConversationPage() {
                 remove={{ can: mine, run: (m) => change.mutateAsync({ messageId: m.id ?? 0 }) }}
                 report="DIRECT_MESSAGE"
                 loading={messages.isPending}
-                focusComposer={openedHere && !!conversation.canWrite}
+                focusComposer={(openedHere || unblocked) && !!conversation.canWrite}
                 empty="No messages yet. Say hi." />
   );
 }
 
+/** MD-3 (#1761, failure-copy FRIENDS_ONLY, NO_SHARED_CLUB): their messaging setting, in its own words. */
+function whyNot(reason: string | null | undefined, name: string): string | null {
+  if (reason === "FRIENDS_ONLY") return `${isolate(name)} only gets messages from friends.`;
+  if (reason === "NO_SHARED_CLUB") return `${isolate(name)} only gets messages from friends and people in their clubs.`;
+  return null;
+}
+
 /** DP-1 (#1739): why I can't write to someone I blocked, and the way back. Unblocking reopens the conversation. */
-function BlockedNote({ person, conversationId }: { person: NonNullable<Conversation["people"]>[number]; conversationId: string }) {
+function BlockedNote({ person, conversationId, onUnblocked }: { person: NonNullable<Conversation["people"]>[number]; conversationId: string; onUnblocked: () => void }) {
   const unblock = useBlock();
   const queryClient = useQueryClient();
   return (
@@ -193,7 +217,13 @@ function BlockedNote({ person, conversationId }: { person: NonNullable<Conversat
       You blocked {isolate(personName(person))}. They can't message you or add you to groups.{" "}
       <Button variant="outline" size="sm" className="ml-1 align-baseline" busy={unblock.isPending}
               onClick={() => unblock.mutate({ userId: person.id ?? "", block: false }, {
-                onSuccess: () => queryClient.invalidateQueries({ queryKey: conversationKeys.one(conversationId) }),
+                onSuccess: () => {
+                  onUnblocked();
+                  void queryClient.invalidateQueries({ queryKey: conversationKeys.one(conversationId) });
+                  // MD-2 (#1761): the earlier messages the server collapsed (fromBlocked) come back as they are
+                  void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(conversationId) });
+                  void queryClient.invalidateQueries({ queryKey: conversationKeys.canMessage(person.id ?? "") });
+                },
                 onError: (error) => toastError(error, "unblock them"),
               })}>
         Unblock
