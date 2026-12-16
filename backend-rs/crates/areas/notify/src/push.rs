@@ -531,10 +531,13 @@ pub async fn retitle_waiting(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TestRefused {
     NotMine,
-    TooMany,
+    /// Three already this hour: the next one may go at this moment.
+    TooMany(OffsetDateTime),
 }
 
-/// "Send a test" (PU-4) to one of my devices, at most [`TESTS_PER_HOUR`] an hour.
+/// "Send a test" (PU-4) to one of my devices, at most [`TESTS_PER_HOUR`] an hour. #1315 (TP-1): a test always
+/// arrives: it's queued straight to the device, never through `dispatch`, so Busy, per-type choices and quiet hours
+/// (which hold notification rows) never apply to it. Keep it that way when quiet hours come to the sender.
 ///
 /// # Errors
 /// [`TestRefused`]; a database error.
@@ -555,15 +558,16 @@ pub async fn queue_test(
         return Ok(Err(TestRefused::NotMine));
     }
     let recent = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM notification.push_deliveries
-           WHERE subscription_id = $1 AND payload->>'type' = 'TEST' AND created_at > $2"#,
+        "SELECT created_at FROM notification.push_deliveries
+         WHERE subscription_id = $1 AND payload->>'type' = 'TEST' AND created_at > $2 ORDER BY created_at",
         device,
         now - time::Duration::hours(1)
     )
-    .fetch_one(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
-    if recent >= TESTS_PER_HOUR {
-        return Ok(Err(TestRefused::TooMany));
+    if i64::try_from(recent.len()).unwrap_or(i64::MAX) >= TESTS_PER_HOUR {
+        // TP-2: the oldest of this hour's tests leaves the hour first.
+        return Ok(Err(TestRefused::TooMany(recent[0] + time::Duration::hours(1))));
     }
     let payload = json!({
         "title": "Notifications are on",
