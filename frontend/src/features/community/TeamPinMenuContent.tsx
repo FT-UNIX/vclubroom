@@ -50,7 +50,7 @@ export function TeamPinMenuContent({ post, postId, current, defaultOpen }: {
     const undoing = previous ? pin.mutateAsync({ postId: previous.postId, until: previous.pinnedUntil }) : unpin.mutateAsync(postId);
     void undoing.catch((error) => toastError(error, "put the pin back"));
   };
-  const known = { COMMUNITY_TEAM_PIN_POSTS_ONLY: POSTS_ONLY, COMMUNITY_TEAM_PIN_OWN_POSTS_ONLY: ADMINS_POSTS_ONLY };
+  const known = { COMMUNITY_TEAM_PIN_POSTS_ONLY: POSTS_ONLY, COMMUNITY_TEAM_PIN_ADMIN_POSTS_ONLY: ADMINS_POSTS_ONLY };
   // errors: both callers handle them: the menu's .catch toasts, and the replace confirm shows them inside itself
   const doPin = () => pin.mutateAsync({ postId }).then((pinned) => {
     toast.success(`Pinned to the top until ${formatWeekdayDay(pinned?.pinnedUntil ?? new Date())}.`, {
