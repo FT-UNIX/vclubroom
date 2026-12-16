@@ -832,8 +832,8 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | identity/WhoAmIController | `identity` | api | nginx's sign-in check |
 | media/MediaController | `media` | api |  |
 | membership/AdminOwnershipController | `clubs` | api |  |
-| membership/InviteLinkController | `clubs` | api |  |
-| membership/InvitePreviewController | `clubs` | api | the invite link preview (F4) |
+| membership/InviteLinkController | `clubs` | api, public | ported (#598 F4): the logged-out page `/api/public/invites/{token}` in `public` |
+| membership/InvitePreviewController | `clubs` | public | ported (#598 F4): the head link-preview bots read |
 | membership/JoinRequestController | `clubs` | api |  |
 | membership/MemberController | `clubs` | api |  |
 | membership/MembershipController | `clubs` | api |  |

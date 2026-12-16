@@ -296,6 +296,8 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/public/clubs", Access::Public),
             ("GET", "/api/public/clubs/{slug}", Access::Public),
             ("GET", "/api/public/push/key", Access::Public),
+            ("GET", "/api/public/invites/{token}", Access::Public), // clubs (#598 F4): the logged-out invite page
+            ("GET", "/api/public/invites/{token}/preview.html", Access::Public), // and its link-preview head
             ("GET", "/api/v2-probe/caller", profile),
             ("POST", "/api/v2-probe/events", Access::Admin),
             // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
@@ -550,6 +552,12 @@ async fn every_api_route_declares_its_access() {
             ("POST", "/api/ownership-invitations/{invitationId}/decline", write),
             ("DELETE", "/api/ownership-invitations/{invitationId}", write),
             ("POST", "/api/clubs/{clubId}/owners/me/step-down", write),
+            // #598 F4: invite links
+            ("GET", "/api/clubs/{clubId}/invite-links", read),
+            ("POST", "/api/clubs/{clubId}/invite-links", write),
+            ("DELETE", "/api/clubs/{clubId}/invite-links/{linkId}", write),
+            ("GET", "/api/invite-links/{token}", read),
+            ("POST", "/api/invite-links/{token}/join", write),
             // #596 slice C: its administrators' routes
             ("POST", "/api/admin/campus-groups", Access::Admin),
             ("PATCH", "/api/admin/campus-groups/{groupId}", Access::Admin),
