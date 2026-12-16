@@ -53,6 +53,8 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(identity::security_http::routes()) // #597 B1: tokens, the second factor, sign-in methods
         .merge(identity::me::routes()) // #597 C2: GET /api/me (nginx sends it here with BACKEND_RS_WHOAMI=rust-login)
         .merge(identity::auth_http::routes()) // #597 C2: logging in (likewise)
+        .merge(identity::email_http::routes()) // #1806 (C4): confirming an email address
+        .merge(admin::setup::routes()) // #1806 (C4): the first admin's account step (audited)
         .merge(clubs::routes()) // #596 slices A, C and D, #598 F4: spaces and channels, roles and groups, ownership, invite links
         .merge(admin::routes()) // #596 slice C: campus groups (admins)
         .merge(admin::club_owners::routes()) // #596 slice D: owners (admins)
