@@ -36,10 +36,13 @@ public class JoinService {
     private final ClubAuthorization authorization;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.identity.api.UserDirectory users;
 
     public JoinService(ClubCatalog clubs, MembershipRepository memberships, JoinRequestRepository joinRequests,
                        MembershipAdmission admission, ClubAuthorization authorization,
-                       ApplicationEventPublisher events, Clock clock, ClubBlocks blocks) {
+                       ApplicationEventPublisher events, Clock clock, ClubBlocks blocks,
+                       pt.vclubroom.identity.api.UserDirectory users) {
+        this.users = users;
         this.clubs = clubs;
         this.blocks = blocks;
         this.memberships = memberships;
@@ -73,6 +76,9 @@ public class JoinService {
         if (club.joinPolicy() == JoinPolicy.OPEN && !memberships.removedLast(clubId, actor.userId())) {
             Membership membership = admission.admit(clubId, actor.userId(), "OPEN_JOIN", now);
             return JoinOutcome.joined(membership.id());
+        }
+        if (users.isGuest(actor.userId())) {                                    // #1194 (U-191 A, FD-13): open clubs and invite links work
+            throw new ForbiddenException("GUEST_CANNOT_ASK_TO_JOIN", "Guests can join open clubs, or a club that sends them an invite link.");
         }
         if (joinRequests.existsPending(clubId, actor.userId())) {               // BR-07
             throw new ConflictException("JOIN_ALREADY_REQUESTED", "Your request is waiting for approval.");

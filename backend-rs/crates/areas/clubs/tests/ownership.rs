@@ -240,3 +240,67 @@ async fn an_admin_rescue_refuses_a_disabled_account() {
     ));
     assert_eq!(owners(&mut c, club).await, [ana]);
 }
+
+/// #1194 (U-191 A, FD-13b), #1808: a guest from another campus can't be invited to own a club, can't accept an
+/// invitation sent before their campus changed, and an admin can't make them an owner. The stored campus alone decides.
+#[tokio::test]
+async fn a_guest_never_becomes_an_owner() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let campus = |who: Uuid, id: Option<i64>| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query("UPDATE identity.users SET ft_campus_id = $2 WHERE id = $1")
+                .bind(who)
+                .bind(id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+    let gus = identity::test_person(&pool, "gus", None).await;
+    let ana = identity::test_person(&pool, "anamoved", None).await;
+    let lou = identity::test_person(&pool, "loulocal", None).await;
+    campus(gus, Some(58)).await;
+    campus(ana, Some(identity::HOME_CAMPUS_ID)).await;
+    let lia = Uuid::now_v7();
+    let club = clubs::testing::club(&pool, lia, &[gus, ana, lou]).await;
+    let mut c = pool.acquire().await.unwrap();
+    assert!(identity::is_guest(&mut *c, gus).await.unwrap());
+    assert!(!identity::is_guest(&mut *c, ana).await.unwrap(), "home");
+    assert!(!identity::is_guest(&mut *c, lou).await.unwrap(), "no campus: a local account");
+    assert!(!identity::is_guest(&mut *c, Uuid::now_v7()).await.unwrap(), "unknown");
+
+    let refusal = refused(ownership::invite(&mut c, me(lia), club, gus, false, now()).await);
+    let Refusal::InviteNotAllowed(who, name) = &refusal else { panic!("{refusal:?}") };
+    let p = refusal.problem();
+    assert_eq!((p.status, p.code.as_str()), (403, "OWNERSHIP_INVITE_NOT_ALLOWED"));
+    assert_eq!(p.detail.as_deref(), Some(format!("{who} can't be invited to own {name}.").as_str()));
+
+    let invitation = ownership::invite(&mut c, me(lia), club, ana, false, now()).await.unwrap();
+    campus(ana, Some(58)).await; // moved campus since
+    let refusal = refused(ownership::accept(&mut c, me(ana), invitation, now()).await);
+    assert_eq!(refusal, Refusal::GuestCannotOwn);
+    let p = refusal.problem();
+    assert_eq!(
+        (p.status, p.code.as_str(), p.detail.as_deref()),
+        (403, "GUEST_CANNOT_OWN_CLUB", Some("Guests can't own a club."))
+    );
+
+    let admin = Actor { user: Uuid::now_v7(), admin: true };
+    assert_eq!(
+        refused(ownership::assign_owner(&mut c, admin, club, gus, "Rescue", now()).await),
+        Refusal::GuestCannotOwn
+    );
+    // The code review: a password and 42 unlinked don't end it
+    sqlx::query("UPDATE identity.users SET ft_id = NULL, ft_login = NULL WHERE id = $1")
+        .bind(gus)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        refused(ownership::assign_owner(&mut c, admin, club, gus, "Rescue", now()).await),
+        Refusal::GuestCannotOwn
+    );
+    assert!(ownership::assign_owner(&mut c, admin, club, lou, "Rescue", now()).await.unwrap(), "a local account can");
+    assert_eq!(owners(&mut c, club).await.len(), 2);
+}

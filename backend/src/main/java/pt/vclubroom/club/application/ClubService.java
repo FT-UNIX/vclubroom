@@ -40,12 +40,15 @@ public class ClubService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final pt.vclubroom.club.persistence.RevivalRequestRepository revivals;
+    private final pt.vclubroom.identity.api.UserDirectory users;
 
     public ClubService(ClubRepository clubs, ClubManagementGuard managementGuard, MediaCatalog mediaCatalog,
                        ClubDetailsAssembler assembler, ClubProperties properties, ApplicationEventPublisher events,
                        Clock clock, org.springframework.jdbc.core.JdbcTemplate aliases,
-                       pt.vclubroom.club.persistence.RevivalRequestRepository revivals) {
+                       pt.vclubroom.club.persistence.RevivalRequestRepository revivals,
+                       pt.vclubroom.identity.api.UserDirectory users) {
         this.revivals = revivals;
+        this.users = users;
         this.aliases = aliases;
         this.clubs = clubs;
         this.managementGuard = managementGuard;
@@ -58,6 +61,7 @@ public class ClubService {
 
     @Transactional
     public ClubDetails requestCreation(Actor actor, CreateClubCommand cmd) {
+        requireNotGuest(actor.userId());                                                 // #1767
         properties.requireValidCategory(cmd.category());
         long pending = clubs.countByFounderIdAndStatus(actor.userId(), ClubStatus.PENDING_APPROVAL);
         if (pending >= properties.maxPendingRequestsPerUser()) {
@@ -282,5 +286,15 @@ public class ClubService {
     private static ForbiddenException editTheClub(String club) {
         return new ForbiddenException("PERMISSION_DENIED", "You need the “Edit the club” permission in " + club + " for this.",
             java.util.Map.of("permission", "CLUB_SETTINGS_MANAGE"));
+    }
+
+    static final String GUEST_CANNOT_START_CLUB = "GUEST_CANNOT_START_CLUB";
+
+    /** #1194 (U-191 A, FD-13), #1767: a guest from another campus can't start a club, nor ask to revive one. */
+    void requireNotGuest(UUID userId) {
+        if (users.isGuest(userId)) {
+            throw new pt.vclubroom.shared.error.ForbiddenException(GUEST_CANNOT_START_CLUB,
+                "Starting a club is for 42 Lisboa students and staff.");
+        }
     }
 }
