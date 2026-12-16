@@ -4,7 +4,10 @@
 
 # The rust image's toolchain matches backend-rs/rust-toolchain.toml (which .dockerignore leaves out, so rustup doesn't
 # fetch the wasm target and the dev components here).
-FROM lukemathwalker/cargo-chef:0.1.78-rust-1.100.1-alpine3.24 AS chef
+# cargo-chef installed on the official rust image rather than its own (lukemathwalker/cargo-chef): official images are
+# on Google's Docker Hub mirror, which CI builds through (Docker Hub's pull limit). The layer is cached, so it compiles once.
+FROM rust:1.100.1-alpine3.24 AS chef
+RUN apk add --no-cache musl-dev && cargo install cargo-chef --locked --version 0.1.78
 WORKDIR /app
 
 FROM chef AS planner
