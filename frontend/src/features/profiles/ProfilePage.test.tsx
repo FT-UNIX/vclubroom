@@ -70,6 +70,8 @@ describe("ProfilePage", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Block Ada Lopes" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/You'll stop being friends and stop following each other\./)).toBeTruthy();   // PB-1
+    // #1809 (GP2-1): it ends as v1.4.3's did, with their name
+    expect(within(dialog).getByText(/collapsed for you\. .*Ada Lopes.* isn't told\. You can unblock them any time\.$/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/blocks/{userId}", { params: { path: { userId: "u1" } } }));
   });

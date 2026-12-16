@@ -70,8 +70,9 @@ describe("NotificationBell", () => {
     renderBell();
     const bell = await screen.findByRole("button", { name: "Notifications, 204 unread" }, underLoad);
     const badge = bell.querySelector("[data-slot=count-badge]")!;
-    expect(badge.textContent).toBe("99+");
-    expect(badge.className).toContain("-top-2.5");
+    expect(badge.querySelector(".max-md\\:hidden")?.textContent).toBe("99+");   // the desktop top bar
+    expect(badge.querySelector(".md\\:hidden")?.textContent).toBe("9+");        // UXM-126 (#1809): a phone's bell
+    expect(badge.className).toContain("md:-top-2.5");                             // lifted only where it's wide
   }, testUnderLoad);
 
   it("opens a notification: marks it read and goes to its target", async () => {

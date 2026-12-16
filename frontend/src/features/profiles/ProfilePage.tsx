@@ -28,7 +28,7 @@ import { profileTitle } from "./profileTitle";
 import { BackTo } from "@/shared/ui/BackLink";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { BLOCK_CONSEQUENCE } from "./blockWords";
+import { blockConsequence } from "./blockWords";
 import { isolate } from "@/shared/lib/bidi";
 import { ErrorState } from "@/shared/ui/ErrorState";
 
@@ -140,7 +140,7 @@ export function ProfilePage() {
         <ReportDialog targetType={reporting} targetId={person.id} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
       )}
       <ConfirmDialog action="block them" open={confirming} title={`Block ${isolate(name)}?`} tone="danger"
-                     description={BLOCK_CONSEQUENCE}
+                     description={blockConsequence(name)}
                      confirmLabel="Block" onClose={() => setConfirming(false)}
                      onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${isolate(name)} is blocked.`); })} />
       {!isMe && isBlocked ? (

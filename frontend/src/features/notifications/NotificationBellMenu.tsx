@@ -38,7 +38,7 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
         className={BELL_TRIGGER_CLASS}
       >
         <BellIcon className="size-4" />
-        <CountBadge count={unread} appear={false} className={bellBadgeClass(unread)} />{/* it replaces the light trigger's, already shown */}
+        <CountBadge count={unread} phoneMax={9} appear={false} className={bellBadgeClass(unread)} />{/* it replaces the light trigger's, already shown */}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80" data-bell>
         <DropdownMenuGroup>
