@@ -7,6 +7,8 @@
 mod admin;
 #[path = "scenarios/calendar.rs"]
 mod calendar;
+#[path = "scenarios/carried.rs"]
+mod carried;
 #[path = "scenarios/chat.rs"]
 mod chat;
 #[path = "scenarios/community.rs"]

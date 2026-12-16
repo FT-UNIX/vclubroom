@@ -199,6 +199,17 @@ impl Client {
         Self { http: build(Some(jar.clone())), jar, bearer: None }
     }
 
+    /// A browser holding these cookies (a `Cookie` header, as [`Client::cookie_header`] gives it): a login another
+    /// process made (#1732's carried login).
+    #[must_use]
+    pub fn with_cookies(header: &str) -> Self {
+        let browser = Self::browser();
+        for pair in header.split("; ").filter(|p| p.contains('=')) {
+            browser.jar.add_cookie_str(&format!("{pair}; Path=/"), &SETTINGS.base);
+        }
+        browser
+    }
+
     /// A token: `Authorization: Bearer`, no cookies.
     #[must_use]
     pub fn token(raw: &str) -> Self {

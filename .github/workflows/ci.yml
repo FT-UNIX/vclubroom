@@ -363,6 +363,11 @@ jobs:
         run: |
           s=$SECONDS; scripts/contract-harness.sh run "$PASS"
           echo "| The harness, $PASS | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
+      - name: A login from before the cut-over says when it ends, the same from both backends (#1732)
+        if: matrix.pass == 'login'
+        run: |
+          s=$SECONDS; scripts/contract-harness.sh carried
+          echo "| The carried login | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
       - name: Only the media role gets out to the internet
         if: matrix.pass == 'routed'
         run: scripts/contract-harness.sh egress
