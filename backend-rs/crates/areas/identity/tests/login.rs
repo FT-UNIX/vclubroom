@@ -277,6 +277,23 @@ async fn logging_out_ends_both_sessions_and_tells_push() {
     assert!(told.contains(&signed.record.hash) && told.contains(&secrets::token_hash(&java_id)), "{told:?}");
 }
 
+/// C2's review (privacy): a password longer than bcrypt reads, against an account that has one, is never a match but
+/// still costs a bcrypt check, as a wrong one and an unknown name do: timing says nothing either way. Compared by ratio
+/// with a wrong password's check on the same hash, so a slow machine can't make it pass or fail by itself.
+#[test]
+fn a_too_long_password_costs_a_check_like_a_wrong_one() {
+    let stored = secrets::hash_password("the account's real password").unwrap();
+    secrets::spend_a_check(""); // the fixed hash is made once, on first use: not timed
+    let timed = |raw: &str| {
+        let started = std::time::Instant::now();
+        assert!(!secrets::password_matches(raw, &stored, false));
+        started.elapsed()
+    };
+    let wrong = (0..3).map(|_| timed("not the password")).min().unwrap();
+    let too_long = (0..3).map(|_| timed(&"x".repeat(73))).min().unwrap();
+    assert!(too_long * 4 >= wrong, "73 bytes took {too_long:?}, a wrong password {wrong:?}");
+}
+
 /// C2's review (privacy): on a shared browser, someone signing in ends the Java login the browser still held, and push
 /// hears it ended, so the next person never gets the last one's notifications.
 #[tokio::test]

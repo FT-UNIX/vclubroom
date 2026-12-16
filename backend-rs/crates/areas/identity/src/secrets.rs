@@ -190,7 +190,13 @@ pub const BCRYPT_COST: u32 = 10;
 #[must_use]
 pub fn password_matches(raw: &str, stored: &str, noop_allowed: bool) -> bool {
     if let Some(hash) = stored.strip_prefix("{bcrypt}") {
-        raw.len() <= BCRYPT_MAX_BYTES && bcrypt::verify(raw, hash).unwrap_or(false)
+        if raw.len() > BCRYPT_MAX_BYTES {
+            // C2's review (privacy): never a match, but it still costs a check, or a long password would answer fast
+            // where an unknown name answers slow
+            spend_a_check("");
+            return false;
+        }
+        bcrypt::verify(raw, hash).unwrap_or(false)
     } else if let Some(plain) = stored.strip_prefix("{noop}") {
         noop_allowed && bool::from(subtle::ConstantTimeEq::ct_eq(raw.as_bytes(), plain.as_bytes()))
     } else {
