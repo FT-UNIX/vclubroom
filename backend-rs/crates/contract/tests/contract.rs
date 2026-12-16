@@ -7,6 +7,8 @@
 mod admin;
 #[path = "scenarios/calendar.rs"]
 mod calendar;
+#[path = "scenarios/carried.rs"]
+mod carried;
 #[path = "scenarios/chat.rs"]
 mod chat;
 #[path = "scenarios/community.rs"]
@@ -49,5 +51,7 @@ mod probes;
 mod realtime;
 #[path = "scenarios/reports.rs"]
 mod reports;
+#[path = "scenarios/sign_in.rs"]
+mod sign_in;
 #[path = "scenarios/support.rs"]
 mod support;

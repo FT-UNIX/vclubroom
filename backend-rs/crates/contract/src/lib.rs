@@ -81,8 +81,9 @@ impl Settings {
             base: Url::parse(&base).expect("HARNESS_BASE_URL is a URL"),
             mode: match var("HARNESS_MODE").as_deref() {
                 Some("java") => Mode::Java,
-                Some("routed") | None => Mode::Routed,
-                Some(other) => panic!("HARNESS_MODE is java or routed, not {other:?}"),
+                // whoami and login (#597 C1, C2): routed, with the sign-in switch on; the scenarios answer the same
+                Some("routed" | "whoami" | "login") | None => Mode::Routed,
+                Some(other) => panic!("HARNESS_MODE is java, routed, whoami or login, not {other:?}"),
             },
             admin_username: var("HARNESS_ADMIN_USERNAME").unwrap_or_else(|| "admin".to_owned()),
             admin_password: var("HARNESS_ADMIN_PASSWORD").expect("HARNESS_ADMIN_PASSWORD (the bootstrap admin's)"),
@@ -201,6 +202,17 @@ impl Client {
     pub fn browser() -> Self {
         let jar = Arc::new(Jar::default());
         Self { http: build(Some(jar.clone())), jar, bearer: None }
+    }
+
+    /// A browser holding these cookies (a `Cookie` header, as [`Client::cookie_header`] gives it): a login another
+    /// process made (#1732's carried login).
+    #[must_use]
+    pub fn with_cookies(header: &str) -> Self {
+        let browser = Self::browser();
+        for pair in header.split("; ").filter(|p| p.contains('=')) {
+            browser.jar.add_cookie_str(&format!("{pair}; Path=/"), &SETTINGS.base);
+        }
+        browser
     }
 
     /// A token: `Authorization: Bearer`, no cookies.
@@ -390,7 +402,8 @@ pub async fn cast() -> &'static Cast {
     .await
 }
 
-const PASSWORD: &str = "harness-password-1";
+/// The password every harness person sets for themselves (`person`), for scenarios that ask for it again.
+pub const PASSWORD: &str = "harness-password-1";
 const TEMPORARY_PASSWORD: &str = "harness-temporary-1";
 
 /// A new person, created by the run's admin and signed in: for an area's scenarios that would otherwise spend the
