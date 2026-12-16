@@ -73,11 +73,11 @@ async fn one_post_is_pinned_at_a_time_and_unpins_itself() {
     let member = identity::test_person(&pool, "pinother", None).await;
     let theirs = community_post(&pool, member, None).await;
     let refusal = refused(pin(&pool, admin, theirs, None, now).await);
-    assert_eq!(refusal, Refusal::OwnPostsOnly, "#1764: only a Clubroom admin's post");
+    assert_eq!(refusal, Refusal::AdminPostsOnly, "#1764: only a Clubroom admin's post");
     let p = refusal.problem();
     assert_eq!(
         (p.status, p.code.as_str(), p.detail.as_deref()),
-        (400, "COMMUNITY_TEAM_PIN_OWN_POSTS_ONLY", Some("Only a Clubroom admin's post can be pinned for the team."))
+        (400, "COMMUNITY_TEAM_PIN_ADMIN_POSTS_ONLY", Some("Only a Clubroom admin's post can be pinned for the team."))
     );
     assert_eq!(refused(pin(&pool, admin, Uuid::now_v7(), None, now).await), Refusal::NotFound);
 
@@ -222,10 +222,18 @@ async fn the_pin_goes_first_on_everything_and_its_topic() {
     assert_eq!(following.items[1].team_pinned_until, None);
     let thread = c::thread(files(), &mut conn, reader, pinned).await.unwrap();
     assert_eq!(thread.post.team_pinned_until, Some(until));
-    // #1764: the app offers Pin to top on an admin's post
-    assert!(thread.post.author_is_admin);
+    // #1764: the app offers Pin to top on an admin's post, and only admins learn whose posts those are
+    assert!(!thread.post.author_is_admin, "a member reading");
+    let first = c::page(files(), &mut conn, reader, None, None, false).await.unwrap();
+    assert!(first.items.iter().all(|v| !v.author_is_admin), "never to a member, on the feed either");
+    let moderating = c::thread_as(files(), &mut conn, reader, true, pinned).await.unwrap();
+    assert!(!moderating.post.author_is_admin, "nor to a moderator who isn't an admin");
+    let as_admin = c::thread(files(), &mut conn, &admin, pinned).await.unwrap();
+    assert!(as_admin.post.author_is_admin, "an admin reading");
+    let first = c::page(files(), &mut conn, &admin, None, None, false).await.unwrap();
+    assert!(first.items[0].author_is_admin, "the pinned post, first");
     let theirs = community_post(&pool, reader, None).await;
-    let theirs = c::thread(files(), &mut conn, reader, theirs).await.unwrap();
+    let theirs = c::thread(files(), &mut conn, &admin, theirs).await.unwrap();
     assert!(!theirs.post.author_is_admin, "a member's");
 
     // across a block, not at all
@@ -281,7 +289,7 @@ async fn an_undo_puts_back_a_pin_of_someone_elses_post() {
     .await
     .unwrap();
 
-    assert_eq!(refused(pin(&pool, admin, theirs, None, now).await), Refusal::OwnPostsOnly, "never pinned anew");
+    assert_eq!(refused(pin(&pool, admin, theirs, None, now).await), Refusal::AdminPostsOnly, "never pinned anew");
     let replaced = pin(&pool, admin, mine, None, now).await.unwrap();
     assert_eq!(replaced.replaced.map(|r| r.post_id), Some(theirs), "{replaced:?}");
     let soon = now + Duration::seconds(5);

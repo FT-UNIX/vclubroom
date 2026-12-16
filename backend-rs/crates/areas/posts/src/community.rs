@@ -169,9 +169,29 @@ pub struct PostView {
     /// Everything and on its own topic, and its thread); else null (Following, quote and repost cards).
     #[serde(with = "platform::instant::option")]
     pub team_pinned_until: Option<OffsetDateTime>,
-    /// #1764: its author is a Clubroom admin now, so the team may pin it ("Pin to top" on any admin's post); false
-    /// for a deleted one (no author shown).
+    /// #1764: its author is a Clubroom admin now, so the team may pin it ("Pin to top" on any admin's post). Only
+    /// admins are told: false for everyone else (who the admins are isn't listed for all), and on a deleted post.
     pub author_is_admin: bool,
+}
+
+/// Who is reading: the person, and whether they are a Clubroom admin (#1764: only admins learn which authors are, for
+/// "Pin to top"). A bare id reads as someone who isn't.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Viewer {
+    pub user: Uuid,
+    pub admin: bool,
+}
+
+impl From<Uuid> for Viewer {
+    fn from(user: Uuid) -> Self {
+        Self { user, admin: false }
+    }
+}
+
+impl From<&Actor> for Viewer {
+    fn from(actor: &Actor) -> Self {
+        Self { user: actor.user, admin: actor.admin }
+    }
 }
 
 /// #1080 (MO-14): "Removed by Marta Costa on Mon 14 Dec at 15:30." / "Reason: …" / "Note: …", for moderators. `purged`:
@@ -284,11 +304,13 @@ pub async fn topics(conn: &mut PgConnection) -> Result<Vec<Topic>, sqlx::Error> 
 pub async fn page(
     files: Files<'_>,
     conn: &mut PgConnection,
-    me: Uuid,
+    me: impl Into<Viewer>,
     topic: Option<&str>,
     before: Option<OffsetDateTime>,
     following: bool,
 ) -> Result<Page, Error> {
+    let viewer = me.into();
+    let me = viewer.user;
     let topic = topic.map(str::trim).filter(|t| !t.is_empty());
     let pinned = if following { None } else { team_pinned(conn, topic).await? };
     let first = match &pinned {
@@ -327,7 +349,7 @@ pub async fn page(
         (rows.len() == usize::try_from(PAGE).unwrap_or(usize::MAX)).then(|| rows[rows.len() - 1].created_at);
     let until = first.as_ref().map(|(_, until)| *until);
     let rows = first.map(|(row, _)| row).into_iter().chain(rows).collect();
-    let mut items = views(files, conn, me, rows).await?;
+    let mut items = views(files, conn, viewer, rows).await?;
     if let (Some(until), Some(top)) = (until, items.first_mut()) {
         top.team_pinned_until = Some(until);
     }
@@ -359,8 +381,13 @@ async fn team_pinned(conn: &mut PgConnection, topic: Option<&str>) -> Result<Opt
 ///
 /// # Errors
 /// [`Refusal::NotFound`] for a deleted or removed post, or one across a block; the database's.
-pub async fn thread(files: Files<'_>, conn: &mut PgConnection, me: Uuid, id: Uuid) -> Result<Thread, Error> {
-    thread_as(files, conn, me, false, id).await
+pub async fn thread(
+    files: Files<'_>,
+    conn: &mut PgConnection,
+    me: impl Into<Viewer>,
+    id: Uuid,
+) -> Result<Thread, Error> {
+    thread_as(files, conn, me.into(), false, id).await
 }
 
 /// As [`thread`], for a moderator when `moderator`: a removed post shows with what it said and its [`RemovalView`], and
@@ -371,10 +398,12 @@ pub async fn thread(files: Files<'_>, conn: &mut PgConnection, me: Uuid, id: Uui
 pub async fn thread_as(
     files: Files<'_>,
     conn: &mut PgConnection,
-    me: Uuid,
+    me: impl Into<Viewer>,
     moderator: bool,
     id: Uuid,
 ) -> Result<Thread, Error> {
+    let viewer = me.into();
+    let me = viewer.user;
     let mut root = find(conn, id).await?;
     if let Some(parent) = root.root_id {
         root = find(conn, parent).await?;
@@ -406,7 +435,7 @@ pub async fn thread_as(
     }
     let mut all = vec![root];
     all.extend(replies);
-    let mut views = views_as(files, conn, me, moderator, all).await?.into_iter();
+    let mut views = views_as(files, conn, viewer, moderator, all).await?.into_iter();
     let mut post = views.next().ok_or(Error::Refused(Refusal::NotFound))?;
     if !post.deleted
         && let Some(pin) = crate::team_pin::current(&mut *conn, OffsetDateTime::now_utc()).await?
@@ -426,10 +455,12 @@ pub async fn thread_as(
 pub async fn publish(
     files: Files<'_>,
     conn: &mut PgConnection,
-    me: Uuid,
+    me: impl Into<Viewer>,
     new: NewPost,
     now: OffsetDateTime,
 ) -> Result<PostView, Error> {
+    let viewer = me.into();
+    let me = viewer.user;
     let mut topic = new.topic_id;
     let quoted = match new.quote_of {
         Some(id) => {
@@ -544,7 +575,7 @@ pub async fn publish(
             tell(conn, me, Told::Quote, author, original, id, topic, &text).await?;
         }
     }
-    one(files, conn, me, id).await
+    one(files, conn, viewer, id).await
 }
 
 /// Adds or takes back my reaction (any one emoji, or one of the Community's own), idempotently; the post as I see it
@@ -555,12 +586,14 @@ pub async fn publish(
 pub async fn react(
     files: Files<'_>,
     conn: &mut PgConnection,
-    me: Uuid,
+    me: impl Into<Viewer>,
     id: Uuid,
     emoji: &str,
     add: bool,
     now: OffsetDateTime,
 ) -> Result<PostView, Error> {
+    let viewer = me.into();
+    let me = viewer.user;
     let custom = emoji::token_name(emoji).is_some();
     if !custom && !domain::emoji::is_single(emoji) {
         return Err(Refusal::OneEmoji.into());
@@ -596,7 +629,7 @@ pub async fn react(
         .execute(&mut *conn)
         .await?;
     }
-    one(files, conn, me, id).await
+    one(files, conn, viewer, id).await
 }
 
 /// Reposts to my followers, once; a repost of a repost shares the original. Answers the original.
@@ -606,10 +639,12 @@ pub async fn react(
 pub async fn repost(
     files: Files<'_>,
     conn: &mut PgConnection,
-    me: Uuid,
+    me: impl Into<Viewer>,
     id: Uuid,
     now: OffsetDateTime,
 ) -> Result<PostView, Error> {
+    let viewer = me.into();
+    let me = viewer.user;
     let original = shareable(conn, me, id).await?;
     let repost = Uuid::now_v7();
     let added = sqlx::query!(
@@ -627,7 +662,7 @@ pub async fn repost(
     if added == 1 {
         tell(conn, me, Told::Repost, original.author_id, original.id, repost, original.topic_id, "").await?;
     }
-    one(files, conn, me, original.id).await
+    one(files, conn, viewer, original.id).await
 }
 
 /// Takes my repost back (of the post, or of the post a repost shares). Answers the original.
@@ -637,10 +672,12 @@ pub async fn repost(
 pub async fn unrepost(
     files: Files<'_>,
     conn: &mut PgConnection,
-    me: Uuid,
+    me: impl Into<Viewer>,
     id: Uuid,
     now: OffsetDateTime,
 ) -> Result<PostView, Error> {
+    let viewer = me.into();
+    let me = viewer.user;
     let target = find(conn, id).await?;
     let original = target.repost_of.unwrap_or(target.id);
     sqlx::query!(
@@ -651,7 +688,7 @@ pub async fn unrepost(
     )
     .execute(&mut *conn)
     .await?;
-    one(files, conn, me, original).await
+    one(files, conn, viewer, original).await
 }
 
 /// The post behind `id` that may be reposted or quoted: not gone, not across a block; a repost leads to its original.
@@ -761,9 +798,11 @@ async fn topic_open(conn: &mut PgConnection, topic: Uuid) -> Result<bool, sqlx::
 pub async fn pinned_of(
     files: Files<'_>,
     conn: &mut PgConnection,
-    me: Uuid,
+    me: impl Into<Viewer>,
     person: Uuid,
 ) -> Result<Option<PostView>, Error> {
+    let viewer = me.into();
+    let me = viewer.user;
     if me != person && identity::blocked_either_way(&mut *conn, me).await?.contains(&person) {
         return Ok(None);
     }
@@ -778,7 +817,7 @@ pub async fn pinned_of(
     .fetch_optional(&mut *conn)
     .await?;
     match pinned {
-        Some(row) => Ok(views(files, conn, me, vec![row]).await?.into_iter().next()),
+        Some(row) => Ok(views(files, conn, viewer, vec![row]).await?.into_iter().next()),
         None => Ok(None),
     }
 }
@@ -830,24 +869,30 @@ pub async fn delete(conn: &mut PgConnection, me: Uuid, id: Uuid, now: OffsetDate
     Ok(())
 }
 
-async fn one(files: Files<'_>, conn: &mut PgConnection, me: Uuid, id: Uuid) -> Result<PostView, Error> {
+async fn one(files: Files<'_>, conn: &mut PgConnection, viewer: Viewer, id: Uuid) -> Result<PostView, Error> {
     let row = find(conn, id).await?;
-    views(files, conn, me, vec![row]).await?.into_iter().next().ok_or(Error::Refused(Refusal::NotFound))
+    views(files, conn, viewer, vec![row]).await?.into_iter().next().ok_or(Error::Refused(Refusal::NotFound))
 }
 
 /// The posts as I see them, in their order, with the posts their reposts and quotes point at (one level: those don't
 /// embed again; one across a block shows as removed).
-async fn views(files: Files<'_>, conn: &mut PgConnection, me: Uuid, rows: Vec<Row>) -> Result<Vec<PostView>, Error> {
-    views_as(files, conn, me, false, rows).await
+async fn views(
+    files: Files<'_>,
+    conn: &mut PgConnection,
+    viewer: Viewer,
+    rows: Vec<Row>,
+) -> Result<Vec<PostView>, Error> {
+    views_as(files, conn, viewer, false, rows).await
 }
 
 async fn views_as(
     files: Files<'_>,
     conn: &mut PgConnection,
-    me: Uuid,
+    viewer: Viewer,
     moderator: bool,
     rows: Vec<Row>,
 ) -> Result<Vec<PostView>, Error> {
+    let me = viewer.user;
     let pointed: Vec<Uuid> = rows.iter().flat_map(|r| [r.repost_of, r.quote_of]).flatten().collect();
     let mut embedded: HashMap<Uuid, PostView> = HashMap::new();
     if !pointed.is_empty() {
@@ -866,11 +911,11 @@ async fn views_as(
         .map(|o| if blocked.contains(&o.author_id) { Row { deleted: true, hidden: false, ..o } } else { o })
         .map(|o| Row { repost_of: None, quote_of: None, ..o })
         .collect();
-        for view in build(files, conn, me, originals, &HashMap::new(), false).await? {
+        for view in build(files, conn, viewer, originals, &HashMap::new(), false).await? {
             embedded.insert(view.id, view);
         }
     }
-    build(files, conn, me, rows, &embedded, moderator).await
+    build(files, conn, viewer, rows, &embedded, moderator).await
 }
 
 /// One query per kind of thing shown, then the views.
@@ -878,11 +923,12 @@ async fn views_as(
 async fn build(
     files: Files<'_>,
     conn: &mut PgConnection,
-    me: Uuid,
+    viewer: Viewer,
     rows: Vec<Row>,
     embedded: &HashMap<Uuid, PostView>,
     moderator: bool,
 ) -> Result<Vec<PostView>, Error> {
+    let me = viewer.user;
     if rows.is_empty() {
         return Ok(Vec::new());
     }
@@ -923,12 +969,16 @@ async fn build(
     authors.sort_unstable();
     authors.dedup();
     let people = identity::summaries(&mut *conn, &authors).await?;
-    let admins: HashSet<Uuid> =
+    // #1764: who is an admin, for admins only (anyone else would learn the list from the feed); no query for them
+    let admins: HashSet<Uuid> = if viewer.admin {
         sqlx::query_scalar!("SELECT id FROM identity.users WHERE id = ANY($1) AND platform_role = 'ADMIN'", &authors)
             .fetch_all(&mut *conn)
             .await?
             .into_iter()
-            .collect();
+            .collect()
+    } else {
+        HashSet::new()
+    };
     let media_ids: Vec<Uuid> = shown.iter().flat_map(|r| r.media_ids.iter().copied()).collect();
     let files = media::views(&mut *conn, files.public, files.objects, &media_ids, OffsetDateTime::now_utc()).await?;
     let mut counts: HashMap<Uuid, domain::counts::OrderedCounts> = HashMap::new();
@@ -1105,8 +1155,8 @@ async fn http_page(State(state): State<AppState>, actor: Actor, Params(p): Param
         None => None, // the first page (#1669: the team's pin goes first on it)
     };
     let mut conn = state.pool.acquire().await?;
-    let page = page(Files::of(&state), &mut conn, actor.user, p.topic.as_deref(), before, p.following.unwrap_or(false))
-        .await?;
+    let page =
+        page(Files::of(&state), &mut conn, &actor, p.topic.as_deref(), before, p.following.unwrap_or(false)).await?;
     Ok(Json(page))
 }
 
@@ -1120,7 +1170,7 @@ async fn http_thread(State(state): State<AppState>, actor: Actor, PathParam(id):
         )
         .fetch_one(&mut *conn)
         .await?;
-    Ok(Json(thread_as(Files::of(&state), &mut conn, actor.user, moderator, id).await?))
+    Ok(Json(thread_as(Files::of(&state), &mut conn, &actor, moderator, id).await?))
 }
 
 async fn http_publish(
@@ -1137,7 +1187,7 @@ async fn http_publish(
         quote_of: r.quote_of,
     };
     let mut tx = state.pool.begin().await?;
-    let view = publish(Files::of(&state), &mut tx, actor.user, new, OffsetDateTime::now_utc()).await?;
+    let view = publish(Files::of(&state), &mut tx, &actor, new, OffsetDateTime::now_utc()).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(view)))
 }
@@ -1148,7 +1198,7 @@ async fn http_react(
     PathParam((id, emoji)): PathParam<(Uuid, String)>,
 ) -> Answer<PostView> {
     let mut tx = state.pool.begin().await?;
-    let view = react(Files::of(&state), &mut tx, actor.user, id, &emoji, true, OffsetDateTime::now_utc()).await?;
+    let view = react(Files::of(&state), &mut tx, &actor, id, &emoji, true, OffsetDateTime::now_utc()).await?;
     tx.commit().await?;
     Ok(Json(view))
 }
@@ -1159,14 +1209,14 @@ async fn http_unreact(
     PathParam((id, emoji)): PathParam<(Uuid, String)>,
 ) -> Answer<PostView> {
     let mut tx = state.pool.begin().await?;
-    let view = react(Files::of(&state), &mut tx, actor.user, id, &emoji, false, OffsetDateTime::now_utc()).await?;
+    let view = react(Files::of(&state), &mut tx, &actor, id, &emoji, false, OffsetDateTime::now_utc()).await?;
     tx.commit().await?;
     Ok(Json(view))
 }
 
 async fn http_repost(State(state): State<AppState>, actor: Actor, PathParam(id): PathParam<Uuid>) -> Answer<PostView> {
     let mut tx = state.pool.begin().await?;
-    let view = repost(Files::of(&state), &mut tx, actor.user, id, OffsetDateTime::now_utc()).await?;
+    let view = repost(Files::of(&state), &mut tx, &actor, id, OffsetDateTime::now_utc()).await?;
     tx.commit().await?;
     Ok(Json(view))
 }
@@ -1177,7 +1227,7 @@ async fn http_unrepost(
     PathParam(id): PathParam<Uuid>,
 ) -> Answer<PostView> {
     let mut tx = state.pool.begin().await?;
-    let view = unrepost(Files::of(&state), &mut tx, actor.user, id, OffsetDateTime::now_utc()).await?;
+    let view = unrepost(Files::of(&state), &mut tx, &actor, id, OffsetDateTime::now_utc()).await?;
     tx.commit().await?;
     Ok(Json(view))
 }
@@ -1211,7 +1261,7 @@ async fn http_pinned(
     PathParam(person): PathParam<Uuid>,
 ) -> Result<Response, ApiProblem> {
     let mut conn = state.pool.acquire().await?;
-    Ok(match pinned_of(Files::of(&state), &mut conn, actor.user, person).await? {
+    Ok(match pinned_of(Files::of(&state), &mut conn, &actor, person).await? {
         Some(view) => Json(view).into_response(),
         None => StatusCode::NO_CONTENT.into_response(),
     })

@@ -29,7 +29,7 @@ pub enum Refusal {
     /// 400: putting a pin back (undo) later than it ever ran, or after it would have run out.
     CannotRestore,
     /// 400 (#1764): the team's pin is a Clubroom admin's post (any admin's: they all speak for the team).
-    OwnPostsOnly,
+    AdminPostsOnly,
 }
 
 impl Refusal {
@@ -47,9 +47,9 @@ impl Refusal {
                 "COMMUNITY_TEAM_PIN_CANNOT_RESTORE",
                 "That pin has ended, so it can't be put back. Pin the post again for a new 7 days.",
             ),
-            Self::OwnPostsOnly => Problem::new(
+            Self::AdminPostsOnly => Problem::new(
                 400,
-                "COMMUNITY_TEAM_PIN_OWN_POSTS_ONLY",
+                "COMMUNITY_TEAM_PIN_ADMIN_POSTS_ONLY",
                 "Only a Clubroom admin's post can be pinned for the team.",
             ),
         }
@@ -165,7 +165,7 @@ pub fn excerpt(body: &str) -> Option<String> {
 ///
 /// # Errors
 /// [`Refusal::NotFound`] for a post that's deleted or removed; [`Refusal::PostsOnly`] for a reply or a repost;
-/// [`Refusal::OwnPostsOnly`] for a post by someone who isn't an admin (a new pin; an Undo may put it back);
+/// [`Refusal::AdminPostsOnly`] for a post by someone who isn't an admin (a new pin; an Undo may put it back);
 /// [`Refusal::CannotRestore`]; the database's.
 pub async fn pin(
     conn: &mut PgConnection,
@@ -192,7 +192,7 @@ pub async fn pin(
     if restore.is_none() && !found.by_admin {
         // #1764: a new pin is an admin's post (the author is one now); the Undo puts back whatever was pinned (a pin
         // from before the rule too), bounded by when it ran out
-        return Err(Error::Refused(Refusal::OwnPostsOnly));
+        return Err(Error::Refused(Refusal::AdminPostsOnly));
     }
     let until = match restore.map(crate::posts::micros) {
         None => now + LASTS,
