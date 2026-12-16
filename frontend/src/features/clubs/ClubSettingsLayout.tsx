@@ -26,7 +26,7 @@ export function ClubSettingsLayout() {
   const { pathname } = useLocation();
   // R7B-18, CS2-1 (#1465, #1390): Reports carries its count, as Join requests does
   const { data: reports } = useClubReports(can(membership, "CONTENT_MODERATE") ? club.id ?? "" : "");
-  useLostTab(club.id ?? "", club.name, slug, pathname, membership);
+  useLostTab(club.id ?? "", club.name, club.status, slug, pathname, membership);
 
   // ES-1 (#1289): a failed load says so, with Try again, instead of spinning forever
   const failed = failedLoad(membershipQuery, "this club's settings");
@@ -61,7 +61,7 @@ export function ClubSettingsLayout() {
             <NavLink to={`/c/${slug}/settings/${path}`} className={({ isActive }) => tabClass(isActive)}>
               {label}
               {path === "requests" && pending > 0 && <Badge aria-label={`${pending} pending`}>{pending}</Badge>}
-              {path === "reports" && open > 0 && <Badge aria-label={`${open} open`}>{open}</Badge>}{/* TO REVIEW: "{n} open" */}
+              {path === "reports" && open > 0 && <Badge aria-label={`${open} open reports`}>{open}</Badge>}{/* #1390: "{n} open reports", beside "{n} pending" */}
             </NavLink>
           </li>
         ))}
@@ -77,30 +77,33 @@ export function ClubSettingsLayout() {
  * Roles in Robot Lab any more."; with none left, the layout's "Nothing to manage here". A tab I never had keeps CM2-4's
  * page.
  */
-function useLostTab(clubId: string, clubName: string | undefined, slug: string, pathname: string,
-                    membership: Parameters<typeof visibleSettingsTabs>[0]) {
+function useLostTab(clubId: string, clubName: string | undefined, status: Parameters<typeof visibleSettingsTabs>[1],
+                    slug: string, pathname: string, membership: Parameters<typeof visibleSettingsTabs>[0]) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   useEffect(() => {
     if (!clubId) return;
     return queryClient.getQueryCache().subscribe((event) => {
       if (event.type !== "updated" || event.action.type !== "error") return;
+      // #1390: a settings page's 403, never the membership's own, which would ask itself again and loop
+      const [scope, , what] = event.query.queryKey as readonly unknown[];
+      if (scope === "club" && what === "membership") return;
       const error = event.action.error;
       if (error instanceof ApiError && error.status === 403) void queryClient.invalidateQueries({ queryKey: membershipKeys.me(clubId) });
     });
   }, [clubId, queryClient]);
   const held = useRef<string | null>(null);                     // the tab open while it was mine
   const tab = pathname.split("/settings/")[1]?.split(/[/?#]/)[0] ?? "";
-  const denied = membership ? deniedSettingsTab(pathname, membership) : null;
+  const denied = membership ? deniedSettingsTab(pathname, membership, status) : null;
   useEffect(() => {
     if (!membership || !tab) return;
     if (!denied) { held.current = tab; return; }
     if (held.current !== tab) return;                           // never mine here: CM2-4's page says so
     held.current = null;
-    const first = visibleSettingsTabs(membership)[0];
-    toast.info(`You don't manage ${denied.label} in ${isolate(clubName ?? "this club")} any more.`);
+    const first = visibleSettingsTabs(membership, status)[0];
+    toast.info(`You don't manage ${denied.label} in ${isolate(clubName ?? "this club")} any more.`);   // rtl-ok: denied.label is a settings tab's own label
     if (first) void navigate(`/c/${slug}/settings/${first.path}`, { replace: true });
-  }, [membership, denied, tab, slug, clubName, navigate]);
+  }, [membership, denied, tab, status, slug, clubName, navigate]);
 }
 
 /** /c/:slug/settings: opens the first tab the viewer may use (the layout handles "none"). */
