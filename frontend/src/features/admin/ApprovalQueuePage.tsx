@@ -64,7 +64,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <CardTitle>{club.name}</CardTitle>
-            {club.tagline && <CardDescription>{club.tagline}</CardDescription>}
+            {club.tagline && <CardDescription dir="auto">{club.tagline}</CardDescription>}
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onReject}>Turn down</Button>

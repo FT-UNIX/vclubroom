@@ -110,7 +110,7 @@ export function ConsentPage() {
           )}
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
-          {request.description && <p>{request.description}</p>}
+          {request.description && <p dir="auto">{request.description}</p>}
           <div>
             {/* DV-38: asking for more leads with what's new; what you already allowed is marked as such */}
             <p className="mb-2 font-medium"><bdi translate="no">{request.name}</bdi>{allowedBefore.length > 0 ? " now also wants to:" : " wants to:"}</p>

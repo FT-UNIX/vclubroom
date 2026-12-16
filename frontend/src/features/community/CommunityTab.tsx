@@ -107,7 +107,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
       </TabRow>
       {current && (
         <div className={cn("flex flex-wrap items-center justify-between gap-2", inRoom && compact)}>
-          <p className="text-sm text-muted-foreground">{current.description}</p>
+          <p dir="auto" className="text-sm text-muted-foreground">{current.description}</p>
           <SegmentedControl label="View" value={view} onValueChange={setView} options={VIEWS} />
         </div>
       )}
