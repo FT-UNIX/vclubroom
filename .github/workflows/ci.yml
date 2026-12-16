@@ -363,6 +363,29 @@ jobs:
       - name: Only the media role gets out to the internet
         if: matrix.pass == 'routed'
         run: scripts/contract-harness.sh egress
+      # #1778: the frontend's e2e suite (frontend/e2e: axe on the first screens, a keyboard journey, join and post)
+      # against this pass's running stack, signed in as the harness's admin (its two-factor secret is in .env). One
+      # browser; retries as playwright.config.ts sets them for CI.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.pass == 'routed'
+        with:
+          node-version: "26"                     # frontend/Dockerfile's node:26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: The e2e suite against the stack (#1778)
+        if: matrix.pass == 'routed'
+        run: |
+          npm ci --no-audit --no-fund
+          cd frontend
+          npx playwright install --with-deps chromium
+          env_value() { sed -n "s/^$1=//p" ../.env | tail -n 1; }
+          s=$SECONDS
+          E2E_BASE_URL="http://127.0.0.1:$(env_value HTTP_PORT)" \
+          E2E_ADMIN_USERNAME="$(env_value APP_BOOTSTRAP_ADMIN_USERNAME)" \
+          E2E_ADMIN_PASSWORD="$(env_value APP_BOOTSTRAP_ADMIN_PASSWORD)" \
+          E2E_ADMIN_TOTP_SECRET="$(env_value HARNESS_ADMIN_TOTP_SECRET)" \
+            npx playwright test --project chromium
+          echo "| The e2e suite | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
       - name: The stack's logs, when something failed
         if: failure()
         run: docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300
