@@ -21,7 +21,7 @@ const WORDS: Record<string, [Fields, string]> = {
   NAME_TOO_LONG: ["displayName", "Use 100 characters or fewer."],                        // #1771: the server's limit
   EMAIL_INVALID: ["email", "Enter an email address, like ana@example.com."],
   PASSWORD_TOO_SHORT: ["newPassword", `Use at least ${MIN} characters.`],
-  PASSWORD_TOO_LONG: ["newPassword", "Passwords can be at most 72 bytes: about 72 letters, fewer with accents or emoji."],
+  PASSWORD_TOO_LONG: ["newPassword", "Use a shorter password: at most 72 letters, fewer with accents or emoji."],
 };
 
 /** Whether the email is shaped like one; the server checks it properly. */

@@ -192,7 +192,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   // #1771: one code, three places (log in, make admin, owner): each server line says its own; never one global line
   ACCOUNT_DISABLED: null,
   SESSION_NOT_FOUND: null,                     // "That session already ended." (EF-7: the row leaves)
-  PASSWORD_TOO_LONG: null,                     // "Passwords can be at most 72 bytes: …"
+  PASSWORD_TOO_LONG: "Use a shorter password: at most 72 letters, fewer with accents or emoji.",   // #1771: never "bytes"
   TWO_FACTOR_CODE_WRONG: null,                 // the server counts the tries
   TWO_FACTOR_RECOVERY_CODE_WRONG: null,
   STATUS_INVALID: null,
