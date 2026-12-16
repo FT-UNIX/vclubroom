@@ -111,7 +111,9 @@ async fn login(State(state): State<AppState>, headers: HeaderMap, Body(body): Bo
     } else {
         match me::of(&mut conn, logged_in.user, logged_in.record.started(), sessions::cutover(), now).await {
             Ok(Some(me)) => Json(me).into_response(),
-            Ok(None) => return problem_response(Problem::new(404, "USER_NOT_FOUND", "User not found"), None),
+            Ok(None) => {
+                return problem_response(Problem::new(404, "USER_NOT_FOUND", "We couldn't find that person."), None);
+            }
             Err(e) => return internal("the database", &e),
         }
     };
@@ -213,7 +215,9 @@ async fn second_factor(
     }
     let me = match me::of(&mut tx, user, record.started(), sessions::cutover(), now).await {
         Ok(Some(me)) => me,
-        Ok(None) => return problem_response(Problem::new(404, "USER_NOT_FOUND", "User not found"), None),
+        Ok(None) => {
+            return problem_response(Problem::new(404, "USER_NOT_FOUND", "We couldn't find that person."), None);
+        }
         Err(e) => return internal("the database", &e),
     };
     if let Err(e) = tx.commit().await {
@@ -485,8 +489,12 @@ fn signed_in_cookies(session: &str) -> Vec<String> {
 }
 
 /// Whatever session the browser sent ends (#597 C2, the code review: a sign-in never keeps one): a Rust record, told to
-/// push as signed out; a Java session, its keys.
-async fn end_sent(
+/// push as signed out; a Java session, its keys, and push told too when it was signed in (C2's review, privacy: on a
+/// shared browser the next person must not get the last one's notifications), as logging out does.
+///
+/// # Errors
+/// Redis's or the database's, in words.
+pub async fn end_sent(
     conn: &mut PgConnection,
     redis: &platform::kv::ConnectionManager,
     headers: &HeaderMap,
@@ -501,12 +509,18 @@ async fn end_sent(
         outbox::append(conn, Target::Rust, revocation::SIGNED_OUT, &out).await.map_err(|e| e.to_string())?;
     }
     if let Some(id) = cookie("SESSION").and_then(|c| sessions::java_session_id(&c)) {
+        // read before the delete: a signed-in Java session says whose it is in its handoff; one waiting for a code has none
+        let handoff = sessions::read_handoff(redis, &id).await.map_err(|e| e.to_string())?;
         redis::pipe()
             .del(keys::java_session(&id))
             .del(keys::java_expires(&id))
             .query_async::<()>(&mut redis.clone())
             .await
             .map_err(|e| e.to_string())?;
+        if let Some(h) = handoff {
+            let out = json!({ "userId": h.user, "sessionHash": crate::secrets::token_hash(&id) });
+            outbox::append(conn, Target::Rust, revocation::SIGNED_OUT, &out).await.map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }

@@ -277,6 +277,72 @@ async fn logging_out_ends_both_sessions_and_tells_push() {
     assert!(told.contains(&signed.record.hash) && told.contains(&secrets::token_hash(&java_id)), "{told:?}");
 }
 
+/// C2's review (privacy): on a shared browser, someone signing in ends the Java login the browser still held, and push
+/// hears it ended, so the next person never gets the last one's notifications.
+#[tokio::test]
+async fn signing_in_over_a_java_login_tells_push_it_ended() {
+    let (Some(pool), Some(redis)) = (platform::testing::database().await, platform::testing::redis().await) else {
+        return;
+    };
+    let tag = &Uuid::now_v7().simple().to_string()[22..];
+    let ana = person(&pool, &format!("ana{tag}"), &format!("a{tag}"), "ana's long password").await;
+    let mut c = pool.acquire().await.unwrap();
+    // Ana's Java login, push on, left in the shared browser
+    let java_id = Uuid::new_v4().to_string();
+    let json = format!(
+        r#"{{"v":1,"factor":"done","userId":"{ana}","started":null,"lastActive":null,"authTime":"2026-12-14T10:00:00Z","amr":"pwd","lastProof":null}}"#
+    );
+    let mut bytes = vec![0xAC, 0xED, 0x00, 0x05, 0x74];
+    bytes.extend(u16::try_from(json.len()).unwrap().to_be_bytes());
+    bytes.extend(json.as_bytes());
+    redis::pipe()
+        .hset(identity::revocation::keys::java_session(&java_id), "sessionAttr:vc:handoff", bytes)
+        .set(identity::revocation::keys::java_expires(&java_id), "")
+        .query_async::<()>(&mut redis.clone())
+        .await
+        .unwrap();
+    let mut headers = axum::http::HeaderMap::new();
+    let java_cookie = base64::engine::general_purpose::STANDARD.encode(&java_id);
+    headers.insert("cookie", format!("SESSION={java_cookie}").parse().unwrap());
+    identity::auth_http::end_sent(&mut c, &redis, &headers).await.unwrap();
+
+    let java_left: bool = redis::cmd("EXISTS")
+        .arg(identity::revocation::keys::java_session(&java_id))
+        .query_async(&mut redis.clone())
+        .await
+        .unwrap();
+    assert!(!java_left, "Ana's Java login ended");
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->>'sessionHash' FROM outbox.messages WHERE kind = 'identity.signed_out' AND payload->>'userId' = $1",
+    )
+    .bind(ana.to_string())
+    .fetch_all(&mut *c)
+    .await
+    .unwrap();
+    assert_eq!(told, [secrets::token_hash(&java_id)], "push unbinds Ana's devices from it");
+
+    // a Java session still waiting for its code has no handoff: it ends, and push has nothing to unbind
+    let waiting = Uuid::new_v4().to_string();
+    redis::cmd("SET")
+        .arg(identity::revocation::keys::java_expires(&waiting))
+        .arg("")
+        .query_async::<()>(&mut redis.clone())
+        .await
+        .unwrap();
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(
+        "cookie",
+        format!("SESSION={}", base64::engine::general_purpose::STANDARD.encode(&waiting)).parse().unwrap(),
+    );
+    identity::auth_http::end_sent(&mut c, &redis, &headers).await.unwrap();
+    let gone: bool = !redis::cmd("EXISTS")
+        .arg(identity::revocation::keys::java_expires(&waiting))
+        .query_async::<bool>(&mut redis.clone())
+        .await
+        .unwrap();
+    assert!(gone);
+}
+
 /// #597 C2: PUT /api/me/password keeps this session and ends the others; the forced change only on a temporary
 /// password; confirm-identity's words follow whether two-factor is on.
 #[tokio::test]

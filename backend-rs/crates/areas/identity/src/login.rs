@@ -149,6 +149,9 @@ pub async fn login(
     }
     // Spring's own lookup takes the name as typed (only its case is ignored), as here
     let found = account(conn, username).await?;
+    if !found.as_ref().is_some_and(|a| a.password_hash.starts_with("{bcrypt}")) {
+        secrets::spend_a_check(password); // C2's review: no answer by timing to "is there such an account?"
+    }
     let Some(found) = found.filter(|a| secrets::password_matches(password, &a.password_hash, noop_allowed)) else {
         wrong(conn, redis, &subject, now).await?;
         return Err(Refusal::InvalidCredentials.into());

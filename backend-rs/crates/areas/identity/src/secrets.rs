@@ -198,6 +198,20 @@ pub fn password_matches(raw: &str, stored: &str, noop_allowed: bool) -> bool {
     }
 }
 
+/// A bcrypt hash at Java's cost that no typed password is checked for: made once, for [`spend_a_check`].
+static UNUSED_HASH: std::sync::LazyLock<Option<String>> =
+    std::sync::LazyLock::new(|| bcrypt::hash("a name that has no password", BCRYPT_COST).ok());
+
+/// One bcrypt check's worth of time, the result thrown away (C2's review, privacy): a login for a name with no account,
+/// or none with a password, costs what a wrong password does, so timing doesn't say which names have one. Spring's
+/// `DaoAuthenticationProvider` does the same with its `userNotFoundEncodedPassword`.
+pub fn spend_a_check(raw: &str) {
+    if let Some(hash) = UNUSED_HASH.as_deref() {
+        let probe = if raw.len() <= BCRYPT_MAX_BYTES { raw } else { "" };
+        let _ = bcrypt::verify(probe, hash);
+    }
+}
+
 /// A new password as Java stores one: `{bcrypt}` and a $2b hash at Java's cost.
 ///
 /// # Errors
