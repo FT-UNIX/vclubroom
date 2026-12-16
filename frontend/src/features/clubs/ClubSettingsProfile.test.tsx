@@ -56,6 +56,7 @@ describe("ClubSettingsProfile", () => {
     const choice = screen.getByRole("radiogroup", { name: "Who can join" });
     fireEvent.click(within(choice).getByRole("radio", { name: /Anyone, with one click/ }));
     expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText(/Saving this also lets in/)).toBeNull();      // nobody waiting: no line about them
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/clubs/{clubId}",
@@ -73,8 +74,10 @@ describe("ClubSettingsProfile", () => {
     await act(async () => { await Promise.resolve(); });
     fireEvent.click(within(choice).getByRole("radio", { name: /Anyone, with one click/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByText("Saving this also lets in the 3 people waiting.")).toBeTruthy();   // only while people wait
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("This also lets in the 3 people waiting.")).toBeTruthy();
+    expect(within(dialog).getByRole("heading", { name: "Let the 3 people waiting in?" })).toBeTruthy();
+    expect(within(dialog).getByText(/^Saving lets them join .*Photo Club.* now\.$/)).toBeTruthy();
     expect(api.PATCH).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Save and let them in" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/clubs/{clubId}",

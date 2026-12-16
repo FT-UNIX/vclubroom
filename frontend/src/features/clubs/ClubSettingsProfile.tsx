@@ -9,6 +9,7 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { isolate } from "@/shared/lib/bidi";
 import { lazyDialog } from "@/shared/ui/lazyDialog";
 import { can, useJoinRequests, useMyMembership } from "@/features/membership";
 import { Textarea } from "@/shared/ui/textarea";
@@ -57,6 +58,8 @@ export function ClubSettingsProfile() {
   const { data: membership } = useMyMembership(club.id ?? "");
   const { data: requests } = useJoinRequests(club.id ?? "", can(membership, "MEMBER_APPROVE"));
   const waiting = requests?.length ?? 0;
+  // #1465 word calls: the people waiting, by number, in the hint and the confirm
+  const waitingPeople = waiting === 1 ? "the 1 person waiting" : `the ${waiting} people waiting`;
   const [letIn, setLetIn] = useState<UpdateClubInput | null>(null);   // a save that would let the waiting people in
   const pending = club.status === "PENDING_APPROVAL";            // OC-1 (#1475): waiting for an admin
   const [avatar, setAvatar] = useState<Picked | null>(null);
@@ -159,14 +162,14 @@ export function ClubSettingsProfile() {
       // the browser's own radios (arrow keys, one tab stop): the shared radio group would cost this page 2 KB (Next size)
       <div role="radiogroup" aria-labelledby="join-heading" className="space-y-1.5">
         <h2 id="join-heading" className="text-base font-semibold">Who can join</h2>
-        {([["OPEN", "Anyone, with one click", "Saving this also lets in everyone who is waiting."],
+        {([["OPEN", "Anyone, with one click", waiting > 0 ? `Saving this also lets in ${waitingPeople}.` : undefined],
            ["APPROVAL", "People members approve", "Members with the right role approve them in Join requests."]] as const).map(([policy, label, hint]) => (
           <label key={policy} className="flex items-start gap-3 py-1.5 text-sm pointer-coarse:min-h-11">
             <input type="radio" name="join-policy" value={policy} checked={open === (policy === "OPEN")} onChange={() => setOpen(policy === "OPEN")}
-                   aria-describedby={`join-${policy}-hint`} className="mt-0.5 size-4 shrink-0 accent-primary" />
+                   aria-describedby={hint ? `join-${policy}-hint` : undefined} className="mt-0.5 size-4 shrink-0 accent-primary" />
             <span className="grid gap-0.5">
               <span className="leading-snug">{label}</span>
-              <span id={`join-${policy}-hint`} className="text-muted-foreground">{hint}</span>
+              {hint && <span id={`join-${policy}-hint`} className="text-muted-foreground">{hint}</span>}
             </span>
           </label>
         ))}
@@ -183,8 +186,8 @@ export function ClubSettingsProfile() {
     {leave.confirm}
     <Confirm.Dialog open={!!letIn} onClose={() => setLetIn(null)} tone="default" action="save the profile"
                     // GA-2 (polish-epics.md:33): the waiting people, by number; Cancel keeps the form as it is
-                    title="Let everyone waiting in?"
-                    description={waiting === 1 ? "This also lets in the 1 person waiting." : `This also lets in the ${waiting} people waiting.`}
+                    title={`Let ${waitingPeople} in?`}
+                    description={`Saving lets them join ${isolate(club.name ?? "the club")} now.`}
                     confirmLabel="Save and let them in" busyLabel="Saving…"
                     onConfirm={async () => { if (letIn) await send(letIn); setLetIn(null); }} />
     </>
