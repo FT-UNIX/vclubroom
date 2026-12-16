@@ -1065,11 +1065,12 @@ pub async fn reset_password(
     })
 }
 
-/// #1880's notice (notifications-cold.md, AR-1): locked, bell and email, never pushed; "tell us" is the email's
-/// security footer, and a link to Help & feedback in the bell.
+/// #1880's notice (notifications-cold.md, AR-1): locked, bell and email, never pushed.
 fn reset_notice(user: Uuid, removed: &credentials::Removed, now: OffsetDateTime) -> Notice<'static> {
+    // In the app "tell us" names Help & feedback (a bell row is a link itself); the email says "tell us" and its
+    // security footer links /cant-log-in (notifications-cold.md:112, notify's email wording)
     let mut body = "Log in with the temporary password the admin gave you, then choose your own. If you didn't ask \
-                    for this, tell us."
+                    for this, tell us in Help & feedback."
         .to_owned();
     if removed.any() {
         body.push_str("\nWe also removed ");

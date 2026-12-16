@@ -285,6 +285,14 @@ impl Type {
         matches!(self, Self::PasswordResetLink | Self::SignInLink | Self::EmailConfirmationLink) // #1338: its link too
     }
 
+    /// Told to an account that isn't active, in the bell and by email: what's about the account itself. Its accounts
+    /// were merged (E37-S04), it was disabled (#1070, LM-5), or an admin reset its password (#1880: disable, reset and
+    /// enable again must leave a trace).
+    #[must_use]
+    pub const fn told_while_closed(self) -> bool {
+        matches!(self, Self::AccountMerged | Self::AccountDisabled | Self::AdminPasswordReset)
+    }
+
     /// About one of your support tickets: sent as a support email, from its own address (E17-S03).
     #[must_use]
     pub fn support(self) -> bool {
@@ -426,6 +434,9 @@ mod tests {
         assert_eq!(reset.name(), "ADMIN_PASSWORD_RESET");
         assert_eq!(reset.group(), Group::Account);
         assert!(reset.locked() && reset.security() && !reset.pushable());
+        // and a disabled account hears of it (the code review on #1880)
+        assert!(reset.told_while_closed() && Type::AccountDisabled.told_while_closed());
+        assert!(!Type::AccessRemoved.told_while_closed() && !Type::ClubApproved.told_while_closed());
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
         assert_eq!(Type::CalendarLinkChanged.group(), Group::Account);

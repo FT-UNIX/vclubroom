@@ -115,6 +115,15 @@ fn ours(link: Option<&String>) -> Option<&String> {
     link.filter(|l| l.starts_with('/') && !l.starts_with("//"))
 }
 
+/// notifications-cold.md:112: an in-app security notice names where to tell us in plain text ("tell us in Help &
+/// feedback"), since its row is a link itself; its email just says "tell us", and the security footer links the
+/// public /cant-log-in page (#1880).
+const TELL_US_IN_APP: &str = " tell us in Help & feedback.";
+
+fn emailed(body: &str) -> String {
+    body.replace(TELL_US_IN_APP, " tell us.")
+}
+
 /// The email for a row, as Java writes it. A security email (one nobody can turn off) doesn't offer to choose which
 /// emails come, and has no `List-Unsubscribe`; it says where to tell us instead (#1019).
 fn compose(due: &Due, to: &str, links: &Links) -> Email {
@@ -125,7 +134,7 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
     let locked = due.kind.is_some_and(Type::locked);
     let mut text = String::new();
     if let Some(body) = due.body.as_deref().filter(|b| !b.trim().is_empty()) {
-        text.push_str(body);
+        text.push_str(&if locked { emailed(body) } else { body.to_owned() });
         text.push_str("\n\n");
     }
     // #1543: only a path of ours ("/…", never "//host…") is written after our address
@@ -439,8 +448,9 @@ pub async fn send_due(
     let mut marks = Vec::with_capacity(due.len());
     for row in &due {
         let (address, active) = people.get(&row.recipient_id).cloned().unwrap_or((None, false));
-        // E37-S04: the account merged into another is closed, and still told; #1070 (LM-5): so is a disabled one, of that.
-        let reachable = active || matches!(row.kind, Some(Type::AccountMerged | Type::AccountDisabled));
+        // E37-S04: the account merged into another is closed, and still told; #1070 (LM-5): so is a disabled one, of
+        // that; #1880: and of an admin's reset (Type::told_while_closed)
+        let reachable = active || row.kind.is_some_and(Type::told_while_closed);
         let Some(address) = address
             .filter(|a| reachable && !a.trim().is_empty() && !past.contains(&row.id) && !pointless.contains(&row.id))
         else {
@@ -640,6 +650,27 @@ mod tests {
             assert_eq!(email.unsubscribe, None, "{kind:?}");
             assert!(!email.text.contains("Choose which emails"), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_security_email_says_tell_us_where_the_app_names_help_and_feedback() {
+        let links = Links::from_vars(|n| (n == "APP_PUBLIC_URL").then(|| "https://club.example".to_owned()));
+        let body = "Log in with the temporary password the admin gave you, then choose your own. If you didn't ask for \
+                    this, tell us in Help & feedback.\nWe also removed 1 personal token.";
+        let email = compose(&due(Type::AdminPasswordReset, Some(body), Some("/settings/security")), "a@x.org", &links);
+        assert!(
+            email.text.starts_with(
+                "Log in with the temporary password the admin gave you, then choose your own. If you didn't ask for \
+                 this, tell us.\nWe also removed 1 personal token.\n\n"
+            ),
+            "{}",
+            email.text
+        );
+        assert!(email.text.ends_with("Locked out or something wrong? Tell us: https://club.example/cant-log-in\n"));
+        // only a security email: a body that isn't one stays as it is
+        let plain =
+            compose(&due(Type::ClubApproved, Some("Then tell us in Help & feedback."), None), "a@x.org", &links);
+        assert!(plain.text.starts_with("Then tell us in Help & feedback."), "{}", plain.text);
     }
 
     /// #1543: the SQL above clears links of the secret-carrying types by name; each list is `Type::carries_secret()`.

@@ -268,7 +268,7 @@ async fn an_admin_s_password_reset_ends_tokens_and_apps() {
     assert_eq!(
         told[0].1,
         "Log in with the temporary password the admin gave you, then choose your own. If you didn't ask for this, tell \
-         us.\nWe also removed 1 personal token."
+         us in Help & feedback.\nWe also removed 1 personal token."
     );
     assert_eq!(notices(&mut c, them, "ACCESS_REMOVED").await, Vec::<(String, String)>::new());
     // and a reset that removes nothing still tells them
@@ -280,7 +280,8 @@ async fn an_admin_s_password_reset_ends_tokens_and_apps() {
     assert_eq!(told.len(), 2, "{told:?}");
     assert_eq!(
         told[1].1,
-        "Log in with the temporary password the admin gave you, then choose your own. If you didn't ask for this, tell us."
+        "Log in with the temporary password the admin gave you, then choose your own. If you didn't ask for this, tell \
+         us in Help & feedback."
     );
 }
 
