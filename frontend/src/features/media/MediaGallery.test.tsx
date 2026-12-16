@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clock, MediaGallery } from "./MediaGallery";
-import type { MediaItem } from "./MediaView";
+import { altFor, type MediaItem } from "./MediaView";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -10,6 +10,12 @@ const pic = (n: number): MediaItem => ({ id: `m${n}`, kind: "IMAGE", url: `/file
 afterEach(cleanup);
 
 describe("MediaGallery (E62-S01)", () => {
+  it("says a video is one, and whose (#1678)", () => {
+    expect(altFor({ kind: "VIDEO" } as MediaItem, "Ana Silva")).toBe("Video from Ana Silva");
+    expect(altFor({ kind: "IMAGE" } as MediaItem, "Ana Silva")).toBe("Picture from Ana Silva");
+    expect(altFor({ kind: "VIDEO" } as MediaItem)).toBe("Video");
+  });
+
   it("lays out by count: 4 tiles at most, the last saying how many more", () => {
     render(<MediaGallery media={[1, 2, 3, 4, 5, 6, 7].map(pic)} />);
     const tiles = within(screen.getByRole("group", { name: "7 attachments" })).getAllByRole("button");

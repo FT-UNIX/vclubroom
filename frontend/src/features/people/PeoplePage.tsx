@@ -188,7 +188,7 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
           <EllipsisIcon aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => setAsking("unfriend")}>Remove friend</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setAsking("unfriend")}>Remove friend…</DropdownMenuItem>{/* #1671: it asks first */}
           <DropdownMenuItem variant="destructive" onClick={() => setAsking("block")}>Block</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
