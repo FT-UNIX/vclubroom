@@ -91,6 +91,7 @@ pub async fn of(
     let session_ends_at = cutover
         .filter(|at| now >= *at && session_started.is_some_and(|started| started < *at))
         .map(|at| at + sessions::CARRY);
+    let email_confirmed = u.email.is_some() && u.email_confirmed_at.is_some();
     Ok(Some(MeResponse {
         id: u.id,
         login: u.handle,
@@ -105,7 +106,7 @@ pub async fn of(
         password_change_required: u.password_must_change,
         admin_setup: u.admin_setup.filter(|_| admin),
         sole_admin,
-        email_confirmed: u.email.is_some() && u.email_confirmed_at.is_some(),
+        email_confirmed,
         update_card_due,
         session_ends_at,
     }))
