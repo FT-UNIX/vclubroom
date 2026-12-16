@@ -123,7 +123,8 @@ function MyClubs() {
         </div>
       ) : (
         <>
-          <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+          {/* VS-13 (#1111): 4 px above and below inside the scroll, so a tile's focus ring isn't cut (-mt-1 keeps the place) */}
+          <ul className="-mx-4 -mt-1 flex gap-3 overflow-x-auto px-4 pt-1 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
             {waiting.map((club) => <WaitingTile key={club.id} name={club.name ?? "Club"} slug={club.slug ?? ""} avatarUrl={club.avatarUrl} />)}
             {clubs?.map((club) => <ClubTile key={club.clubId} club={club} />)}
           </ul>
