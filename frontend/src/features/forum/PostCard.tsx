@@ -71,7 +71,7 @@ export function PostCard({ post, context, target }: { post: Post; context?: Reac
         ) : (
           <>
             {post.title && <h3 dir="auto" className="text-lg font-semibold">{post.title}</h3>}
-            {post.body && <Markdown onImage={onImage} pictureAlt={`Picture from ${author}`}>{post.body}</Markdown>}
+            {post.body && <Markdown onImage={onImage} pictureAlt={`Picture from ${personName(post.author)}`}>{post.body}</Markdown>}
             {!!post.media?.length && <MediaGallery media={post.media} viewer={viewer} from={author} />}
             {viewer.element}
           </>
