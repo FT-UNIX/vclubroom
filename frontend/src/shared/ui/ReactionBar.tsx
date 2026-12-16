@@ -1,5 +1,6 @@
 import { SmilePlusIcon } from "lucide-react";
 import { type ComponentType, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { FocusState } from "./reactionFocus";
 import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "./hitArea";
 import { Button } from "./button";
@@ -73,6 +74,10 @@ function LazyPicker({ open, ...props }: PickerProps & { open: boolean }) {
   );
 }
 
+// #1868 (68-1, 68-2): where focus goes as chips come and go, loaded on a bar's first focus or pick (E43-S15)
+let focusing: Promise<typeof import("./reactionFocus")> | undefined;
+const withFocus = (run: (m: typeof import("./reactionFocus")) => void) => void (focusing ??= import("./reactionFocus")).then(run);
+
 /** Shown first in the picker (the old fixed set): one tap away. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "😮", "😢"];
 
@@ -92,66 +97,29 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
   const [open, setOpen] = useState(false);
   const addRef = useRef<HTMLButtonElement>(null);
   const groupRef = useRef<HTMLDivElement>(null);
-  const chipFor = (emoji: string) =>
-    [...(groupRef.current?.querySelectorAll<HTMLElement>("[data-emoji]") ?? [])].find((el) => el.dataset.emoji === emoji);
-  // 1868-1, 68-1 (#1868): after a pick, focus goes to that reaction's chip, never the page. The count comes back from
-  // the server (about 100 ms on Community), so until the chip is drawn focus waits on Add a reaction and the pick stays
-  // pending: the chip takes focus when it appears, unless focus has moved on, and the pending pick lapses after 5 s
-  const pending = useRef<{ emoji: string; until: number } | null>(null);
-  const focusAfterPick = (emoji: string, added: boolean) => requestAnimationFrame(() => requestAnimationFrame(() => {
-    const chip = chipFor(emoji);
-    if (chip) { chip.focus(); return; }
-    addRef.current?.focus();
-    if (added) pending.current = { emoji, until: Date.now() + 5000 };
-  }));
-  // 68-2: the focused chip leaving (its own Enter took it to 0, or a pick toggled it off) would drop focus to the page:
-  // it goes to Add a reaction, or in a chat (no Add) to the next chip, else the one before, else the message's React
-  const focusedChip = useRef<{ emoji: string; row: Element | null } | null>(null);
-  const shown = useRef<string[]>([]);
+  const focus = useRef<FocusState>({}).current;
   const myEmoji = new Set(mine);
   const toggle = (emoji: string, add: boolean) => { onToggle(emoji, add); announce(reactionLine(emoji, add)); };   // R7F-5
   const used = Object.entries(counts ?? {}).filter(([, n]) => n > 0);
   const set = useCustomEmoji();                                        // E39-S02: the place's own emoji
   const itemFor = (emoji: string) => (isEmojiToken(emoji) ? set?.items.find((e) => emojiToken(e.name) === emoji) : undefined);
 
-  const order = used.map(([emoji]) => emoji).join("\u0000");
-  useLayoutEffect(() => {
-    const now = order ? order.split("\u0000") : [];
-    const wait = pending.current;
-    if (wait) {
-      const chip = chipFor(wait.emoji);
-      if (Date.now() > wait.until || document.activeElement !== addRef.current) pending.current = null;
-      else if (chip) { pending.current = null; chip.focus(); }
-    }
-    const gone = focusedChip.current;
-    if (gone && !now.includes(gone.emoji)) {
-      focusedChip.current = null;
-      const active = document.activeElement;
-      if (!active || active === document.body) {
-        const at = shown.current.indexOf(gone.emoji);
-        const chips = [...(groupRef.current?.querySelectorAll<HTMLElement>("[data-emoji]") ?? [])];
-        const react = gone.row?.querySelector<HTMLElement>('[role="toolbar"] button[aria-label="React"]');
-        const to = addRef.current ?? chips[at] ?? chips[at - 1] ?? react;
-        to?.focus();
-      }
-    }
-    shown.current = now;
-  }, [order]);
+  const order = used.map(([emoji]) => emoji).join(" ");
+  useLayoutEffect(() => {          // only once a chip had focus or a pick waits: a page that's only read never loads it
+    if (focus.chip || focus.pending) withFocus((m) => m.changed(focus, groupRef.current, addRef.current, order));
+    else focus.order = order.split(" ");
+  }, [focus, order]);
 
   if ((readOnly || !addButton) && used.length === 0) return null;
   return (
-    <div ref={groupRef} role="group" aria-label="Reactions" className="relative flex flex-wrap items-center gap-1 any-pointer-coarse:gap-x-3 any-pointer-coarse:gap-y-4 any-pointer-coarse:py-2">
+    <div ref={groupRef} role="group" aria-label="Reactions"
+         onFocus={({ target }) => withFocus((m) => m.focused(focus, target, order))}
+         onBlur={({ target, relatedTarget }) => withFocus((m) => m.blurred(focus, target, relatedTarget))}
+         className="relative flex flex-wrap items-center gap-1 any-pointer-coarse:gap-x-3 any-pointer-coarse:gap-y-4 any-pointer-coarse:py-2">
       {used.map(([emoji, n]) => (
         <button key={emoji} type="button" data-emoji={emoji} aria-pressed={myEmoji.has(emoji)} aria-label={`${emoji} ${n}`} disabled={readOnly}
                 title={isEmojiToken(emoji) ? emoji : undefined}
                 onClick={() => toggle(emoji, !myEmoji.has(emoji))}
-                onFocus={(event) => { focusedChip.current = { emoji, row: event.currentTarget.closest("li, article") }; }}
-                onBlur={(event) => {
-                  // a real move elsewhere forgets it; a chip taken out of the page keeps it for the effect above
-                  const chip = event.currentTarget;
-                  if (event.relatedTarget) { if (focusedChip.current?.emoji === emoji) focusedChip.current = null; return; }
-                  requestAnimationFrame(() => { if (chip.isConnected && focusedChip.current?.emoji === emoji) focusedChip.current = null; });
-                }}
                 className={cn(
                   HIT_AREA_44, "inline-flex h-7 items-center justify-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors outline-hidden enabled:hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
                   myEmoji.has(emoji) && "border-primary/50 bg-primary/10",
@@ -163,7 +131,6 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
       {!readOnly && addButton && (
         <div className="relative">
           <button ref={addRef} type="button" aria-label="Add a reaction" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-                  onBlur={() => { pending.current = null; }}
                   onPointerEnter={preloadPicker} onFocus={preloadPicker}
                   className={cn(HIT_AREA_44, "inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}>
             <SmilePlusIcon aria-hidden="true" className="size-4" />
@@ -171,7 +138,12 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
           {/* CE-1 (#1868): the picker floats in a portal (#658), so focus goes into it, and Esc brings it back to Add a reaction */}
           <LazyPicker open={open} quick={quick} float={addRef} align="start" anchor={addRef} autoFocus
                       onClose={(how) => { setOpen(false); if (how === "escape") addRef.current?.focus(); }}
-                      onPick={(emoji) => { const add = !myEmoji.has(emoji); toggle(emoji, add); setOpen(false); focusAfterPick(emoji, add); }} />
+                      onPick={(emoji) => {
+                        const add = !myEmoji.has(emoji);
+                        toggle(emoji, add);
+                        setOpen(false);
+                        withFocus((m) => m.picked(focus, groupRef.current, addRef.current, emoji, add));
+                      }} />
         </div>
       )}
     </div>
