@@ -1,4 +1,5 @@
 import { BanIcon, CrownIcon, FlagIcon, ImageIcon, MoreHorizontalIcon, UserRoundXIcon } from "lucide-react";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -74,7 +75,7 @@ export function ProfilePage() {
   if (isPending) return <Skeleton className="h-48" />;
   // PF-1 (NX-3): unknown, deleted, merged away or not mine to see all read the same, never confirming a login exists
   if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
-    return <NotFoundState pageTitle="Profile isn't available" icon={UserRoundXIcon} title="This profile isn't available."
+    return <NotFoundState pageTitle={PAGE_TITLES.profileUnavailable} icon={UserRoundXIcon} title="This profile isn't available."
                           action={<Link to="/people" className="text-link text-sm underline underline-offset-4">← People</Link>} />;
   }
   // EO-24, IV2-2: a failure that isn't a 404 says so with Try again, never "not found"

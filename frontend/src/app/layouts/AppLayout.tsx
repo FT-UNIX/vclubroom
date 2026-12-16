@@ -100,8 +100,9 @@ export function AppLayout() {
                 <ClubsNavLink />
               </nav>
             )}
-            {/* #1814 (LY-5): on touch the account's 44 px box reaches 6 px past its 32 px picture, so 8 px keeps it off the bell */}
-            <div className="ml-auto flex items-center gap-1 pointer-coarse:gap-2">
+            {/* #1814 (LY-5): on touch the account's 44 px box reaches 6 px past its 32 px picture, so 8 px keeps it off the bell;
+                the gap follows the box (any-pointer), a touch laptop too */}
+            <div className="ml-auto flex items-center gap-1 any-pointer-coarse:gap-2">
               {/* LT-4 (#1684): once the session ended, no account (or its Online dot): the banner's Log in is the way on */}
               {me && ended ? null : me ? (
                 <>

@@ -6,6 +6,7 @@ import { toastError } from "@/shared/ui/toastError";
 import { BlockedHelp, InstallGuide, sayOutcome } from "./PushSettings";
 import { useOnline, usePushState, useTurnOnPush } from "./push";
 import { markShown, mayOffer, notNow, type OfferMoment } from "./pushOffers";
+import { useQuietHoursOffer } from "./QuietHours";
 import { useOnScreenKeyboard } from "@/shared/lib/useOnScreenKeyboard";
 
 export { mayOffer, noteFirstVisit, notNow, type OfferMoment } from "./pushOffers";
@@ -18,12 +19,22 @@ export { mayOffer, noteFirstVisit, notNow, type OfferMoment } from "./pushOffers
 export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; text: string; when?: boolean }) {
   const { data: me } = useMe();
   const { data: state } = usePushState();
+  const offerQuietHours = useQuietHoursOffer();
   const { state: presence } = useMyPresence();
   const online = useOnline();
   const turnOn = useTurnOnPush();
   const [shown, setShown] = useState(false);
   const [closed, setClosed] = useState(false);
   const section = useRef<HTMLElement>(null);
+  // FD-3a (#1852): where focus goes once the offer has gone; set as it closes, used after the unmount (a 0 ms timer could
+  // run while the offer was still there, as when the browser's own prompt was dismissed, and focus then fell to the page)
+  const giveBackTo = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!closed || !giveBackTo.current) return;
+    const target = giveBackTo.current;
+    giveBackTo.current = null;
+    if (!document.activeElement || document.activeElement === document.body) target.focus();
+  }, [closed]);
   const [guide, setGuide] = useState(false);
   const [blockedHelp, setBlockedHelp] = useState(false);
   const keyboard = useOnScreenKeyboard();
@@ -48,8 +59,7 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
   const handBack = () => {
     const here = section.current;
     if (!here?.contains(document.activeElement)) return;
-    const target = document.querySelector<HTMLElement>("[data-composer]") ?? here.parentElement?.querySelector<HTMLElement>("[aria-pressed='true']");
-    window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) target?.focus(); }, 0);
+    giveBackTo.current = document.querySelector<HTMLElement>("[data-composer]") ?? here.parentElement?.querySelector<HTMLElement>("[aria-pressed='true']") ?? null;
   };
   const later = () => { handBack(); notNow(userId); setClosed(true); };
   const turningOn = turnOn.isPending;
@@ -57,7 +67,7 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
     if (state === "install") { setGuide(true); setClosed(true); return; }     // iOS in the browser: the Home Screen first (PU-2)
     turnOn.mutate(undefined, {
       onSuccess: (outcome) => {
-        sayOutcome(outcome, () => setBlockedHelp(true));
+        sayOutcome(outcome, () => setBlockedHelp(true), offerQuietHours);
         if (outcome === "dismissed") later(); else { handBack(); setClosed(true); }
       },
       onError: (error) => toastError(error, "turn on push", { retry: on }),   // the card stays (F345-11)

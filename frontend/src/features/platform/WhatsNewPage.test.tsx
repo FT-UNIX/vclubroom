@@ -74,8 +74,13 @@ describe("What's new (#1562, AN-6c)", () => {
     const fold = screen.getByRole("button", { name: "Every change in 1.5.0 (2)" });
     expect(fold.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("A new home")).toBeNull();
+    // WN-3 (#1861): what it controls is there while closed, hidden; WN-1: the toggle wraps at 200%
+    const panel = document.getElementById(fold.getAttribute("aria-controls") ?? "");
+    expect(panel?.hidden).toBe(true);
+    expect(fold.className.split(" ")).toEqual(expect.arrayContaining(["whitespace-normal", "max-w-full", "h-auto", "pointer-coarse:min-h-11"]));
     fireEvent.click(fold);
     expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(panel?.hidden).toBe(false);
     expect(screen.getByText("For developers: the commits in this release.")).toBeTruthy();
     expect(screen.getByText("A new home")).toBeTruthy();
   });

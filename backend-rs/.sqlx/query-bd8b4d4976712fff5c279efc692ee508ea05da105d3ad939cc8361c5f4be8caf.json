@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM identity.oauth_consents WHERE principal_name = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bd8b4d4976712fff5c279efc692ee508ea05da105d3ad939cc8361c5f4be8caf"
+}

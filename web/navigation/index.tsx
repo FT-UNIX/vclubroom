@@ -1,5 +1,6 @@
 "use client";
 import NextLink from "next/link";
+import { layersLeaveByNavigation } from "@/shared/ui/backLayer";
 import { registerDirtyCheck } from "@/shared/lib/unsaved";
 import { OFFLINE_TEXT } from "@/shared/api/errors";
 import { toast } from "sonner";
@@ -125,14 +126,14 @@ export function Link({ to, replace, onClick, ...rest }: LinkProps) {
   return (
     <NextLink href={to} replace={replace} {...rest}
       // next/link's own client navigation, made inside the shared transition (a new tab or a modified click isn't one)
-      onNavigate={(event) => { event.preventDefault(); go(to, replace); }}
+      onNavigate={(event) => { event.preventDefault(); layersLeaveByNavigation(); go(to, replace); }}   // #1867
       onClick={(event) => {
         onClick?.(event);
         if (event.defaultPrevented || !guards.size || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
             || event.altKey || rest.target === "_blank") return;
         // Not held: the link navigates as usual. Held: the guard asks, and navigates on proceed.
         let held = false;
-        held = guarded(locate(to, window.location.href), () => { if (held) go(to, replace); });
+        held = guarded(locate(to, window.location.href), () => { if (held) { layersLeaveByNavigation(); go(to, replace); } });
         if (held) event.preventDefault();
       }} />
   );
@@ -158,7 +159,8 @@ export function NavLink({ to, end, className, style, children, ...rest }: NavLin
 export function useNavigate(): NavigateFn {
   const go = useGo();
   return useCallback((to, options) => {
-    guarded(locate(to, window.location.href), () => go(to, options?.replace));
+    // #1867: only once it goes ahead do the open layers end by it
+    guarded(locate(to, window.location.href), () => { layersLeaveByNavigation(); go(to, options?.replace); });
   }, [go]);
 }
 

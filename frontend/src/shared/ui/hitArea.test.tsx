@@ -31,6 +31,22 @@ describe("44 px hit areas on touch (E57-S04)", () => {
     for (const button of [screen.getByRole("button", { name: "👍 3" }), screen.getByRole("button", { name: "Add a reaction" })]) {
       expect(button.className.split(" ")).toEqual(expect.arrayContaining(hit));
     }
-    expect(screen.getByRole("group", { name: "Reactions" }).className).toContain("pointer-coarse:gap-3");
+    // #1814: on any touch screen the rows part by 16 px, the boxes (8 px above and below a 28 px chip) never meeting
+    const group = screen.getByRole("group", { name: "Reactions" }).className.split(" ");
+    expect(group).toEqual(expect.arrayContaining(["any-pointer-coarse:gap-x-3", "any-pointer-coarse:gap-y-4", "any-pointer-coarse:py-2"]));
+  });
+});
+
+describe("touch boxes on any touch screen (#1814)", () => {
+  it("are any-pointer, so a touch laptop gets them too, while visible sizes stay with the phone's pointer", async () => {
+    expect(HIT_AREA_44).not.toMatch(/(^|\s)pointer-coarse:/);
+    expect(HIT_AREA_44).toContain("any-pointer-coarse:after:h-11");
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const source = (file: string) => readFileSync(resolve(__dirname, file), "utf8");
+    expect(source("checkbox.tsx")).toContain("any-pointer-coarse:after:-inset-[14px]");
+    expect(source("switch.tsx")).toContain("any-pointer-coarse:after:-inset-y-[14px]");
+    // the gaps that keep two boxes apart follow them: the top bar's bell and account
+    expect(source("../../app/layouts/AppLayout.tsx")).toContain("any-pointer-coarse:gap-2");
   });
 });

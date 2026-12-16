@@ -7,9 +7,9 @@ import { DateField, DateTimeField } from "./DateField";
 beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));
 afterEach(() => { cleanup(); setDateClock(null); });
 
-function Day() {
+function Day({ future = false }: { future?: boolean }) {
   const [value, setValue] = useState("");
-  return <><DateField id="d" aria-label="Day" value={value} onChange={setValue} /><output>{value}</output></>;
+  return <><DateField id="d" aria-label="Day" future={future} value={value} onChange={setValue} /><output>{value}</output></>;
 }
 
 describe("DateField and DateTimeField (R8C-7)", () => {
@@ -24,6 +24,18 @@ describe("DateField and DateTimeField (R8C-7)", () => {
     fireEvent.change(field, { target: { value: "31/02" } });
     expect(screen.getByText("Write the date with the day first, like 19/10 or 19 Oct.")).toBeTruthy();
     expect(field.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("in a field for the future, a day that has passed this year is next year's, and says so (DF-4, #1815)", () => {
+    render(<Day future />);
+    const field = screen.getByLabelText("Day");
+    fireEvent.change(field, { target: { value: "19/10" } });                  // typed on 14 Dec 2026
+    expect(screen.getByText("2027-10-19")).toBeTruthy();
+    expect(screen.getByText("Tue 19 Oct 2027")).toBeTruthy();
+    cleanup();
+    render(<Day />);                                                            // a filter: this year's
+    fireEvent.change(screen.getByLabelText("Day"), { target: { value: "19/10" } });
+    expect(screen.getByText("2026-10-19")).toBeTruthy();
   });
 
   it("gives a Lisbon date and time once both are right, on the 24-hour clock", () => {

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identity.password_resets (token_hash, user_id, created_at, expires_at, purpose)\n                 VALUES ($1, $2, $3, $4, 'SIGN_IN')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a9dbe555fcfa737d1b0e5a6e0bb1ac789e0b8d962c87d0d7fabee4ae42ce14ed"
+}

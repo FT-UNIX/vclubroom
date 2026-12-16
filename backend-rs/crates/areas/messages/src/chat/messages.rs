@@ -170,6 +170,79 @@ pub async fn send(
     tell(conn, files, me, row, "message.created", now).await
 }
 
+/// A system line in a club's main chat, as Java's `ChatService.announce` writes it (#1825: goals' "finished …"): in the
+/// first chat room of the club's first space everyone can read, by `about` (the person it's about), in the club's
+/// current era, pushed to the room. Once per `nonce_name`: a redelivery finds its message and says nothing again.
+pub struct Announcement<'a> {
+    pub club: Uuid,
+    pub about: Uuid,
+    /// The message's `systemKind` (`GOAL_FINISHED`).
+    pub kind: &'a str,
+    pub body: String,
+    /// Named as Java names it, so a line either backend wrote is found again: `UUID.nameUUIDFromBytes(nonce_name)`.
+    pub nonce_name: String,
+}
+
+/// Says it (see [`Announcement`]). Nothing when the club has no such room (Java's `defaultChannel`: spaces and rooms
+/// by position, skipping archived ones and spaces read by groups only).
+///
+/// # Errors
+/// The database's.
+pub async fn announce(
+    conn: &mut PgConnection,
+    files: Files<'_>,
+    a: &Announcement<'_>,
+    now: OffsetDateTime,
+) -> Result<(), Error> {
+    let Some(room) = sqlx::query!(
+        r#"SELECT ch.id AS channel, s.id AS space, c.current_era
+           FROM space.spaces s JOIN space.channels ch ON ch.space_id = s.id JOIN club.clubs c ON c.id = s.club_id
+           WHERE s.club_id = $1 AND s.archived_at IS NULL AND s.read_level <> 'GROUPS'
+             AND ch.type = 'CHAT' AND ch.archived_at IS NULL
+           ORDER BY s.position, s.id, ch.position, ch.id LIMIT 1"#,
+        a.club
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let nonce = name_uuid(conn, &a.nonce_name).await?;
+    if by_nonce(conn, room.channel, a.about, nonce).await?.is_some() {
+        return Ok(());
+    }
+    let id = sqlx::query_scalar!(
+        "INSERT INTO chat.messages (channel_id, space_id, club_id, author_id, era, body, media_ids, client_nonce,
+                                    created_at, system_kind)
+         VALUES ($1, $2, $3, $4, $5, $6, '{}', $7, $8, $9) RETURNING id",
+        room.channel,
+        room.space,
+        a.club,
+        a.about,
+        room.current_era,
+        a.body,
+        nonce,
+        micros(now),
+        a.kind
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    let row = rows(conn, &[id]).await?.remove(&id).ok_or(Refusal::MessageNotFound)?;
+    tell(conn, files, a.about, row, "message.created", now).await?;
+    Ok(())
+}
+
+/// Java's `UUID.nameUUIDFromBytes`: the name's MD5 (from PostgreSQL, the one MD5 at hand), marked version 3, IETF variant.
+async fn name_uuid(conn: &mut PgConnection, name: &str) -> Result<Uuid, sqlx::Error> {
+    let digest = sqlx::query_scalar!(r#"SELECT decode(md5(convert_to($1, 'UTF8')), 'hex') AS "d!""#, name)
+        .fetch_one(&mut *conn)
+        .await?;
+    let mut bytes: [u8; 16] = digest.try_into().map_err(|_| sqlx::Error::Protocol("md5 isn't 16 bytes".into()))?;
+    bytes[6] = (bytes[6] & 0x0f) | 0x30;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Ok(Uuid::from_bytes(bytes))
+}
+
 /// A message and its channel's access for `me`.
 async fn message(conn: &mut PgConnection, actor: Actor, id: i64) -> Result<(Row, ChannelAccess), Error> {
     let m = rows(conn, &[id]).await?.remove(&id).ok_or(Refusal::MessageNotFound)?;

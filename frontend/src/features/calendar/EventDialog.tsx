@@ -163,14 +163,16 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
             <FieldLabel htmlFor="event-starts">Starts</FieldLabel>
             {/* EO-3 (#1233): one line under the field (the field's own or the form's), and focus can reach it (field.ref) */}
             <Controller control={form.control} name="startsAt" render={({ field }) => (
-              <DateTimeField id="event-starts" timeLabel="Starts, time" calendarLabel="Choose the start date on a calendar" invalid={!!errors.startsAt}
+              <DateTimeField id="event-starts" future timeLabel="Starts, time" calendarLabel="Choose the start date on a calendar" invalid={!!errors.startsAt}
                              error={errors.startsAt} focusRef={field.ref} value={field.value ?? ""} onChange={field.onChange} />
             )} />
           </Field>
           <Field data-invalid={!!errors.endsAt}>
             <FieldLabel htmlFor="event-ends">Ends</FieldLabel>
             <Controller control={form.control} name="endsAt" render={({ field }) => (
-              <DateTimeField id="event-ends" timeLabel="Ends, time" calendarLabel="Choose the end date on a calendar" invalid={!!errors.endsAt}
+              // D-2 (#1815): ending on an earlier day is the date's fault, an earlier time the same day the time's
+              <DateTimeField id="event-ends" future timeLabel="Ends, time" calendarLabel="Choose the end date on a calendar" invalid={!!errors.endsAt}
+                             errorAt={(form.watch("endsAt") ?? "").slice(0, 10) < (form.watch("startsAt") ?? "").slice(0, 10) ? "date" : "time"}
                              error={errors.endsAt} focusRef={field.ref} value={field.value ?? ""} onChange={field.onChange} />
             )} />
           </Field>

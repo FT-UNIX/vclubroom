@@ -1,9 +1,10 @@
 import { toast } from "sonner";
+import { Button } from "@/shared/ui/button";
 import { toastError } from "@/shared/ui/toastError";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { formatDate } from "@/shared/lib/dates";
 import { holdSend } from "@/shared/lib/heldSends";
-import { Link, useLocation, useNavigate } from "@/shared/navigation";
+import { useLocation, useNavigate } from "@/shared/navigation";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useLeaveClub, useLeavingCounts, useMemberSummary } from "./api";
@@ -45,8 +46,13 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
 }) {
   const leave = useLeaveClub(club.id);
   const { data: me } = useMe();
-  const { data: summary } = useMemberSummary(owner && open ? club.id : "");
+  const ownersQuery = useMemberSummary(owner && open ? club.id : "");
+  const { data: summary } = ownersQuery;
   const coOwners = (summary?.owners ?? []).filter((o) => o.id !== me?.id);
+  // LV-1 (#1856, JR-7): the only owner can't leave (the server refuses LAST_OWNER), so they're never offered Leave
+  const onlyOwner = owner && !!summary && coOwners.length === 0;
+  // 1856-1, 1856-2: until an owner's co-owners are known, a neutral dialog with Stay only (never "the only owner" to a
+  // co-owner, never Leave on a guess); if they can't be read, it says so with Try again
   const { rsvps, goals } = useLeavingCounts(club.id, open);
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -86,26 +92,43 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
     );
   })();
 
+  // #1856 (design): one dialog, kept open, whose content follows what's known: an owner's waits for the club's owners
+  // (neutral, Stay only), says when they can't be read (Try again), then becomes the only owner's or the usual one.
+  // Swapping dialogs would remount it, and its Back entry with it
+  const state = !owner || summary ? (onlyOwner ? "only" : "leave") : ownersQuery.isError ? "failed" : "checking";
+  const ownership = club.slug ? `/c/${club.slug}/settings/ownership` : null;
+  const alone = (summary?.memberCount ?? 0) <= 1;
+  const clubBdi = <bdi translate="no">{club.name}</bdi>;                // isolated (rtlNames), never translated
   return (
-    <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${isolate(club.name)}?`}
-                   description={owner && coOwners.length > 0 ? `You'll stop being an owner. ${staysAsOwner(coOwners)}` : owner ? (
-                     <>You own <bdi translate="no">{club.name}</bdi>. If you're its only owner, invite a co-owner or transfer ownership in{" "}
-                       {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Settings › Ownership</Link> : "Settings › Ownership"} first.</>
-                   ) : comeBack}
-                   tone="danger" cancelLabel="Stay" confirmLabel="Leave club" busyLabel="Leaving…"      // LD-4
+    <ConfirmDialog open={open} onClose={onClose} cancelLabel="Stay"
+                   action={state === "only" ? "go to Ownership" : "leave the club"}
+                   title={state === "only" ? <>You're the only owner of {clubBdi}</> : <>Leave {clubBdi}?</>}
+                   description={state === "checking" ? <span className="sr-only">Checking the club's owners.</span>
+                     : state === "failed" ? <span role="alert">Couldn't check {clubBdi}'s owners.</span>
+                     : state === "only" ? (alone ? <>Nobody else is in {clubBdi} yet. Invite someone as owner in Settings › Ownership, then you can leave.</>
+                       : "A club always has an owner. Invite a co-owner in Settings › Ownership, then you can leave.")
+                     : owner ? `You'll stop being an owner. ${staysAsOwner(coOwners)}` : comeBack}
+                   noConfirm={state === "checking" || state === "failed"}
+                   actions={state === "failed" && <Button variant="outline" busy={ownersQuery.isFetching} onClick={() => void ownersQuery.refetch()}>Try again</Button>}
+                   tone={state === "only" ? "default" : "danger"}
+                   confirmLabel={state === "only" ? "Go to Ownership" : "Leave club"} busyLabel={state === "only" ? undefined : "Leaving…"}   // LD-4
                    onConfirm={() => {
+                     if (state === "only") { if (ownership) navigate(ownership); return Promise.resolve(); }
                      // #1288: a channel, settings or members page is for members; the club's home is for everyone
                      if (home && pathname !== home) navigate(home, { replace: true });
                      // errors: leaveWithUndo says them, with Try again (LD-3)
                      arriveThenSay(() => leaveWithUndo(club.name, () => leave.mutateAsync(undefined)));
                      return Promise.resolve();
                    }}>
-      <ul className="list-disc space-y-1 pl-5 text-sm">
-        {lines}
-        {roles.length > 0 && <li>Your {listed(roles.map((title) => ({ title })), roles.length)} {roles.length === 1 ? "role ends" : "roles end"}.</li>}
-        <li>You keep your messages and posts. Direct messages with members stay.</li>
-        {owner && <li>{comeBack}</li>}
-      </ul>
+      {state === "checking" && <Skeleton aria-hidden="true" className="h-10" />}
+      {state === "leave" && (
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {lines}
+          {roles.length > 0 && <li>Your {listed(roles.map((title) => ({ title })), roles.length)} {roles.length === 1 ? "role ends" : "roles end"}.</li>}
+          <li>You keep your messages and posts. Direct messages with members stay.</li>
+          {owner && <li>{comeBack}</li>}
+        </ul>
+      )}
     </ConfirmDialog>
   );
 }
@@ -133,6 +156,8 @@ export function leaveWithUndo(name: string, send: () => Promise<unknown>) {
   };
   const attempt = () => {
     send().catch((error: unknown) => {
+      // LV-1 (#1856): a refused leave never leaves "You left" standing; the error takes its place
+      if (typeof toast.dismiss === "function") toast.dismiss(shown);
       // LD-3, through toastError (#452): Try again where it may help; LAST_OWNER says where to go instead
       toastError(error, `leave ${isolate(name)}`, { retry: attempt, known: {
         LAST_OWNER: `Couldn't leave ${isolate(name)}. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.`,

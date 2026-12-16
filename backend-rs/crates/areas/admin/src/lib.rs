@@ -8,5 +8,6 @@ pub mod club_owners;
 pub mod forty_two_logins;
 pub mod leaked_invites;
 pub mod needs_you;
+pub mod users;
 
 pub use campus_groups::routes;

@@ -113,6 +113,8 @@ async fn world() -> Option<World> {
 enum As {
     Nobody,
     Session(Uuid),
+    /// An administrator's session, as whoami says it at the handshake.
+    Admin(Uuid),
     TemporaryPassword(Uuid),
 }
 
@@ -148,10 +150,11 @@ impl World {
             As::Nobody => {
                 h.insert("x-vc-auth", "anonymous".parse().unwrap());
             }
-            As::Session(user) => {
+            As::Session(user) | As::Admin(user) => {
+                let admin = matches!(who, As::Admin(_)).to_string();
                 h.insert("x-vc-auth", "session".parse().unwrap());
                 h.insert("x-vc-user-id", user.to_string().parse().unwrap());
-                h.insert("x-vc-admin", "false".parse().unwrap());
+                h.insert("x-vc-admin", admin.parse().unwrap());
                 h.insert("x-vc-admin-held-back", "false".parse().unwrap());
                 h.insert("x-vc-session-id", handle_of(user).parse().unwrap());
             }
@@ -665,4 +668,69 @@ async fn subscriptions_past_the_cap_are_refused() {
         assert!(tab.subscribe(&format!("/user/queue/q{n}")).await);
     }
     assert!(!tab.subscribe("/user/queue/one-more").await);
+}
+
+/// #598 F5b, an addition to Java: SUBSCRIBEs past the burst, faster than the refill, close the socket (each asks the
+/// database). Subscribing and unsubscribing keeps under the cap of 100, so only the rate stops it.
+#[tokio::test]
+async fn a_flood_of_subscribes_closes_the_socket() {
+    let Some(w) = world().await else { return };
+    let mut tab = w.connect(w.founder).await;
+    let mut flood = Vec::new();
+    for n in 0..110 {
+        let id = format!("s{n}");
+        flood.extend(Frame::new("SUBSCRIBE").header("id", &id).header("destination", "/user/queue/x").encode());
+        flood.extend(Frame::new("UNSUBSCRIBE").header("id", &id).encode());
+    }
+    tab.ws.send(Message::text(String::from_utf8(flood).unwrap())).await.unwrap();
+    let refused = tab.error().await.expect("an ERROR");
+    assert_eq!(refused.get("message"), Some("Too many subscriptions at once"));
+    assert!(matches!(tab.next().await, Next::Closed));
+}
+
+/// #598 F5b: the handshake's administrator flag is checked again with each access check, so an administrator who
+/// loses the role stops hearing the probe at the next push, and can't subscribe to it again, on the same socket.
+#[tokio::test]
+async fn a_demoted_administrator_loses_the_probe_on_the_same_socket() {
+    let Some(w) = world().await else { return };
+    let role = |r: &'static str| {
+        sqlx::query("UPDATE identity.users SET platform_role = $2 WHERE id = $1")
+            .bind(w.stranger)
+            .bind(r)
+            .execute(&w.pool)
+    };
+    role("ADMIN").await.unwrap();
+    let mut tab = w.open(As::Admin(w.stranger), Some(ORIGIN)).await.expect("the handshake");
+    tab.send(Frame::new("CONNECT").header("accept-version", "1.2").header("heart-beat", "0,0")).await;
+    assert!(matches!(tab.next().await, Next::Frame(f) if f.command == "CONNECTED"));
+    assert!(tab.subscribe("/topic/probe").await);
+    assert!(tab.subscribe(&posts_of(w.minutes)).await, "administrators read members-only channels");
+    w.deliver(&Push::to_topic("/topic/probe", "probe", json!({})), None).await;
+    assert!(tab.message().await.is_some(), "an administrator hears the probe");
+
+    role("USER").await.unwrap();
+    w.deliver(&Push::to_topic("/topic/probe", "probe", json!({})), None).await;
+    w.deliver(&Push::to_topic(posts_of(w.minutes), "post.created", json!({})), None).await;
+    assert_eq!(tab.message().await, None, "nothing once demoted (recheck: zero in tests)");
+    assert!(!tab.subscribe("/topic/probe").await, "and the probe is refused");
+}
+
+/// Java's answer to a frame before CONNECT (`aFrameBeforeConnectGetsAnErrorAndCloses`): ERROR "Unknown session: …",
+/// then a close with 1002; nothing it asked for is done.
+#[tokio::test]
+async fn a_frame_before_connect_gets_an_error_and_closes() {
+    let Some(w) = world().await else { return };
+    let subscribe =
+        Frame::new("SUBSCRIBE").header("id", "p").header("destination", "/user/queue/x").header("receipt", "r");
+    let send = Frame::new("SEND").header("destination", "/app/x").body(b"hi".to_vec());
+    for frame in [subscribe, send] {
+        let mut tab = w.open(As::Session(w.founder), Some(ORIGIN)).await.expect("the handshake");
+        tab.send(frame).await;
+        let refused = tab.error().await.expect("an ERROR");
+        assert!(refused.get("message").is_some_and(|m| m.starts_with("Unknown session: ")), "{refused:?}");
+        match tokio::time::timeout(Duration::from_secs(2), tab.ws.next()).await {
+            Ok(Some(Ok(Message::Close(Some(c))))) => assert_eq!(u16::from(c.code), 1002),
+            other => panic!("a close with 1002, not {other:?}"),
+        }
+    }
 }
