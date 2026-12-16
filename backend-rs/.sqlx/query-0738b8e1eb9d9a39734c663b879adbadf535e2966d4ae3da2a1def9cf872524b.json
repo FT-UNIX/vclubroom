@@ -1,32 +1,10 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT issue, title, state, milestone, released FROM support.ticket_links WHERE ticket_id = $1 ORDER BY issue",
+  "query": "SELECT state, milestone, released FROM support.ticket_links WHERE ticket_id = $1 ORDER BY issue",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "issue",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "support.ticket_links",
-            "name": "issue"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
-        "name": "title",
-        "type_info": "Varchar",
-        "origin": {
-          "Table": {
-            "table": "support.ticket_links",
-            "name": "title"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
         "name": "state",
         "type_info": "Varchar",
         "origin": {
@@ -37,7 +15,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 1,
         "name": "milestone",
         "type_info": "Varchar",
         "origin": {
@@ -48,7 +26,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 2,
         "name": "released",
         "type_info": "Bool",
         "origin": {
@@ -66,11 +44,9 @@
     },
     "nullable": [
       false,
-      false,
-      false,
       true,
       false
     ]
   },
-  "hash": "b260c5e2d9a1b80f4247020eadf3f271c65351dde2244c81f15ffcdd2bf2d94e"
+  "hash": "0738b8e1eb9d9a39734c663b879adbadf535e2966d4ae3da2a1def9cf872524b"
 }
