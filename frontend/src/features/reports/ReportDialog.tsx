@@ -22,8 +22,10 @@ const REASONS: { value: ReportReason; label: string }[] = [
 ];
 
 /** The report form: a reason and optional details. Loaded when it first opens (ReportButton.tsx, E43-S03b). */
-export function ReportDialog({ targetType, targetId, toAdmins = false, open, onOpenChange: setOpen }: {
+export function ReportDialog({ targetType, targetId, toAdmins = false, open, onOpenChange: setOpen, finalFocus }: {
   targetType: ReportTarget; targetId: string; toAdmins?: boolean; open: boolean; onOpenChange: (open: boolean) => void;
+  /** A2-24 (#1778): where focus goes on close, when what opened it is gone (a menu item). */
+  finalFocus?: () => HTMLElement | null;
 }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
@@ -57,7 +59,7 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
   return (
     <>
       <Dialog open={open} onOpenChange={guard.onOpenChange}>
-        <DialogContent>
+        <DialogContent finalFocus={finalFocus}>
           <form onSubmit={submit} className="space-y-4">
             <DialogHeader>
               <DialogTitle>Report this {what}</DialogTitle>

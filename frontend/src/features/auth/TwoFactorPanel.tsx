@@ -36,7 +36,20 @@ export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } =
   // #1188: the start step's password goes along with the new authenticator's first code
   const [setup, setSetup] = useState<{ setup: TwoFactorSetup; password?: string } | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
+  // A2-26, A2-27 (#1778): each step replaces the one before, the pressed button with it, so focus goes to the new
+  // step's opening line (the codes are heard at once), and Cancel goes back to Turn on; never on the first load
+  const stage = codes ? "codes" : setup ? "setup" : status?.enabled ? "enabled" : status ? "start" : null;
+  const box = useRef<HTMLDivElement>(null);
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    const was = shown.current;
+    shown.current = stage;
+    if (!was || !stage || was === stage) return;
+    box.current?.querySelector<HTMLElement>("[data-step-start]")?.focus();
+  }, [stage]);
+  return <div ref={box} className="contents">{panel()}</div>;
 
+  function panel() {
   if (isPending) return <Skeleton className="h-24" />;
   // FR-E1, AS-1 (#1708): never "isn't available" when the check itself failed: the shared compact error
   if (isError && !status) return <ErrorState compact what="your two-factor login" onRetry={refetch} retrying={isRefetching} />;
@@ -53,6 +66,7 @@ export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } =
   }
   if (status.enabled) return <EnabledState enabledAt={status.enabledAt} left={status.recoveryCodesLeft ?? 0} onNewCodes={setCodes} />;
   return <StartButton onStarted={(started, password) => setSetup({ setup: started, password })} />;
+  }
 }
 
 /**
@@ -93,7 +107,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup, passwor
           <PasswordLine id="two-factor-password-error" empty={empty} error={start.error} />
         </Field>
       )}
-      <Button type="submit" busy={start.isPending}>Turn on two-factor login</Button>
+      <Button type="submit" data-step-start="" busy={start.isPending}>Turn on two-factor login</Button>
     </form>
   );
 }
@@ -127,7 +141,7 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
     }}>
       <ol className="list-decimal space-y-4 pl-5 text-sm">
         <li className="space-y-2">
-          <p>Scan this QR code with your authenticator app.</p>
+          <p data-step-start="" tabIndex={-1} className="outline-hidden">Scan this QR code with your authenticator app.</p>
           {qr ? <img src={qr} alt="QR code for your authenticator app" width={192} height={192} className="rounded-md border bg-white" />
               : <Skeleton className="size-48" />}
           <p className="text-muted-foreground">
@@ -169,7 +183,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   }
   return (
     <div className="space-y-3">
-      <p className="text-sm">
+      <p data-step-start="" tabIndex={-1} className="text-sm outline-hidden">
         <strong>Save these recovery codes</strong> somewhere safe. Each one logs you in once if you lose your phone.
         They won't be shown again.
       </p>
@@ -215,7 +229,7 @@ function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; lef
     <div className="space-y-3">
       <ConfirmResumeNote form="two-factor-codes" />
       <ConfirmResumeNote form="two-factor-off" />
-      <p className="text-sm">
+      <p data-step-start="" tabIndex={-1} className="text-sm outline-hidden">
         On{enabledAt ? ` since ${formatDate(enabledAt)}` : ""}.{" "}
         <span className={left <= 2 ? "text-destructive" : "text-muted-foreground"}>
           {left === 1 ? "1 recovery code left." : `${left} recovery codes left.`}

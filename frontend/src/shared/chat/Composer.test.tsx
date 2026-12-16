@@ -92,6 +92,16 @@ describe("the chat composer (E58-S04)", () => {
     expect(document.activeElement).toBe(box);
   });
 
+  it("puts focus in the field when Send, pressed from the keyboard, goes disabled (A2-28, #1778)", () => {
+    render(<Box onSend={() => {}} />);
+    const box = screen.getByRole("textbox");
+    fireEvent.change(box, { target: { value: "hello" } });
+    const send = screen.getByRole("button", { name: "Send" });
+    send.focus();
+    fireEvent.click(send);
+    expect(document.activeElement).toBe(box);
+  });
+
   it("says Send waits for uploads", () => {
     render(<Box onSend={() => {}} waiting />);
     expect(screen.getByRole("button", { name: "Send" }).getAttribute("aria-describedby")).toBe("composer-waiting");
