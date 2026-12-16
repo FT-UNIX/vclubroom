@@ -50,6 +50,22 @@ describe("useChatScroll (E58-S02)", () => {
     expect(screen.queryByRole("button", { name: /new message/ })).toBeNull();
   });
 
+  it("jumps instead of gliding under reduced motion (FV-7, #1742)", () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)", media: query,
+      addEventListener() {}, removeEventListener() {} })) as never;
+    try {
+      const { rerender } = render(<Chat items={[1, 2, 3, 4, 5, 6]} />);
+      scrollTo(0);
+      rerender(<Chat items={[1, 2, 3, 4, 5, 6, 7]} />);
+      view().scrollTo = vi.fn();
+      fireEvent.click(screen.getByRole("button", { name: "1 new message" }));
+      expect(view().scrollTo).toHaveBeenCalledWith({ top: 350, behavior: "auto" });
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
   it("my own message brings me down wherever I was", () => {
     const { rerender } = render(<Chat items={[1, 2, 3, 4, 5, 6]} />);
     scrollTo(0);

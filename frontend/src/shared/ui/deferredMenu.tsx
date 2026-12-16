@@ -1,6 +1,6 @@
 import { lazy, type MouseEvent, type ReactNode, startTransition, Suspense, useMemo, useState } from "react";
 import { DeferredBoundary } from "./deferredBoundary";
-import { clearPress, isRefocusing, notePress, useDoneOnMount, useLightPress } from "./lightTrigger";
+import { clearPress, isRefocusing, noteOpen, notePress, useDoneOnMount, useLightPress } from "./lightTrigger";
 
 /**
  * A top-bar menu whose code loads on first use (E43-S03b, #718): the menus, their positioning and their items stay out
@@ -33,7 +33,7 @@ export function DeferredMenu<M>({ load, trigger, menu }: {
   const props: TriggerProps = {
     type: "button", "aria-haspopup": "menu", "aria-expanded": false, ...press.attrs,
     onPointerEnter: warm, onFocus: warm,
-    onClick: (event) => { notePress(event.currentTarget); press.press(); startTransition(() => setUsed(true)); },
+    onClick: (event) => { notePress(event.currentTarget); noteOpen(event); press.press(); startTransition(() => setUsed(true)); },
   };
   const failed = () => { setUsed(false); setAttempt((n) => n + 1); };
   return (

@@ -9,7 +9,7 @@ export function lightTrigger(own: ComponentProps<"button"> & Record<`data-${stri
   const props = {
     type: "button" as const, ...own,
     onPointerEnter: chain(own.onPointerEnter, preload), onFocus: chain(own.onFocus, () => { if (!refocusing) preload() }),
-    onClick: (event: MouseEvent<HTMLButtonElement>) => { own.onClick?.(event); notePress(event.currentTarget); open() },
+    onClick: (event: MouseEvent<HTMLButtonElement>) => { own.onClick?.(event); notePress(event.currentTarget); noteOpen(event); open() },
   }
   if (isValidElement(render)) {
     const element = render as ReactElement<ComponentProps<"button">>
@@ -45,6 +45,20 @@ export function askToOpen(onOpenChange: unknown) {
  * boundary puts focus on that place's new trigger, unless focus has gone somewhere on purpose meanwhile.
  */
 let pressed: { selector: string; index: number; at: number } | null = null
+let byKeyboard = false
+
+/**
+ * FV-6 (#1742): a menu opened with Enter starts on its first item, as Space does. Enter reaches a button as a click
+ * with no pointer (detail 0), which Base UI opens like a pointer's, highlighting nothing; the menu's content asks here.
+ */
+export function noteOpen(event: { detail: number }) {
+  byKeyboard = event.detail === 0
+}
+export function takeKeyboardOpen(): boolean {
+  const was = byKeyboard
+  byKeyboard = false
+  return was
+}
 let refocusing = false
 
 export function notePress(element: Element) {
