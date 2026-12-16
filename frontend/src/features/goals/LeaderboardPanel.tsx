@@ -32,7 +32,7 @@ function Row({ entry, tied }: { entry: Entry; tied: boolean }) {
  * who joined can hide themselves; hidden people don't shift anyone's rank. Ranks and the frozen board of an ended
  * challenge come from the server (#1097).
  */
-export function LeaderboardPanel({ goal }: { goal: Goal }) {
+export function LeaderboardPanel({ goal, club }: { goal: Goal; club?: string }) {
   const boardQuery = useLeaderboard(goal.id ?? "", !!goal.leaderboard && !!goal.challenge);
   const board = boardQuery.data;
   const hide = useHideFromLeaderboard(goal.id ?? "");
@@ -59,7 +59,7 @@ export function LeaderboardPanel({ goal }: { goal: Goal }) {
         {goal.joined && (
           // GB-2 (PT-30): busy, not disabled, so focus stays; a press while it works does nothing
           <button type="button" className="text-link text-xs underline underline-offset-4 aria-busy:opacity-70" aria-disabled={hide.isPending || undefined} aria-busy={hide.isPending || undefined}
-                  onClick={() => { if (!hide.isPending) hide.mutate(!board.hidden, { onError: goalFailure(client, "change the leaderboard", { goal: goal.title }) }); }}>
+                  onClick={() => { if (!hide.isPending) hide.mutate(!board.hidden, { onError: goalFailure(client, "change the leaderboard", { club }) }); }}>
             {board.hidden ? "Show me on the leaderboard" : "Hide me from the leaderboard"}
           </button>
         )}

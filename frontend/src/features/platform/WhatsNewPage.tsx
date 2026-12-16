@@ -30,8 +30,8 @@ function useAudiences(): Set<Audience> {
   const { data: managesAClub = false } = useQuery({
     queryKey: ["me", "memberships"],
     queryFn: async () => (await api.GET("/api/me/memberships")).data ?? [],
-    // PG-1 (#1677): managing is holding a power, not a role's name ("Alumni" holds none; Member may be renamed)
-    select: (clubs) => clubs.some((club) => club.owner || ((club as { permissions?: string[] }).permissions?.length ?? 0) > 0),
+    // #1677 review: by the membership's roles, as /api/me/memberships sends them (it has no permissions field)
+    select: (clubs) => clubs.some((club) => club.owner || (club.roles ?? []).some((role) => role.name !== "Member")),
     enabled: !!me,
   });
   const audiences = new Set<Audience>(["everyone"]);

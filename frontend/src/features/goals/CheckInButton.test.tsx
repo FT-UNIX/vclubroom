@@ -12,12 +12,12 @@ const renderIt = (checkedIn: boolean) => render(<QueryClientProvider client={new
   <CheckInButton goalId="g1" checkedIn={checkedIn} title="Daily kata" /></QueryClientProvider>);
 
 describe("Check in (GP-1, GP-2, #1459)", () => {
-  it("keeps one name whether checked in or not, saying which in aria-pressed", () => {
+  it("says which in aria-pressed, its name starting with its visible words (WCAG 2.5.3, #1459)", () => {
     renderIt(false);
     expect(screen.getByRole("button", { name: "Check in to Daily kata" }).getAttribute("aria-pressed")).toBe("false");
     cleanup();
     renderIt(true);
-    expect(screen.getByRole("button", { name: "Check in to Daily kata" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Checked in, Daily kata" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("stays focusable while it saves, and a second press does nothing", async () => {
