@@ -13,6 +13,11 @@ describe("failureText (failure-copy.md FC2-1)", () => {
     expect(failureText(api(500), { action: "send" }).text).toBe(OFFLINE_TEXT);
   });
 
+  it("says Clubroom is updating for nginx's 503 mid-deploy, with Try again (WG-3, #1748)", () => {
+    expect(failureText(api(503, { code: "SERVICE_UNAVAILABLE", detail: "Clubroom is updating. Try again in a minute." }), { action: "log in" }))
+      .toEqual({ text: "Clubroom is updating. Try again in a minute.", retry: true, refresh: false });
+  });
+
   it("says nothing for a 401: the session dialog takes over", () => {
     expect(failureText(api(401), { action: "save" }).text).toBe("");
   });

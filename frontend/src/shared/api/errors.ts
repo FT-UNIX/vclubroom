@@ -133,7 +133,8 @@ export const APPROVED_CODES: Record<string, string | null> = {
   JOIN_REQUEST_NOT_PENDING: "Another approver already answered this request.",   // AF-2 (#1736)
   LAST_OWNER: "A club always has an owner. Invite a co-owner in Settings › Ownership first.",
   LAST_SIGN_IN_METHOD: null,
-  LOGIN_RATE_LIMITED: "Too many tries. Wait a minute and try again.",       // DZ-6 (#1136): nginx's login limit, Retry-After 60
+  LOGIN_RATE_LIMITED: "Too many tries. Wait a minute and try again.",
+  SERVICE_UNAVAILABLE: "Clubroom is updating. Try again in a minute.",      // WG-3 (#1748): nginx's 503 mid-deploy       // DZ-6 (#1136): nginx's login limit, Retry-After 60
   MEDIA_TOO_LARGE: "This file is too big to upload. Try a smaller one: images up to 10 MB.",
   MEDIA_TYPE_NOT_ALLOWED: "This kind of file can't be uploaded. Use JPG, PNG, GIF or WebP.",
   MEMBER_ABOVE_YOU: null,                 // MB-1 (#1079): "You can only act on members whose permissions you also have."
@@ -213,6 +214,8 @@ export function failureText(error: unknown, { action, known = {} }: {
   const limit = code ? LIMITS[code] : undefined;
   if (limit) return { ...limit(error), retry: false, refresh: false };
   if (code === "RATE_LIMITED" || (status === 429 && !code)) return { text: waitWords(error.problem?.retryAfter), retry: true, refresh: false };
+  // WG-3 (#1748): mid-deploy, the same press works again in a minute
+  if (code === "SERVICE_UNAVAILABLE") return { text: APPROVED_CODES.SERVICE_UNAVAILABLE!, retry: true, refresh: false };
   if (code && code in APPROVED_CODES) {
     const text = APPROVED_CODES[code] ?? error.problem?.detail ?? "";
     if (text) return { text, retry: false, refresh: status === 404 || status === 409 || status === 410 };
