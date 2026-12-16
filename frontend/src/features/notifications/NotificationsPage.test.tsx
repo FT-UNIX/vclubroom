@@ -25,6 +25,21 @@ afterEach(() => {
 });
 
 describe("NotificationsPage", () => {
+  it("an admin's password reset offers Tell us it wasn't you, after the row and not inside it (#1880, AR-1)", async () => {
+    const reset = { id: "n9", type: "ADMIN_PASSWORD_RESET", title: "A Clubroom admin reset your password", read: false,
+      body: "Log in with the temporary password the admin gave you, then choose your own. If you didn't ask for this, tell us in Help & feedback.",
+      link: "/settings/security", createdAt: new Date().toISOString() };
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/notifications/unread-count" ? { count: 1 } : { items: [reset, read], nextCursor: null },
+    })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/notifications"><NotificationsPage /></TestRouter></QueryClientProvider>);
+    const tell = await screen.findByRole("link", { name: "Tell us it wasn't you" });
+    expect(tell.getAttribute("href")).toBe("/support/new");
+    expect(tell.closest("button")).toBeNull();                                // never nested in the row's own button
+    expect(screen.getByText(/tell us in Help & feedback\./).closest("a")).toBeNull();   // the body stays text
+    expect(screen.getAllByRole("link", { name: "Tell us it wasn't you" })).toHaveLength(1);   // only on this notice
+  });
+
   it("opens a notice with nowhere else to go at itself, never a dead tap (MS-14, #1070)", async () => {
     renderPage(1, "/notifications?notice=n2");
     await waitFor(() => expect(document.activeElement?.id).toBe("notice-n2"), { timeout: 3000 });
