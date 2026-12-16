@@ -16,6 +16,7 @@
 # - with the backends away (EF-4, EO-14, #1136): a backend's own 503 passes unchanged, too many logins get a 429
 #   problem with Retry-After 60, and once the stub is stopped /api answers a 503 problem and pages the updating page,
 #   whose own files still come from this image (#1747).
+# - nginx's own redirects stay relative, and /invite without a token goes home (#1878);
 # - stored files stay inert (#1492): a public read reaches storage with no query (storage would honour
 #   response-content-type and response-content-disposition), uploads and presigned reads keep theirs, and both media
 #   locations answer with the sandbox CSP, Content-Disposition inline and nosniff.
@@ -96,6 +97,16 @@ policy() {   # policy <path> <expected Referrer-Policy>
     got=$(curl -s -o /dev/null -D - "http://127.0.0.1$1" | tr -d '\r' | sed -n 's/^[Rr]eferrer-[Pp]olicy: //p')
     if [ "$got" = "$2" ]; then echo "ok   $1 Referrer-Policy: $got"; else fail "$1 Referrer-Policy: \"$got\", expected \"$2\""; fi
 }
+# #1878 (CL-9): nginx's own redirects are relative (behind the tunnel it sees http on its own port, and an absolute one
+# dropped https), and an invite address without its token goes home instead of looping
+redirect() {   # redirect <path> <status> <Location>
+    headers=$(curl -s -o /dev/null -D - "http://127.0.0.1$1" | tr -d '\r')
+    code=$(echo "$headers" | head -1 | cut -d' ' -f2)
+    where=$(echo "$headers" | sed -n 's/^[Ll]ocation: //p')
+    if [ "$code" = "$2" ] && [ "$where" = "$3" ]; then echo "ok   $1 -> $code $where"; else fail "$1 -> $code \"$where\", expected $2 $3"; fi
+}
+redirect /invite 302 /
+redirect /invite/ 302 /
 policy "/reset-password?token=x" "no-referrer"
 policy "/confirm-email?token=x" "no-referrer"
 policy "/confirm%2Demail?token=x" "no-referrer"          # #1338: encoded too
