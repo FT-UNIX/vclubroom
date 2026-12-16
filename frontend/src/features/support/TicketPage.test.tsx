@@ -167,4 +167,18 @@ describe("TicketPage", () => {
       onlineManager.setOnline(true);
     }
   });
+
+  it("starts the conversation with what I wrote, names its tab, and offers phones a way to the answer box (RQ-5..7, #1464)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: ticket } as never);
+    renderPage();
+    const items = await screen.findAllByRole("listitem");
+    expect(items[0]!.textContent).toContain("You");
+    expect(items[0]!.textContent).toContain("I click it.");                                  // the description, first
+    await waitFor(() => expect(document.title).toBe("The Join button does nothing · Help & feedback · Clubroom"));
+    const answer = screen.getByRole("link", { name: "Answer" });
+    expect(answer.className).toContain("pointer-coarse:inline-flex");                       // phones only
+    fireEvent.click(answer);
+    expect(document.activeElement?.id).toBe("reply");
+    expect(screen.getAllByRole("status").some((r) => r.textContent === "We need your answer to carry on.")).toBe(true);   // unchanged
+  });
 });

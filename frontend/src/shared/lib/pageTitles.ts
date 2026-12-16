@@ -6,7 +6,7 @@ export const PAGE_TITLES = {
   notifications: "Notifications",
   consent: "Connect an app",
   support: "Help & feedback",
-  newRequest: "New request",
+  newRequest: "Ask us",                  // RQ-6 (#1464, HR-3): "Ask us · Help & feedback · Clubroom"
   cantLogIn: "Can't log in",
   createClub: "Start a club",
   noAccess: "No access",
