@@ -91,6 +91,13 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
 }) {
   const [open, setOpen] = useState(false);
   const addRef = useRef<HTMLButtonElement>(null);
+  const groupRef = useRef<HTMLDivElement>(null);
+  // 1868-1 (#1868): after a pick, focus goes to that reaction's chip once it's drawn, or to Add a reaction while it
+  // isn't (the count comes back from the server), never the page
+  const focusAfterPick = (emoji: string) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const chip = [...(groupRef.current?.querySelectorAll<HTMLElement>("[data-emoji]") ?? [])].find((el) => el.dataset.emoji === emoji);
+    (chip ?? addRef.current)?.focus();
+  }));
   const myEmoji = new Set(mine);
   const toggle = (emoji: string, add: boolean) => { onToggle(emoji, add); announce(reactionLine(emoji, add)); };   // R7F-5
   const used = Object.entries(counts ?? {}).filter(([, n]) => n > 0);
@@ -99,9 +106,9 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
 
   if ((readOnly || !addButton) && used.length === 0) return null;
   return (
-    <div role="group" aria-label="Reactions" className="relative flex flex-wrap items-center gap-1 any-pointer-coarse:gap-x-3 any-pointer-coarse:gap-y-4 any-pointer-coarse:py-2">
+    <div ref={groupRef} role="group" aria-label="Reactions" className="relative flex flex-wrap items-center gap-1 any-pointer-coarse:gap-x-3 any-pointer-coarse:gap-y-4 any-pointer-coarse:py-2">
       {used.map(([emoji, n]) => (
-        <button key={emoji} type="button" aria-pressed={myEmoji.has(emoji)} aria-label={`${emoji} ${n}`} disabled={readOnly}
+        <button key={emoji} type="button" data-emoji={emoji} aria-pressed={myEmoji.has(emoji)} aria-label={`${emoji} ${n}`} disabled={readOnly}
                 title={isEmojiToken(emoji) ? emoji : undefined}
                 onClick={() => toggle(emoji, !myEmoji.has(emoji))}
                 className={cn(
@@ -122,7 +129,7 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
           {/* CE-1 (#1868): the picker floats in a portal (#658), so focus goes into it, and Esc brings it back to Add a reaction */}
           <LazyPicker open={open} quick={quick} float={addRef} align="start" anchor={addRef} autoFocus
                       onClose={(how) => { setOpen(false); if (how === "escape") addRef.current?.focus(); }}
-                      onPick={(emoji) => { toggle(emoji, !myEmoji.has(emoji)); setOpen(false); }} />
+                      onPick={(emoji) => { toggle(emoji, !myEmoji.has(emoji)); setOpen(false); focusAfterPick(emoji); }} />
         </div>
       )}
     </div>
