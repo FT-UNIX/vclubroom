@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identity.two_factor (user_id, secret, created_at, confirmed_at, last_used_step,\n                                                  failed_attempts)\n                 VALUES ($1, $2, $3, NULL, 0, 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0def6f1541b8d16a98bcb80d8898d201386d41dccbce02eaff6fcfbce59e618e"
+}

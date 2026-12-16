@@ -366,6 +366,7 @@ mod tests {
             bearer: false,
             limiter: crate::rate_limit::RateLimiter::off(),
             last_proof: None,
+            session: crate::http::edge::SessionFacts::default(),
         }
     }
 

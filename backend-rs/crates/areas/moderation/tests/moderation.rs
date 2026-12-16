@@ -668,3 +668,197 @@ async fn an_undo_reopens_the_reports_a_removal_closed_and_nobody_was_told() {
     assert!(state().await.iter().all(|(s, _, _)| s == "ACTIONED"), "an admin's restore keeps them decided");
     assert_eq!(handled(pool.clone(), keys).await.len(), 2, "this time they're told, once the window is over");
 }
+
+/// #1773: Ana's Community things, reported by Rui; Mia moderates, Boss is an admin.
+struct Removals {
+    pool: PgPool,
+    ana: Uuid,
+    rui: Uuid,
+    mia: Uuid,
+    boss: Uuid,
+}
+
+impl Removals {
+    async fn new(tag: &str) -> Option<Self> {
+        let pool = platform::testing::database().await?;
+        let ana = identity::test_person(&pool, &format!("{tag}ana"), None).await;
+        let rui = identity::test_person(&pool, &format!("{tag}rui"), None).await;
+        let mia = identity::test_person(&pool, &format!("{tag}mia"), None).await;
+        let boss = identity::test_person(&pool, &format!("{tag}boss"), None).await;
+        sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
+            .bind(boss)
+            .execute(&pool)
+            .await
+            .unwrap();
+        Some(Self { pool, ana, rui, mia, boss })
+    }
+
+    async fn message(&self, body: &str, hours: i32) -> i64 {
+        sqlx::query_scalar::<_, i64>(
+            "INSERT INTO community.room_messages (topic_id, author_id, body, created_at)
+             SELECT id, $1, $2, now() - make_interval(hours => $3) FROM community.topics WHERE slug = 'general'
+             RETURNING id",
+        )
+        .bind(self.ana)
+        .bind(body)
+        .bind(hours)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    async fn post(&self, hours: i32) -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO community.posts (id, topic_id, author_id, body, created_at)
+             SELECT $1, id, $2, 'a post', now() - make_interval(hours => $3) FROM community.topics WHERE slug = 'general'",
+        )
+        .bind(id)
+        .bind(self.ana)
+        .bind(hours)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id
+    }
+
+    async fn report(&self, kind: &str, id: String) {
+        sqlx::query(
+            "INSERT INTO report.reports (id, reporter_id, target_type, target_id, target_author_id, reason, created_at)
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, 'SPAM', now())",
+        )
+        .bind(self.rui)
+        .bind(kind)
+        .bind(id)
+        .bind(self.ana)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn status(&self, kind: &str, id: String) -> (String, Option<Uuid>) {
+        sqlx::query_as::<_, (String, Option<Uuid>)>(
+            "SELECT status, decided_by FROM report.reports WHERE target_type = $1 AND target_id = $2",
+        )
+        .bind(kind)
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// A post's id is a uuid, a room message's a number: one of the two answers.
+    async fn hidden_by(&self, id: String) -> Option<Uuid> {
+        sqlx::query_scalar::<_, Option<Uuid>>(
+            "SELECT hidden_by FROM community.posts WHERE id::text = $1
+             UNION ALL SELECT hidden_by FROM community.room_messages WHERE id::text = $1",
+        )
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// As Java's `ModerationService` writes it (Jackson: an ISO instant).
+    fn removed_by_java(&self, id: i64, what: &str) -> removals::ContentRemoved {
+        serde_json::from_value(serde_json::json!({
+            "targetType": "ROOM_MESSAGE", "targetId": id.to_string(), "by": self.mia,
+            "at": "2026-12-16T01:02:03.456789Z", "what": what,
+        }))
+        .unwrap()
+    }
+}
+
+/// #1773: Java's removals reach the reports through the outbox. A room message a moderator removed (REMOVED), or went
+/// to remove after its author deleted it (HANDLED, #1531), has its open reports decided by them, each reporter told
+/// once; its Undo opens them again, and a removal's row arriving after its Undo closes nothing. Idempotent (retries).
+#[tokio::test]
+async fn javas_removals_decide_the_reports_in_rust() {
+    let Some(w) = Removals::new("jr").await else { return };
+    let (pool, rui, mia) = (&w.pool, w.rui, w.mia);
+    let removed = w.message("rude", 0).await;
+    sqlx::query("UPDATE community.room_messages SET hidden_at = now(), hidden_by = $2 WHERE id = $1")
+        .bind(removed)
+        .bind(mia)
+        .execute(pool)
+        .await
+        .unwrap();
+    w.report("ROOM_MESSAGE", removed.to_string()).await;
+    removals::content_removed(pool, w.removed_by_java(removed, "REMOVED")).await.unwrap();
+    removals::content_removed(pool, w.removed_by_java(removed, "REMOVED")).await.unwrap(); // a retry: nothing more
+    assert_eq!(w.status("ROOM_MESSAGE", removed.to_string()).await, ("ACTIONED".to_owned(), Some(mia)));
+    // its Undo (#1772 for room messages): the reports open again, the reporter's waiting notice never goes
+    let hidden_at: OffsetDateTime = sqlx::query_scalar("SELECT hidden_at FROM community.room_messages WHERE id = $1")
+        .bind(removed)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE community.room_messages SET hidden_at = NULL, hidden_by = NULL WHERE id = $1")
+        .bind(removed)
+        .execute(pool)
+        .await
+        .unwrap();
+    let restored = removals::ContentRestored {
+        target_type: "ROOM_MESSAGE".into(),
+        target_id: removed.to_string(),
+        by: mia,
+        removed_at: hidden_at,
+        at: hidden_at + time::Duration::seconds(5),
+    };
+    removals::content_restored(pool, restored.clone()).await.unwrap();
+    removals::content_restored(pool, restored).await.unwrap(); // a retry: nothing more
+    assert_eq!(w.status("ROOM_MESSAGE", removed.to_string()).await, ("OPEN".to_owned(), None));
+    // out of order: the removal's row after its Undo finds the message back and closes nothing
+    removals::content_removed(pool, w.removed_by_java(removed, "REMOVED")).await.unwrap();
+    assert_eq!(w.status("ROOM_MESSAGE", removed.to_string()).await, ("OPEN".to_owned(), None));
+    sqlx::query("UPDATE report.reports SET status = 'DISMISSED' WHERE target_type = 'ROOM_MESSAGE' AND target_id = $1")
+        .bind(removed.to_string())
+        .execute(pool)
+        .await
+        .unwrap(); // out of the way of the count below
+    let deleted = w.message("gone", 0).await;
+    sqlx::query("UPDATE community.room_messages SET deleted_at = now() WHERE id = $1")
+        .bind(deleted)
+        .execute(pool)
+        .await
+        .unwrap();
+    w.report("ROOM_MESSAGE", deleted.to_string()).await;
+    removals::content_removed(pool, w.removed_by_java(deleted, "HANDLED")).await.unwrap();
+    assert_eq!(w.status("ROOM_MESSAGE", deleted.to_string()).await, ("ACTIONED".to_owned(), Some(mia)));
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->'draft'->>'title' FROM outbox.messages WHERE kind = 'notify.requested'
+           AND payload->'draft'->>'type' = 'REPORT_HANDLED' AND payload->'recipients' ? $1 ORDER BY id",
+    )
+    .bind(rui.to_string())
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    // the undone removal's notice was withdrawn; the deleted one's is there
+    assert_eq!(told, ["We took action on your report"], "told once, and not about what was undone");
+}
+
+/// #1773: a disabled account's Community posts and room messages since the chosen time are removed by the admin with
+/// their reports; older ones, and everything when no time was asked, are left alone. Idempotent (retries).
+#[tokio::test]
+async fn a_disabled_accounts_removals_decide_their_reports() {
+    let Some(w) = Removals::new("jd").await else { return };
+    let (pool, ana, boss) = (&w.pool, w.ana, w.boss);
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let old = w.post(48).await;
+    let recent = w.post(1).await;
+    let spam = w.message("spam", 1).await;
+    w.report("COMMUNITY_POST", old.to_string()).await;
+    w.report("COMMUNITY_POST", recent.to_string()).await;
+    w.report("ROOM_MESSAGE", spam.to_string()).await;
+    removals::account_disabled(pool, ana, w.mia, now, None).await.unwrap(); // not asked: nothing
+    assert_eq!(w.status("COMMUNITY_POST", recent.to_string()).await, ("OPEN".to_owned(), None));
+    for _ in 0..2 {
+        removals::account_disabled(pool, ana, boss, now, Some(now - time::Duration::days(1))).await.unwrap();
+    }
+    assert_eq!(w.hidden_by(recent.to_string()).await, Some(boss));
+    assert_eq!(w.hidden_by(spam.to_string()).await, Some(boss));
+    assert_eq!(w.hidden_by(old.to_string()).await, None, "older than asked");
+    assert_eq!(w.status("COMMUNITY_POST", recent.to_string()).await, ("ACTIONED".to_owned(), Some(boss)));
+    assert_eq!(w.status("ROOM_MESSAGE", spam.to_string()).await, ("ACTIONED".to_owned(), Some(boss)));
+    assert_eq!(w.status("COMMUNITY_POST", old.to_string()).await, ("OPEN".to_owned(), None));
+}

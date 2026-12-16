@@ -1,0 +1,89 @@
+{
+  "about" : "Identity secrets as the Java backend writes them (#597 B). Written by Java's IdentityContractVectorsTests (WRITE_IDENTITY_VECTORS=1) and checked by it on every run; the Rust backend tests against the same file. The key is a test key only.",
+  "passwords" : [ {
+    "stored" : "{bcrypt}$2a$10$JExff5eXSnhD0SUoptJAteU/9mC5BEKIPfnKUX6qRl1Vy8QhQUNtO",
+    "matches" : true,
+    "raw" : "correct horse 42"
+  }, {
+    "stored" : "{bcrypt}$2a$10$JExff5eXSnhD0SUoptJAteU/9mC5BEKIPfnKUX6qRl1Vy8QhQUNtO",
+    "matches" : false,
+    "raw" : "correct horse 43"
+  }, {
+    "stored" : "{bcrypt}$2b$10$kE1MDEyAwhj9510gIE/5C.luEQFluxKS8m1imdUqnVlcKpsWWO5u2",
+    "matches" : true,
+    "raw" : "ünïcode-pass-😀"
+  }, {
+    "stored" : "{bcrypt}$2b$10$kE1MDEyAwhj9510gIE/5C.luEQFluxKS8m1imdUqnVlcKpsWWO5u2",
+    "matches" : false,
+    "raw" : "unicode-pass-😀"
+  }, {
+    "stored" : "{bcrypt}$2y$10$E8PlBPMgaXSS59TnCm/lyux1Zh5MeusKhp25kXMeQlqmSSsH/znMe",
+    "matches" : true,
+    "raw" : "ünïcode-pass-😀"
+  }, {
+    "stored" : "{bcrypt}$2y$10$E8PlBPMgaXSS59TnCm/lyux1Zh5MeusKhp25kXMeQlqmSSsH/znMe",
+    "matches" : false,
+    "raw" : "unicode-pass-😀"
+  }, {
+    "stored" : "{noop}plain-temp-1",
+    "matches" : true,
+    "raw" : "plain-temp-1"
+  }, {
+    "stored" : "{noop}plain-temp-1",
+    "matches" : false,
+    "raw" : "plain-temp-2"
+  } ],
+  "totpSealing" : {
+    "keyBase64" : "Y29udHJhY3QtdmVjdG9ycy10ZXN0LWtleS0zMi1ieXQ=",
+    "rows" : [ {
+      "notFor" : "9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4",
+      "secretBase64" : "BxQhLjtIVWJvfImWo7C9ytfk8f4=",
+      "userId" : "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+      "sealedBase64" : "y3OUyR3g4jdL7MYBRwQh/LzvnnNzG/FxF4f5/xyjR00exkVSFXnccqnb7Dwe7qjx"
+    }, {
+      "sealedBase64" : "73CukxFv1BSh7eHulPLLi+cIjSTgLumnF9ItZGynRTdpm2JavkwBHlYwAeetIu3b",
+      "notFor" : "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+      "reSealedFrom" : "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+      "userId" : "9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4",
+      "secretBase64" : "BxQhLjtIVWJvfImWo7C9ytfk8f4="
+    } ]
+  },
+  "totpCodes" : [ {
+    "secretBase32" : "A4KCCLR3JBKWE334RGLKHMF5ZLL6J4P6",
+    "secretBase64" : "BxQhLjtIVWJvfImWo7C9ytfk8f4=",
+    "code" : "512106",
+    "step" : 0
+  }, {
+    "secretBase32" : "A4KCCLR3JBKWE334RGLKHMF5ZLL6J4P6",
+    "secretBase64" : "BxQhLjtIVWJvfImWo7C9ytfk8f4=",
+    "code" : "006873",
+    "step" : 1
+  }, {
+    "secretBase32" : "A4KCCLR3JBKWE334RGLKHMF5ZLL6J4P6",
+    "secretBase64" : "BxQhLjtIVWJvfImWo7C9ytfk8f4=",
+    "code" : "551320",
+    "step" : 59000000
+  }, {
+    "secretBase32" : "A4KCCLR3JBKWE334RGLKHMF5ZLL6J4P6",
+    "secretBase64" : "BxQhLjtIVWJvfImWo7C9ytfk8f4=",
+    "code" : "375286",
+    "step" : 59000001
+  } ],
+  "tokenHashes" : [ {
+    "sha256" : "04d4aead4bea76cc4ae1521f5644fe23bfb0a3969f4da667397fc5d8010d0039",
+    "raw" : "vcr_pat_0123456789abcdefghijklmnopqrstuv"
+  }, {
+    "sha256" : "f18164e5bdbf272dc45703027041a073f4d2993d100306d9d627b26e3327f5ed",
+    "raw" : "ünïcode token"
+  } ],
+  "recoveryCodeHashes" : [ {
+    "hash" : "3c186ff37960a126665cf75501533e32164c76085ba8a43e8d578bceebab9e48",
+    "sent" : "ABCD-EFGH-1234"
+  }, {
+    "hash" : "3c186ff37960a126665cf75501533e32164c76085ba8a43e8d578bceebab9e48",
+    "sent" : " abcd efgh 1234 "
+  }, {
+    "hash" : "3c186ff37960a126665cf75501533e32164c76085ba8a43e8d578bceebab9e48",
+    "sent" : "abcdefgh1234"
+  } ]
+}

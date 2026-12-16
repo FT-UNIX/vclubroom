@@ -155,6 +155,7 @@ fn serve(roles: Roles) -> ExitCode {
     }
 }
 
+#[allow(clippy::too_many_lines)] // the server's start, read top to bottom: config, then each role's tasks in turn
 async fn run(roles: Roles) -> Result<(), String> {
     let port = port()?;
     let var = |k: &str| std::env::var(k).ok();
@@ -162,6 +163,8 @@ async fn run(roles: Roles) -> Result<(), String> {
     let redis_config = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
     let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
     let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
+    // #597 B1: the second factor's key (APP_TWO_FACTOR_KEY, Java's); a malformed one stops the start, as in Java
+    identity::two_factor::configure(var)?;
     support::configure(var); // #1546: the key "Can't log in" hashes addresses with
     let redis = platform::kv::connect_lazy(&redis_config, Duration::from_millis(500))
         .map_err(|e| format!("bad Redis settings: {e}"))?;

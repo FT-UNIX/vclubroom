@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT hidden_at AS \"at!\" FROM community.room_messages\n           WHERE $1::text = 'ROOM_MESSAGE' AND id::text = $2 AND hidden_by = $3 AND hidden_at IS NOT NULL\n           UNION ALL\n           SELECT hidden_at FROM community.posts\n           WHERE $1::text = 'COMMUNITY_POST' AND id::text = $2 AND hidden_by = $3 AND hidden_at IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "37711f9805e2b27671ebcf84a20c18a70cb9858f28903659a422283aaf52292e"
+}

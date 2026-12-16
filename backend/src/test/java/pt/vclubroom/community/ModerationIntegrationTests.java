@@ -129,7 +129,10 @@ class ModerationIntegrationTests {
         as(admin, true, post("/api/reports/{id}/handled", reportId), "").andExpect(status().is2xxSuccessful());
     }
 
-    /** #1531: removing a message its author deleted already removes and tells nothing; its open reports are decided. */
+    /**
+     * #1531: removing a message its author deleted already removes and tells nothing; its open reports are decided by
+     * Rust (#1773: moderation::removals::content_removed, HANDLED), which this hands them to.
+     */
     @Test
     void removingWhatItsAuthorDeletedSaysSoAndClosesItsReports() throws Exception {
         User ana = person("Ana Deleted");
@@ -144,9 +147,10 @@ class ModerationIntegrationTests {
         as(admin, true, post("/api/community/messages/{id}/remove", messageId), "").andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("ALREADY_DELETED"))
             .andExpect(jsonPath("$.detail").value("Ana Deleted already deleted this, so there's nothing to remove."));
-        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-            mvc.perform(get("/api/community/reports").with(user(admin, true)))
-                .andExpect(jsonPath("$[*].targetId", not(hasItem(messageId.toString())))));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("""
+                select payload ->> 'what' from outbox.messages where target = 'rust' and kind = 'moderation.content_removed'
+                and payload ->> 'targetType' = 'ROOM_MESSAGE' and payload ->> 'targetId' = ? and (payload ->> 'by')::uuid = ?""",
+            String.class, messageId.toString(), admin)).isEqualTo("HANDLED");
         mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
             .andExpect(jsonPath("$.items[*].type", not(hasItem("COMMUNITY_CONTENT_REMOVED"))));
     }
@@ -175,6 +179,11 @@ class ModerationIntegrationTests {
 
         // the remover's Undo: no reason; the unread removal notice goes, nothing new is said
         as(mod.id(), false, post("/api/community/messages/{id}/restore", id), "").andExpect(status().isNoContent());
+        // #1773: and Rust reopens the reports the removal closed, named by the removal's stored time
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("""
+                select count(*) from outbox.messages m join community.room_messages r on r.id = ?
+                where m.target = 'rust' and m.kind = 'moderation.content_restored' and m.payload ->> 'targetId' = r.id::text
+                and (m.payload ->> 'by')::uuid = ?""", Integer.class, id.longValue(), mod.id())).isEqualTo(1);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
             .andExpect(jsonPath("$.items[*].type", not(hasItem("COMMUNITY_CONTENT_REMOVED")))));
         mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
