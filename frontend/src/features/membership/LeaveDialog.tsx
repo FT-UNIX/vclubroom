@@ -70,10 +70,10 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
     }
     const r = rsvps.data;
     const g = goals.data;
-    // LD-1 (H462-1): events I host have their own line, so they're out of the RSVP line and its count
-    const hostedAnswered = r.first.filter((item) => item.hosting).length;
-    const answered = r.first.filter((item) => !item.hosting);
-    const answeredCount = Math.max(0, r.count - hostedAnswered);
+    // LD-1 (H462-1): events I host have their own line. #1549 (LM-3): the server leaves my answers to them out of the
+    // RSVPs it counts and lists, wherever they fall, so the count and the first few are the RSVP line's as they come
+    const answered = r.first;
+    const answeredCount = r.count;
     const hosted = r.hosted ?? [];
     const hostedCount = r.hostedCount ?? hosted.length;
     const firstHosted = hosted[0];

@@ -480,6 +480,32 @@ describe("JoinButton", () => {
     expect(within(dialog).getByText("You'll stop being an owner. Ana stays as owner.")).toBeTruthy();   // a co-owner: may leave
   });
 
+  it("counts every answer to others' events, a 4th past the first three too, and never one to an event I host (LM-3, #1549)", async () => {
+    const event = (title: string) => ({ eventId: title, title, startsAt: "2026-12-20T18:00:00Z", status: "GOING", hosting: false });
+    const own = { eventId: "own", title: "Own night", startsAt: "2026-12-21T18:00:00Z" };
+    const leaveLines = async () => {
+      renderButton(open);
+      fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+      const dialog = await screen.findByRole("dialog");
+      await waitFor(() => expect(within(dialog).queryByLabelText("Checking what leaving removes")).toBeNull(), { timeout: 3000 });
+      return dialog;
+    };
+    // the server as #892 answers: 4 answers to others' events, the first 3 listed, plus one to an event I host, apart
+    leaving = { rsvps: { count: 4, first: [event("A"), event("B"), event("C")], hosted: [own], hostedCount: 1 }, goals: none };
+    backend(member);
+    let dialog = await leaveLines();
+    expect(within(dialog).getByText("Your 4 upcoming RSVPs are removed (the hosts see you're not going): A, B, C and 1 more.")).toBeTruthy();
+    expect(within(dialog).getByText(/^You host/).textContent).toContain("Own night");
+    cleanup();
+    // only an answer to my own event: no RSVP line at all
+    leaving = { rsvps: { count: 0, first: [], hosted: [own], hostedCount: 1 }, goals: none };
+    backend(member);
+    dialog = await leaveLines();
+    expect(within(dialog).getByText(/^You host/)).toBeTruthy();
+    expect(within(dialog).queryByText(/RSVP/)).toBeNull();
+  });
+
   it("says only what's true when the leave summary fails to load (LM-1, #1549)", async () => {
     backend(member);
     const answer = vi.mocked(api.GET).getMockImplementation() as unknown as (path: string, init: unknown) => Promise<unknown>;
