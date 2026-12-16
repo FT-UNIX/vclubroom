@@ -147,7 +147,7 @@ export function LoginPage() {
               offers its own, with the reason, it's the only one */}
           {!failure?.help && <p className="text-center text-sm"><Link to="/cant-log-in" className="text-link underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">Can't log in?</Link></p>}
           {/* #1593: what logging in shares, before anyone does (privacy-page.md: linked from Log in) */}
-          <p className="text-center text-sm text-muted-foreground"><Link to="/privacy" className="text-link underline underline-offset-4">Privacy</Link></p>
+          <p className="text-center text-sm text-muted-foreground"><Link to="/privacy" className="inline-flex items-center text-link underline underline-offset-4 pointer-coarse:min-h-11">Privacy</Link></p>
         </CardContent>
       </Card>
     </div>
