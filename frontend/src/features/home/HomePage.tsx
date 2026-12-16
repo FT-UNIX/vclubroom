@@ -2,7 +2,7 @@ import { cn } from "@/shared/lib/utils";
 import type * as TooltipModule from "@/shared/ui/tooltip";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { ArrowRightIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { homeRange, placeOf, useCampusCalendar, useNextEvents } from "@/features/calendar";
@@ -50,7 +50,9 @@ export function HomePage() {
   return (
     // #1848 (CLS 0.130 at 360 on slow 3G): at least a screen tall, so the footer starts below the fold and doesn't move in
     // view as the sections load (most of the shift)
-    <div className="grid min-h-dvh items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+    // 55-2 (#1855 review): content-start, so in one column the rows keep their own heights instead of stretching to fill
+    // min-h-dvh while For you is short, which then moved My clubs and Next up 87 px (CLS 0.18 at 390)
+    <div className="grid min-h-dvh content-start items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-10">
       <div className="flex min-w-0 flex-col gap-8">
         <h1 className="font-display text-5xl leading-[0.95] font-normal sm:text-6xl">
           Hey{firstName ? `, ${firstName}` : ""}
@@ -171,6 +173,14 @@ function ClubTile({ club, tooltip }: { club: MyClub; tooltip: typeof TooltipModu
   const { data: forum } = useForumUnread(archived ? "" : club.clubId ?? "");
   const unread = [...(chat ?? []), ...(forum ?? [])].reduce((sum, c) => sum + (c.unread ?? 0), 0);
   const name = club.name ?? "Club";
+  // 55-1 (#1855 review): the tooltip's code arriving swaps the link for its trigger, a new node, so a tile with keyboard
+  // focus then would drop focus to the page; that tile stays the plain link until focus leaves it
+  const box = useRef<HTMLLIElement>(null);
+  const [withTooltip, setWithTooltip] = useState(false);
+  useEffect(() => {
+    if (!tooltip || withTooltip || box.current?.contains(document.activeElement)) return;
+    setWithTooltip(true);
+  }, [tooltip, withTooltip]);
   const link = (
     <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
           aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name} />
@@ -185,10 +195,10 @@ function ClubTile({ club, tooltip }: { club: MyClub; tooltip: typeof TooltipModu
     </>
   );
   return (
-    <li className="w-20 shrink-0">
+    <li ref={box} className="w-20 shrink-0" onBlur={() => { if (tooltip && !withTooltip) setWithTooltip(true); }}>
       {/* #1855 (LY-9 vs PT-8, design call b): a long name keeps two lines (three at large text) under the picture; the
           whole name is in the link's name and, on hover or keyboard focus, in a tooltip (PT-7) */}
-      {tooltip ? (
+      {tooltip && withTooltip ? (
         <tooltip.Tooltip>
           <tooltip.TooltipTrigger render={link}>{inside}</tooltip.TooltipTrigger>
           <tooltip.TooltipContent><bdi translate="no">{name}</bdi></tooltip.TooltipContent>
