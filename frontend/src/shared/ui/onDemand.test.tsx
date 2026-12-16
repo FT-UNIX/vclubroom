@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { onDemand } from "./onDemand";
+import { onDemand, retryWhenOnline } from "./onDemand";
 
 vi.mock("@/shared/lib/appUpdate", async (actual) => ({ ...(await actual<object>()), whyLoadFailed: vi.fn(async () => "other") }));
 
@@ -40,6 +40,21 @@ describe("onDemand (LZ-3, LZ-4, LZ-6, #1697)", () => {
     unmount();
     render(<Part name="Bea" />);
     expect(await screen.findByText("Hello Bea")).toBeTruthy();
+  });
+
+  it("with retryWhenOnline, shows nothing while offline and loads once the device is back (#1753)", async () => {
+    const load = vi.fn<() => Promise<typeof Hello>>().mockRejectedValueOnce(chunkGone()).mockResolvedValue(Hello);
+    const Part = onDemand(load);
+    const listen = vi.spyOn(window, "addEventListener");
+    render(<PageBoundary><Part name="Ana" failed={retryWhenOnline} /><p>The rest</p></PageBoundary>);
+    await vi.waitFor(() => expect(listen).toHaveBeenCalledWith("online", expect.any(Function)));
+    listen.mockRestore();
+    expect(screen.getByText("The rest")).toBeTruthy();
+    expect(screen.queryByText("The page's error")).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event("online"));
+    expect(await screen.findByText("Hello Ana")).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it("lets a bug through to the page's error boundary: only a failed load is its to catch", async () => {

@@ -1,4 +1,5 @@
 import { PenSquareIcon } from "lucide-react";
+import { markOpened } from "./openedHere";
 import { useState } from "react";
 import { useNavigate } from "@/shared/navigation";
 import { useFriends } from "@/features/friends";
@@ -73,7 +74,7 @@ export function NewMessageButton() {
                       if (start.isPending) return;
                       if (chosen.length === 0) { setNoOne(true); document.querySelector<HTMLElement>("#new-message-friends [role=checkbox], #new-message-friends button")?.focus(); return; }
                       start.mutate({ userIds: chosen, title: chosen.length > 1 && title.trim() ? title.trim() : undefined }, {
-                      onSuccess: (c) => { close(false); navigate(`/messages/${c.id}`); },
+                      onSuccess: (c) => { close(false); markOpened(c.id); navigate(`/messages/${c.id}`); },
                       onError: (e) => toastError(e, "start the conversation"),
                     });
                     }}>

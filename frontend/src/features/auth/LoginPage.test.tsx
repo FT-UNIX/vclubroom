@@ -41,6 +41,11 @@ function submit(username: string, password: string) {
 }
 
 describe("LoginPage before its code has loaded (#1564)", () => {
+  it("has the page's heading (FV-5, #1741)", () => {
+    renderLogin();
+    expect(screen.getByRole("heading", { level: 1, name: "Log in to Clubroom" })).toBeTruthy();
+  });
+
   it("posts the password form, never a GET with the password in the address, and says what works without JavaScript", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(["me"], null);

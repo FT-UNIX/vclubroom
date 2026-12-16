@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { TestRouter } from "@/shared/navigation/testing";
@@ -43,5 +43,17 @@ describe("/admin/reports?report= finds the report in any queue (NM-3, #1673)", (
     renderAt("/admin/reports?report=gone");
     expect(await screen.findByText("This report isn't available.")).toBeTruthy();
     expect(screen.getAllByText("This report isn't available.")).toHaveLength(1);
+  });
+});
+
+describe("Admin › Reports › Club content (G-2, #1763)", () => {
+  it("decides a row of several reports once: the server closes them all, so a second call would 409", async () => {
+    vi.mocked(api.POST).mockResolvedValue({ data: {} } as never);
+    renderAt("/admin/reports");
+    const row = (await screen.findByText("Buy now")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Mark handled" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r-club-1" } } }));
+    await new Promise((done) => setTimeout(done, 0));
+    expect(api.POST).toHaveBeenCalledTimes(1);
   });
 });

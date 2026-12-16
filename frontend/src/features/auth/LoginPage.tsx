@@ -91,7 +91,7 @@ export function LoginPage() {
       )}
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Log in to Clubroom</CardTitle>
+          <CardTitle className="text-xl"><h1>Log in to Clubroom</h1></CardTitle>{/* FV-5 (#1741): the page's heading */}
           <CardDescription>
             42 students use their intra account. Staff and partners use the account an admin created for them.
           </CardDescription>

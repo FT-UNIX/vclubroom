@@ -9,6 +9,7 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::reports::words::Done;
 use crate::{Error, Refusal, moderators};
 
 /// Removes a community post or reply, in the caller's transaction. Removing it again does nothing.
@@ -43,7 +44,7 @@ pub async fn post(
     }
     if post.deleted {
         // #1531: its author deleted it already: nothing to remove, nobody to tell; its open reports are decided
-        close_reports(conn, actor, id, now).await?;
+        crate::reports::close_for_removal(conn, actor, "COMMUNITY_POST", &id.to_string(), Done::Handled, now).await?;
         let name = identity::summaries(&mut *conn, &[post.author_id])
             .await?
             .remove(&post.author_id)
@@ -64,6 +65,9 @@ pub async fn post(
     )
     .execute(&mut *conn)
     .await?;
+    // #1762: its open reports are decided with it (ACTIONED, its reporters told, the moderators' notice settled), so
+    // nothing waits in a queue on a post that's gone, and nothing escalates
+    crate::reports::close_for_removal(conn, actor, "COMMUNITY_POST", &id.to_string(), Done::Removed, now).await?;
     // the code review on S09c: notices about it stop quoting it (as posts' community::unsay)
     for kind in ["REPLY", "QUOTE"] {
         notify::withdrawn::neutral(&mut *conn, &format!("COMMUNITY_{kind}:{id}"), "This reply isn't available.")
@@ -242,35 +246,6 @@ impl Removal {
             )),
         }
     }
-}
-
-/// #1531: every open report about a Community post is decided ACTIONED, by this moderator, and each reporter hears
-/// "Your report was handled" as from Java's `ReportHandled` listener.
-async fn close_reports(conn: &mut PgConnection, actor: Actor, id: Uuid, now: OffsetDateTime) -> Result<(), Error> {
-    let decided = sqlx::query!(
-        "UPDATE report.reports SET status = 'ACTIONED', decided_by = $1, decided_at = $2
-         WHERE target_type = 'COMMUNITY_POST' AND target_id = $3 AND status = 'OPEN'
-         RETURNING id, reporter_id",
-        actor.user,
-        now,
-        id.to_string()
-    )
-    .fetch_all(&mut *conn)
-    .await?;
-    for each in decided {
-        let draft = notify::Draft {
-            kind: notify::Type::ReportHandled,
-            title: "Your report was handled".into(),
-            body: Some("Thanks for telling us. The people who look after this have dealt with it.".into()),
-            link: None,
-            data: serde_json::json!({}),
-            dedup_key: format!("REPORT_HANDLED:{}", each.id),
-        };
-        let request =
-            notify::Request { draft, recipients: vec![each.reporter_id], actor_id: None, through_busy: false };
-        notify::request(conn, &request).await?;
-    }
-    Ok(())
 }
 
 /// What was removed, for the notice's data (the notice page asks for a review with it).

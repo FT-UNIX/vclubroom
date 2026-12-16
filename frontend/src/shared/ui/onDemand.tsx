@@ -1,4 +1,4 @@
-import { Component, type ComponentType, lazy, type ReactNode, Suspense, useState } from "react";
+import { Component, type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { noteStaleCode, whyLoadFailed } from "@/shared/lib/appUpdate";
 import { isLoadFailure } from "@/shared/lib/loadFailure";
 
@@ -55,4 +55,20 @@ export function onDemand<P extends object>(load: () => Promise<ComponentType<P>>
     );
   }
   return Part;
+}
+
+/**
+ * A `failed` for a part the app runs without (#1753): nothing shows meanwhile, and it loads again once the device is
+ * back online. Offline, the part's file can't come; the page goes on without it.
+ */
+export function retryWhenOnline(retry: () => void): ReactNode {
+  return <RetryWhenOnline retry={retry} />;
+}
+
+function RetryWhenOnline({ retry }: { retry: () => void }) {
+  useEffect(() => {
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [retry]);
+  return null;
 }

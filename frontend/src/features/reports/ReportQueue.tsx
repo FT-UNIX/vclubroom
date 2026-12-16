@@ -1,7 +1,7 @@
 import { FlagIcon } from "lucide-react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatRelative } from "@/shared/lib/dates";
+import { formatListTime, formatRelative } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -27,6 +27,18 @@ const DECIDED_ELSEWHERE: Record<string, string> = {
 const READ_AGAIN = new Set(["REPORT_ALREADY_HANDLED", "REPORT_ALREADY_SENT", "REPORT_ABOUT_YOU"]);
 
 const REASON: Record<string, string> = { SPAM: "Spam", HARASSMENT: "Harassment", INAPPROPRIATE: "Inappropriate", OTHER: "Other" };
+/** #1333 MOD-1, G-7: every open report a row stands for (its group's ids, newest first), or just its own. */
+export const reportIdsOf = (r: Report): string[] => r.group?.reportIds?.length ? r.group.reportIds : r.id ? [r.id] : [];
+
+/** MO-13: "3 reports · Spam (2), Harassment (1)", the reasons the most given first. */
+function groupLine(group: NonNullable<Report["group"]>): string {
+  const reasons = group.reasons.map((g) => `${REASON[g.reason] ?? g.reason} (${g.count})`).join(", ");
+  return `${group.reporters} reports · ${reasons}`;
+}
+
+/** "14:05" today, "yesterday", "Mon", "3 Dec": when its first report came (MO-13 "Reported first 14:05"). */
+const firstAt = (at: string) => { const t = formatListTime(at); return t === "Yesterday" ? "yesterday" : t; };
+
 const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE: "Chat message", USER: "Person", DIRECT_MESSAGE: "Direct message",
   COMMUNITY_POST: "Community post", ROOM_MESSAGE: "Community chat message", EMOJI: "Custom emoji", PROFILE_PICTURE: "Profile picture" };
 
@@ -49,16 +61,17 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
   const [params] = useSearchParams();
   const wanted = deepLink ? params.get("report") : null;
   const [found, setFound] = useState<string | null>(null);
-  if (wanted && found !== wanted && reports?.some((r) => r.id === wanted)) setFound(wanted);
+  // G-7: a notice carries the newest id when it was sent; a later report on the same thing joins that row
+  if (wanted && found !== wanted && reports?.some((r) => reportIdsOf(r).includes(wanted))) setFound(wanted);
   useEffect(() => {
-    const card = found ? document.getElementById(`report-${found}`) : null;
+    const card = found ? document.querySelector<HTMLElement>(`[data-report-ids~="${CSS.escape(found)}"]`) : null;
     if (card) jumpTo(card);
   }, [found]);
   if (query.isPending) return <Skeleton className="h-32" />;
   const failed = failedLoad(query, "the reports");            // IV2-1: never "No open reports" after a failed load
   if (failed) return failed;
   // decided by someone else, or not one this person sees (a report already found and then decided here isn't missing)
-  const missing = !!wanted && found !== wanted && !reports?.some((r) => r.id === wanted)
+  const missing = !!wanted && found !== wanted && !reports?.some((r) => reportIdsOf(r).includes(wanted))
     && <p role="status" className="rounded-xl bg-muted px-4 py-3 text-sm">This report isn't available.</p>;
   if (!reports?.length) return <div className="space-y-3">{missing}<EmptyState icon={FlagIcon} title="No open reports" description="When someone reports something, it shows up here." /></div>;
   // AC-9 (#1185): a dismissal tells the reporter no rule was broken, not that it was "dealt with"
@@ -74,13 +87,20 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
     <div className="space-y-3">
       {missing}
       <ul aria-label="Reports" className="space-y-3">
-        {reports.map((r) => (
-          <li key={r.id} id={`report-${r.id}`} data-report-ids={r.id} className="space-y-2 rounded-xl border p-4 text-sm">
+        {reports.map((r) => {
+          // MO-13 (#1333, G-6): one row per reported thing; a decision on it closes every report in it
+          const group = r.group && r.group.reporters > 1 ? r.group : null;
+          const notes = r.group?.notes.length ? r.group.notes : r.details ? [r.details] : [];
+          return (
+          <li key={r.id} id={`report-${r.id}`} data-report-ids={reportIdsOf(r).join(" ")} className="space-y-2 rounded-xl border p-4 text-sm">
             <p className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">{WHAT[r.targetType ?? ""] ?? r.targetType}</Badge>
-              <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>
+              {group ? <span className="font-semibold">{groupLine(group)}</span>
+                : <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>}
               <span className="text-muted-foreground">
-                by <bdi>{personName(r.targetAuthor)}</bdi>{r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
+                by <bdi>{personName(r.targetAuthor)}</bdi>
+                {group ? <> · reported first <span suppressHydrationWarning>{firstAt(group.firstReportedAt)}</span></>
+                  : r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
               </span>
             </p>
             {r.pictureUrl && (                                                   // E42-S02: the picture as it was reported
@@ -91,7 +111,8 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
             {r.readable === false ? <p className="text-muted-foreground">You can't read this space. An owner can act on it.</p>
               : r.deleted ? <p className="italic text-muted-foreground">Already deleted.</p>
               : r.excerpt && <blockquote dir="auto" className="border-l-2 pl-3 break-words">{r.excerpt}</blockquote>}
-            {r.details && <p className="text-muted-foreground">“<bdi>{r.details}</bdi>”</p>}
+            {/* MO-13: every reporter's note, newest first, never who wrote it */}
+            {notes.map((note, i) => <p key={i} className="text-muted-foreground">“<bdi>{note}</bdi>”</p>)}
             {r.sentToAdmins && <p className="text-xs text-muted-foreground">Sent to Clubroom admins.</p>}
             <div className="flex flex-wrap gap-2">
               {r.link && <Link to={r.link} className="text-link self-center underline underline-offset-4">Open</Link>}
@@ -118,7 +139,8 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
               </>}
             </div>
           </li>
-        ))}
+          );
+        })}
         <RemovePictureDialog report={removing} onClose={() => setRemoving(null)} />
         <RemoveContentDialog report={removingContent} onClose={() => setRemovingContent(null)} />
       </ul>
