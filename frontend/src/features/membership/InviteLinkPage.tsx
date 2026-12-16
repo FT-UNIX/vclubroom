@@ -3,7 +3,7 @@ import { isolate } from "@/shared/lib/bidi";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { rememberReturnTo, useMe } from "@/features/auth";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, notTakingMembers } from "@/shared/api/errors";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
@@ -126,7 +126,8 @@ function MemberInvite({ token }: { token: string }) {
                   if (DEAD_CODES.includes(code)) setDiedMeanwhile(true);
                   else if (code === "ALREADY_MEMBER") navigate(clubPage, { replace: true });
                   // AM-8 (#1142): an invite link doesn't let someone blocked from the club back in
-                  else setJoinFailed(code === "CLUB_BLOCKED" ? `You can't join ${isolate(club.name ?? "this club")}.` : "Couldn't join. Try again.");
+                  else setJoinFailed(code === "CLUB_BLOCKED" ? `You can't join ${isolate(club.name ?? "this club")}.`
+                    : code === "CLUB_NOT_ACTIVE" ? notTakingMembers(e as ApiError) : "Couldn't join. Try again.");
                 },
               });
             }}>{join.isPending || join.isSuccess ? "Joining…" : `Join ${isolate(club.name)}`}</Button>

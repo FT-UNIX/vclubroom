@@ -293,6 +293,23 @@ async fn moderators_remove_posts_and_the_author_hears_why() {
         .await
         .unwrap();
     sqlx::query("UPDATE community.posts SET reply_count = 1 WHERE id = $1").bind(root).execute(&pool).await.unwrap();
+    // #1762: reported 3 hours ago, still open
+    let reported = |target: Uuid| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO report.reports (id, reporter_id, target_type, target_id, target_author_id, reason, created_at)
+                 VALUES (gen_random_uuid(), $1, 'COMMUNITY_POST', $2, $3, 'SPAM', now() - interval '3 hours')",
+            )
+            .bind(boss)
+            .bind(target.to_string())
+            .bind(ana)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    reported(live).await;
     let mut tx = pool.begin().await.unwrap();
     assert_eq!(removals::post(&mut tx, mia, live, &why, now).await.unwrap(), removals::Removal::Done);
     tx.commit().await.unwrap();
@@ -302,6 +319,53 @@ async fn moderators_remove_posts_and_the_author_hears_why() {
         .await
         .unwrap();
     assert_eq!(count, 0);
+
+    // #1762: removing it decided its reports, as a decision does: the reporter is told, nothing waits on it
+    let (status, by): (String, Option<Uuid>) = sqlx::query_as(
+        "SELECT status, decided_by FROM report.reports WHERE target_type = 'COMMUNITY_POST' AND target_id = $1",
+    )
+    .bind(live.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((status.as_str(), by), ("ACTIONED", Some(mia.user)));
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->'draft'->>'title' FROM outbox.messages WHERE kind = 'notify.requested'
+           AND payload->'draft'->>'type' = 'REPORT_HANDLED' AND payload->'recipients' ? $1 ORDER BY id",
+    )
+    .bind(boss.to_string())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(told.last().map(String::as_str), Some("We took action on your report"));
+    // a report left open on a post removed before (as before #1762): the escalation passes it over, once
+    let hidden = post(ana, "removed earlier").await;
+    sqlx::query("UPDATE community.posts SET hidden_at = now(), hidden_by = $2 WHERE id = $1")
+        .bind(hidden)
+        .bind(mia.user)
+        .execute(&pool)
+        .await
+        .unwrap();
+    reported(hidden).await;
+    moderation::reports::escalation::escalate_due(&pool, OffsetDateTime::now_utc()).await.unwrap();
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox.messages WHERE payload->'draft'->>'type' = 'REPORT_WAITING'
+           AND (payload->'draft'->>'dedupKey' LIKE '%' || $1 || '%' OR payload->'draft'->>'dedupKey' LIKE '%' || $2 || '%')",
+    )
+    .bind(live.to_string())
+    .bind(hidden.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(waiting, 0, "nothing removed is put before the admins");
+    let marked: bool = sqlx::query_scalar(
+        "SELECT escalated_at IS NOT NULL FROM report.reports WHERE target_type = 'COMMUNITY_POST' AND target_id = $1",
+    )
+    .bind(hidden.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(marked, "marked, so it isn't picked again");
 }
 
 async fn scalar<T>(pool: &PgPool, sql: &'static str, id: Uuid) -> T

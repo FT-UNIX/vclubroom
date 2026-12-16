@@ -9,7 +9,7 @@ import { useCancelJoinRequest, useJoinClub, useMyMembership } from "./api";
 import { LeaveDialog, preloadLeaveDialog, useLeaveDialogLoading } from "./LazyLeaveDialog";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { toastError } from "@/shared/ui/toastError";
-import { ApiError, failureLine } from "@/shared/api/errors";
+import { ApiError, failureLine, notTakingMembers } from "@/shared/api/errors";
 import { rememberJoinIntent, takeJoinIntent } from "@/shared/lib/joinIntent";
 import { isolate } from "@/shared/lib/bidi";
 import { lazyDialog } from "@/shared/ui/lazyDialog";
@@ -175,7 +175,7 @@ function joinFeedback(clubName: string, tooSoon: (line: string) => void, arrived
       // JOIN_REQUEST_TOO_SOON: "Robot Lab didn't accept your last request. You can ask again on 21 Dec." (the server's words)
       if (error instanceof ApiError && error.code === "JOIN_REQUEST_TOO_SOON") tooSoon(failureLine(error, `join ${isolate(clubName)}`));
       // AM-8 (#1142): blocked from this club, in the decided words
-      else toastError(error, `join ${isolate(clubName)}`, { known: { CLUB_BLOCKED: `You can't join ${isolate(clubName)}.` } });
+      else toastError(error, `join ${isolate(clubName)}`, { known: { CLUB_BLOCKED: `You can't join ${isolate(clubName)}.`, CLUB_NOT_ACTIVE: notTakingMembers } });
     },
   };
 }

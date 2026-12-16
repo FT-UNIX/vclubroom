@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
 import { useAdminClubContentReports, useAdminReports, useCommunityReports } from "@/features/reports";
 import { cn } from "@/shared/lib/utils";
+import { CURRENT_TAB } from "@/shared/ui/currentMark";
 import { useOwnerlessClubs, usePendingClubCount, usePendingRevivalCount } from "./api";
 import { useHealthState } from "./OpsCard";
 
@@ -64,8 +65,11 @@ export function AdminLayout() {
                 <Link to={`/admin/${path}`} aria-current={active ? "page" : undefined}
                          aria-label={n > 0 ? `${label}, ${n} waiting` : warn ? `${label}, something is late` : undefined}
                          className={cn(
-                           "relative flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring lg:min-h-10",
-                           active ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary lg:bg-muted lg:after:hidden"
+                           // VS-13 (#1111): the ring inside, as the club tabs': the row scrolls sideways and its edges would cut it
+                           "relative flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10",
+                           // UXW-41: a bar under it in the phone's row, at the start edge in the desktop rail; never the fill
+                           // CB-1: the phone row's bar is CURRENT_TAB's (rounded, inset as the other tabs)
+                           active ? cn(CURRENT_TAB, "lg:after:hidden lg:hover:bg-muted lg:before:absolute lg:before:inset-y-1.5 lg:before:start-0 lg:before:w-[3px] lg:before:rounded-full lg:before:bg-primary forced-colors:before:bg-[CanvasText]")
                              : "text-muted-foreground hover:text-foreground lg:hover:bg-muted",
                          )}>
                   {label}

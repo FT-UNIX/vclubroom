@@ -1,4 +1,5 @@
 import { LockIcon, MoreHorizontalIcon, UsersRoundIcon, UserRoundXIcon } from "lucide-react";
+import { CURRENT_TAB } from "@/shared/ui/currentMark";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -50,7 +51,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   const name = person.displayName ?? person.login ?? "";
   const tab = (to: string, label: string) => (
     <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring pointer-coarse:min-h-11",
-      isActive ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
+      isActive ? cn(CURRENT_TAB, "font-medium") : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
   );
   return (
     <div className="max-w-2xl space-y-4">

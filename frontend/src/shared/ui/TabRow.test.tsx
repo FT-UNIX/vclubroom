@@ -52,4 +52,16 @@ describe("TabRow (#765)", () => {
     expect(nav.className).not.toMatch(/(^| )px-4/);
     expect(nav.querySelector("div")!.className).toMatch(/pl-4.*pr-4|pr-4.*pl-4/);
   });
+
+  it("at large text below lg, puts the tabs on a whole line of their own under the end control (VW-1, #1757)", () => {
+    render(<TabRow label="Topics" end={<button type="button">Following</button>}><li><a href="#all" aria-current="page">Everything</a></li></TabRow>);
+    const nav = screen.getByRole("navigation", { name: "Topics" });
+    const [scroller, end] = Array.from(nav.children) as HTMLElement[];
+    expect(nav.className).toContain("max-lg:large-text:flex-wrap");
+    expect(end!.className).toContain("max-lg:large-text:basis-full");
+    expect(scroller!.className).toContain("max-lg:large-text:basis-full");   // never 0 px wide beside it
+    cleanup();
+    render(<Row current={0} />);
+    expect(screen.getByRole("navigation", { name: "People" }).querySelector("div")!.className).not.toContain("basis-full");
+  });
 });

@@ -7,7 +7,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { useAdminClubs, useOwnerlessClubs, useRevivalRequests } from "./api";
 import { useHealthState } from "./OpsCard";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { EMAIL_NOT_SENT_KEY, notSentLine, useMe } from "@/features/auth";
+import { EMAIL_NOT_SENT_KEY, resendFailedLine, useMe } from "@/features/auth";
 import { api } from "@/shared/api/client";
 
 type Count = {
@@ -121,7 +121,7 @@ function YourAccountSetup() {
         <section aria-labelledby="confirm-email-heading" className="space-y-2 rounded-xl border p-4">
           <h2 id="confirm-email-heading" className="font-semibold">Confirm your email</h2>
           <p role={failed ? "alert" : undefined} className={cn("text-sm", failed && "text-destructive-ink")}>
-            {failed ? notSentLine(true) : `Check ${me?.email}. We sent a link to confirm it.`}
+            {failed ? resendFailedLine(resend.error, true) : `Check ${me?.email}. We sent a link to confirm it.`}
           </p>
           <Button variant="outline" size="sm" className="max-[480px]:w-full" busy={resend.isPending}
                   onClick={() => { if (!resend.isPending) resend.mutate(); }}>

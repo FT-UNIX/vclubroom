@@ -20,7 +20,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// Why goals said no: Java's codes, statuses and words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     GoalNotFound,
     ItemNotFound,
@@ -41,6 +41,12 @@ pub enum Refusal {
     LeaderboardChallengesOnly,
     LeaderboardOff,
     NotJoined,
+    /// A goal that isn't a challenge (the design lead's words for it).
+    GoalNotJoined,
+    /// #1097: the goal's managers don't allow finishes in chat: the club's name.
+    AnnounceOff(String),
+    /// #1097: Share needs a finish to share.
+    NotFinished,
 }
 
 impl Refusal {
@@ -74,6 +80,16 @@ impl Refusal {
             }
             Self::LeaderboardOff => (422, "GOAL_LEADERBOARD_OFF", "This challenge has no leaderboard."),
             Self::NotJoined => (422, "GOAL_NOT_JOINED", "Join this challenge first."),
+            Self::GoalNotJoined => (422, "GOAL_NOT_JOINED", "Join this goal first."),
+            Self::AnnounceOff(club) => {
+                let club = if club.is_empty() { "This club" } else { club.as_str() };
+                return Problem::new(
+                    422,
+                    "GOAL_ANNOUNCE_OFF",
+                    format!("{club} doesn't share finishes in chat any more."),
+                );
+            }
+            Self::NotFinished => (422, "GOAL_NOT_FINISHED", "You haven't finished this goal yet."),
         };
         Problem::new(status, code, detail)
     }
@@ -125,6 +141,9 @@ pub fn routes() -> ApiRoutes<AppState> {
         .get("/api/goals/{goalId}/leaderboard", ClubsRead, leaderboard)
         .put("/api/goals/{goalId}/leaderboard/hidden", ClubsWrite, hide)
         .delete("/api/goals/{goalId}/leaderboard/hidden", ClubsWrite, show)
+        .put("/api/goals/{goalId}/announce-finishes", ClubsWrite, announce_on)
+        .delete("/api/goals/{goalId}/announce-finishes", ClubsWrite, announce_off)
+        .post("/api/goals/{goalId}/finish/share", ClubsWrite, share_finish)
         .put("/api/goals/{goalId}/checkin", ClubsWrite, check_in)
         .delete("/api/goals/{goalId}/checkin", ClubsWrite, undo_check_in)
         .put("/api/goals/{goalId}/join", ClubsWrite, join)
@@ -238,6 +257,42 @@ async fn show(
     PathParam(id): PathParam<Uuid>,
 ) -> Answer<http::Leaderboard> {
     hide_or_show(&state, actor, id, false).await
+}
+
+/// #1097 (CG-6): "Announce my finishes" on this goal, on or off; answers with the goal.
+async fn announce(state: &AppState, actor: Actor, id: Uuid, on: bool) -> Answer<http::GoalView> {
+    let mut tx = state.pool.begin().await?;
+    let view = goals::announce_finishes(&mut tx, actor, id, on, OffsetDateTime::now_utc()).await?;
+    tx.commit().await?;
+    Ok(Json(view))
+}
+
+async fn announce_on(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+) -> Answer<http::GoalView> {
+    announce(&state, actor, id, true).await
+}
+
+async fn announce_off(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+) -> Answer<http::GoalView> {
+    announce(&state, actor, id, false).await
+}
+
+/// #1097 (CG-6): Share my finish of this goal in the club's chat, once (sharing again changes nothing).
+async fn share_finish(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+) -> Result<StatusCode, ApiProblem> {
+    let mut tx = state.pool.begin().await?;
+    goals::share_finish(&mut tx, actor, id, OffsetDateTime::now_utc()).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// One of the toggles that answer with the goal: check in, join, tick.
@@ -357,5 +412,13 @@ mod tests {
         assert!(flag(Some("TRUE"), "a").unwrap() && flag(Some("on"), "a").unwrap() && flag(Some("1"), "a").unwrap());
         assert!(!flag(None, "a").unwrap() && !flag(Some("no"), "a").unwrap());
         assert_eq!(flag(Some("maybe"), "a").unwrap_err().0.code, "INVALID_PARAMETER");
+    }
+
+    /// #1750: `GOAL_ANNOUNCE_OFF` names the club, or says "This club" when it has no name to give.
+    #[test]
+    fn announce_off_names_the_club_or_this_club() {
+        let words = |club: &str| Refusal::AnnounceOff(club.to_owned()).problem().detail;
+        assert_eq!(words("Robot Lab").as_deref(), Some("Robot Lab doesn't share finishes in chat any more."));
+        assert_eq!(words("").as_deref(), Some("This club doesn't share finishes in chat any more."));
     }
 }

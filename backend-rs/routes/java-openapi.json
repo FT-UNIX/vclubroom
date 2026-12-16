@@ -2587,6 +2587,9 @@
           "announceFinish" : {
             "type" : "boolean"
           },
+          "announceMyFinishes" : {
+            "type" : "boolean"
+          },
           "archived" : {
             "type" : "boolean"
           },
@@ -2988,6 +2991,10 @@
           },
           "me" : {
             "$ref" : "#/components/schemas/LeaderboardEntry"
+          },
+          "notCheckedIn" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "top" : {
             "items" : {

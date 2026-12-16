@@ -50,10 +50,24 @@ describe("one app banner at a time (HP-1, #1628)", () => {
     let online = false;
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
     render(<><OfflineBanner /><Banner name="logout failed" rank={BANNER_RANK.logoutFailed} /></>);
-    expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual(["You're offline. Messages will send when you're back."]);
+    const said = () => screen.getAllByRole("status").map((s) => s.textContent).filter(Boolean);
+    expect(said()).toEqual(["You're offline. Messages will send when you're back."]);
     online = true;
     act(() => { window.dispatchEvent(new Event("online")); });
-    expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual(["Back online."]);
+    expect(said()).toEqual(["Back online."]);
+  });
+
+  it("keeps the offline banner's status region there before and after it speaks (WG-4, #1748)", () => {
+    toggles = {};
+    let online = true;
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+    render(<OfflineBanner />);
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe("");
+    online = false;
+    act(() => { window.dispatchEvent(new Event("offline")); });
+    expect(screen.getByRole("status")).toBe(region);                       // the same element, now with its words
+    expect(region.textContent).toBe("You're offline. Messages will send when you're back.");
   });
 
   it("pads the slot for the notch, so the banner's text clears it in landscape (PP-1)", () => {

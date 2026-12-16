@@ -12,7 +12,8 @@
 #   Rust service only from Java's answer: a visitor's own X-Vc-* (#597 B1: the session id and how it signed in too) are
 #   emptied on signed-in and public routes alike;
 # - with the backends away (EF-4, EO-14, #1136): a backend's own 503 passes unchanged, too many logins get a 429
-#   problem with Retry-After 60, and once the stub is stopped /api answers a 503 problem and pages the updating page.
+#   problem with Retry-After 60, and once the stub is stopped /api answers a 503 problem and pages the updating page,
+#   whose own files still come from this image (#1747).
 # - stored files stay inert (#1492): a public read reaches storage with no query (storage would honour
 #   response-content-type and response-content-disposition), uploads and presigned reads keep theirs, and both media
 #   locations answer with the sandbox CSP, Content-Disposition inline and nosniff.
@@ -211,6 +212,13 @@ else
     if echo "$headers" | head -1 | grep -q " 200" && [ "$csp" = 1 ]; then echo "ok   /, backend stopped: the SPA, 200, with its CSP"
     else fail "/, backend stopped: $(echo "$headers" | head -1), CSP headers $csp"; fi
 fi
+# WG-1 (#1747): the updating page's own files come from this image, never the pages upstream that's away (with
+# NEXT_PAGES=1 they came back as the updating page: no retry, always light, no logo)
+for file in /updating.js /theme-init.js /logo.svg /favicon.svg; do
+    got=$(curl -s -o /tmp/f -w '%{http_code}' "http://127.0.0.1$file")
+    if [ "$got" = 200 ] && cmp -s /tmp/f "/usr/share/nginx/html$file"; then echo "ok   $file, pages away: the file itself"
+    else fail "$file, pages away: $got, $(head -c 80 /tmp/f)"; fi
+done
 # The updating page and the API's problem keep the token pages' no-referrer (#1136): a token in the address must never
 # leave in a Referer, whichever location answered
 policy "/reset-password?token=x" "no-referrer"

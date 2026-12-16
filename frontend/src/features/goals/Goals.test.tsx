@@ -61,6 +61,21 @@ describe("Club goals (E36-S01)", () => {
     expect(await screen.findByRole("list", { name: "Goals" })).toBeTruthy();
   });
 
+  it("offers Announce my finishes on my own goal from the start, on a shared one only once joined (CG-6, #1750)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, announceFinish: true, joined: false } } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    expect(await screen.findByRole("switch", { name: /Announce my finishes/ })).toBeTruthy();       // personal: joins quietly
+    cleanup();
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, progress: "SHARED", announceFinish: true, joined: false } } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    await screen.findByText("Read Dune");
+    expect(screen.queryByRole("switch", { name: /Announce my finishes/ })).toBeNull();
+    cleanup();
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, progress: "SHARED", announceFinish: true, joined: true } } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    expect(await screen.findByRole("switch", { name: /Announce my finishes/ })).toBeTruthy();
+  });
+
   it("ticks an item with Undo, shows only finishers, and leaves", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: dune } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: dune } as never);

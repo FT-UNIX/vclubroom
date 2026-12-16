@@ -11,7 +11,7 @@ export { RequireAuth } from "./RequireAuth";
 
 export { useMe, useWhoAmI, type Me } from "./useMe";
 export { ServerAway, TroubleBar } from "./ServerAway";
-export { EMAIL_NOT_SENT_KEY, notSentLine } from "./emailConfirmation";
+export { EMAIL_NOT_SENT_KEY, notSentLine, resendFailedLine } from "./emailConfirmation";
 export { UserMenu } from "./UserMenu";
 export { logout } from "./logout";
 export { rememberReturnTo } from "./returnTo";
