@@ -13,6 +13,7 @@ import {
 import { usePushDevices } from "./push";
 import { LABELS } from "./labels";
 import { toastError } from "@/shared/ui/toastError";
+import { useInstantSave } from "@/shared/ui/instantSave";
 
 type Type = NonNullable<Preference["type"]>;
 
@@ -103,7 +104,6 @@ export function PreferencesForm() {
   const save = useSavePreferences();
   const saveGroup = useSavePreferenceGroup();
   const [open, setOpen] = useState<ReadonlySet<PreferenceGroup>>(new Set());
-  const [saved, setSaved] = useState("");
   const { data: devices } = usePushDevices();
   const pushOnSomewhere = (devices?.length ?? 0) > 0;
 
@@ -113,17 +113,11 @@ export function PreferencesForm() {
   if (!preferences) return <Skeleton className="h-64 w-full" />;
   const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
   const changed = preferences.filter((p) => !isDefault(p));
-  // PU-4: a polite "Saved." after each switch; a failure says so, in our words (#452; the switch has rolled back by then)
-  const onError = (error: Error) => { setSaved(""); toastError(error, "save your preferences"); };
-  const onSuccess = () => setSaved((now) => (now === "Saved." ? "Saved. " : "Saved."));   // changes, so it's read again
-
-  function choose(choices: PreferenceChoice[]) {
-    save.mutate(choices, { onError, onSuccess });
-  }
+  // R7B-11 (#1465, SM-2): each switch says "Saved." beside itself (PrefSwitch); Restore the defaults says it in a toast
+  const choose = (choices: PreferenceChoice[]) => save.mutateAsync(choices);
 
   return (
     <div className="space-y-4">
-      <p role="status" className="sr-only">{saved}</p>
       {/* SM-6 (N-2): what no switch here turns off */}
       <p className="text-sm text-muted-foreground">
         Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, email confirmations, changes an admin makes to your account, being removed from a club, and invitations to co-own a club.
@@ -143,7 +137,7 @@ export function PreferencesForm() {
                 <p className="text-sm text-muted-foreground">{about}</p>
               </div>
               <div className="flex gap-4">
-                {CHANNELS.map(({ channel, name }) => {
+                {CHANNELS.map(({ channel, name: word }) => {
                   const state = stateOf(rows, channel);
                   // NT-7: the area's email switch covers the kinds that can email; with none, it says in the app only
                   if (state === "none" && channel === "email") {
@@ -152,11 +146,10 @@ export function PreferencesForm() {
                   if (state === "none") return null;
                   return (
                     <label key={channel} className="flex items-center gap-2 text-sm font-semibold">
-                      <Switch aria-label={`${title}: ${name.toLowerCase()}${state === "some" ? ", some on" : ""}`}
-                              // DZ-3 (FC2-5): aria-disabled while saving, so focus stays; presses wait for the answer
-                              checked={state === "on"} aria-disabled={saveGroup.isPending || undefined}
-                              onCheckedChange={() => !saveGroup.isPending && saveGroup.mutate({ group, [channel]: state !== "on" }, { onError, onSuccess })} />
-                      <span>{name}{state === "some" && <span className="block text-xs font-normal text-muted-foreground">some</span>}</span>
+                      <PrefSwitch label={`${title}: ${word.toLowerCase()}${state === "some" ? ", some on" : ""}`} what={`${title}: ${word}`}
+                                  checked={state === "on"} busy={saveGroup.isPending}
+                                  save={() => saveGroup.mutateAsync({ group, [channel]: state !== "on" })} />
+                      <span>{word}{state === "some" && <span className="block text-xs font-normal text-muted-foreground">some</span>}</span>
                     </label>
                   );
                 })}
@@ -196,14 +189,14 @@ export function PreferencesForm() {
                         <span className="block text-xs text-muted-foreground">{defaults(p)}</span>
                       </th>
                       <td className={CELL}>
-                        <Switch aria-label={`${label}: in-app`} checked={!!p.inApp}
-                                onCheckedChange={(on) => choose([choice(p, { inApp: on })])} />
+                        <PrefSwitch label={`${label}: in-app` /* rtl-ok: a kind's own words */} what={`${label}: in the app` /* rtl-ok */} checked={!!p.inApp}
+                                    save={(on) => choose([choice(p, { inApp: on })])} />
                         <span aria-hidden="true" className={CELL_LABEL}>In app</span>
                       </td>
                       <td className={CELL}>
                         {bellOnly(p) ? <span className="text-xs text-muted-foreground"><span className="min-[480px]:hidden">Email: </span>In the app only</span> : <>
-                          <Switch aria-label={`${label}: email`} checked={!!p.email}
-                                  onCheckedChange={(on) => choose([choice(p, { email: on })])} />
+                          <PrefSwitch label={`${label}: email` /* rtl-ok: a kind's own words */} what={`${label}: email` /* rtl-ok */} checked={!!p.email}
+                                      save={(on) => choose([choice(p, { email: on })])} />
                           <span aria-hidden="true" className={CELL_LABEL}>Email</span>
                         </>}
                       </td>
@@ -211,7 +204,7 @@ export function PreferencesForm() {
                         {/* PU-3: a few types are email only, never pushed */}
                         {p.pushable
                           ? <>
-                              <Switch aria-label={`${label}: push`} checked={!!p.push} onCheckedChange={(on) => choose([choice(p, { push: on })])} />
+                              <PrefSwitch label={`${label}: push`} what={`${label}: push`} checked={!!p.push} save={(on) => choose([choice(p, { push: on })])} />{/* rtl-ok: a kind's own words */}
                               <span aria-hidden="true" className={CELL_LABEL}>Push</span>
                             </>
                           : <span className="text-xs text-muted-foreground"><span className="min-[480px]:hidden">Push: </span><span>{bellOnly(p) ? "In the app only" : "Email only"}</span></span>}
@@ -233,9 +226,29 @@ export function PreferencesForm() {
         );
       })}
       <Button variant="outline" size="sm" disabled={changed.length === 0 || save.isPending}
-              onClick={() => choose(changed.map((p) => choice(p, { inApp: !!p.defaultInApp, email: !!p.defaultEmail, push: !!p.defaultPush })))}>
+              onClick={() => save.mutate(changed.map((p) => choice(p, { inApp: !!p.defaultInApp, email: !!p.defaultEmail, push: !!p.defaultPush })),
+                { onError: (error) => toastError(error, "restore the defaults") })}>
         Restore the defaults
       </Button>
     </div>
+  );
+}
+
+/**
+ * R7B-11 (#1465, SM-2): one notification switch. It waits for the server, then says "Saved." beside itself for 2 s; a
+ * refusal leaves it as it was and the toast names it ("Couldn't save “New posts: email”.") with Try again. While it
+ * saves it stays focusable and a press does nothing (FC2-5).
+ */
+function PrefSwitch({ label, what, checked, busy = false, save }: {
+  label: string; what: string; checked: boolean; busy?: boolean; save: (on: boolean) => Promise<unknown>;
+}) {
+  const instant = useInstantSave(what);
+  const waiting = busy || instant.pending;
+  return (
+    <>
+      <Switch aria-label={label} checked={checked} aria-disabled={waiting || undefined}
+              onCheckedChange={(on) => { if (!waiting) instant.run(() => save(on)); }} />
+      {instant.note}
+    </>
   );
 }
