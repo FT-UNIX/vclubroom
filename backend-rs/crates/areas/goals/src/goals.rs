@@ -34,6 +34,8 @@ pub(crate) struct Goal {
     pub thread_post_id: Option<Uuid>,
     pub featured: bool,
     pub archived: bool,
+    /// When a manager ended it (#1097: an ended challenge's board is as of that day).
+    pub archived_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
     pub cadence: Option<String>,
     pub leaderboard: bool,
@@ -77,7 +79,7 @@ pub async fn of_club(
     let goals = sqlx::query_as!(
         Goal,
         r#"SELECT id, club_id, title, description, kind, progress, thread_post_id, featured,
-                  archived_at IS NOT NULL AS "archived!", created_at, cadence, leaderboard, announce_finish
+                  archived_at IS NOT NULL AS "archived!", archived_at, created_at, cadence, leaderboard, announce_finish
            FROM goals.goals WHERE club_id = $1 AND (archived_at IS NULL) <> $2
            ORDER BY featured DESC, created_at DESC"#,
         club,
@@ -256,7 +258,7 @@ pub async fn check_in(
 ) -> Result<GoalView, Error> {
     let goal = find(conn, id).await?;
     require_member(conn, actor, goal.club_id).await?;
-    require_writable(conn, &goal, now).await?;
+    require_writable(conn, &goal).await?;
     if !goal.is_challenge() {
         return Err(Refusal::NotAChallenge.into());
     }
@@ -299,7 +301,7 @@ pub async fn join(
 ) -> Result<GoalView, Error> {
     let goal = find(conn, id).await?;
     require_member(conn, actor, goal.club_id).await?;
-    require_writable(conn, &goal, now).await?;
+    require_writable(conn, &goal).await?;
     if join {
         join_quietly(conn, id, actor.user, now).await?;
     } else {
@@ -353,7 +355,7 @@ pub async fn tick(
     .ok_or(Refusal::ItemNotFound)?;
     let goal = find(conn, item.goal_id).await?;
     require_member(conn, actor, goal.club_id).await?;
-    require_writable(conn, &goal, now).await?;
+    require_writable(conn, &goal).await?;
     if goal.is_shared() {
         let joined = sqlx::query_scalar!(
             r#"SELECT EXISTS (SELECT 1 FROM goals.joins WHERE goal_id = $1 AND user_id = $2) AS "joined!""#,
@@ -408,8 +410,30 @@ struct Ranked {
     streaks: days::Summary,
 }
 
+/// #1097 (R2CG-42): ranks for a board already in order. Ties (same current and longest streak) share a rank, and the
+/// next rank skips past them (1, 1, 3); someone with no streak at all (0 and 0) gets none and isn't named.
+fn ranks(board: &[&Ranked]) -> Vec<Option<i32>> {
+    let mut out = Vec::with_capacity(board.len());
+    let mut rank = 0;
+    for (i, r) in board.iter().enumerate() {
+        if r.streaks.current == 0 && r.streaks.longest == 0 {
+            out.push(None);
+            continue;
+        }
+        let tied = i > 0
+            && board[i - 1].streaks.current == r.streaks.current
+            && board[i - 1].streaks.longest == r.streaks.longest;
+        if !tied {
+            rank = i32::try_from(i + 1).unwrap_or(i32::MAX);
+        }
+        out.push(Some(rank));
+    }
+    out
+}
+
 /// A challenge's leaderboard, when its managers switched it on: by current streak, then longest, then the earliest
-/// join. People who hide themselves are left out before ranking, so they don't visibly shift anyone.
+/// join. People who hide themselves are left out before ranking, so they don't visibly shift anyone. #1097: ties
+/// share a rank, nobody at 0 is ranked or named, and an ended challenge keeps its board as of the day it ended.
 pub async fn leaderboard(
     conn: &mut PgConnection,
     actor: Actor,
@@ -421,7 +445,7 @@ pub async fn leaderboard(
     if !goal.is_challenge() || !goal.leaderboard {
         return Err(Refusal::LeaderboardOff.into());
     }
-    let today = days::club_day(now);
+    let today = days::club_day(goal.archived_at.unwrap_or(now));
     let joins =
         sqlx::query!("SELECT user_id, joined_at, hide_from_leaderboard FROM goals.joins WHERE goal_id = $1", id)
             .fetch_all(&mut *conn)
@@ -449,16 +473,22 @@ pub async fn leaderboard(
             .then(b.streaks.longest.cmp(&a.streaks.longest))
             .then(a.joined_at.cmp(&b.joined_at))
     });
+    let rank = ranks(&ranked);
+    let on_board = rank.iter().take_while(|r| r.is_some()).count();
+    let not_checked_in = count(ranked[on_board..].iter().filter(|r| r.user != actor.user).count());
+    ranked.truncate(on_board); // nobody at 0 on the board
     let mine = rows.iter().find(|r| r.user == actor.user);
-    let mut wanted: Vec<Uuid> = ranked.iter().take(TOP).map(|r| r.user).collect();
+    // GA-2: people blocked either way aren't shown; ranks stay as everyone sees them, so one may skip (PP-2).
+    let blocked = identity::blocked_either_way(&mut *conn, actor.user).await?;
+    let shown: Vec<(usize, &&Ranked)> =
+        ranked.iter().enumerate().filter(|(_, r)| !blocked.contains(&r.user)).take(TOP).collect();
+    let mut wanted: Vec<Uuid> = shown.iter().map(|(_, r)| r.user).collect();
     wanted.extend(mine.map(|r| r.user));
     let people = identity::summaries(&mut *conn, &wanted).await?;
-    let top: Vec<LeaderboardEntry> = ranked
+    let top: Vec<LeaderboardEntry> = shown
         .iter()
-        .take(TOP)
-        .enumerate()
-        .map(|(i, r)| LeaderboardEntry {
-            rank: Some(i32::try_from(i + 1).unwrap_or(i32::MAX)),
+        .map(|&(i, r)| LeaderboardEntry {
+            rank: rank[i],
             person: people.get(&r.user).cloned(),
             current_streak: r.streaks.current,
             longest_streak: r.streaks.longest,
@@ -466,17 +496,74 @@ pub async fn leaderboard(
         })
         .collect();
     let me = mine.filter(|_| !top.iter().any(|e| e.me)).map(|r| LeaderboardEntry {
-        rank: if r.hidden {
-            None
-        } else {
-            ranked.iter().position(|x| x.user == r.user).map(|i| i32::try_from(i + 1).unwrap_or(i32::MAX))
-        },
+        rank: if r.hidden { None } else { ranked.iter().position(|x| x.user == r.user).and_then(|i| rank[i]) },
         person: people.get(&r.user).cloned(),
         current_streak: r.streaks.current,
         longest_streak: r.streaks.longest,
         me: true,
     });
-    Ok(Leaderboard { top, me, hidden: mine.is_some_and(|r| r.hidden) })
+    Ok(Leaderboard { top, me, hidden: mine.is_some_and(|r| r.hidden), not_checked_in })
+}
+
+/// #1097 (CG-6): "Announce my finishes" on a goal I joined, on or off.
+pub async fn announce_finishes(
+    conn: &mut PgConnection,
+    actor: Actor,
+    id: Uuid,
+    on: bool,
+    now: OffsetDateTime,
+) -> Result<GoalView, Error> {
+    let goal = find(conn, id).await?;
+    require_member(conn, actor, goal.club_id).await?;
+    if on && !goal.is_challenge() && !goal.is_shared() {
+        // a personal goal is joined at its first tick: the switch works before it (#1750). Joining a shared goal stays
+        // an act of its own (it counts, lets you tick, puts its deadlines on your calendar); nothing joins an ended
+        // goal or an archived club's
+        require_writable(conn, &goal).await?;
+        join_quietly(conn, id, actor.user, now).await?;
+    }
+    let changed = sqlx::query!(
+        "UPDATE goals.joins SET announce_finishes = $3 WHERE goal_id = $1 AND user_id = $2",
+        id,
+        actor.user,
+        on
+    )
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
+    if changed == 0 {
+        return Err(if goal.is_challenge() { Refusal::NotJoined } else { Refusal::GoalNotJoined }.into());
+    }
+    get(conn, actor, id, now).await
+}
+
+/// #1097 (CG-6): Share one finish in the club's chat. Needs the managers' permission and a finish of mine; chat's
+/// announcement is keyed on (goal, person), so sharing twice posts once.
+pub async fn share_finish(conn: &mut PgConnection, actor: Actor, id: Uuid, now: OffsetDateTime) -> Result<(), Error> {
+    let goal = find(conn, id).await?;
+    require_member(conn, actor, goal.club_id).await?;
+    // an archived club changes nothing (as every goal write); an ended goal in an active club can still share
+    let club = match clubs::find(&mut *conn, goal.club_id).await? {
+        None => return Err(Refusal::ClubNotFound.into()),
+        Some(c) if !c.is_active() => return Err(Refusal::Ended.into()),
+        Some(c) => c,
+    };
+    if !goal.announce_finish {
+        return Err(Refusal::AnnounceOff(club.name).into());
+    }
+    let finished = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM goals.finishes WHERE goal_id = $1 AND user_id = $2) AS "f!""#,
+        id,
+        actor.user
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if !finished {
+        return Err(Refusal::NotFinished.into());
+    }
+    // "<name> finished <goal>", true of anyone credited; never the shared goal's "ticked the last item" (#1750)
+    crate::achievements::announce(conn, &goal, actor.user, false, now).await?;
+    Ok(())
 }
 
 /// Hide myself from (or show myself on) a challenge's leaderboard.
@@ -510,6 +597,10 @@ struct Context {
     items: HashMap<Uuid, Vec<Item>>,
     joiners: HashMap<Uuid, i32>,
     joined: HashSet<Uuid>,
+    /// #1097: the goals where I chose "Announce my finishes".
+    announcing: HashSet<Uuid>,
+    /// #1097 (GA-2): people blocked either way with me: counted, never shown.
+    blocked: HashSet<Uuid>,
     /// Per item, the joiners who finished it, in the order they did.
     finishers: HashMap<Uuid, Vec<Uuid>>,
     people: HashMap<Uuid, identity::UserSummary>,
@@ -532,7 +623,8 @@ async fn context(conn: &mut PgConnection, me: Uuid, goals: &[Goal], today: Date)
         c.items.entry(item.goal_id).or_default().push(item);
     }
     for row in sqlx::query!(
-        r#"SELECT goal_id, count(*)::int AS "n!", bool_or(user_id = $2) AS "mine!" FROM goals.joins
+        r#"SELECT goal_id, count(*)::int AS "n!", bool_or(user_id = $2) AS "mine!",
+                  bool_or(user_id = $2 AND announce_finishes) AS "announcing!" FROM goals.joins
            WHERE goal_id = ANY($1) GROUP BY goal_id"#,
         &ids,
         me
@@ -543,6 +635,9 @@ async fn context(conn: &mut PgConnection, me: Uuid, goals: &[Goal], today: Date)
         c.joiners.insert(row.goal_id, row.n);
         if row.mine {
             c.joined.insert(row.goal_id);
+        }
+        if row.announcing {
+            c.announcing.insert(row.goal_id);
         }
     }
     let item_ids: Vec<Uuid> = c.items.values().flatten().map(|i| i.id).collect();
@@ -559,7 +654,9 @@ async fn context(conn: &mut PgConnection, me: Uuid, goals: &[Goal], today: Date)
             c.finishers.entry(row.item_id).or_default().push(row.user_id);
         }
     }
-    let mut faces: Vec<Uuid> = c.finishers.values().flat_map(|f| f.iter().take(FACES).copied()).collect();
+    c.blocked = identity::blocked_either_way(&mut *conn, me).await?;
+    let mut faces: Vec<Uuid> =
+        c.finishers.values().flat_map(|f| f.iter().filter(|u| !c.blocked.contains(u)).take(FACES).copied()).collect();
     faces.extend(c.items.values().flatten().filter_map(|i| i.done_by));
     faces.sort_unstable();
     faces.dedup();
@@ -577,6 +674,7 @@ async fn context(conn: &mut PgConnection, me: Uuid, goals: &[Goal], today: Date)
             c.my_checkins.entry(row.goal_id).or_default().insert(row.period);
         }
         for g in goals.iter().filter(|g| g.is_challenge()) {
+            let today = as_of(g, today);
             let n = sqlx::query_scalar!(
                 r#"SELECT count(*)::int AS "n!" FROM goals.checkins c
                    JOIN goals.joins j ON j.goal_id = c.goal_id AND j.user_id = c.user_id
@@ -607,7 +705,12 @@ fn item_view(c: &Context, i: &Item, personal: bool, me: Uuid) -> ItemView {
             position: i.position,
             done_by_me: done.contains(&me),
             done_count: count(done.len()),
-            finishers: done.iter().take(FACES).filter_map(|u| c.people.get(u).cloned()).collect(),
+            finishers: done
+                .iter()
+                .filter(|u| !c.blocked.contains(u))
+                .take(FACES)
+                .filter_map(|u| c.people.get(u).cloned())
+                .collect(),
             ticked_by: None,
             ticked_at: None,
         }
@@ -620,10 +723,16 @@ fn item_view(c: &Context, i: &Item, personal: bool, me: Uuid) -> ItemView {
             done_by_me: i.done_at.is_some(),
             done_count: i32::from(i.done_at.is_some()),
             finishers: Vec::new(),
-            ticked_by: i.done_by.and_then(|u| c.people.get(&u).cloned()),
+            ticked_by: i.done_by.filter(|u| !c.blocked.contains(u)).and_then(|u| c.people.get(&u).cloned()),
             ticked_at: i.done_at,
         }
     }
+}
+
+/// The club day a challenge is read on: today, or the day it ended, so an ended challenge's card matches its frozen
+/// board (#1097).
+fn as_of(g: &Goal, today: Date) -> Date {
+    g.archived_at.map_or(today, days::club_day)
 }
 
 fn challenge(c: &Context, g: &Goal, today: Date) -> Challenge {
@@ -671,7 +780,7 @@ async fn views(
             thread_post_id: g.thread_post_id,
             featured: g.featured,
             archived: g.archived,
-            ended: ended(g, own_items, today),
+            ended: ended(g),
             created_at: g.created_at,
             item_count: count(items.len()),
             my_done: count(items.iter().filter(|i| i.done_by_me).count()),
@@ -680,9 +789,10 @@ async fn views(
             can_manage,
             items,
             cadence: g.cadence.clone(),
-            challenge: g.is_challenge().then(|| challenge(&c, g, today)),
+            challenge: g.is_challenge().then(|| challenge(&c, g, as_of(g, today))),
             leaderboard: g.leaderboard,
             announce_finish: g.announce_finish,
+            announce_my_finishes: c.announcing.contains(&g.id),
         });
     }
     Ok(views)
@@ -692,7 +802,7 @@ pub(crate) async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Goal, Erro
     let goal = sqlx::query_as!(
         Goal,
         r#"SELECT id, club_id, title, description, kind, progress, thread_post_id, featured,
-                  archived_at IS NOT NULL AS "archived!", created_at, cadence, leaderboard, announce_finish
+                  archived_at IS NOT NULL AS "archived!", archived_at, created_at, cadence, leaderboard, announce_finish
            FROM goals.goals WHERE id = $1"#,
         id
     )
@@ -730,15 +840,8 @@ async fn require_manager(conn: &mut PgConnection, actor: Actor, club: Uuid) -> R
     }
 }
 
-async fn require_writable(conn: &mut PgConnection, goal: &Goal, now: OffsetDateTime) -> Result<(), Error> {
-    let items = sqlx::query_as!(
-        Item,
-        "SELECT id, goal_id, title, due_on, position, done_at, done_by FROM goals.items WHERE goal_id = $1",
-        goal.id
-    )
-    .fetch_all(&mut *conn)
-    .await?;
-    if ended(goal, &items, days::club_day(now)) {
+async fn require_writable(conn: &mut PgConnection, goal: &Goal) -> Result<(), Error> {
+    if ended(goal) {
         return Err(Refusal::Ended.into());
     }
     match clubs::find(&mut *conn, goal.club_id).await? {
@@ -748,16 +851,10 @@ async fn require_writable(conn: &mut PgConnection, goal: &Goal, now: OffsetDateT
     }
 }
 
-/// Ended by a manager, or every item has a due date and the last one's club day is over.
-fn ended(goal: &Goal, items: &[Item], today: Date) -> bool {
-    if goal.archived {
-        return true;
-    }
-    let due: Option<Vec<Date>> = items.iter().map(|i| i.due_on).collect();
-    match due {
-        Some(due) if !due.is_empty() => due.into_iter().max().is_some_and(|last| last < today),
-        _ => false,
-    }
+/// Ended by a manager's End goal only (#1097, CG-5): items' due dates are targets, so a late finisher can still tick
+/// them. GO-2's own end date (#1375) will end goals too.
+const fn ended(goal: &Goal) -> bool {
+    goal.archived
 }
 
 /// Required text: stripped, 1 to `max` characters (as Java counts them).
@@ -780,7 +877,7 @@ fn optional(value: Option<&str>, max: usize) -> Result<Option<String>, Refusal> 
 
 #[cfg(test)]
 mod tests {
-    use time::macros::{date, datetime};
+    use time::macros::datetime;
 
     use super::*;
 
@@ -795,6 +892,7 @@ mod tests {
             thread_post_id: None,
             featured: false,
             archived,
+            archived_at: None,
             created_at: datetime!(2026-12-01 00:00 UTC),
             cadence: None,
             leaderboard: false,
@@ -802,26 +900,25 @@ mod tests {
         }
     }
 
-    fn item(due_on: Option<Date>) -> Item {
-        Item {
-            id: Uuid::nil(),
-            goal_id: Uuid::nil(),
-            title: "i".into(),
-            due_on,
-            position: 0,
-            done_at: None,
-            done_by: None,
-        }
+    /// #1097 (R2CG-42): ties share a rank (1, 1, 3) and nobody at 0 is ranked.
+    #[test]
+    fn ties_share_a_rank_and_zeros_have_none() {
+        let r = |current, longest| Ranked {
+            user: Uuid::nil(),
+            joined_at: datetime!(2026-12-01 00:00 UTC),
+            hidden: false,
+            streaks: days::Summary { current, longest, recent: Vec::new() },
+        };
+        let rows = [r(5, 9), r(5, 9), r(3, 3), r(3, 4), r(0, 0)];
+        let board: Vec<&Ranked> = rows.iter().collect();
+        assert_eq!(ranks(&board), vec![Some(1), Some(1), Some(3), Some(4), None]);
+        assert_eq!(ranks(&[]), Vec::<Option<i32>>::new());
     }
 
     #[test]
-    fn a_goal_ends_when_archived_or_past_its_last_due_date() {
-        let today = date!(2026 - 12 - 10);
-        assert!(ended(&goal(true), &[], today));
-        assert!(!ended(&goal(false), &[], today));
-        assert!(!ended(&goal(false), &[item(Some(date!(2026 - 12 - 01))), item(None)], today), "an undated item");
-        assert!(ended(&goal(false), &[item(Some(date!(2026 - 12 - 01))), item(Some(date!(2026 - 12 - 09)))], today));
-        assert!(!ended(&goal(false), &[item(Some(date!(2026 - 12 - 10)))], today), "the last day still counts");
+    fn a_goal_ends_only_when_a_manager_ends_it() {
+        assert!(ended(&goal(true)));
+        assert!(!ended(&goal(false)), "#1097: past due dates are targets, they don't end it");
     }
 
     #[test]

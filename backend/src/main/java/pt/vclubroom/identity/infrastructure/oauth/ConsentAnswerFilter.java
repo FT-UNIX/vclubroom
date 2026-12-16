@@ -47,7 +47,7 @@ final class ConsentAnswerFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
         throws ServletException, IOException {
         String[] scopes = request.getParameterValues("scope");
-        java.time.Instant proof = pt.vclubroom.identity.infrastructure.security.SecondFactorSessions.lastProof(request.getSession(false));
+        java.time.Instant proof = pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.lastProof(request);   // #1610 B: a Rust session's too
         if (scopes != null && scopes.length > 0
             && (proof == null || proof.isBefore(clock.instant().minus(pt.vclubroom.identity.application.IdentityConfirmation.FRESH)))) {
             org.springframework.http.ProblemDetail problem = org.springframework.http.ProblemDetail.forStatusAndDetail(

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useUnsaved } from "@/shared/lib/unsaved";
 import { Link, useNavigate, useSearchParams } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
@@ -70,6 +72,7 @@ export function NewTicketPage() {
   // "New request" on a closed request (HR-7): the new one follows it
   const follows = Number(params.get("follows")) || undefined;
   const navigate = useNavigate();
+  usePageTitle(PAGE_TITLES.newRequest, PAGE_TITLES.support);         // RQ-6 (#1464)
   const submit = useSubmitTicket();
   // HR-6: "Tell us about it" chose the type and sends what happened: the time and the error ID
   const errorId = params.get("errorId")?.slice(0, 64) || undefined;
@@ -122,7 +125,7 @@ export function NewTicketPage() {
 
   return (
     <>
-      <PageHeader title="New request" description="Tell the team what's going on. You'll get their answers here and by email."
+      <PageHeader title={PAGE_TITLES.newRequest} description="Tell the team what's going on. You'll get their answers here and by email."
                   actions={<Link to="/support" className={buttonVariants({ variant: "outline" })}>Your requests</Link>} />
       <form onSubmit={onSubmit} className="max-w-3xl space-y-6">
         {/* #1463: no backend keeps the link yet, so the line waits for it (the request is still sent with it) */}

@@ -11,6 +11,7 @@ publish.workspace = true
 axum = { workspace = true, features = ["json"] }
 domain = { workspace = true, features = ["serde"] }
 identity.workspace = true
+media.workspace = true
 platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -25,6 +26,7 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 testing = []
 
 [dev-dependencies]
+# this crate's own fixtures (clubs::testing) and people (identity::test_person), for its integration tests
 # this crate's own fixtures (clubs::testing), for its integration tests
 clubs = { path = ".", features = ["testing"] }
 identity = { workspace = true, features = ["testing"] }

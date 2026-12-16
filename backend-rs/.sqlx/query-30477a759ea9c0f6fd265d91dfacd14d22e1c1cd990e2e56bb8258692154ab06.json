@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE report.reports SET status = 'ACTIONED', decided_by = $1, decided_at = $2\n         WHERE target_type = 'COMMUNITY_POST' AND target_id = $3 AND status = 'OPEN'\n         RETURNING id, reporter_id",
+  "query": "UPDATE report.reports SET status = 'OPEN', decided_by = NULL, decided_at = NULL\n         WHERE target_type = $1 AND target_id = $2 AND status = 'ACTIONED' AND decided_by = $3 AND decided_at = $4\n         RETURNING id, target_author_id",
   "describe": {
     "columns": [
       {
@@ -16,21 +16,22 @@
       },
       {
         "ordinal": 1,
-        "name": "reporter_id",
+        "name": "target_author_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "report.reports",
-            "name": "reporter_id"
+            "name": "target_author_id"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
+        "Text",
+        "Text",
         "Uuid",
-        "Timestamptz",
-        "Text"
+        "Timestamptz"
       ]
     },
     "nullable": [
@@ -38,5 +39,5 @@
       false
     ]
   },
-  "hash": "55dce8fb11107338ee96b3d0b8197971a3e3762a28a3d37f8c572b73819f735a"
+  "hash": "30477a759ea9c0f6fd265d91dfacd14d22e1c1cd990e2e56bb8258692154ab06"
 }

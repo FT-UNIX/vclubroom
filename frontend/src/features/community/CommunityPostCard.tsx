@@ -88,7 +88,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
       )}
       {post.body && <p dir="auto" className="text-sm break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></p>}
       {/* E62-S01: the gallery, each picture opening the viewer */}
-      {!!post.media?.length && <MediaGallery media={post.media} />}
+      {!!post.media?.length && <MediaGallery media={post.media} from={personName(post.author)} />}
       {post.quoteOf && <QuotedPost post={post.quoteOf} />}
       <div className="flex flex-wrap items-center gap-1">
         <ReactionBar counts={post.reactionCounts} mine={post.myReactions}

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT root_id IS NOT NULL OR repost_of IS NOT NULL AS \"not_a_post!\",\n                  EXISTS (SELECT 1 FROM identity.users u WHERE u.id = author_id AND u.platform_role = 'ADMIN')\n                      AS \"by_admin!\"\n           FROM community.posts\n           WHERE id = $1 AND deleted_at IS NULL AND hidden_at IS NULL FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "not_a_post!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "by_admin!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "578322f710751b01fc8dac4ab0e49eb8a0a4fbf25b5332b6c7213e25a1549e19"
+}

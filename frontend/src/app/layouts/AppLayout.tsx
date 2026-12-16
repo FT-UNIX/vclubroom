@@ -20,6 +20,7 @@ import { navLinkClass } from "./navLinkClass";
 import { recordPath } from "@/shared/lib/previousPath";
 import { UpdateBar } from "@/shared/ui/UpdateBar";
 import { useChatSkips } from "@/shared/chat/chatSkips";
+import { afterPageSettles } from "@/shared/lib/afterPageSettles";
 import { ReconnectingStrip } from "@/shared/realtime/ReconnectingStrip";
 
 /**
@@ -28,10 +29,21 @@ import { ReconnectingStrip } from "@/shared/realtime/ReconnectingStrip";
  */
 export function AppLayout() {
   const skips = useChatSkips();
+  // VS-9 (#1758): Tab never lands under the tab bar or the composer. Started once the page has settled (the size
+  // budget); until then a first Tab falls back to the scroll padding
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    const cancel = afterPageSettles(() => {
+      void import("@/shared/lib/focusInView").then(({ keepFocusInView }) => { if (!gone) stop = keepFocusInView(); }, () => {});
+    });
+    return () => { gone = true; cancel(); stop?.(); };
+  }, []);
   const { me, state } = useWhoAmI();             // EF-1 (#1136): a deploy keeps the last known person
   // U-293 A (#1436): once the session ended, nothing live: the socket closes, and no private count or prompt asks again
   const ended = useSessionEnded();
-  const live = !!me && !ended;
+  // #1744: nor while a new password must be chosen first: the gate is all there is, and the socket would be refused
+  const live = !!me && !ended && !me.passwordChangeRequired;
   const location = useLocation();
   recordPath(location.pathname);                    // PM-5: People's back knows whether it came from Messages
   // On the login pages themselves there's no Log in button: it would only link to the page (and be a second primary)
@@ -76,7 +88,7 @@ export function AppLayout() {
               // Hidden, not unmounted: Messages keeps the conversations' live connection.
               <nav className="hidden items-center gap-1 lg:flex large-text:flex-wrap" aria-label="Main">
                 <NavLink to="/" end className={navLinkClass}>Home</NavLink>
-                <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
+                <ClubsNavLink />
                 <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>
                 <span aria-hidden="true" data-nav-divider className="mx-2 h-5 w-px shrink-0 bg-border" />
                 <NavLink to="/community" className={navLinkClass}>Community</NavLink>
@@ -85,7 +97,7 @@ export function AppLayout() {
               </nav>
             ) : (
               <nav className="flex min-w-0 items-center" aria-label="Main">
-                <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
+                <ClubsNavLink />
               </nav>
             )}
             <div className="ml-auto flex items-center gap-1">
@@ -150,3 +162,10 @@ function useRouteAnnouncement(pathname: string) {
 
 /** E57-S08: hidden above the screen until focused, then just below the notch. */
 const SKIP_LINK = "fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-hidden transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none";
+
+/** CB-3 (shared-patterns "Which tab is current"): Clubs stays current on the directory and on every club's pages. */
+function ClubsNavLink() {
+  const { pathname } = useLocation();
+  const current = pathname === "/clubs" || pathname.startsWith("/clubs/") || pathname.startsWith("/c/");
+  return <Link to="/clubs" aria-current={current ? "page" : undefined} className={navLinkClass({ isActive: current })}>Clubs</Link>;
+}

@@ -63,7 +63,7 @@ describe("People (E59-S01)", () => {
     backend({ "/api/me/friends": [{ person: carol }], "/api/presence": [], "/api/me/friend-requests": { received: [], sent: [] } });
     renderAt("/people");
     fireEvent.click(await screen.findByRole("button", { name: "More for Carol Silva" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove friend" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove friend…" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove friend" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/friends/{userId}", { params: { path: { userId: "u-carol" } } }));
   });

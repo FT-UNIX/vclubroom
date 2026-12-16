@@ -1,4 +1,6 @@
 import { MessageCircleIcon, MessagesSquareIcon, SearchIcon } from "lucide-react";
+import { CURRENT_ROW } from "@/shared/ui/currentMark";
+import { markOpened } from "./openedHere";
 import { useState } from "react";
 import { Link, Outlet, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -46,7 +48,7 @@ export function preview(message: DirectMessage, myId: string | undefined, group 
 const SEARCH_FROM = 8;
 
 /**
- * /messages (E27-S02, E58-S06): from 1024 px, two panes, the list (320 px) and the open conversation, or "Pick a
+ * /messages (E27-S02, E58-S06): from 768 px (TW-1), two panes, the list (320 px) and the open conversation, or "Pick a
  * conversation". Below that, two screens: the list, then a conversation on its own. The page doesn't scroll; the list
  * and the messages do.
  */
@@ -54,11 +56,12 @@ export function MessagesPage() {
   const { id } = useParams();
   useChatLayout();
   return (
-    <div className={cn(FILL, "lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4")}>
-      <div className={cn("min-h-0 flex-col", id ? "hidden lg:flex" : FILL)}>
+    // TW-1 (#1758, TZ-1): two panes from md (768 px; rem, so large text keeps one pane longer)
+    <div className={cn(FILL, "md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-4")}>
+      <div className={cn("min-h-0 flex-col", id ? "hidden md:flex" : FILL)}>
         <ConversationList selectedId={id} />
       </div>
-      <div className={cn("min-h-0 flex-col", id ? FILL : "hidden lg:flex")}>
+      <div className={cn("min-h-0 flex-col", id ? FILL : "hidden md:flex")}>
         <Outlet />
       </div>
     </div>
@@ -75,7 +78,8 @@ export function PickConversation() {
 }
 
 function ConversationList({ selectedId }: { selectedId?: string }) {
-  usePageTitle(selectedId ? null : "Messages");
+  // VW-2 (#1758): with a conversation open, the conversation names the tab; the list's title is only a fallback
+  usePageTitle("Messages", { fallback: !!selectedId });
   const { data, isPending, isError, refetch, isRefetching } = useConversations();
   const { data: me } = useMe();
   const [query, setQuery] = useState("");
@@ -130,13 +134,13 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
               const selected = c.id === selectedId;
               return (
                 <li key={c.id}>
-                  <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined}
+                  <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined} onClick={() => markOpened(c.id)}   /* FV-3: a click or Enter */
                         className={cn("group/conv flex items-center gap-3 rounded-lg max-lg:large-text:flex-wrap px-2.5 py-2 outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
-                                      selected && "bg-muted")}>
+                                      selected && CURRENT_ROW)}>{/* UXW-41: the bar, not the hover fill */}
                     {/* one 54 px column (a group's pair), so every name starts on the same line (design review) */}
                     <span className="flex w-[54px] shrink-0">
                       <ConversationAvatar conversation={c} meId={me?.id} presence={presence} size={40}
-                                          ring={selected ? "ring-muted" : "ring-card group-hover/conv:ring-muted"} />
+                                          ring="ring-card group-hover/conv:ring-muted" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={cn("line-clamp-2 break-words large-text:line-clamp-3", unread > 0 ? "font-semibold text-foreground" : "font-medium")}>{name}</span>

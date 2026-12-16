@@ -8,6 +8,7 @@ pub mod http;
 pub mod manage;
 pub mod ownership;
 pub mod ownership_http;
+pub mod profiles;
 pub mod roles;
 pub mod spaces;
 pub mod spaces_http;

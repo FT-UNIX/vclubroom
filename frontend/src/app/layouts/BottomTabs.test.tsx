@@ -33,6 +33,12 @@ describe("the phone's bottom tabs (E59-S03)", () => {
     expect(community().getAttribute("href")).toBe("/community");
   });
 
+  it("keep Clubs current on a club's pages, one tab current at a time (CB-3)", () => {
+    renderAt("/c/robot-lab/events");
+    const current = screen.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.getAttribute("href"))).toEqual(["/clubs"]);
+  });
+
   it("mark Messages current on People, which opens from Messages on a phone (PM-5)", () => {
     renderAt("/people/requests");
     const messages = within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: /^Messages/ });

@@ -39,6 +39,14 @@ describe("ProfilePage", () => {
     expect(within(links[0]).getByText("Owner")).toBeTruthy();
   });
 
+  it("shows a profile across a block as usual, with no way to connect (PP-2, canConnect)", async () => {
+    renderAt("ada", { person: ada, clubs: [], canConnect: false });
+    expect(await screen.findByRole("heading", { name: "Ada Lopes", level: 1 })).toBeTruthy();   // never "isn't available"
+    expect(screen.queryByRole("button", { name: /^Follow / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /friend/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Message/ })).toBeNull();
+  });
+
   it("says little about a disabled account, and nothing about an unknown login", async () => {
     renderAt("ada", { person: { ...ada, bio: null, active: false }, clubs: [] });
     expect(await screen.findByText("This account isn't active.")).toBeTruthy();

@@ -9,6 +9,7 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::reports::words::Done;
 use crate::{Error, Refusal, moderators};
 
 /// Removes a community post or reply, in the caller's transaction. Removing it again does nothing.
@@ -43,7 +44,8 @@ pub async fn post(
     }
     if post.deleted {
         // #1531: its author deleted it already: nothing to remove, nobody to tell; its open reports are decided
-        close_reports(conn, actor, id, now).await?;
+        crate::reports::close_for_removal(conn, actor, "COMMUNITY_POST", &id.to_string(), Done::Handled, None, now)
+            .await?;
         let name = identity::summaries(&mut *conn, &[post.author_id])
             .await?
             .remove(&post.author_id)
@@ -64,6 +66,12 @@ pub async fn post(
     )
     .execute(&mut *conn)
     .await?;
+    // #1762: its open reports are decided with it (ACTIONED, its reporters told, the moderators' notice settled), so
+    // nothing waits in a queue on a post that's gone, and nothing escalates
+    // #1772: the reporters hear of it once its Undo window is over
+    let undo_until = Some(now + UNDO);
+    crate::reports::close_for_removal(conn, actor, "COMMUNITY_POST", &id.to_string(), Done::Removed, undo_until, now)
+        .await?;
     // the code review on S09c: notices about it stop quoting it (as posts' community::unsay)
     for kind in ["REPLY", "QUOTE"] {
         notify::withdrawn::neutral(&mut *conn, &format!("COMMUNITY_{kind}:{id}"), "This reply isn't available.")
@@ -114,8 +122,8 @@ pub const AUDIT_REASON: usize = 500;
 
 /// #1080 (MO-14): puts a removed post back, with its replies and reactions (which never went). The moderator who removed
 /// it may take it back within [`UNDO`] (no reason; the removal notice is taken back while unread); after that only
-/// admins restore, saying why, within [`RESTORABLE`]. The author is told it's back, never by whom; its reports stay
-/// decided. In the caller's transaction.
+/// admins restore, saying why, within [`RESTORABLE`]. The author is told it's back, never by whom. An Undo reopens
+/// the reports the removal closed (#1772); an admin's restore keeps them decided. In the caller's transaction.
 ///
 /// # Errors
 /// [`Refusal::NotAModerator`], [`Refusal::PostNotFound`], [`Refusal::NotRemoved`], [`Refusal::NotAnAdmin`],
@@ -144,7 +152,13 @@ pub async fn restore_post(
     let Some(hidden_at) = post.hidden_at.filter(|_| !post.deleted) else {
         return Err(Refusal::NotRemoved.into()); // never removed, put back already, or its author deleted it
     };
-    let undo = post.hidden_by == Some(actor.user) && now <= hidden_at + UNDO;
+    let mut undo = post.hidden_by == Some(actor.user) && now <= hidden_at + UNDO;
+    if undo {
+        // #1772: by the database's clock too, which the reporters' waiting notices fall due by: an Undo that reopens
+        // reports never meets a notice already going. Past it, this is a restore like any other.
+        undo =
+            sqlx::query_scalar!(r#"SELECT now() <= $1 AS "within!""#, hidden_at + UNDO).fetch_one(&mut *conn).await?;
+    }
     let reason = reason.map(str::trim).filter(|r| !r.is_empty());
     if !undo {
         if !actor.admin {
@@ -172,6 +186,10 @@ pub async fn restore_post(
         sqlx::query!("UPDATE community.posts SET reply_count = reply_count + 1 WHERE id = $1", root)
             .execute(&mut *conn)
             .await?;
+    }
+    if undo {
+        // #1772: "I clicked by mistake": the reports it closed are open again, as they were (an admin's restore keeps them)
+        crate::reports::reopen_after_undo(conn, actor.user, "COMMUNITY_POST", &id.to_string(), hidden_at, now).await?;
     }
     let removed_notice = removed_key(Kind::Post, &id.to_string(), hidden_at);
     let taken_back = undo && notify::withdrawn::unsaid(&mut *conn, &removed_notice).await? > 0;
@@ -242,35 +260,6 @@ impl Removal {
             )),
         }
     }
-}
-
-/// #1531: every open report about a Community post is decided ACTIONED, by this moderator, and each reporter hears
-/// "Your report was handled" as from Java's `ReportHandled` listener.
-async fn close_reports(conn: &mut PgConnection, actor: Actor, id: Uuid, now: OffsetDateTime) -> Result<(), Error> {
-    let decided = sqlx::query!(
-        "UPDATE report.reports SET status = 'ACTIONED', decided_by = $1, decided_at = $2
-         WHERE target_type = 'COMMUNITY_POST' AND target_id = $3 AND status = 'OPEN'
-         RETURNING id, reporter_id",
-        actor.user,
-        now,
-        id.to_string()
-    )
-    .fetch_all(&mut *conn)
-    .await?;
-    for each in decided {
-        let draft = notify::Draft {
-            kind: notify::Type::ReportHandled,
-            title: "Your report was handled".into(),
-            body: Some("Thanks for telling us. The people who look after this have dealt with it.".into()),
-            link: None,
-            data: serde_json::json!({}),
-            dedup_key: format!("REPORT_HANDLED:{}", each.id),
-        };
-        let request =
-            notify::Request { draft, recipients: vec![each.reporter_id], actor_id: None, through_busy: false };
-        notify::request(conn, &request).await?;
-    }
-    Ok(())
 }
 
 /// What was removed, for the notice's data (the notice page asks for a review with it).

@@ -408,9 +408,14 @@ html {
 html[data-short] {
   --header-offset: var(--sa-top, 0px);
 }
+/* VS-9 (#1758): what really covers the bottom, as last measured on focus (shared/lib/focusInView.ts): the tab bar and,
+   on a short screen, a stuck composer; until then, the tab bar's height */
+html {
+  scroll-padding-bottom: calc(var(--covered-bottom, 0px) + 0.5rem);
+}
 @media (max-width: 1023.98px) {                       /* while the bottom tabs show (U-151 A) */
   html {
-    scroll-padding-bottom: calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px) + 0.5rem);
+    scroll-padding-bottom: calc(var(--covered-bottom, calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px))) + 0.5rem);
   }
 }
 
@@ -470,6 +475,13 @@ html[data-short]:not([data-keyboard="open"]) {
   }
   /* FC-5 anything that focuses with a ring (a box-shadow) */
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  /* VS-13 (#1111): a tab in a row that scrolls sideways draws its ring inside, as outside of forced colours: outside,
+     the row's edges cut it to two side lines */
+  .focus-visible\:-outline-offset-2:focus-visible { outline-offset: -2px; }
+  /* MK-2 (#1111): Tailwind's outline-hidden is a transparent 2 px outline here, and forced colours paint it: every
+     button and row had a permanent outline, and the focused one barely differed. Only the focused control draws one
+     (and the item a link jumped to, PT-14) */
+  .outline-hidden:not(:focus-visible, [data-jump-target]) { outline: none; }
 }
 
 /* MC-1 (#1111): asked for more contrast, the quiet text is full strength and borders are darker */

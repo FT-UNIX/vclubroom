@@ -17,6 +17,7 @@ import type { CommunityPost } from "./api";
 export const PIN_DAYS = 7;
 const KEY = ["community", "team-pin"] as const;
 export const POSTS_ONLY = "Only a post can be pinned, not a reply or a repost.";
+export const ADMINS_POSTS_ONLY = "Only a Clubroom admin's post can be pinned for the team.";
 
 export type Pin = { postId: string; pinnedUntil: string };
 
@@ -36,6 +37,8 @@ const load = () => import("./TeamPinMenuContent");
 
 /**
  * An admin's ⋯ on a Community post (posts only, never replies or reposts, nor a removed post, which can't be pinned).
+ * G-14 (#1764): Pin only on a Clubroom admin's post (authorIsAdmin, which only admins are sent), as the team pin shows
+ * under that admin's name. Unpin stays on whatever is pinned, anyone's.
  * Only admins ever use it, so its menu, confirm and toasts load on first use (TeamPinMenuContent.tsx); until then this
  * trigger has the menu trigger's look and name, so nothing moves.
  */
@@ -44,6 +47,7 @@ export function TeamPinMenu({ post, isPost }: { post: CommunityPost; isPost: boo
   const admin = !!me?.admin;
   const { data: current } = useTeamPin(admin);
   if (!admin || !isPost || !post.id || post.removal) return null;
+  if (!post.authorIsAdmin && current?.postId !== post.id) return null;
   const postId = post.id;
   return (
     <DeferredMenu load={load}

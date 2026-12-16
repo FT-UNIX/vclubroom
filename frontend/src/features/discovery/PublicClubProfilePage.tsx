@@ -102,7 +102,8 @@ function JoinCta({ club }: { club: PublicClub }) {
   const { data: me, isPending: meLoading } = useMe();
   const { data: membership } = useMyMembership(club.clubId ?? "", !!me);
   const clubPage = `/c/${club.slug}`;
-  const joinLabel = club.joinPolicy === "OPEN" ? "Join club" : "Request to join";
+  // #1680 (U-295 A): "Ask to join", as the wizard and Approvals; CD-1 (#1517): logged out, it says Log in first
+  const joinLabel = club.joinPolicy === "OPEN" ? "Join club" : "Ask to join";
 
   if (club.status === "ARCHIVED") {
     return (
@@ -115,7 +116,7 @@ function JoinCta({ club }: { club: PublicClub }) {
   if (meLoading || (me && !membership)) return null;
   if (!me) {
     return <Link to={`/login?returnTo=${encodeURIComponent(`${clubPage}?intent=join`)}`} className={buttonVariants()}
-                 onClick={() => rememberJoinIntent(clubPage)}>{joinLabel}</Link>;
+                 onClick={() => rememberJoinIntent(clubPage)}>{club.joinPolicy === "OPEN" ? "Log in to join" : "Log in to ask to join"}</Link>;
   }
   if (membership?.member) {
     return <Link to={clubPage} className={buttonVariants()}>Open club page</Link>;

@@ -33,6 +33,12 @@ describe("Goals slice 3 (E36-S03)", () => {
     expect(await screen.findByText(/You're hidden/)).toBeTruthy();
   });
 
+  it("counts the people who haven't checked in yet, without naming them (CG-7, #1750)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { top: [{ rank: 1, person: { id: "a", displayName: "Ana" }, currentStreak: 3 }], notCheckedIn: 8 } } as never);
+    wrap(<LeaderboardPanel goal={{ id: "g1", leaderboard: true, challenge: {} }} />);
+    expect(await screen.findByText("8 people haven't checked in yet.")).toBeTruthy();
+  });
+
   it("shows nothing when the leaderboard is off", () => {
     wrap(<LeaderboardPanel goal={{ id: "g1", leaderboard: false, challenge: {} }} />);
     expect(api.GET).not.toHaveBeenCalled();

@@ -62,4 +62,17 @@ describe("release notes (#1562)", () => {
     expect(md).not.toContain("Personal tokens expire.");                           // #1140-server: no marker yet
     expect(JSON.stringify(notesFor("1.5.0", [...SHIPPED, "#1140-server"]))).toContain("Personal tokens expire.");
   });
+
+  it("says the update bar, finishes and the 2-hour report push only once they've shipped (RN-1..RN-3, #1760)", () => {
+    const without = JSON.stringify(notesFor("1.5.0", []));
+    expect(without).not.toContain("When Clubroom updates,");                       // RN-1: the Next app's bar is #1752
+    expect(without).not.toContain("Your finishes, your choice.");                  // RN-2: #1750
+    expect(without).toContain("a notification for each new report.");             // RN-3: the short line
+    expect(without).not.toContain("waited 2 hours");
+    const all = JSON.stringify(notesFor("1.5.0", ["#1743", "#1750", "#1752"]));
+    expect(all).toContain("When Clubroom updates,");
+    expect(all).toContain("Your finishes, your choice.");
+    expect(all).toContain("and admins when one has waited 2 hours.");
+    expect(all).not.toContain("a notification for each new report.\"");          // one report line, never both
+  });
 });

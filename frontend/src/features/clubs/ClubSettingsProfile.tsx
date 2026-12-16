@@ -48,6 +48,7 @@ export function ClubSettingsProfile() {
   const update = useUpdateClub(club.id!);
   const form = useClubProfileForm(formValues(club));
   const [open, setOpen] = useState(club.joinPolicy === "OPEN");
+  const pending = club.status === "PENDING_APPROVAL";            // OC-1 (#1475): waiting for an admin
   const [avatar, setAvatar] = useState<Picked | null>(null);
   const [banner, setBanner] = useState<Picked | null>(null);
   const uploading = avatar?.uploading || banner?.uploading;
@@ -86,6 +87,8 @@ export function ClubSettingsProfile() {
       </section>
 
       <FieldGroup>
+        {/* OC-1, MD-5 (#1475): while it waits for approval, the founder edits its picture, banner and description only */}
+        {!pending && <>
         <Field data-invalid={!!errors.name}>
           <FieldLabel htmlFor="name">Name</FieldLabel>
           <Input id="name" aria-invalid={!!errors.name} {...form.register("name")} />
@@ -110,20 +113,25 @@ export function ClubSettingsProfile() {
           </Select>
           <FieldError errors={[errors.category]} />
         </Field>
+        </>}
         <Field data-invalid={!!errors.description}>
           <FieldLabel htmlFor="description">Description (optional)</FieldLabel>
           <Textarea id="description" rows={8} aria-invalid={!!errors.description} {...form.register("description")} />
           <FieldDescription>Markdown works: **bold**, lists, [links](https://…).</FieldDescription>
           <FieldError errors={[errors.description]} />
         </Field>
+        {!pending && (
         <Field data-invalid={!!errors.tags}>
           <FieldLabel htmlFor="tags">Tags (optional)</FieldLabel>
           <Input id="tags" aria-invalid={!!errors.tags} {...form.register("tags")} />
           <div className="flex flex-wrap gap-1">{parseTags(form.watch("tags")).map((tag) => <Badge key={tag} variant="secondary">#{tag}</Badge>)}</div>
           <FieldError errors={[errors.tags]} />
         </Field>
+        )}
       </FieldGroup>
 
+      {/* OC-1 (#1475): who can join is set once the club is approved (the server refuses it before) */}
+      {!pending && (
       <section aria-labelledby="joining-heading" className="space-y-2">
         <h2 id="joining-heading" className="text-base font-semibold">Joining</h2>
         <label className="flex items-center gap-3 text-sm">
@@ -136,9 +144,11 @@ export function ClubSettingsProfile() {
             : "Students ask to join, and members with the right role approve them in Join requests."}
         </p>
       </section>
+      )}
 
       <FieldError errors={[errors.root]} />
-      <Button type="submit" disabled={form.isSubmitting || !!uploading}>
+      {/* #1475 (PT-30): busy, not disabled, so focus stays on it; a press while it works does nothing */}
+      <Button type="submit" busy={form.isSubmitting || !!uploading}>
         {uploading ? "Uploading…" : form.isSubmitting ? "Saving…" : "Save changes"}
       </Button>
     </form>

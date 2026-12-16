@@ -45,6 +45,25 @@ pub(crate) async fn is_settled(conn: &mut PgConnection, key: &str) -> Result<boo
     .await
 }
 
+/// #1772: the matter under these keys is open again (a step taken back), so requests under them speak again; the
+/// notices themselves keep their settled words until they're said again (`request_rewrite`). How many keys were
+/// settled.
+///
+/// # Errors
+/// The database's.
+pub async fn unsettle(conn: &mut PgConnection, keys: &[String]) -> Result<u64, sqlx::Error> {
+    let mut keys = keys.to_vec();
+    keys.sort_unstable(); // one lock order, as `settle`
+    keys.dedup();
+    for key in &keys {
+        sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))", key, SALT).execute(&mut *conn).await?;
+    }
+    let gone = sqlx::query!("DELETE FROM notification.settled_keys WHERE dedup_key = ANY($1)", &keys)
+        .execute(&mut *conn)
+        .await?;
+    Ok(gone.rows_affected())
+}
+
 /// Settles the notices under these keys, in the caller's transaction: each reads `body` from now on and is read (an
 /// email for it that hasn't gone yet doesn't go, as with a conversation that's read). Each recipient's bell hears of
 /// it. The keys stay settled: a request under one that comes later says nothing. How many notices there were.

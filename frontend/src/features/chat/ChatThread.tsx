@@ -1,4 +1,5 @@
 import { CornerUpLeftIcon, XIcon } from "lucide-react";
+import { useHydrated } from "@/shared/lib/useHydrated";
 import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
@@ -173,8 +174,15 @@ export function ChatThread<M extends ThreadMessage>({
   // WA-2 (#1155): the place's reply, outbox and (in the composer) draft are its own, back when the place is
   // #1436 (design lead): the reply is kept by id only and found again among the messages once they're in; one that
   // isn't there any more (or this person can't read) leaves no quote
-  const [replyId, setReplyId] = useState<number | null>(() => readReply(resetKey));
-  useEffect(() => writeReply(resetKey, replyId), [resetKey, replyId]);
+  // FV-10 (#1741): read once React has the page (the server can't read this browser's storage: a kept reply drew a bar
+  // the server hadn't, #418), and never written before it's read; each place's own, if the place changes in place
+  const hydrated = useHydrated();
+  const [reply, setReply] = useState(() => ({ key: resetKey, id: hydrated ? readReply(resetKey) : null, read: hydrated }));
+  const kept = reply.key === resetKey && reply.read === hydrated ? reply : { key: resetKey, id: hydrated ? readReply(resetKey) : null, read: hydrated };
+  if (kept !== reply) setReply(kept);
+  const replyId = kept.id;
+  const setReplyId = (id: number | null) => setReply({ key: resetKey, id, read: true });
+  useEffect(() => { if (kept.read) writeReply(kept.key, kept.id); }, [kept.key, kept.id, kept.read]);
   const replyingTo = replyId === null ? null : messages.find((m) => m.id === replyId) ?? null;
   // F483-1 (#1436): a kept reply to a message that isn't loaded (earlier, after a reload) stays, by its id
   const replyFurtherUp = replyId !== null && !replyingTo && !loading;
@@ -192,7 +200,7 @@ export function ChatThread<M extends ThreadMessage>({
       item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error));
   }, (nonce) => known.has(nonce), resetKey, KEEP_FOR_RELOAD);
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
-  const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
+  const leftBehind = writing ? "" : (hydrated ? readDraft(resetKey) : "") || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
   // F375-1 (safety): someone I blocked is never read out, nor counted in a burst; their message stays collapsed
   const blocked = useBlockedIds();
@@ -207,7 +215,12 @@ export function ChatThread<M extends ThreadMessage>({
       // F375-2: no text and no files (a sticker, a poll, something this app can't show) reads "Ana Silva sent a message"
       line: text ? `${name}: ${text}` : files ? `${name}: ${files === 1 ? "1 attachment" : `${files} attachments`}` : `${name} sent a message`,   // rtl-ok: the thread's announcer, a live region
     };
-  }), me?.id, resetKey, announceWhere);
+  }), me?.id, resetKey, announceWhere, !loading);
+
+  // FV-3 (#1741): into the composer once the place has loaded, only where the page asks (it was opened from here)
+  useEffect(() => {
+    if (focusComposer && !loading) composerField.current?.focus();
+  }, [focusComposer, loading, resetKey]);
 
   type Row = { kind: "message"; message: M } | { kind: "pending"; item: PendingSend<Outgoing> };
   const shown = messages.filter((m) => !m.deleted && !m.hidden && !undo.isHidden(String(m.id)));
@@ -273,7 +286,7 @@ export function ChatThread<M extends ThreadMessage>({
       <TypingLine names={typing?.names ?? []} />
       <MessageComposer draftKey={resetKey} placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
                        onTyping={writing.onTyping}
-                       describedBy={replyingTo || replyFurtherUp ? "replying-to" : undefined} autoFocus={focusComposer} fieldRef={composerField}
+                       describedBy={replyingTo || replyFurtherUp ? "replying-to" : undefined} fieldRef={composerField}
                        onEscape={replyingTo || replyFurtherUp ? cancelReply : undefined}
                        above={(replyingTo || replyFurtherUp) && (
                          <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
@@ -487,7 +500,7 @@ function ThreadItem({ message, first, last, mine, author, myId, above, canEdit, 
               </p>
             )}
             {/* E62-S01: the compact gallery (20rem high, 400 px wide at most) */}
-            {!!message.media?.length && <MediaGallery media={message.media} compact />}
+            {!!message.media?.length && <MediaGallery media={message.media} compact from={personName(message.author)} />}
           </div>
         )}
         {toggle && draft === null && <ReactionBar counts={message.reactionCounts} mine={message.myReactions} onToggle={toggle} addButton={false} />}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, club_id, title, description, kind, progress, thread_post_id, featured,\n                  archived_at IS NOT NULL AS \"archived!\", created_at, cadence, leaderboard, announce_finish\n           FROM goals.goals WHERE club_id = $1 AND (archived_at IS NULL) <> $2\n           ORDER BY featured DESC, created_at DESC",
+  "query": "SELECT id, club_id, title, description, kind, progress, thread_post_id, featured,\n                  archived_at IS NOT NULL AS \"archived!\", archived_at, created_at, cadence, leaderboard, announce_finish\n           FROM goals.goals WHERE club_id = $1 AND (archived_at IS NULL) <> $2\n           ORDER BY featured DESC, created_at DESC",
   "describe": {
     "columns": [
       {
@@ -99,6 +99,17 @@
       },
       {
         "ordinal": 9,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "goals.goals",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -109,7 +120,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "cadence",
         "type_info": "Varchar",
         "origin": {
@@ -120,7 +131,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "leaderboard",
         "type_info": "Bool",
         "origin": {
@@ -131,7 +142,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "announce_finish",
         "type_info": "Bool",
         "origin": {
@@ -158,11 +169,12 @@
       true,
       false,
       null,
+      true,
       false,
       true,
       false,
       false
     ]
   },
-  "hash": "82c829c4fc72815753aef35e14c464c1c20e165ddd2b46b66dca74ba0e3707f9"
+  "hash": "173beb22ff1162600e6ee1f961898c134aa4ab439e7506465f4cd25e7533dd30"
 }
