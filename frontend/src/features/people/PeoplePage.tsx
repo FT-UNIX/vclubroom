@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { SEARCH_FIELD } from "@/shared/ui/input";
 import { isolate, personName } from "@/shared/lib/bidi";
 import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { ArrowLeftIcon, EllipsisIcon, SearchIcon, UsersIcon } from "lucide-react";
@@ -137,7 +138,7 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
       {list.length >= SEARCH_FROM && (
         <label className="flex h-10 max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground focus-within:border-ring focus-within:outline-2 focus-within:outline-solid focus-within:outline-ring">
           <SearchIcon aria-hidden="true" className="size-4" />
-          <input type="search" aria-label="Find a friend" placeholder="Find a friend" value={query} onChange={(e) => setQuery(e.target.value)}
+          <input type="search" {...SEARCH_FIELD} aria-label="Find a friend" placeholder="Find a friend" value={query} onChange={(e) => setQuery(e.target.value)}
                  className="min-w-0 flex-1 bg-transparent text-foreground outline-hidden placeholder:text-muted-foreground" />
         </label>
       )}
