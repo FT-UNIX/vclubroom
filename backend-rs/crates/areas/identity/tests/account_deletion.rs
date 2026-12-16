@@ -180,3 +180,82 @@ async fn a_deleted_account_keeps_only_its_placeholder_and_its_name_stays_reserve
     .unwrap();
     assert_eq!(left, 0);
 }
+
+/// The code review (privacy): every push subscription (bound to a session or not) and the calendar feed's link go, and
+/// the profile picture's and banner's files go back to the orphan sweep (none stays ATTACHED, so public); a post's
+/// file stays with the post. Then the rollback's runbook flips the placeholder to DISABLED and back (the CHECK).
+#[tokio::test]
+async fn push_feed_and_profile_files_go_and_a_placeholder_survives_the_rollback_flip() {
+    let (Some(redis), Some(pool)) = (platform::testing::redis().await, platform::testing::database().await) else {
+        return;
+    };
+    let admin = identity::test_person(&pool, "deladmin4", None).await;
+    let (rita, handle, _) = someone(&pool, &redis, "delpriv").await;
+    for session in [Some("delpriv-session"), None] {
+        sqlx::query(
+            "INSERT INTO notification.push_subscriptions (id, user_id, endpoint, p256dh, auth, session_hash, created_at)
+             VALUES ($1, $2, $3, 'k', 'a', $4, now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(rita)
+        .bind(format!("https://push.invalid/{}", Uuid::now_v7()))
+        .bind(session)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query("INSERT INTO calendar.feed_tokens (user_id, token_hash, created_at) VALUES ($1, $2, now())")
+        .bind(rita)
+        .bind(format!("{}{}", Uuid::now_v7().simple(), Uuid::now_v7().simple()))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let post_file = Uuid::now_v7();
+    for (file, purpose) in
+        [(Uuid::now_v7(), "PROFILE_PICTURE"), (Uuid::now_v7(), "PROFILE_BANNER"), (post_file, "POST_ATTACHMENT")]
+    {
+        sqlx::query(
+            "INSERT INTO media.media_objects (id, owner_id, purpose, kind, content_type, size_bytes, bucket, storage_key,
+                 status, created_at, attached_at)
+             VALUES ($1, $2, $3, 'IMAGE', 'image/png', 1, 'b', $4, 'ATTACHED', now(), now())",
+        )
+        .bind(file)
+        .bind(rita)
+        .bind(purpose)
+        .bind(format!("k/{file}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let mut tx = pool.begin().await.unwrap();
+    let request = Request { confirm_name: Some(&handle), reason: Some("asked by email"), ticket_number: None };
+    account_deletion::delete(&mut tx, &redis, admin, rita, request, OffsetDateTime::now_utc()).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let count = |sql: &'static str| {
+        let pool = pool.clone();
+        async move { sqlx::query_scalar::<_, i64>(sql).bind(rita).fetch_one(&pool).await.unwrap() }
+    };
+    assert_eq!(count("SELECT count(*) FROM notification.push_subscriptions WHERE user_id = $1").await, 0);
+    assert_eq!(count("SELECT count(*) FROM calendar.feed_tokens WHERE user_id = $1").await, 0);
+    let still_public = "SELECT count(*) FROM media.media_objects WHERE owner_id = $1
+                        AND purpose IN ('PROFILE_PICTURE', 'PROFILE_BANNER') AND (status <> 'READY' OR attached_at IS NOT NULL)";
+    assert_eq!(count(still_public).await, 0);
+    let post_status: String = sqlx::query_scalar("SELECT status FROM media.media_objects WHERE id = $1")
+        .bind(post_file)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(post_status, "ATTACHED", "a post's file stays with the post");
+
+    // the rollback's runbook: DELETED -> DISABLED for v1.4.3, and back
+    let flip = |sql: &'static str| {
+        let pool = pool.clone();
+        async move { sqlx::query(sql).bind(rita).execute(&pool).await.unwrap().rows_affected() }
+    };
+    assert_eq!(flip("UPDATE identity.users SET status = 'DISABLED' WHERE status = 'DELETED' AND id = $1").await, 1);
+    let back =
+        "UPDATE identity.users SET status = 'DELETED' WHERE status = 'DISABLED' AND deleted_at IS NOT NULL AND id = $1";
+    assert_eq!(flip(back).await, 1);
+}

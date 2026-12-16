@@ -169,6 +169,61 @@ class AccountDeletionIntegrationTests {
         delete(id, rita.handle()).andExpect(jsonPath("$.code").value("ACCOUNT_DELETED"));
         as(ADMIN, true, patch("/api/admin/users/{id}", id), "{\"status\":\"ACTIVE\",\"reason\":\"asked to come back\"}")
             .andExpect(jsonPath("$.code").value("ACCOUNT_DELETED"));
+        // the code review: nor does a new password bring it back
+        as(ADMIN, true, post("/api/admin/users/{id}/password", id),
+            "{\"temporaryPassword\":\"a temporary one 1\",\"reason\":\"asked by email\"}")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ACCOUNT_DELETED"));
+        assertThat(jdbc.queryForObject("select password_hash from identity.users where id = ?", String.class, id)).isNull();
+    }
+
+    /**
+     * The code review (privacy): every push subscription (bound to a session or not) and the calendar feed's link go,
+     * and the profile picture's and banner's files go back to the orphan sweep: none stays ATTACHED, so public.
+     */
+    @Test
+    void aDeletedAccountsPushFeedAndProfileFilesGo() throws Exception {
+        User rita = local(PlatformRole.USER);
+        UUID id = rita.id();
+        for (String session : new String[] {"s" + TestRequests.suffix(), null}) {
+            jdbc.update("""
+                insert into notification.push_subscriptions (id, user_id, endpoint, p256dh, auth, session_hash, created_at)
+                values (?, ?, ?, 'k', 'a', ?, now())""", UUID.randomUUID(), id, "https://push.test/" + UUID.randomUUID(), session);
+        }
+        jdbc.update("insert into calendar.feed_tokens (user_id, token_hash, created_at) values (?, ?, now())", id,
+            (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", ""));
+        UUID otherFile = UUID.randomUUID();
+        for (String purpose : new String[] {"PROFILE_PICTURE", "PROFILE_BANNER", "POST_ATTACHMENT"}) {
+            UUID file = "POST_ATTACHMENT".equals(purpose) ? otherFile : UUID.randomUUID();
+            jdbc.update("""
+                insert into media.media_objects (id, owner_id, purpose, kind, content_type, size_bytes, bucket, storage_key,
+                    status, created_at, attached_at) values (?, ?, ?, 'IMAGE', 'image/png', 1, 'b', ?, 'ATTACHED', now(), now())""",
+                file, id, purpose, "k/" + file);
+        }
+
+        delete(id, rita.handle()).andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject("select count(*) from notification.push_subscriptions where user_id = ?", Integer.class, id)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from calendar.feed_tokens where user_id = ?", Integer.class, id)).isZero();
+        assertThat(jdbc.queryForObject("""
+            select count(*) from media.media_objects
+            where owner_id = ? and purpose in ('PROFILE_PICTURE', 'PROFILE_BANNER') and (status <> 'READY' or attached_at is not null)""",
+            Integer.class, id)).isZero();
+        assertThat(jdbc.queryForObject("select status from media.media_objects where id = ?", String.class, otherFile))
+            .as("a post's file stays with the post").isEqualTo("ATTACHED");
+    }
+
+    /**
+     * The code review: the rollback's runbook turns placeholders DISABLED for v1.4.3 and back to DELETED; the sign-in
+     * method CHECK lets a placeholder through either way (deleted_at).
+     */
+    @Test
+    void aPlaceholderTurnsDisabledForARollbackAndBack() throws Exception {
+        User rita = local(PlatformRole.USER);
+        delete(rita.id(), rita.handle()).andExpect(status().isNoContent());
+        assertThat(jdbc.update("update identity.users set status = 'DISABLED' where status = 'DELETED' and id = ?", rita.id())).isOne();
+        assertThat(jdbc.update("""
+            update identity.users set status = 'DELETED' where status = 'DISABLED' and deleted_at is not null and id = ?""",
+            rita.id())).isOne();
     }
 
     /** RB-2: the Help request a deletion answers goes in the audit line, so Admin › Audit log can name it. */

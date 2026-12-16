@@ -13,7 +13,9 @@ begin
 end $$;
 -- java-rollback-safe: ck_users_status only widens (adds DELETED); the old Java writes ACTIVE/DISABLED
 alter table identity.users add constraint ck_users_status check (status in ('ACTIVE', 'DISABLED', 'DELETED'));
+alter table identity.users add column deleted_at timestamptz;
+-- A placeholder has no sign-in method: deleted_at lets it through whatever its status, so the rollback's DELETED ->
+-- DISABLED step (the runbook) passes too.
 alter table identity.users drop constraint ck_users_sign_in_method;
 alter table identity.users add constraint ck_users_sign_in_method
-    check (ft_id is not null or password_hash is not null or merged_into is not null or status = 'DELETED');
-alter table identity.users add column deleted_at timestamptz;
+    check (ft_id is not null or password_hash is not null or merged_into is not null or deleted_at is not null);

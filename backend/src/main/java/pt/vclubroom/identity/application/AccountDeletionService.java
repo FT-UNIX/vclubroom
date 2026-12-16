@@ -167,6 +167,13 @@ public class AccountDeletionService {
             userId);
         jdbc.update("delete from public.oauth2_authorization_consent where principal_name = ?", userId.toString());
         jdbc.update("delete from public.oauth2_authorization where principal_name = ?", userId.toString());
+        // The code review (privacy): every push subscription, bound to a session or not, and the calendar feed's link;
+        // the profile picture's and banner's files stay public while ATTACHED, READY hands them to the orphan sweep.
+        jdbc.update("delete from notification.push_subscriptions where user_id = ?", userId);
+        jdbc.update("delete from calendar.feed_tokens where user_id = ?", userId);
+        jdbc.update("""
+            update media.media_objects set status = 'READY', attached_at = null, version = version + 1
+            where owner_id = ? and purpose in ('PROFILE_PICTURE', 'PROFILE_BANNER') and status = 'ATTACHED'""", userId);
         sessions.revokeAll(userId);
         Map<String, Object> details = new java.util.LinkedHashMap<>();
         details.put("reason", reason.strip());

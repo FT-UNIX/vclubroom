@@ -210,7 +210,9 @@ pub async fn delete(
 }
 
 /// The row becomes the placeholder, and identity's own records about the person go (2FA, reset links, tokens, blocks,
-/// apps they made with every authorization and consent given to them, and the ones they gave).
+/// apps they made with every authorization and consent given to them, and the ones they gave), with their push
+/// subscriptions and calendar feed link; their profile picture's and banner's files go back to the orphan sweep, which
+/// deletes them.
 async fn clear(conn: &mut PgConnection, user: Uuid, now: OffsetDateTime) -> Result<(), sqlx::Error> {
     let placeholder_name = format!("deleted-{}", user.simple());
     sqlx::query!(
@@ -252,6 +254,17 @@ async fn clear(conn: &mut PgConnection, user: Uuid, now: OffsetDateTime) -> Resu
     sqlx::query!("DELETE FROM public.oauth2_authorization WHERE principal_name = $1", principal)
         .execute(&mut *conn)
         .await?;
+    // The code review (privacy): every push subscription, bound to a session or not, and the calendar feed's link.
+    sqlx::query!("DELETE FROM notification.push_subscriptions WHERE user_id = $1", user).execute(&mut *conn).await?;
+    sqlx::query!("DELETE FROM calendar.feed_tokens WHERE user_id = $1", user).execute(&mut *conn).await?;
+    // The code review (privacy): the pictures stay public while ATTACHED; READY hands them to the sweep.
+    sqlx::query!(
+        "UPDATE media.media_objects SET status = 'READY', attached_at = NULL, version = version + 1
+         WHERE owner_id = $1 AND purpose IN ('PROFILE_PICTURE', 'PROFILE_BANNER') AND status = 'ATTACHED'",
+        user
+    )
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
