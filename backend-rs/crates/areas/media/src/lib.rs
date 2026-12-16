@@ -35,6 +35,8 @@ pub enum Purpose {
     ChatAttachment,
     /// A group conversation's picture (E61-S09a).
     GroupPicture,
+    /// Someone's uploaded profile picture (#597 A).
+    ProfilePicture,
     /// A profile look's banner (#1320).
     ProfileBanner,
 }
@@ -48,9 +50,36 @@ impl Purpose {
             Self::PostAttachment => "POST_ATTACHMENT",
             Self::ChatAttachment => "CHAT_ATTACHMENT",
             Self::GroupPicture => "GROUP_PICTURE",
+            Self::ProfilePicture => "PROFILE_PICTURE",
             Self::ProfileBanner => "PROFILE_BANNER",
         }
     }
+}
+
+/// The media role's kind for a file to delete from storage once its row is DELETED ([`discard`]).
+pub const DISCARDED: &str = "media.discarded";
+
+/// Java's `MediaCatalog.discard`: the owner's file is gone for good. Its row becomes DELETED in the caller's
+/// transaction, and the media role deletes the file once that commits (outbox `rust_media`), as Java deletes it after
+/// the commit. Someone else's file, or one already deleted, is left alone.
+///
+/// # Errors
+/// The database's.
+pub async fn discard(conn: &mut PgConnection, id: Uuid, owner: Uuid) -> Result<(), sqlx::Error> {
+    let gone = sqlx::query!(
+        "UPDATE media.media_objects SET status = 'DELETED', version = version + 1
+         WHERE id = $1 AND owner_id = $2 AND status <> 'DELETED'
+         RETURNING bucket, storage_key",
+        id,
+        owner
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(file) = gone {
+        let payload = serde_json::json!({ "mediaId": id, "bucket": file.bucket, "key": file.storage_key });
+        platform::outbox::append(conn, platform::outbox::Target::RustMedia, DISCARDED, &payload).await?;
+    }
+    Ok(())
 }
 
 /// Java's public purposes: their files are at a plain address, nothing signed.

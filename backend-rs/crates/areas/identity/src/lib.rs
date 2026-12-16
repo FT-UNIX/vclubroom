@@ -1,5 +1,13 @@
-//! Accounts (ARCHITECTURE.md §1): for now, what every area needs from them. Each person as lists show them, and who
-//! blocked whom. Sign-in, sessions and the rest move here later (S11).
+//! Accounts (ARCHITECTURE.md §1): what every area needs from them (each person as lists show them, and who blocked
+//! whom), and since #597 A people's own profile settings: finding people, profiles, pictures and Clubroom
+//! names. Sign-in, sessions and the rest move here in #597's later slices.
+
+pub mod http;
+pub mod names;
+pub mod people;
+pub mod pictures;
+
+pub use http::routes;
 
 pub mod picture_removal;
 pub mod two_factor_off;

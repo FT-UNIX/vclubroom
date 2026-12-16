@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET welcome_pending = false, version = version + 1 WHERE id = $1 AND welcome_pending",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c7e7a2318e3c7fe23a4ecefc119f127ee5d54ddf33b296a699aa57032b3cbc0"
+}

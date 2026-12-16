@@ -41,6 +41,9 @@ pub async fn consume(pool: PgPool, objects: ObjectStore, config: OutboxConfig, s
 /// [`Failure::Dead`] for another kind or a payload without a media id; [`Failure::Retry`] when the database or
 /// storage fails.
 pub async fn on_ready(pool: PgPool, objects: ObjectStore, delivery: Delivery) -> Result<(), Failure> {
+    if delivery.kind == crate::DISCARDED {
+        return on_discarded(&objects, &delivery).await;
+    }
     if delivery.kind != READY {
         return Err(Failure::Dead(format!("unknown kind {}", delivery.kind)));
     }
@@ -55,6 +58,15 @@ pub async fn on_ready(pool: PgPool, objects: ObjectStore, delivery: Delivery) ->
         async move { objects.read_range(&bucket, &key, range).await }
     })
     .await
+}
+
+/// [`crate::discard`]'s file: deleted from storage (storage answers a missing file as done); a storage error retries.
+async fn on_discarded(objects: &ObjectStore, delivery: &Delivery) -> Result<(), Failure> {
+    let field = |name: &str| delivery.payload.get(name).and_then(serde_json::Value::as_str).map(str::to_owned);
+    let (Some(bucket), Some(key)) = (field("bucket"), field("key")) else {
+        return Err(Failure::Dead("no bucket or key".to_owned()));
+    };
+    objects.delete(&bucket, &key).await.map_err(|e| Failure::Retry(e.to_string()))
 }
 
 /// Measures the file with `read` (bucket, key, range) and stores the result, unless it was measured already, is

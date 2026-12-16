@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.platform_settings SET value = $1, updated_at = now() WHERE key = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "214f9b0c79c947c125d3b8017b67d7e1340b3dc25b2aa3475e22d8b2bb63f818"
+}

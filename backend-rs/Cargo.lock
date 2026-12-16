@@ -15,6 +15,7 @@ dependencies = [
  "axum",
  "clubs",
  "domain",
+ "identity",
  "notify",
  "platform",
  "serde",
@@ -386,6 +387,7 @@ dependencies = [
  "clubs",
  "domain",
  "identity",
+ "media",
  "platform",
  "serde",
  "serde_json",
@@ -1398,13 +1400,18 @@ dependencies = [
 name = "identity"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "domain",
+ "identity",
  "jiff 0.2.46",
+ "media",
  "platform",
  "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
+ "unicode-normalization",
  "uuid",
 ]
 
