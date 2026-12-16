@@ -46,6 +46,9 @@ class RustSessionsIntegrationTests {
     private static final Path CONTRACTS = Path.of("..", "backend-rs", "contracts");
 
     @Autowired
+    pt.vclubroom.shared.config.Cutover cutover;
+
+    @Autowired
     MockMvc mvc;
 
     @Autowired
@@ -104,11 +107,41 @@ class RustSessionsIntegrationTests {
             if (verdict.has("change")) {
                 verdict.get("change").properties().forEach(e -> fields.put(e.getKey(), e.getValue().asString()));
             }
+            org.springframework.test.util.ReflectionTestUtils.setField(cutover, "at",          // #634: a case may set a cut-over
+                verdict.has("cutover") ? Instant.parse(verdict.get("cutover").asString()) : null);
             RustSessions.Verdict got = sessions.judge(new RustSessions.Record(vector.get("sha256").asString(), fields),
                 Instant.parse(verdict.get("now").asString()));
+            String why = verdict.path("why").asString();
             RustSessions.Verdict want = verdict.get("accepted").asBoolean() ? RustSessions.Verdict.ACCEPTED
-                : "pending".equals(verdict.path("why").asString()) ? RustSessions.Verdict.PENDING : RustSessions.Verdict.REFUSED;
+                : "pending".equals(why) ? RustSessions.Verdict.PENDING
+                : "ended-update".equals(why) ? RustSessions.Verdict.ENDED_BY_UPDATE : RustSessions.Verdict.REFUSED;
             assertThat(got).as(verdict.toString()).isEqualTo(want);
+        }
+        org.springframework.test.util.ReflectionTestUtils.setField(cutover, "at", null);
+    }
+
+    /**
+     * #634 code review: a converted login from before the cut-over, past its 7 days, ends on the Java side too, with the
+     * answer a Java login gets (401 SESSION_ENDED_BY_UPDATE on /api/me), and the touch script never times it past its carry.
+     */
+    @Test
+    void aRustSessionFromBeforeTheCutOverEndsWithItsCarry() throws Exception {
+        User ana = person("Ana", PlatformRole.USER);
+        Instant now = Instant.now();
+        try {
+            org.springframework.test.util.ReflectionTestUtils.setField(cutover, "at", now.minus(Duration.ofDays(6)));
+            Cookie carried = record(ana.id(), Map.of("started", at(now.minus(Duration.ofDays(8))),
+                "clockFrom", at(now.minus(Duration.ofDays(6)).plus(Duration.ofMinutes(1)))));
+            mvc.perform(get("/api/me").cookie(carried)).andExpect(status().isOk());
+            Long left = redis.getExpire("vclubroom:rs:session:" + RustSessions.hash(carried.getValue()),
+                java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(left).as("no longer than the cut-over + 7 d").isLessThanOrEqualTo(Duration.ofDays(1).toSeconds() + 5);
+            org.springframework.test.util.ReflectionTestUtils.setField(cutover, "at", now.minus(Duration.ofDays(7)).minusSeconds(1));
+            mvc.perform(get("/api/me").cookie(carried)).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("SESSION_ENDED_BY_UPDATE"));
+            assertThat(redis.hasKey("vclubroom:rs:session:" + RustSessions.hash(carried.getValue()))).as("the record went").isFalse();
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(cutover, "at", null);
         }
     }
 

@@ -109,6 +109,25 @@
       "accepted": false,
       "why": "absolute",
       "note": "#618: and ends at clockFrom + absolute"
+    },
+    {
+      "now": "2026-12-28T10:00:00.000Z",
+      "cutover": "2026-12-21T10:00:00.000Z",
+      "change": {
+        "lastActive": "2026-12-28T09:00:00.000Z"
+      },
+      "accepted": false,
+      "why": "ended-update",
+      "note": "#634: started before the cut-over, now its 7 days are over: ended by the update (a 401 SESSION_ENDED_BY_UPDATE)"
+    },
+    {
+      "now": "2026-12-28T09:59:59.000Z",
+      "cutover": "2026-12-21T10:00:00.000Z",
+      "change": {
+        "lastActive": "2026-12-28T09:00:00.000Z"
+      },
+      "accepted": true,
+      "note": "#634: a second before its carry ends, still in"
     }
   ]
 }
