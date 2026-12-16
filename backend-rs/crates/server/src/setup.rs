@@ -38,7 +38,8 @@ pub enum Error {
 }
 
 /// Turns `login`'s two-factor login off, signs them out everywhere, audited as "Clubroom setup", and emails them
-/// (`identity::two_factor_off`'s words).
+/// (`identity::two_factor_off`'s words). With it, how many of Java's session index members for them couldn't be read
+/// (#1827: never a reason to fail the break-glass; Java ends those sessions while it runs).
 ///
 /// # Errors
 /// The database's, Redis's.
@@ -47,17 +48,19 @@ pub async fn reset_two_factor(
     redis: &platform::kv::ConnectionManager,
     login: &str,
     now: OffsetDateTime,
-) -> Result<Outcome, Error> {
+) -> Result<(Outcome, usize), Error> {
     let mut tx = pool.begin().await?;
     let Some(person) = identity::find_by_login(&mut tx, login).await? else {
-        return Ok(Outcome::NoAccount(login.to_owned()));
+        return Ok((Outcome::NoAccount(login.to_owned()), 0));
     };
     identity::reset_two_factor(&mut tx, person.id).await?;
     // #1338 (the code review): whoever is signed in with the lost factor is signed out too, as Java's admin reset does.
     // #1827: in both stores, here and now, so a Rust session (BACKEND_RS_WHOAMI=rust, or Java off) ends with Java's,
     // and push unbinds the lost phone's devices (identity.signed_out). Java still hears it while it runs (its
     // SessionsEndBridge ends what it holds signed in before the reset; by then nothing is left).
-    identity::revocation::revoke_all(redis, &mut tx, person.id).await.map_err(Error::Sessions)?;
+    // A stray member of Java's index never stops it (#1827's review): it's counted and said, not failed on.
+    let (_, unreadable) =
+        identity::revocation::revoke_all_break_glass(redis, &mut tx, person.id).await.map_err(Error::Sessions)?;
     platform::outbox::append(
         &mut tx,
         platform::outbox::Target::Java,
@@ -97,7 +100,15 @@ pub async fn reset_two_factor(
     let request = notify::Request { draft, recipients: vec![person.id], actor_id: None, through_busy: false };
     notify::request(&mut tx, &request).await?;
     tx.commit().await?;
-    Ok(Outcome::Reset(person.login))
+    if unreadable > 0 {
+        eprintln!(
+            "{unreadable} entries in Java's session index for @{} couldn't be read; Java ends those sessions while it \
+             runs, or remove them with SREM {} <member>",
+            person.login,
+            identity::revocation::keys::java_index(person.id)
+        );
+    }
+    Ok((Outcome::Reset(person.login), unreadable))
 }
 
 /// `admin reset-two-factor <login>`.
@@ -132,7 +143,7 @@ pub async fn run(args: &[String]) -> ExitCode {
     };
     let login = login.trim_start_matches('@');
     match reset_two_factor(&pool, &redis, login, OffsetDateTime::now_utc()).await {
-        Ok(outcome) => {
+        Ok((outcome, _)) => {
             println!("{}", outcome.line());
             if matches!(outcome, Outcome::Reset(_)) { ExitCode::SUCCESS } else { ExitCode::from(1) }
         }
