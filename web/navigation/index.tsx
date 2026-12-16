@@ -1,6 +1,8 @@
 "use client";
 import NextLink from "next/link";
 import { registerDirtyCheck } from "@/shared/lib/unsaved";
+import { OFFLINE_TEXT } from "@/shared/api/errors";
+import { toast } from "sonner";
 import { useParams as useNextParams, usePathname, useRouter, useSearchParams as useNextSearchParams } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, SetSearchParams } from "@/shared/navigation/contract";
@@ -197,6 +199,8 @@ export function useSearchParams(): [URLSearchParams, SetSearchParams] {
     const value = typeof next === "function" ? next(new URLSearchParams(current)) : next;
     const query = new URLSearchParams(value).toString();
     const to = `${pathname}${query ? `?${query}` : ""}`;
+    // ON-1 (#1779): offline, a tab or filter would fall back to a full browser navigation; the view stays as it is
+    if (navigator.onLine === false) { toast.error(OFFLINE_TEXT); return; }
     // A filter or a tab: the page stays where it was scrolled, as with React Router
     guarded(locate(to, window.location.href), () => { if (options?.replace) router.replace(to, { scroll: false }); else router.push(to, { scroll: false }); });
   }, [current, pathname, router]);

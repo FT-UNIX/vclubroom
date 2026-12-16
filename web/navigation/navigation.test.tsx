@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Link, Navigate, NavLink, Outlet, OutletProvider, useLeaveGuard, useLocation, useNavigate, useOfflineNavigation, useOutletContext, useParams, useSearchParams } from "./index";
 import { match, renderWithRouter } from "./testing";
+import { toast } from "sonner";
 
 afterEach(cleanup);
 
@@ -134,6 +135,27 @@ describe("the Next.js app's navigation (E43-S02)", () => {
       expect(screen.queryByText(/offline, waiting/)).toBeNull();
     } finally {
       onLine.mockRestore();
+    }
+  });
+
+  it("offline, keeps a tab or filter as it is and says so, instead of a full load (ON-1, #1779)", () => {
+    function Tabs() {
+      const [params, setParams] = useSearchParams();
+      return <><button type="button" onClick={() => setParams({ scope: "all" })}>Everything</button><p>{params.get("scope") ?? "mine"}</p><Where /></>;
+    }
+    const error = vi.spyOn(toast, "error").mockImplementation(() => "");
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      renderWithRouter(<Tabs />, { url: "/calendar" });
+      fireEvent.click(screen.getByRole("button", { name: "Everything" }));
+      expect(where()).toBe("/calendar");
+      expect(error).toHaveBeenCalledWith("You're offline. Try again when you're back.");
+      onLine.mockReturnValue(true);
+      fireEvent.click(screen.getByRole("button", { name: "Everything" }));
+      expect(where()).toBe("/calendar?scope=all");
+    } finally {
+      onLine.mockRestore();
+      error.mockRestore();
     }
   });
 });
