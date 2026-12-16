@@ -1,4 +1,4 @@
-import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { communityKeys as keys } from "./keys";
@@ -59,24 +59,8 @@ export function useCommunityWaiting(topic: string, following: boolean, shown: re
   return (data?.items ?? []).filter((post) => post.id && !known.has(post.id) && !post.mine && (post.createdAt ?? "") > newest).length;
 }
 
-/** CH-1: my new post on top of every loaded list it belongs in (Everything and its topic; not Following). */
-function insertOwnPost(queryClient: QueryClient, post: CommunityPost) {
-  for (const [key, data] of queryClient.getQueriesData<InfiniteData<CommunityPage>>({ queryKey: [...keys.all, "posts"] })) {
-    const [, , topic, following] = key as readonly unknown[];
-    if (following || (topic && topic !== post.topic?.slug) || !data?.pages.length) continue;
-    if (data.pages.some((page) => page?.items?.some((item) => item.id === post.id))) continue;
-    const [first, ...rest] = data.pages;
-    queryClient.setQueryData<InfiniteData<CommunityPage>>(key, { ...data, pages: [{ ...first, items: [post, ...(first?.items ?? [])] }, ...rest] });
-  }
-}
-
-/** Changes or removes one post wherever the loaded lists show it, the rest staying put. */
-function changeCachedPost(queryClient: QueryClient, id: string, change: (post: CommunityPost) => CommunityPost | null) {
-  queryClient.setQueriesData<InfiniteData<CommunityPage>>({ queryKey: [...keys.all, "posts"] }, (data) => data && {
-    ...data,
-    pages: data.pages.map((page) => page && ({ ...page, items: page.items?.flatMap((item) => item.id === id ? [change(item)].filter((p): p is CommunityPost => !!p) : [item]) })),
-  });
-}
+/** CH-1 (#1505): the in-place changes, loaded on first use (feedCache.ts). */
+const feedCache = () => import("./feedCache");
 
 export function useCommunityThread(postId: string) {
   return useQuery({
@@ -105,11 +89,11 @@ export function usePublish() {
       if (draft) writeDraft(draft, "");
       if (replyTo) {
         const root = post?.rootId ?? replyTo;
-        changeCachedPost(queryClient, root, (item) => ({ ...item, replyCount: (item.replyCount ?? 0) + 1 }));
+        void feedCache().then((m) => m.changeCachedPost(queryClient, root, (item) => ({ ...item, replyCount: (item.replyCount ?? 0) + 1 })));
         return queryClient.invalidateQueries({ queryKey: [...keys.all, "thread"] });
       }
-      if (post?.id) insertOwnPost(queryClient, post);
-      else return queryClient.invalidateQueries({ queryKey: keys.all });
+      if (post?.id) return feedCache().then((m) => m.insertOwnPost(queryClient, post));
+      return queryClient.invalidateQueries({ queryKey: keys.all });
     },
   });
 }
@@ -123,8 +107,8 @@ export function useDeletePost() {
       return postId;
     },
     // CH-1 (#1505): it leaves where it was; the rest stays put
-    onSuccess: (postId) => {
-      changeCachedPost(queryClient, postId, () => null);
+    onSuccess: async (postId) => {
+      (await feedCache()).changeCachedPost(queryClient, postId, () => null);
       return queryClient.invalidateQueries({ queryKey: [...keys.all, "thread"] });
     },
   });

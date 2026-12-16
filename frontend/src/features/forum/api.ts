@@ -67,7 +67,7 @@ export function useCreatePost(channelId: string) {
       if (draft) writeDraft(draft, "");
       if (!post?.id) return refreshPosts(queryClient, channelId);
       mine.add(post.id);
-      insertOwnPost(queryClient, channelId, post);
+      return feedCache().then((m) => m.insertOwnPost(queryClient, channelId, post));
     },
   });
 }
@@ -91,7 +91,7 @@ export function useEditPost(channelId: string) {
   return useMutation({
     mutationFn: async ({ postId, title, body }: { postId: string; title?: string; body: string }) =>
       (await api.PATCH("/api/posts/{postId}", { params: { path: { postId } }, body: { title, body } })).data as Post,
-    onSuccess: (post, { postId }) => post ? patchPost(queryClient, channelId, post) : void refreshPost(queryClient, channelId, postId),   // CH-1: in place
+    onSuccess: (post, { postId }) => feedCache().then((m) => post ? m.patchPost(queryClient, channelId, post) : m.refreshPost(queryClient, channelId, postId)),   // CH-1: in place
   });
 }
 
@@ -115,7 +115,7 @@ export function usePinPost(channelId: string) {
       const params = { path: { postId } };
       await (pinned ? api.POST("/api/posts/{postId}/pin", { params }) : api.DELETE("/api/posts/{postId}/pin", { params }));
     },
-    onSuccess: (_done, { postId }) => refreshPost(queryClient, channelId, postId),
+    onSuccess: (_done, { postId }) => feedCache().then((m) => m.refreshPost(queryClient, channelId, postId)),
   });
 }
 
@@ -175,10 +175,10 @@ export function useDeleteComment(postId: string) {
 const countedByPush = new Set<string>();
 
 /** Where a post of this channel may be cached: the channel's pages (every era) and the club feeds. */
-const postKeys = (channelId: string): QueryKey[] => [forumKeys.allPosts(channelId), forumKeys.allFeeds];
+export const postKeys = (channelId: string): QueryKey[] => [forumKeys.allPosts(channelId), forumKeys.allFeeds];
 
 /** Changes one post or comment wherever it sits in the cached pages under key (every era of a channel, for posts). */
-function updateCachedItems<P extends { items?: { id?: string }[] }>(
+export function updateCachedItems<P extends { items?: { id?: string }[] }>(
   queryClient: QueryClient, key: QueryKey, id: string, change: (item: NonNullable<P["items"]>[number]) => NonNullable<P["items"]>[number],
 ) {
   queryClient.setQueriesData<InfiniteData<P>>({ queryKey: key }, (data) => data && {
@@ -187,69 +187,8 @@ function updateCachedItems<P extends { items?: { id?: string }[] }>(
   });
 }
 
-/** The posts of this channel in the cached pages and feeds (a club feed holds other channels' too). */
-function cachedPosts(queryClient: QueryClient, channelId: string): Post[] {
-  return postKeys(channelId).flatMap((key) => queryClient.getQueriesData<InfiniteData<PostPage>>({ queryKey: key })
-    .flatMap(([, data]) => data?.pages.flatMap((page) => page.items ?? []) ?? []))
-    .filter((post) => !post.channelId || post.channelId === channelId);
-}
-
-/** CH-1 (#1505): a post as it is now, put where it already sits (its pages, feeds and pinned list); nothing moves. */
-function patchPost(queryClient: QueryClient, channelId: string, post: Post) {
-  if (!post.id) return;
-  postKeys(channelId).forEach((key) => updateCachedItems<PostPage>(queryClient, key, post.id ?? "", () => post));
-  queryClient.setQueriesData<Post[]>({ queryKey: forumKeys.pinned(channelId) }, (list) => list?.map((item) => item.id === post.id ? post : item));
-}
-
-/** An edit, a pin or an unpin: that one post read again and put in place; the pinned strip follows a pin change. */
-async function refreshPost(queryClient: QueryClient, channelId: string, postId: string) {
-  try {
-    const post = (await api.GET("/api/posts/{postId}", { params: { path: { postId } } })).data as Post | undefined;
-    if (!post) return;
-    const was = cachedPosts(queryClient, channelId).find((item) => item.id === postId);
-    patchPost(queryClient, channelId, post);
-    if (!was || was.pinned !== post.pinned) void queryClient.invalidateQueries({ queryKey: forumKeys.pinned(channelId) });
-  } catch {
-    // gone or not readable any more: its post.deleted, or the next resync, says so
-  }
-}
-
-/** CH-1 (#1505): my new post on top of the first page wherever the channel's current posts are shown. */
-function insertOwnPost(queryClient: QueryClient, channelId: string, post: Post) {
-  const keys = [...queryClient.getQueriesData<InfiniteData<PostPage>>({ queryKey: forumKeys.posts(channelId, null) }),
-    ...queryClient.getQueriesData<InfiniteData<PostPage>>({ queryKey: forumKeys.feed(post.clubId ?? "", null) })];
-  for (const [key, data] of keys) {
-    if (!data?.pages.length || data.pages.some((page) => page.items?.some((item) => item.id === post.id))) continue;
-    const [first, ...rest] = data.pages;
-    queryClient.setQueryData<InfiniteData<PostPage>>(key, { ...data, pages: [{ ...first, items: [post, ...(first?.items ?? [])] }, ...rest] });
-  }
-}
-
-/**
- * CH-1 (#1505): after a gap (a reconnect, the first subscription), what changed is read without moving anything: posts
- * already shown are updated where they are, and newer ones join those waiting behind "N new posts".
- */
-async function resyncPosts(queryClient: QueryClient, channelId: string) {
-  const shown = cachedPosts(queryClient, channelId);
-  if (!shown.length) return;                                   // nothing loaded yet: the first load brings it all
-  try {
-    const page = (await api.GET("/api/channels/{channelId}/posts", { params: { path: { channelId }, query: { limit: 20 } } })).data;
-    const newest = shown.reduce((latest, post) => (post.createdAt ?? "") > latest ? post.createdAt ?? "" : latest, "");
-    const known = new Set(shown.map((post) => post.id));
-    let added = false;
-    for (const post of page?.items ?? []) {
-      if (!post.id) continue;
-      if (known.has(post.id)) patchPost(queryClient, channelId, post);
-      else if (!mine.has(post.id) && (post.createdAt ?? "") > newest) {
-        waiting.set(channelId, new Set([...(waiting.get(channelId) ?? []), post.id]));
-        added = true;
-      }
-    }
-    if (added) waitingChanged();
-  } catch {
-    // the live connection keeps going; the next resync tries again
-  }
-}
+/** CH-1 (#1505): the in-place changes, loaded on first use (feedCache.ts). */
+const feedCache = () => import("./feedCache");
 
 /** A post gone from every cached page and pinned list that shows it (CH-1: deleted, never a refetch that moves the rest). */
 function removeCachedPost(queryClient: QueryClient, channelId: string, id: string) {
@@ -385,7 +324,7 @@ export function useChannelLive(channelId: string) {
       return;
     }
     if (type === "post.updated") {                          // an edit, a pin or an unpin: the post stays where it is
-      if (payload.postId) void refreshPost(queryClient, channelId, payload.postId);
+      if (payload.postId) { const id = payload.postId; void feedCache().then((m) => m.refreshPost(queryClient, channelId, id)); }
       return;
     }
     postKeys(channelId).forEach((key) => {
@@ -397,7 +336,10 @@ export function useChannelLive(channelId: string) {
         updateCachedItems<PostPage>(queryClient, key, payload.targetId, (post) => ({ ...post, reactionCounts: payload.counts ?? {} }));
       }
     });
-  }, { resync: () => void resyncPosts(queryClient, channelId) });   // #1084, CH-1: what came before, without moving anything
+  }, { resync: () => void feedCache().then((m) => m.resyncPosts(queryClient, channelId, (id) => mine.has(id), (ids) => {
+    waiting.set(channelId, new Set([...(waiting.get(channelId) ?? []), ...ids]));
+    waitingChanged();
+  })) });   // #1084, CH-1: what came before, without moving anything
 }
 
 /** For tests: nothing waiting, nothing of mine. */
