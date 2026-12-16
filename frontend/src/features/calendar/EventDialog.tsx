@@ -170,7 +170,9 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
           <Field data-invalid={!!errors.endsAt}>
             <FieldLabel htmlFor="event-ends">Ends</FieldLabel>
             <Controller control={form.control} name="endsAt" render={({ field }) => (
+              // D-2 (#1815): ending on an earlier day is the date's fault, an earlier time the same day the time's
               <DateTimeField id="event-ends" future timeLabel="Ends, time" calendarLabel="Choose the end date on a calendar" invalid={!!errors.endsAt}
+                             errorAt={(form.watch("endsAt") ?? "").slice(0, 10) < (form.watch("startsAt") ?? "").slice(0, 10) ? "date" : "time"}
                              error={errors.endsAt} focusRef={field.ref} value={field.value ?? ""} onChange={field.onChange} />
             )} />
           </Field>
