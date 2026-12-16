@@ -101,7 +101,7 @@ export function EventsCalendar({ items, loading, failed = null, showClub, onRang
       </div>
       {/* #1536: never beside a failed load, which says only that it failed */}
       {view !== null && !loading && !failed && next && empty && (
-        <EmptyPeriod where={next} name={view === "week" ? "this week" : `in ${monthName.format(noon(period.start))}`}
+        <EmptyPeriod where={next} when={view === "week" ? "this week" : `in ${monthName.format(noon(period.start))}`}
                      after={fromLisbonInput(`${periodEnd}T00:00`)} onGo={(day) => setDate(day)} line={emptyNote?.line} actions={emptyNote?.actions} />
       )}
       {view === null ? <ListSkeleton />
@@ -146,11 +146,11 @@ const nextDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", we
  * QS-4 (#1181): an empty month or week (a summer break) says what comes next, over the list or the grid: "No events in
  * July. Next: Robot night, Mon 14 Sep." with Go to September.
  */
-function EmptyPeriod({ where, name, after, onGo, line: lineFor, actions }: {
-  where: { clubId: string } | { scope: "all" | "mine" }; name: string; after: string; onGo: (day: string) => void;
+function EmptyPeriod({ where, when, after, onGo, line: lineFor, actions }: {
+  where: { clubId: string } | { scope: "all" | "mine" }; when: string; after: string; onGo: (day: string) => void;
   line?: (when: string) => string; actions?: ReactNode;
 }) {
-  const line = lineFor?.(name);
+  const line = lineFor?.(when);
   const { data, isPending } = useNextEvents(where, { after, limit: 1 });
   const next = data?.[0];
   if (isPending) return null;
@@ -158,7 +158,7 @@ function EmptyPeriod({ where, name, after, onGo, line: lineFor, actions }: {
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed px-4 py-3 text-sm">
       <p className="text-muted-foreground">
-        {line ?? <>No events {name}.</>}{!line && next && day && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start!))}.</>}
+        {line ?? <>No events {when}.</>}{!line && next && day && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start!))}.</>}
       </p>
       {!line && day && <Button variant="outline" size="sm" onClick={() => onGo(day)}>Go to {monthName.format(noon(day))}</Button>}
       {actions}
