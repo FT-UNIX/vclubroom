@@ -72,21 +72,37 @@ describe("Clubroom's own problems come first (HO-1, HO-2, #1388)", () => {
   it("lists them worst first, each naming its row and opening it, and never says all caught up", async () => {
     renderPage({ ...none,
       "/api/admin/platform/health": health(service("notifications", "Notifications and email", "DEGRADED", "Slower than usual."),
-        service("pictures", "Pictures and files", "DEGRADED", "We can't check this right now."), service("signing-in", "Signing in", "DOWN")),
+        service("pictures", "Pictures and files", "DEGRADED", "We can't check this right now."), service("signing-in", "Signing in", "DOWN"),
+        service("live-updates", "Live updates", "DOWN")),
       "/api/admin/ops": { outbox: [], emails: { failed: 0 }, tickets: {}, fortyTwoApp: { state: "REFUSED", since: "2026-12-15T13:00:00Z", checkedAt: "2026-12-15T14:00:00Z" } },
     });
     const list = await screen.findByRole("region", { name: "Clubroom's problems" });
     const lines = [...list.querySelectorAll("li")].map((li) => li.textContent?.replace("Open Health", "").trim());
     expect(lines).toEqual([
       "Signing in isn't working.",
+      "Live updates aren't working.",                                                    // #1388: a plural row's verb
       "Log in with 42 isn't working: 42 is refusing Clubroom's app.",
-      "Notifications and email is slower than usual.",
+      "Notifications and email are late.",                                               // AR-1b's words for Partly working
       "We can't check Pictures and files right now.",
     ]);
+    expect(screen.getByRole("link", { name: /42 is refusing/ }).getAttribute("href")).toBe("/admin/settings#forty-two-app");
     expect(screen.getByRole("link", { name: /Signing in isn't working/ }).getAttribute("href")).toBe("/admin/health#health-signing-in");
     expect(screen.getByText(/Checked at/).textContent).toMatch(/Checked at \d\d:\d\d\./);
     expect(screen.queryByText(/All caught up/)).toBeNull();
     expect(screen.queryByText("Something on the platform is late.")).toBeNull();          // HO-2: named lines instead
+  });
+
+  it("puts focus back on the line that was opened, after Back from Health (UXW-60, #1388)", async () => {
+    renderPage({ ...none,
+      "/api/admin/platform/health": health(service("signing-in", "Signing in", "DOWN")),
+      "/api/admin/ops": { outbox: [], emails: { failed: 0 }, tickets: {} } });
+    fireEvent.click(await screen.findByRole("link", { name: /Signing in isn't working/ }));
+    cleanup();
+    renderPage({ ...none,
+      "/api/admin/platform/health": health(service("signing-in", "Signing in", "DOWN")),
+      "/api/admin/ops": { outbox: [], emails: { failed: 0 }, tickets: {} } });
+    const line = await screen.findByRole("link", { name: /Signing in isn't working/ });
+    await waitFor(() => expect(document.activeElement).toBe(line));
   });
 
   it("names late background work, emails that weren't sent and the tracker", async () => {

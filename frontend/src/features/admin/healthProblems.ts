@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api } from "@/shared/api/client";
 import { formatTime } from "@/shared/lib/dates";
 import { type OpsReport, type PlatformHealth, useOps } from "./api";
@@ -14,6 +15,11 @@ type FortyTwoApp = { state: "WORKING" | "REFUSED" | "DOWN"; since: string; check
 const CANT_CHECK = "We can't check this right now.";
 const since = (iso: string | null | undefined) => (iso ? ` (since ${formatTime(iso)})` : "");
 
+/** #1388: the rows whose names are plural ("Pictures and files"), so each line gets its verb. */
+const PLURAL = new Set(["clubs", "live-updates", "pictures", "notifications", "public-pages"]);
+const isnt = (id: string) => PLURAL.has(id) ? "aren't" : "isn't";
+const is = (id: string) => PLURAL.has(id) ? "are" : "is";
+
 /**
  * HO-1 (#1388, admin-console AR-1b): Clubroom's own problems, worst first, each naming its row: a row that's Not
  * working, then 42 refusing Clubroom's app, then a row that's Partly working, then late background work. The same
@@ -26,19 +32,21 @@ export function healthProblems(health: PlatformHealth | undefined, ops: OpsRepor
   for (const s of services) {
     if (s.status === "DOWN") {
       problems.push({ key: s.id, tone: "destructive", to: at(s.id),
-        line: `${s.name} isn't working${since((s as { since?: string }).since)}.` });   // rtl-ok: Clubroom's own row names (ops), never a person's
+        line: `${s.name} ${isnt(s.id)} working${since((s as { since?: string }).since)}.` });   // rtl-ok: Clubroom's own row names (ops), never a person's
     }
   }
   const app = (ops as { fortyTwoApp?: FortyTwoApp | null } | undefined)?.fortyTwoApp;
   if (app?.state === "REFUSED") {
-    problems.push({ key: "42-app", tone: "destructive", to: "/admin/health", line: "Log in with 42 isn't working: 42 is refusing Clubroom's app." });
+    // AR-1b: what's refused is fixed in Settings › 42 app
+    problems.push({ key: "42-app", tone: "destructive", to: "/admin/settings#forty-two-app", line: "Log in with 42 isn't working: 42 is refusing Clubroom's app." });
   } else if (app?.state === "DOWN") {
     problems.push({ key: "42-app", tone: "destructive", to: "/admin/health", line: `Log in with 42 isn't working: 42 isn't answering${since(app.since)}.` });
   }
   for (const s of services) {
     if (s.status !== "DEGRADED") continue;
     problems.push({ key: s.id, tone: "warning", to: at(s.id),
-      line: s.reason === CANT_CHECK ? `We can't check ${s.name} right now.` : `${s.name} is slower than usual${since((s as { since?: string }).since)}.` });   // rtl-ok: row names
+      // AR-1b's words for Partly working: "Notifications are late (since 13:50)."
+      line: s.reason === CANT_CHECK ? `We can't check ${s.name} right now.` : `${s.name} ${is(s.id)} late${since((s as { since?: string }).since)}.` });   // rtl-ok: row names
   }
   if (ops) {
     const older = (iso: string | undefined, ms: number) => !!iso && now - new Date(iso).getTime() > ms;
@@ -56,20 +64,28 @@ export function healthProblems(health: PlatformHealth | undefined, ops: OpsRepor
   return problems;
 }
 
-/** Overview's look at Health (the rail's own query, every 30 s): the problems, when it was checked, and whether it failed. */
+/**
+ * Overview's look at Health (the rail's own query, every 15 s, UXW-62): the problems, when it was checked, and whether it
+ * failed. Try again is busy only for its own press (#1388), never for the check that runs by itself.
+ */
 export function useHealthProblems() {
   const health = useQuery({
     queryKey: ["admin", "platform-health", "frame"],
     queryFn: async () => (await api.GET("/api/admin/platform/health" as never)).data as unknown as PlatformHealth,
-    refetchInterval: 30_000,
+    refetchInterval: 15_000,
   });
   const ops = useOps();
+  const [retrying, setRetrying] = useState(false);
   return {
     problems: healthProblems(health.data, ops.data),
     checkedAt: health.data?.checkedAt,
     pending: health.isPending || ops.isPending,
     failed: (health.isError && !health.data) || (ops.isError && !ops.data),
-    retrying: health.isFetching || ops.isFetching,
-    retry: () => { if (health.isError) void health.refetch(); if (ops.isError) void ops.refetch(); },
+    retrying,
+    retry: () => {
+      if (retrying) return;
+      setRetrying(true);
+      void Promise.all([health.isError && health.refetch(), ops.isError && ops.refetch()]).finally(() => setRetrying(false));
+    },
   };
 }
