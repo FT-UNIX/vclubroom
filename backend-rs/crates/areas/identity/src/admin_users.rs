@@ -633,7 +633,7 @@ pub async fn update(
         // #1720, as Java's changeRole: a setup step is an admin's own, so it goes with the role
         sqlx::query!(
             "UPDATE identity.users SET platform_role = $2, admin_setup = CASE WHEN $2::varchar = 'ADMIN' THEN admin_setup END,
-                    updated_at = $3 WHERE id = $1",
+                    updated_at = $3, version = version + 1 WHERE id = $1",
             user,
             role,
             now
@@ -647,7 +647,7 @@ pub async fn update(
             let since = remove_posts_since(u.remove_posts, now)?;
             sqlx::query!(
                 "UPDATE identity.users SET disabled_as_admin = (platform_role = 'ADMIN'), status = 'DISABLED',
-                        platform_role = 'USER', admin_setup = NULL, updated_at = $2 WHERE id = $1",
+                        platform_role = 'USER', admin_setup = NULL, updated_at = $2, version = version + 1 WHERE id = $1",
                 user,
                 now
             )
@@ -658,7 +658,7 @@ pub async fn update(
             outbox::append(conn, Target::Java, ACCOUNT_DISABLED, &event).await?;
         } else {
             sqlx::query!(
-                "UPDATE identity.users SET disabled_as_admin = false, status = 'ACTIVE', updated_at = $2 WHERE id = $1",
+                "UPDATE identity.users SET disabled_as_admin = false, status = 'ACTIVE', updated_at = $2, version = version + 1 WHERE id = $1",
                 user,
                 now
             )
@@ -770,9 +770,14 @@ async fn override_label(
         return Err(Refusal::InvalidLabel.into());
     }
     load(conn, user).await?;
-    sqlx::query!("UPDATE identity.users SET label_override = $2, updated_at = $3 WHERE id = $1", user, value, now)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query!(
+        "UPDATE identity.users SET label_override = $2, updated_at = $3, version = version + 1 WHERE id = $1",
+        user,
+        value,
+        now
+    )
+    .execute(&mut *conn)
+    .await?;
     Ok(value)
 }
 
@@ -792,7 +797,7 @@ async fn expect_forty_two_login(
         return Err(Refusal::FortyTwoAlreadyLinked.into());
     }
     sqlx::query!(
-        "UPDATE identity.users SET expected_ft_login = $2, updated_at = $3 WHERE id = $1",
+        "UPDATE identity.users SET expected_ft_login = $2, updated_at = $3, version = version + 1 WHERE id = $1",
         user,
         expected,
         now
@@ -929,7 +934,7 @@ pub async fn restore(
             let plain = random_from(TEMPORARY_ALPHABET, 14);
             let hash = secrets::hash_password(&plain).map_err(|_| Refusal::PasswordTooLong)?;
             sqlx::query!(
-                "UPDATE identity.users SET password_hash = $2, password_must_change = true, updated_at = $3 WHERE id = $1",
+                "UPDATE identity.users SET password_hash = $2, password_must_change = true, updated_at = $3, version = version + 1 WHERE id = $1",
                 user,
                 hash,
                 now
@@ -1040,7 +1045,7 @@ pub async fn reset_password(
     }
     let hash = new_password(temporary)?;
     sqlx::query!(
-        "UPDATE identity.users SET password_hash = $2, password_must_change = true, updated_at = $3 WHERE id = $1",
+        "UPDATE identity.users SET password_hash = $2, password_must_change = true, updated_at = $3, version = version + 1 WHERE id = $1",
         user,
         hash,
         now

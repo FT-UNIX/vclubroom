@@ -139,7 +139,7 @@ pub async fn remove_by_admin(
     let avatar = showing(source.as_deref(), upload_url.as_deref(), u.ft_avatar_url.as_deref(), ft_removed.as_deref());
     sqlx::query!(
         "UPDATE identity.users SET avatar_source = $2, ft_avatar_removed_url = $3, avatar_media_id = $4,
-           avatar_upload_url = $5, avatar_url = $6, updated_at = $7
+           avatar_upload_url = $5, avatar_url = $6, updated_at = $7, version = version + 1
          WHERE id = $1",
         user,
         source,
