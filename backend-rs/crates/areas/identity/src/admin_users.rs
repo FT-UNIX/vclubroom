@@ -80,6 +80,8 @@ pub enum Refusal {
     RestoreMethod,
     CannotResetOwnTwoFactor,
     TwoFactorNotOn,
+    /// #1226's placeholder of a deleted account (B1a's review, privacy): never changed, restored or given a password.
+    AccountDeleted,
 }
 
 impl Refusal {
@@ -159,6 +161,7 @@ impl Refusal {
                 "ADMIN_ACCOUNT",
                 format!("{name} is an admin, so their two-factor login can only be reset by Clubroom's owner."),
             ),
+            Self::AccountDeleted => (422, "ACCOUNT_DELETED", "This account was deleted.".into()),
             Self::NotLocalAccount => {
                 (422, "NOT_LOCAL_ACCOUNT", "This account logs in with 42 and has no password here.".into())
             }
@@ -522,6 +525,11 @@ async fn load(conn: &mut PgConnection, user: Uuid) -> Result<Account, Error> {
     if a.merged {
         return Err(Refusal::AccountMerged.into());
     }
+    // #1226 (B1a's review, privacy): a deleted account's placeholder is never changed, restored or given a password,
+    // or an admin could open it and read the deleted person's messages
+    if a.status == "DELETED" {
+        return Err(Refusal::AccountDeleted.into());
+    }
     Ok(Account {
         role: a.role,
         status: a.status,
@@ -882,7 +890,7 @@ pub async fn restore(
 ) -> Result<(Restored, AuditLine), Error> {
     let now = micros(now);
     let a = sqlx::query!(
-        r#"SELECT platform_role AS role, email, password_hash, merged_into IS NOT NULL AS "merged!" FROM identity.users WHERE id = $1 FOR UPDATE"#,
+        r#"SELECT platform_role AS role, status, email, password_hash, merged_into IS NOT NULL AS "merged!" FROM identity.users WHERE id = $1 FOR UPDATE"#,
         user
     )
     .fetch_optional(&mut *conn)
@@ -890,6 +898,9 @@ pub async fn restore(
     .ok_or(Refusal::UserNotFound)?;
     if a.merged {
         return Err(Refusal::AccountMergedRestore.into());
+    }
+    if a.status == "DELETED" {
+        return Err(Refusal::AccountDeleted.into()); // #1226: never a deleted account's placeholder
     }
     if a.role == "ADMIN" {
         return Err(Refusal::AdminAccountRestore.into());

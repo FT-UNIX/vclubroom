@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT platform_role AS role, email, password_hash, merged_into IS NOT NULL AS \"merged!\" FROM identity.users WHERE id = $1 FOR UPDATE",
+  "query": "SELECT platform_role AS role, status, email, password_hash, merged_into IS NOT NULL AS \"merged!\" FROM identity.users WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "email",
         "type_info": "Varchar",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "password_hash",
         "type_info": "Varchar",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "merged!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -50,10 +61,11 @@
     },
     "nullable": [
       false,
+      false,
       true,
       true,
       null
     ]
   },
-  "hash": "fe58ea4b9265e9914e18bd861c0f4d9d5928475c010061954a54d6e369997317"
+  "hash": "0b739997714ff7889f0f9a0706618070795c88b4c296ec37a10ecbd7e7448da9"
 }
