@@ -120,7 +120,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
         {/* RQ-1 (#1464, HR-1): the hub, whose common questions answer most things before a request; a dot when one waits */}
         <DropdownMenuItem render={<Link to="/support" />} aria-label={helpWaiting ? "Help & feedback, new answer" : undefined}>
           <LifeBuoyIcon /> Help & feedback
-          {helpWaiting && <span aria-hidden="true" className="ml-auto size-2 rounded-full bg-destructive" />}
+          {helpWaiting && <span aria-hidden="true" className="ml-auto size-2 rounded-full bg-primary forced-colors:bg-[CanvasText]" />}
         </DropdownMenuItem>
         {me.admin && (
           <DropdownMenuItem render={<Link to="/admin" />}>

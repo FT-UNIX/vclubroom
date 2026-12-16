@@ -13,7 +13,7 @@ import { Markdown } from "@/shared/ui/Markdown";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
-import { type Message, type TicketDetails, useReopen, useReply, useSupportLive, useTicket } from "./api";
+import { type Message, type TicketDetails, useMarkHelpSeen, useReopen, useReply, useSupportLive, useTicket } from "./api";
 import { isClosed, requestStatus } from "./requestStatus";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
@@ -98,6 +98,7 @@ function Closed({ request }: { request: TicketDetails }) {
 export function TicketPage() {
   const number = Number(useParams().number);
   const query = useTicket(number);
+  useMarkHelpSeen(query.data);                                  // #1464: opened, so the menu's dot goes
   const { data: ticket, isPending, error } = query;
   const reply = useReply(number);
   useSupportLive();
@@ -148,13 +149,15 @@ export function TicketPage() {
                     description={`${requestRef(ticket.number)} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}
                     actions={<TicketStatusBadge {...status} />} />
         {/* HR-10: the status line is the page's status region */}
-        <p role="status" className={cn("text-sm", waiting ? "font-medium" : "text-muted-foreground")}>{status.line}</p>
-        {/* RQ-5 (#1464): on a phone the box isn't focused for you (the keyboard would hide the answer): a way to it,
-            outside the status region so the line it says stays the same */}
-        {waiting && ticket.canReply && (
-          <a href="#reply" className="hidden min-h-11 items-center text-sm text-link underline underline-offset-4 pointer-coarse:inline-flex"
-             onClick={(event) => { event.preventDefault(); const box = document.getElementById("reply"); box?.scrollIntoView({ block: "center" }); box?.focus(); }}>Answer</a>
-        )}
+        {/* RQ-5 (#1464, help-requests.md:98): on a phone the box isn't focused for you (the keyboard would hide the answer):
+            the status line ends with a way to it, outside the status region so the line it says stays the same */}
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <span role="status" className={waiting ? "font-medium" : "text-muted-foreground"}>{status.line}</span>
+          {waiting && ticket.canReply && (
+            <a href="#reply" className="hidden min-h-11 items-center text-link underline underline-offset-4 pointer-coarse:inline-flex"
+               onClick={(event) => { event.preventDefault(); const box = document.getElementById("reply"); box?.scrollIntoView({ block: "center" }); box?.focus(); }}>Answer</a>
+          )}
+        </p>
       </div>
       <div className="mt-6 max-w-3xl space-y-6">
         <section aria-labelledby="conversation-heading" className="space-y-3">
