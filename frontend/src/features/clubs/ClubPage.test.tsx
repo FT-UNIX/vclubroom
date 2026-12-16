@@ -139,6 +139,20 @@ describe("club page", () => {
     expect(screen.queryByRole("link", { name: "Edit your request" })).toBeNull();
   });
 
+  it("lets the founder reach a pending club's profile with what the server really says: not a member yet (#1876, CL-1)", async () => {
+    // membership/me before approval: no membership at all; the club's founderId is who's looking (/api/me says u9)
+    backend({ ...chess, status: "PENDING_APPROVAL", founderId: "u9", eras: [] }, visitor);
+    renderClubPage();
+    const edit = await screen.findByRole("link", { name: "Edit your request" });
+    expect(edit.getAttribute("href")).toBe("/c/chess-club/settings/profile");
+    expect(screen.getByRole("link", { name: "Club settings" })).toBeTruthy();
+    cleanup();
+    backend({ ...chess, status: "PENDING_APPROVAL", founderId: "someone-else", eras: [] }, visitor);
+    renderClubPage();
+    await screen.findByText("Waiting for approval");
+    expect(screen.queryByRole("link", { name: "Edit your request" })).toBeNull();
+  });
+
   it("tells the founder that a new club is waiting for approval", async () => {
     backend({ ...chess, status: "PENDING_APPROVAL", eras: [] });
     renderClubPage();
