@@ -421,6 +421,9 @@ describe("JoinButton", () => {
     expect(api.POST).not.toHaveBeenCalled();                                              // nothing sent unseen
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Ask to join" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
+    // FD-2 (#1833): Ask to join became Request sent; focus goes there, never to the page
+    const sent = await screen.findByRole("button", { name: /Request sent/ }, { timeout: 3000 });
+    await waitFor(() => expect(document.activeElement).toBe(sent), { timeout: 3000 });
   });
 
   it("logged out, says Log in to join or Log in to ask to join, and nothing for a hidden club (CD-1, #1517)", async () => {
