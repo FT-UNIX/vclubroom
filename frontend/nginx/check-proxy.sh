@@ -79,6 +79,9 @@ masked "/api/x?a=1&token=midsecret77&b=2"      "-"                              
 masked "/api/me"                               "https://x.example/reset-password?token=refsecret55&z=1" refsecret55 "/reset-password?token=[token]&z=1"
 masked "/api/me"                               "https://x.example/invite/invitesecret33"   invitesecret33 "/invite/[token]"
 masked "/invite/invitesecret33"                "-"                                         invitesecret33 "GET /invite/[token] HTTP/1.1"
+# #1791: the logged-out page's calls and the bots' head carry the token too
+masked "/api/public/invites/publicsecret44"    "-"                                         publicsecret44 "GET /api/public/invites/[token] HTTP/1.1"
+masked "/api/public/invites/publicsecret44/preview.html" "-"                               publicsecret44 "GET /api/public/invites/[token]/preview.html HTTP/1.1"
 
 policy() {   # policy <path> <expected Referrer-Policy>
     got=$(curl -s -o /dev/null -D - "http://127.0.0.1$1" | tr -d '\r' | sed -n 's/^[Rr]eferrer-[Pp]olicy: //p')
