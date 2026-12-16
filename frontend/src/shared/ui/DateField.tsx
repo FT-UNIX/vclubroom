@@ -1,5 +1,5 @@
 import { CalendarIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import {
   dayInputText, formatDate, formatDateTime, fromLisbonInput, lisbonNoon, parseDayInput, parseTimeInput,
@@ -7,6 +7,7 @@ import {
 import { useLisbonNote } from "@/shared/lib/useLisbonNote";
 import { Button } from "./button";
 import { Input } from "./input";
+import { FieldError } from "./field";
 
 /**
  * R8C-7 (PT-28, #1233): Clubroom's own date and time fields. The browser's would follow its own locale: "12/14/2026"
@@ -42,8 +43,14 @@ function useTyped(value: string, show: (value: string) => string) {
 
 const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
 
-export function DateField({ value, onChange, min, max, outOfRange, words = true, calendarLabel, ...shared }: Shared & {
+export function DateField({ value, onChange, min, max, outOfRange, words = true, calendarLabel, onTyped, quiet = false, inputRef, ...shared }: Shared & {
   value: string; onChange: (day: string) => void;
+  /** Every keystroke's text, right or not (DateTimeField says a wrong date in its one line). */
+  onTyped?: (text: string) => void;
+  /** No line of its own at all: DateTimeField says everything in one line under both fields (EO-3). */
+  quiet?: boolean;
+  /** The text field, for a form to move focus to (EO-3). */
+  inputRef?: (element: HTMLInputElement | null) => void;
   /** The first and last days allowed (day keys), and what to say under the field for a typed day outside them. */
   min?: string; max?: string; outOfRange?: string;
   /** The date said back in words under the field ("Mon 19 Oct"; "Mon 19 Oct 2027" another year). */
@@ -62,6 +69,7 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
   const wordsId = id ? `${id}-words` : undefined;
   const problem = wrong ? DATE_WORDS_WRONG : outside ? outOfRange ?? null : null;
   const line = problem ?? (words && parsed ? formatDate(lisbonNoon(parsed)) : "");
+  const said = !quiet && (words || problem !== null);
 
   function set(day: string) {
     typed.emit(day);
@@ -73,12 +81,12 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
       {/* DF-2a (#1233): the field keeps room for a whole date (11ch); with less, the calendar button wraps under it */}
       <div className="flex flex-wrap gap-2">
         {/* PT-28 "Typed dates" (DF-5): letters welcome, never corrected, capitalised or spell-checked */}
-        <Input ref={field} id={shared.id} inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+        <Input ref={(element) => { field.current = element; inputRef?.(element); }} id={shared.id} inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                placeholder="dd/mm/yyyy" disabled={shared.disabled} className="min-w-[11ch] flex-1"
                aria-label={shared["aria-label"]} aria-invalid={shared.invalid || wrong || outside || undefined}
-               aria-describedby={describedBy(shared["aria-describedby"], (words || problem !== null) && wordsId)}
+               aria-describedby={describedBy(shared["aria-describedby"], said && wordsId)}
                value={typed.text}
-               onChange={(event) => { typed.setText(event.target.value); set(parseDayInput(event.target.value) ?? ""); }}
+               onChange={(event) => { typed.setText(event.target.value); onTyped?.(event.target.value); set(parseDayInput(event.target.value) ?? ""); }}
                onBlur={() => { if (parsed) typed.setText(dayInputText(parsed)); }} />
         <span className="relative inline-flex shrink-0">
           <Button type="button" variant="outline" size="icon" disabled={shared.disabled}
@@ -102,15 +110,17 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
                  onChange={(event) => { typed.setText(dayInputText(event.target.value)); set(event.target.value); }} />
         </span>
       </div>
-      {(words || problem !== null) && (
+      {said && (
         <p id={wordsId} className={cn("text-xs", problem ? "text-destructive-ink" : "text-muted-foreground")}>{line}</p>
       )}
     </div>
   );
 }
 
-export function TimeField({ value, onChange, onTyped, words = true, ...shared }: Shared & {
+export function TimeField({ value, onChange, onTyped, words = true, inputRef, ...shared }: Shared & {
   value: string; onChange: (time: string) => void;
+  /** The text field, for a form to move focus to (EO-3). */
+  inputRef?: (element: HTMLInputElement | null) => void;
   /** Every keystroke's text, right or not (DateTimeField says a wrong time under both fields). */
   onTyped?: (text: string) => void;
   /** Its own wrong-input line under it; DateTimeField says it under both fields instead. */
@@ -121,7 +131,7 @@ export function TimeField({ value, onChange, onTyped, words = true, ...shared }:
   const wrong = typed.text.trim() !== "" && !parsed;
   const errorId = shared.id ? `${shared.id}-wrong` : undefined;
   const input = (
-    <Input id={shared.id} inputMode="decimal" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+    <Input ref={inputRef} id={shared.id} inputMode="decimal" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
            placeholder="18:00" disabled={shared.disabled}
            aria-label={shared["aria-label"]} aria-describedby={describedBy(shared["aria-describedby"], words && wrong && errorId)}
            aria-invalid={shared.invalid || wrong || undefined} className={words ? undefined : shared.className} value={typed.text}
@@ -147,25 +157,43 @@ export function TimeField({ value, onChange, onTyped, words = true, ...shared }:
  * A date and a time in Lisbon ("2026-10-19T18:00", the datetime-local form, or "" until both are right), said back
  * in words under the fields: "Mon 19 Oct, 18:00", with "(Lisbon time)" once per screen off Lisbon's clock.
  */
-export function DateTimeField({ value, onChange, timeLabel, calendarLabel, ...shared }: Shared & {
+export function DateTimeField({ value, onChange, timeLabel, calendarLabel, error, focusRef, ...shared }: Shared & {
   value: string; onChange: (value: string) => void;
   /** The time field's own name for screen readers ("Starts, time"). */
   timeLabel: string;
   calendarLabel?: string;
+  /** EO-3: the form's own error for this field ("Choose when it starts."), said in the one line under both fields. */
+  error?: { message?: string };
+  /** EO-3: a form's handle to move focus to this field's first wrong part: the date, else the time (React Hook Form's ref). */
+  focusRef?: (handle: { focus: () => void } | null) => void;
 }) {
   const [day, setDay] = useState(value.slice(0, 10));
   const [time, setTime] = useState(value.slice(11, 16));
   const [typedTime, setTypedTime] = useState(value.slice(11, 16));
+  const [typedDay, setTypedDay] = useState(value ? dayInputText(value.slice(0, 10)) : "");
   const [emitted, setEmitted] = useState(value);
   if (value !== emitted) {
     setEmitted(value);
     setDay(value.slice(0, 10));
     setTime(value.slice(11, 16));
     setTypedTime(value.slice(11, 16));
+    setTypedDay(value ? dayInputText(value.slice(0, 10)) : "");
   }
   const lisbon = useLisbonNote();
   const wordsId = shared.id ? `${shared.id}-when` : undefined;
   const timeWrong = typedTime.trim() !== "" && !parseTimeInput(typedTime);
+  const dayWrong = typedDay.trim() !== "" && !parseDayInput(typedDay);
+  // EO-3: one line for the field, the first thing wrong: a mistyped date, a mistyped time, then the form's own words
+  const typedProblem = dayWrong ? DATE_WORDS_WRONG : timeWrong ? TIME_WORDS_WRONG : null;
+  const dateInput = useRef<HTMLInputElement | null>(null);
+  const timeInput = useRef<HTMLInputElement | null>(null);
+  const firstWrong = useRef(() => dateInput.current);
+  firstWrong.current = () => (!day || dayWrong ? dateInput.current : timeInput.current);
+  const handle = useRef({ focus: () => firstWrong.current()?.focus() });
+  useEffect(() => {
+    focusRef?.(handle.current);
+    return () => focusRef?.(null);
+  }, [focusRef]);
 
   function set(nextDay: string, nextTime: string) {
     setDay(nextDay);
@@ -178,16 +206,20 @@ export function DateTimeField({ value, onChange, timeLabel, calendarLabel, ...sh
   return (
     <div className={cn("space-y-1", shared.className)}>
       <div className="flex gap-2">
-        <DateField {...shared} className="min-w-0 flex-1" words={false} value={day} calendarLabel={calendarLabel}
-                   aria-describedby={describedBy(shared["aria-describedby"], wordsId)}
+        <DateField {...shared} className="min-w-0 flex-1" words={false} quiet value={day} calendarLabel={calendarLabel}
+                   invalid={shared.invalid || (!!error && !day) || undefined} inputRef={(element) => { dateInput.current = element; }}
+                   aria-describedby={describedBy(shared["aria-describedby"], wordsId)} onTyped={setTypedDay}
                    onChange={(next) => set(next, time)} />
         <TimeField aria-label={timeLabel} invalid={shared.invalid} disabled={shared.disabled} className="w-20 shrink-0" words={false}
-                   aria-describedby={wordsId} value={time} onTyped={setTypedTime}
+                   aria-describedby={wordsId} value={time} onTyped={setTypedTime} inputRef={(element) => { timeInput.current = element; }}
                    onChange={(next) => set(day, next)} />
       </div>
-      <p id={wordsId} className={cn("text-xs", timeWrong ? "text-destructive-ink" : "text-muted-foreground")}>
-        {timeWrong ? TIME_WORDS_WRONG : day && time ? `${formatDateTime(fromLisbonInput(`${day}T${time}`))}${lisbon}` : ""}
-      </p>
+      {/* the form's own words go through FieldError, as every form field's do; a mistyped part is said first */}
+      {!typedProblem && error ? <FieldError id={wordsId} errors={[error]} /> : (
+        <p id={wordsId} className={cn("text-xs", typedProblem ? "text-destructive-ink" : "text-muted-foreground")}>
+          {typedProblem ?? (day && time ? `${formatDateTime(fromLisbonInput(`${day}T${time}`))}${lisbon}` : "")}
+        </p>
+      )}
     </div>
   );
 }

@@ -161,17 +161,18 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field data-invalid={!!errors.startsAt}>
             <FieldLabel htmlFor="event-starts">Starts</FieldLabel>
+            {/* EO-3 (#1233): one line under the field (the field's own or the form's), and focus can reach it (field.ref) */}
             <Controller control={form.control} name="startsAt" render={({ field }) => (
-              <DateTimeField id="event-starts" timeLabel="Starts, time" calendarLabel="Choose the start date on a calendar" invalid={!!errors.startsAt} value={field.value ?? ""} onChange={field.onChange} />
+              <DateTimeField id="event-starts" timeLabel="Starts, time" calendarLabel="Choose the start date on a calendar" invalid={!!errors.startsAt}
+                             error={errors.startsAt} focusRef={field.ref} value={field.value ?? ""} onChange={field.onChange} />
             )} />
-            <FieldError errors={[errors.startsAt]} />
           </Field>
           <Field data-invalid={!!errors.endsAt}>
             <FieldLabel htmlFor="event-ends">Ends</FieldLabel>
             <Controller control={form.control} name="endsAt" render={({ field }) => (
-              <DateTimeField id="event-ends" timeLabel="Ends, time" calendarLabel="Choose the end date on a calendar" invalid={!!errors.endsAt} value={field.value ?? ""} onChange={field.onChange} />
+              <DateTimeField id="event-ends" timeLabel="Ends, time" calendarLabel="Choose the end date on a calendar" invalid={!!errors.endsAt}
+                             error={errors.endsAt} focusRef={field.ref} value={field.value ?? ""} onChange={field.onChange} />
             )} />
-            <FieldError errors={[errors.endsAt]} />
           </Field>
         </div>
         {/* EV-1, GC-1 (#1197): said beside the change, before saving; one sentence until single-event Add to calendar */}

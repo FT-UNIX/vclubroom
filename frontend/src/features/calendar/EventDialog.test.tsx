@@ -69,6 +69,23 @@ describe("EventDialog", () => {
     await waitFor(() => expect(router.location().pathname).toBe("/events/e1"));
   }, SLOW);
 
+  it("says one thing wrong per date field and puts focus on its wrong part (EO-3, #1233)", async () => {
+    renderDialog();
+    await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
+    type("Title", "Blitz night");
+    fireEvent.change(screen.getByLabelText("Starts, time"), { target: { value: "25:00" } });   // a time that can't be
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Starts, time")));
+    expect(screen.getByText("Write the time as 18:00.")).toBeTruthy();
+    expect(screen.queryByText("Choose when it starts.")).toBeNull();                         // one line, not two
+    fireEvent.change(screen.getByLabelText("Starts"), { target: { value: "32/13" } });       // now the date is wrong too
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Starts")));
+    expect(screen.getByText("Write the date with the day first, like 19/10 or 19 Oct.")).toBeTruthy();
+    expect(screen.queryByText("Write the time as 18:00.")).toBeNull();
+    expect(api.POST).not.toHaveBeenCalled();
+  }, SLOW);
+
   it("says a failed save in its own words, never the error's message (FC2-7)", async () => {
     renderDialog();
     vi.mocked(api.POST).mockRejectedValue(new Error("e.map is not a function"));    // not a TypeError: that reads as offline
