@@ -1,4 +1,4 @@
-import { lazy, type MouseEvent, type ReactNode, startTransition, Suspense, useMemo, useState } from "react";
+import { type KeyboardEvent, lazy, type MouseEvent, type ReactNode, startTransition, Suspense, useMemo, useState } from "react";
 import { DeferredBoundary } from "./deferredBoundary";
 import { clearPress, isRefocusing, noteOpen, notePress, useDoneOnMount, useLightPress } from "./lightTrigger";
 
@@ -34,6 +34,12 @@ export function DeferredMenu<M>({ load, trigger, menu }: {
     type: "button", "aria-haspopup": "menu", "aria-expanded": false, ...press.attrs,
     onPointerEnter: warm, onFocus: warm,
     onClick: (event) => { notePress(event.currentTarget); noteOpen(event); press.press(); startTransition(() => setUsed(true)); },
+    // FV6-1: Space on its keydown, as lightTrigger does (no keyup click to lose)
+    onKeyDown: (event) => {
+      if (event.defaultPrevented || event.key !== " " || event.repeat) return;
+      event.preventDefault();
+      notePress(event.currentTarget); noteOpen({ detail: 0 }); press.press(); startTransition(() => setUsed(true));
+    },
   };
   const failed = () => { setUsed(false); setAttempt((n) => n + 1); };
   return (
@@ -46,4 +52,5 @@ export function DeferredMenu<M>({ load, trigger, menu }: {
 export type TriggerProps = {
   type: "button"; "aria-haspopup": "menu"; "aria-expanded": false; "aria-busy"?: boolean;
   onPointerEnter: () => void; onFocus: () => void; onClick?: (event: MouseEvent<HTMLElement>) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
 };

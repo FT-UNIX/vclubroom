@@ -1,4 +1,4 @@
-import { type ComponentProps, cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode, useEffect, useState } from "react"
+import { type ComponentProps, cloneElement, isValidElement, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode, useEffect, useState } from "react"
 
 /**
  * A trigger before its component's code is here: a button with the given props, or the `render` element given them
@@ -10,6 +10,17 @@ export function lightTrigger(own: ComponentProps<"button"> & Record<`data-${stri
     type: "button" as const, ...own,
     onPointerEnter: chain(own.onPointerEnter, preload), onFocus: chain(own.onFocus, () => { if (!refocusing) preload() }),
     onClick: (event: MouseEvent<HTMLButtonElement>) => { own.onClick?.(event); notePress(event.currentTarget); noteOpen(event); open() },
+    // FV6-1 (#1742): Space opens on its keydown, as Base UI's own trigger does. A button's Space click comes only on
+    // keyup, on the same element, so a re-render in between (the code warming on focus) could lose it, leaving the
+    // menu shut; the keydown's default is stopped, so no second click follows
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      own.onKeyDown?.(event)
+      if (event.defaultPrevented || event.key !== " " || event.repeat) return
+      event.preventDefault()
+      notePress(event.currentTarget)
+      noteOpen({ detail: 0 })
+      open()
+    },
   }
   if (isValidElement(render)) {
     const element = render as ReactElement<ComponentProps<"button">>

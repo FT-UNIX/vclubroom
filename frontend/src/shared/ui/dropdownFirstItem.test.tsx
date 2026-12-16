@@ -27,6 +27,14 @@ describe("a menu opened with Enter starts on its first item (FV-6, #1742)", () =
     await waitFor(() => expect(document.activeElement?.textContent).toBe("Copy text"));
   });
 
+  it("opens on Space's keydown on first use, starting on the first item, with no keyup click needed (FV6-1)", async () => {
+    render(<Menu />);
+    const trigger = screen.getByRole("button", { name: "More actions" });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: " " });                                   // no keyup, no click: as when one is lost
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Copy text"));
+  });
+
   it("leaves a pointer's open on the menu, with nothing highlighted", async () => {
     render(<Menu />);
     fireEvent.click(screen.getByRole("button", { name: "More actions" }), { detail: 1 });
