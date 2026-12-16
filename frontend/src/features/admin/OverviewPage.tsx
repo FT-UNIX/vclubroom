@@ -67,6 +67,7 @@ export function OverviewPage() {
             {health.problems.map((p) => (
               <li key={p.key}>
                 <Link to={p.to} data-health-line={p.key} onClick={() => rememberLine(p.key)} className={cn("flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 font-semibold",   // AD-1 (#1803): wraps at 200%
+                  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",   // DP-1 (#1822): the app's 2 px ring
                   p.tone === "destructive" ? "border-destructive/40 bg-destructive/5 text-destructive-ink" : "border-warning/40 bg-warning/5 text-warning-ink")}>
                   {p.line} <span className="shrink-0 text-sm underline">Open Health</span>
                 </Link>

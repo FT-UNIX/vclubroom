@@ -86,12 +86,12 @@ export function Markdown({ children, className, onImage, headingsBelow, pictureA
 }) {
   if (isPlainText(children)) {
     const text = children.trim();
-    return <div dir="auto" className={cn(MARKDOWN_CLASS, className)}>{text && <p><EmojiText>{text}</EmojiText></p>}</div>;
+    return <div dir="auto" className={cn(MARKDOWN_CLASS, className)}>{text && <p dir="auto"><EmojiText>{text}</EmojiText></p>}</div>;
   }
   // Until the renderer arrives: the text as written, in the same style and paragraphs, so only the syntax changes
   const fallback = (
     <div dir="auto" className={cn(MARKDOWN_CLASS, className)}>
-      {children.trim().split(/\n\s*\n/).map((paragraph, i) => <p key={i} className="whitespace-pre-wrap">{paragraph}</p>)}
+      {children.trim().split(/\n\s*\n/).map((paragraph, i) => <p key={i} dir="auto" className="whitespace-pre-wrap">{paragraph}</p>)}
     </div>
   );
   return <Renderer className={className} onImage={onImage} headingsBelow={headingsBelow} pictureAlt={pictureAlt} loading={fallback} failed={() => fallback}>{children}</Renderer>;

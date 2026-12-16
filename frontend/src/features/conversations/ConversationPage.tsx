@@ -122,7 +122,7 @@ export function ConversationPage() {
               <span title={name} className="line-clamp-2 break-words text-base leading-tight font-semibold max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{name}</span>
               <span id="group-head-people" className="block truncate text-xs font-normal text-muted-foreground" title={conversation.description}>
                 {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${isolate(conversationName({ ...conversation, title: undefined }, me?.id))}` : ""}
-                {conversation.description ? ` · ${conversation.description}` : ""}
+                {conversation.description ? <> · <span dir="auto">{conversation.description}</span></> : ""}
               </span>
             </span>
             <span id="group-head-hint" className="sr-only">Opens the group's people.</span>

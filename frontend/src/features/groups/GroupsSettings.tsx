@@ -111,7 +111,7 @@ function GroupCard({ clubId, group, onDelete }: { clubId: string; group: ClubGro
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <div>
           <CardTitle>{group.name}</CardTitle>
-          <CardDescription>{count} {count === 1 ? "member" : "members"}{group.description && ` · ${group.description}`}</CardDescription>
+          <CardDescription>{count} {count === 1 ? "member" : "members"}{group.description && <> · <span dir="auto">{group.description}</span></>}</CardDescription>
           {readOnly && <p className="mt-1 text-xs text-muted-foreground">{beyondMe(group)}</p>}
         </div>
         <div className="flex gap-2">

@@ -21,7 +21,13 @@ describe("Profile look (E32-S09)", () => {
     render(<QueryClientProvider client={new QueryClient()}><ProfileLookForm userId="me" /></QueryClientProvider>);
 
     await waitFor(() => expect((screen.getByRole("button", { name: "Save look" }) as HTMLButtonElement).disabled).toBe(true));   // R7B-6: nothing changed yet
-    fireEvent.click(await screen.findByRole("button", { name: "Teal" }));
+    const teal = await screen.findByRole("button", { name: "Teal" });
+    fireEvent.click(teal);
+    // #1814 (FC-3): the chosen one carries a check and a border, not only a ring (forced colours drop box-shadows)
+    expect(teal.getAttribute("aria-pressed")).toBe("true");
+    expect(teal.querySelector("svg")).not.toBeNull();
+    expect(teal.className.split(" ")).toContain("border-2");
+    expect(screen.getByRole("button", { name: "Slate" }).querySelector("svg")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save look" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/look", { body: expect.objectContaining({
       accent: "teal", links: [{ label: "GitHub", url: "https://github.com/me" }] }) }));

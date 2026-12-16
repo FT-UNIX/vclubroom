@@ -3,6 +3,7 @@ package pt.vclubroom.identity.application;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
@@ -38,12 +40,14 @@ public class SessionRevocationService {
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
     private final OutboxWriter outbox;
     private final RustSessions rust;
+    private final Clock clock;
 
     public SessionRevocationService(FindByIndexNameSessionRepository<? extends Session> sessions, OutboxWriter outbox,
-                                    RustSessions rust) {
+                                    RustSessions rust, Clock clock) {
         this.sessions = sessions;
         this.outbox = outbox;
         this.rust = rust;
+        this.clock = clock;
     }
 
     /** On disable, role change or a password reset by an admin. */
@@ -95,17 +99,26 @@ public class SessionRevocationService {
     /**
      * #1188 (SD-1): my signed-in browsers, this one first, then the most recently active. The id is the session's hash,
      * never the session id itself (that is the cookie). place: always null for now (whether to show a location is owner question U-193).
+     * #1793 A: Rust's sessions too (its record's hash is already a hash of the cookie, so that is its id; `rs:` names
+     * the current one): once Rust checks sign-ins, every browser lives as one.
      */
     public List<SessionView> list(UUID userId, String currentSessionId) {
-        return sessions.findByPrincipalName(userId.toString()).values().stream()
+        Stream<SessionView> springs = sessions.findByPrincipalName(userId.toString()).values().stream()
             .map(s -> new SessionView(hash(s.getId()), Devices.describe(s.getAttribute(USER_AGENT)), null,
-                s.getAttribute(LAST_ACTIVE) instanceof Instant at ? at : s.getLastAccessedTime(), s.getId().equals(currentSessionId)))
+                s.getAttribute(LAST_ACTIVE) instanceof Instant at ? at : s.getLastAccessedTime(), s.getId().equals(currentSessionId)));
+        Stream<SessionView> rusts = rust.of(userId, clock.instant()).stream()
+            .map(r -> new SessionView(r.hash(), Devices.describe(r.userAgent()), null, r.lastActive(),
+                (RUST + r.hash()).equals(currentSessionId)));
+        return Stream.concat(springs, rusts)
             .sorted(Comparator.comparing(SessionView::current).reversed()
                 .thenComparing(SessionView::lastActiveAt, Comparator.nullsLast(Comparator.reverseOrder())))
             .toList();
     }
 
-    /** #1188 (SD-1): logs one of my browsers out, by its listed id. False when it's not mine (or already gone). */
+    /**
+     * #1188 (SD-1): logs one of my browsers out, by its listed id. False when it's not mine (or already gone). #1793 A:
+     * a Rust session too: its record and index entry go, and its pushes stop, as at its logout.
+     */
     @Transactional
     public boolean end(UUID userId, String listedId) {
         Optional<String> id = sessions.findByPrincipalName(userId.toString()).keySet().stream()
@@ -114,7 +127,18 @@ public class SessionRevocationService {
             sessions.deleteById(s);
             signedOut(userId, s);
         });
-        return id.isPresent();
+        if (id.isPresent()) {
+            return true;
+        }
+        if (listedId == null || !listedId.matches("[0-9a-f]{64}")) {
+            return false;                                                   // a record's hash names its key: only one
+        }
+        Optional<RustSessions.Record> record = rust.readHash(listedId).filter(r -> userId.equals(r.userId()));
+        record.ifPresent(r -> {
+            rust.revoke(r.hash(), userId);
+            signedOutRust(userId, r.hash());
+        });
+        return record.isPresent();
     }
 
     /** The logout handler's: this browser signed out. */

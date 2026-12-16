@@ -34,7 +34,8 @@ function SegmentedControl<T extends string>({ value, onValueChange, options, lab
           data-slot="segmented-control-item"
           className={cn(
             "inline-flex items-center justify-center gap-1.5 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors outline-hidden",
-            size === "sm" ? "h-7 pointer-coarse:h-10" : "h-8 pointer-coarse:h-10",
+            // #1848 (LY-5): 44 px on touch, and as wide for a short one ("All")
+            size === "sm" ? "h-7 pointer-coarse:h-11" : "h-8 pointer-coarse:h-11", "pointer-coarse:min-w-11",
             "hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
             "data-pressed:bg-muted data-pressed:font-medium data-pressed:text-foreground",
             "[&_svg]:size-4 [&_svg]:shrink-0"

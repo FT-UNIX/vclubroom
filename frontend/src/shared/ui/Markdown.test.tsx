@@ -15,6 +15,22 @@ describe("Markdown", () => {
     expect(screen.getByRole("img", { name: "the map" })).toBeTruthy();                 // its own alt stays
   });
 
+  it("gives each paragraph and item its own direction, so Arabic after English reads right to left (#1836)", async () => {
+    render(<TestRouter><Markdown>{"**Chess** night tonight.\n\nمساء الشطرنج الليلة.\n\n- one\n- اثنان"}</Markdown></TestRouter>);
+    const arabic = await screen.findByText("مساء الشطرنج الليلة.");
+    expect(arabic.tagName).toBe("P");
+    expect(arabic.getAttribute("dir")).toBe("auto");
+    expect(screen.getByText("اثنان").closest("li")?.getAttribute("dir")).toBe("auto");
+  });
+
+  it("takes a search as typed: no autocorrect, no capital first letter (R8C-28, #1849)", () => {
+    render(<Input type="search" aria-label="Find" />);
+    const find = screen.getByLabelText("Find");
+    expect(find.getAttribute("autocorrect")).toBe("off");
+    expect(find.getAttribute("autocapitalize")).toBe("none");
+    expect(find.getAttribute("spellcheck")).toBe("false");
+  });
+
   it("lets what people write, and what they type, keep its own direction (PT-8, #1233)", () => {
     const { container } = render(<Markdown>{"مرحبا بالجميع"}</Markdown>);
     expect(container.firstElementChild?.getAttribute("dir")).toBe("auto");      // an Arabic post reads right to left

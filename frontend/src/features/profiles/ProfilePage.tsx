@@ -1,4 +1,5 @@
 import { BanIcon, CrownIcon, FlagIcon, ImageIcon, MoreHorizontalIcon, UserRoundXIcon } from "lucide-react";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -74,7 +75,7 @@ export function ProfilePage() {
   if (isPending) return <Skeleton className="h-48" />;
   // PF-1 (NX-3): unknown, deleted, merged away or not mine to see all read the same, never confirming a login exists
   if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
-    return <NotFoundState pageTitle="Profile isn't available" icon={UserRoundXIcon} title="This profile isn't available."
+    return <NotFoundState pageTitle={PAGE_TITLES.profileUnavailable} icon={UserRoundXIcon} title="This profile isn't available."
                           action={<Link to="/people" className="text-link text-sm underline underline-offset-4">← People</Link>} />;
   }
   // EO-24, IV2-2: a failure that isn't a 404 says so with Try again, never "not found"
@@ -175,7 +176,7 @@ export function ProfilePage() {
               <h2 id="profile-pinned" className="text-lg font-bold">Pinned</h2>
               <Link to={`/community/posts/${pinned.id}`} className="block rounded-xl border bg-card p-4 text-sm hover:bg-muted/50">
                 {pinned.body?.trim()
-                  ? <span className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
+                  ? <span dir="auto" className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
                   // PR-c: a pictures-only post shows its first picture, or says what it is, never an empty card
                   : pinned.media?.find((m) => m.kind === "IMAGE" && m.url)
                     ? <img src={pinned.media.find((m) => m.kind === "IMAGE" && m.url)!.url} alt={`Picture from ${isolate(name)}`} className="max-h-40 rounded-lg object-cover" />

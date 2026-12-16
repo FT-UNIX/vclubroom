@@ -24,6 +24,7 @@ pub fn public() -> ApiRoutes<AppState> {
         .merge(calendar::public_routes())
         .merge(discovery::public_routes())
         .merge(notify::public_routes())
+        .merge(clubs::public_routes()) // #598 F4: the logged-out invite page and its preview head
 }
 
 /// The `api` role's routes: every API route this service serves, the public ones included (nginx's fallback).
@@ -50,7 +51,7 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(clubs::profiles::routes()) // #597 A: the profile page (its clubs)
         .merge(admin::forty_two_logins::routes()) // #597 A: the 42-logins setting (admins)
         .merge(identity::security_http::routes()) // #597 B1: tokens, the second factor, sign-in methods
-        .merge(clubs::routes()) // #596 slices A, C and D: spaces and channels, roles and groups, ownership
+        .merge(clubs::routes()) // #596 slices A, C and D, #598 F4: spaces and channels, roles and groups, ownership, invite links
         .merge(admin::routes()) // #596 slice C: campus groups (admins)
         .merge(admin::club_owners::routes()) // #596 slice D: owners (admins)
         .merge(admin::account_deletion::routes()) // #1226: Delete account (admins)

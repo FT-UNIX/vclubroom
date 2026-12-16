@@ -74,7 +74,7 @@ export function AppsPanel() {
                 <Button variant="outline" size="sm" onClick={() => setDeleting(app)}>Delete…</Button>
               </div>
             </div>
-            {app.description && <p className="text-muted-foreground">{app.description}</p>}
+            {app.description && <p dir="auto" className="text-muted-foreground">{app.description}</p>}
             <p className="flex flex-wrap items-center gap-2 text-xs">
               Client ID <code id={`client-id-${app.id}`} className="min-w-0 rounded bg-muted px-1 wrap-anywhere">{app.clientId}</code>
               <Button variant="ghost" size="sm" aria-label={`Copy the client ID of ${isolate(app.name)}`} onClick={() => void copyText(app.clientId ?? "", "Client ID", { select: `client-id-${app.id}` })}>

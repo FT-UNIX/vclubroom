@@ -246,7 +246,7 @@ function PreviewStep({ values, joinPolicy, onEditJoin }: { values: ClubFormValue
     <div className="space-y-4">
       <div className="space-y-1">
         <h2 className="text-xl font-semibold">{values.name.trim()}</h2>
-        {values.tagline.trim() && <p className="text-muted-foreground">{values.tagline.trim()}</p>}
+        {values.tagline.trim() && <p dir="auto" className="text-muted-foreground">{values.tagline.trim()}</p>}
       </div>
       <div className="flex flex-wrap gap-1">
         <Badge>{values.category}</Badge>
