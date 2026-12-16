@@ -137,7 +137,7 @@ async function coveredFocus(page: Page, presses = 40): Promise<string[]> {
 /** Console errors an app's run expects (defineLayoutGates' allowedConsole); none for the Next app. */
 let allowedConsole: RegExp[] = [];
 
-/** The checks every page passes. */
+/** The checks every page passes. #1818: soft, so one run reports every check on every page, failing at the end. */
 async function checkPage(page: Page, path: string, phone = false) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -145,23 +145,23 @@ async function checkPage(page: Page, path: string, phone = false) {
     if (message.type() === "error" && !allowedConsole.some((pattern) => pattern.test(message.text()))) errors.push(message.text());
   });
   const response = await page.goto(path, { waitUntil: "networkidle" });
-  expect(response?.status() ?? 200, `${path} answers`).toBeLessThan(400);
+  expect.soft(response?.status() ?? 200, `${path} answers`).toBeLessThan(400);
   await checkHere(page, path, phone, errors);
 }
 
 /** The same checks on the page as it is now (after picking something on it, say). */
 async function checkHere(page: Page, path: string, phone = false, errors: string[] = []) {
-  await expect(page.locator("h1").first(), `${path} has its h1`).toBeVisible();
+  await expect.soft(page.locator("h1").first(), `${path} has its h1`).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow, `${path} is no wider than the window`).toBeLessThanOrEqual(1);
+  expect.soft(overflow, `${path} is no wider than the window`).toBeLessThanOrEqual(1);
   const endless = await page.evaluate(() => document.getAnimations()
     .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity)
     .map((a) => (a.effect as KeyframeEffect | null)?.target?.nodeName ?? "?"));
-  expect(endless, `${path}: nothing animates forever with reduced motion`).toEqual([]);
-  if (phone) expect(await smallTargets(page), `${path}: every button and link is 44 px on the phone (LY-5)`).toEqual([]);
-  if (!CUT_PAGES_ALLOWED.includes(path)) expect(await cutWords(page), `${path}: no name, title or label cut short`).toEqual([]);
-  expect(await coveredFocus(page), `${path}: no fixed bar covers what has focus`).toEqual([]);
-  expect(errors, `${path}: no script errors`).toEqual([]);
+  expect.soft(endless, `${path}: nothing animates forever with reduced motion`).toEqual([]);
+  if (phone) expect.soft(await smallTargets(page), `${path}: every button and link is 44 px on the phone (LY-5)`).toEqual([]);
+  if (!CUT_PAGES_ALLOWED.includes(path)) expect.soft(await cutWords(page), `${path}: no name, title or label cut short`).toEqual([]);
+  expect.soft(await coveredFocus(page), `${path}: no fixed bar covers what has focus`).toEqual([]);
+  expect.soft(errors, `${path}: no script errors`).toEqual([]);
 }
 
 /**
@@ -170,17 +170,27 @@ async function checkHere(page: Page, path: string, phone = false, errors: string
  */
 export function defineLayoutGates({ allowedConsole: allowed = [] }: { allowedConsole?: RegExp[] } = {}) {
   allowedConsole = allowed;
-  test.describe.configure({ mode: "serial" });                       // one admin login for all, under nginx's limit
+
+  // #1818: the public pages need no login, so they run on their own: one that fails never skips the others
+  test.describe("signed out", () => {
+    for (const size of SIZES) {
+      for (const scheme of SCHEMES) {
+        test(`public pages at ${size.name}, ${scheme}, reduced motion`, async ({ browser, baseURL }) => {
+          const ctx = await context(browser, baseURL!, { ...size.options, colorScheme: scheme, reducedMotion: "reduce" }, false);
+          const page = await ctx.newPage();
+          for (const path of PUBLIC) await checkPage(page, path, size.name === "360 px");
+          await ctx.close();
+        });
+      }
+    }
+  });
+
+  // #1818: not serial either, so one failing gate never skips the next; one worker runs them in order and keeps one
+  // admin login (adminSession), and a restarted worker's new login waits its turn under nginx's limit (session.ts)
+  test.describe("signed in", () => {
 
   for (const size of SIZES) {
     for (const scheme of SCHEMES) {
-      test(`public pages at ${size.name}, ${scheme}, reduced motion`, async ({ browser, baseURL }) => {
-        const ctx = await context(browser, baseURL!, { ...size.options, colorScheme: scheme, reducedMotion: "reduce" }, false);
-        const page = await ctx.newPage();
-        for (const path of PUBLIC) await checkPage(page, path, size.name === "360 px");
-        await ctx.close();
-      });
-
       test(`member pages at ${size.name}, ${scheme}, reduced motion`, async ({ browser, baseURL }) => {
         const ctx = await context(browser, baseURL!, { ...size.options, colorScheme: scheme, reducedMotion: "reduce" }, true);
         const page = await ctx.newPage();
@@ -369,6 +379,7 @@ export function defineLayoutGates({ allowedConsole: allowed = [] }: { allowedCon
       await page.keyboard.press("Escape");
     } else skipped("forced colors: no New event button in the fixture club");
     await ctx.close();
+  });
   });
 }
 
