@@ -14,11 +14,12 @@ test("a link followed offline keeps the app, says so, and loads the page once ba
   await context.setOffline(true);
   await page.getByRole("navigation").getByRole("link", { name: "Clubs" }).first().click();
   await expect(page).toHaveURL(/\/clubs$/);
-  await expect(page.getByText("You're offline.")).toBeVisible();
+  // OL-3: the heading, not the text (the offline banner says "You're offline." too)
+  await expect(page.getByRole("heading", { name: "You're offline." })).toBeVisible();
   await expect(header).toBeVisible();                                 // still the app, not the browser's page
 
   await context.setOffline(false);
-  await expect(page.getByText("You're offline.")).toBeHidden({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "You're offline." })).toBeHidden({ timeout: 10_000 });
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/clubs$/);
 });
