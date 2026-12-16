@@ -6,7 +6,7 @@ import { buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { clearWaitingPosts, useChannelLive, useChannelPosts, useMarkForumRead, usePinnedPosts, useWaitingPosts } from "./api";
-import { FeedEnd, NewPostsButton, PostsLoading } from "./FeedParts";
+import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "./FeedParts";
 import { PostCard } from "./PostCard";
 import { PostComposer } from "./PostComposer";
 import { ErrorState } from "@/shared/ui/ErrorState";
@@ -51,10 +51,7 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
   unseen.current = waitingNew;
   const showNew = () => {
     clearWaitingPosts(channel.id ? [channel.id] : []);
-    void refetch().then(() => requestAnimationFrame(() => {
-      const first = document.querySelector<HTMLElement>("[data-feed-posts] [id^='post-']");
-      if (first) { if (!first.hasAttribute("tabindex")) first.setAttribute("tabindex", "-1"); first.focus(); }
-    }));
+    void refetch().then(focusNewestPost);
   };
 
   const targetPost = params.get("post");

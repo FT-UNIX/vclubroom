@@ -2,7 +2,7 @@ import { NewspaperIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { clearWaitingPosts, useChannelLive, useClubFeed, useWaitingPosts } from "./api";
-import { FeedEnd, NewPostsButton, PostsLoading } from "./FeedParts";
+import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "./FeedParts";
 import { PostCard } from "./PostCard";
 import { ErrorState } from "@/shared/ui/ErrorState";
 
@@ -29,7 +29,7 @@ export function ClubFeed({ clubId, era, channelLabel, empty }: {
   // CH-1 (#1505): new posts wait behind "N new posts", as in a channel
   const loadedIds = new Set(posts.map((post) => post.id));
   const waitingNew = useWaitingPosts(channels).filter((id) => !loadedIds.has(id)).length;
-  const showNew = () => { clearWaitingPosts(channels); void refetch(); };
+  const showNew = () => { clearWaitingPosts(channels); void refetch().then(focusNewestPost); };   // CH-1: to the newest, focused
 
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -52,7 +52,7 @@ export function ClubFeed({ clubId, era, channelLabel, empty }: {
       ) : posts.length === 0 ? (
         <EmptyState icon={NewspaperIcon} title={empty?.title ?? "No posts yet"} description={empty?.description} />
       ) : (
-        <ul className="space-y-4">
+        <ul data-feed-posts="" className="space-y-4">
           {posts.map((post) => <li key={post.id} className="empty:hidden"><PostCard post={post} context={channelLabel?.(post.channelId ?? "")} /></li>)}
         </ul>
       )}

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { communityKeys as keys } from "./keys";
@@ -26,10 +26,55 @@ export function useCommunityPosts(topic: string, following = false) {
   return useInfiniteQuery({
     queryKey: keys.posts(topic, following),
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }) => (await api.GET("/api/community/posts", {
-      params: { query: { ...(topic ? { topic } : {}), ...(following ? { following: true } : {}), ...(pageParam ? { before: pageParam } : {}) } },
-    })).data as CommunityPage,
+    queryFn: async ({ pageParam }) => firstOrOlder(topic, following, pageParam),
     getNextPageParam: (last) => last?.nextBefore ?? undefined,
+    // CH-1 (#1505): never read again by itself (back to the tab, back online), which pushed new posts in at the top
+    // while someone read: useCommunityWaiting looks, and they wait behind "N new posts"
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+const firstOrOlder = async (topic: string, following: boolean, before?: string) => (await api.GET("/api/community/posts", {
+  params: { query: { ...(topic ? { topic } : {}), ...(following ? { following: true } : {}), ...(before ? { before } : {}) } },
+})).data as CommunityPage;
+
+/**
+ * CH-1 (#1505, PT-18) for Community topics, which have no live push: the first page looked at again on coming back to
+ * the tab, back online and each minute while the list is shown; the posts others wrote since, newer than all shown,
+ * wait behind "N new posts". Starts from the list's own first page, so opening asks nothing more.
+ */
+export function useCommunityWaiting(topic: string, following: boolean, shown: readonly CommunityPost[]): number {
+  const queryClient = useQueryClient();
+  const newest = shown.reduce((latest, post) => (post.createdAt ?? "") > latest ? post.createdAt ?? "" : latest, "");
+  const { data } = useQuery({
+    queryKey: [...keys.all, "peek", topic, following],
+    queryFn: () => firstOrOlder(topic, following),
+    initialData: () => queryClient.getQueryData<InfiniteData<CommunityPage>>(keys.posts(topic, following))?.pages[0],
+    initialDataUpdatedAt: () => queryClient.getQueryState(keys.posts(topic, following))?.dataUpdatedAt,
+    enabled: !!newest,
+    refetchInterval: 60_000,
+  });
+  const known = new Set(shown.map((post) => post.id));
+  return (data?.items ?? []).filter((post) => post.id && !known.has(post.id) && !post.mine && (post.createdAt ?? "") > newest).length;
+}
+
+/** CH-1: my new post on top of every loaded list it belongs in (Everything and its topic; not Following). */
+function insertOwnPost(queryClient: QueryClient, post: CommunityPost) {
+  for (const [key, data] of queryClient.getQueriesData<InfiniteData<CommunityPage>>({ queryKey: [...keys.all, "posts"] })) {
+    const [, , topic, following] = key as readonly unknown[];
+    if (following || (topic && topic !== post.topic?.slug) || !data?.pages.length) continue;
+    if (data.pages.some((page) => page?.items?.some((item) => item.id === post.id))) continue;
+    const [first, ...rest] = data.pages;
+    queryClient.setQueryData<InfiniteData<CommunityPage>>(key, { ...data, pages: [{ ...first, items: [post, ...(first?.items ?? [])] }, ...rest] });
+  }
+}
+
+/** Changes or removes one post wherever the loaded lists show it, the rest staying put. */
+function changeCachedPost(queryClient: QueryClient, id: string, change: (post: CommunityPost) => CommunityPost | null) {
+  queryClient.setQueriesData<InfiniteData<CommunityPage>>({ queryKey: [...keys.all, "posts"] }, (data) => data && {
+    ...data,
+    pages: data.pages.map((page) => page && ({ ...page, items: page.items?.flatMap((item) => item.id === id ? [change(item)].filter((p): p is CommunityPost => !!p) : [item]) })),
   });
 }
 
@@ -54,9 +99,17 @@ export function usePublish() {
       return data as CommunityPost;
     },
     // FUB-1 (#1359 review): the draft it came from goes here, so leaving the page mid-send still clears it
-    onSuccess: (_post, { draft }) => {
+    // CH-1 (#1505): my post shows at once, on top, without reading the lists again (posts waiting behind "N new
+    // posts" stay there); a reply updates its thread and the count on the post it answers
+    onSuccess: (post, { draft, replyTo }) => {
       if (draft) writeDraft(draft, "");
-      return queryClient.invalidateQueries({ queryKey: keys.all });
+      if (replyTo) {
+        const root = post?.rootId ?? replyTo;
+        changeCachedPost(queryClient, root, (item) => ({ ...item, replyCount: (item.replyCount ?? 0) + 1 }));
+        return queryClient.invalidateQueries({ queryKey: [...keys.all, "thread"] });
+      }
+      if (post?.id) insertOwnPost(queryClient, post);
+      else return queryClient.invalidateQueries({ queryKey: keys.all });
     },
   });
 }
@@ -67,8 +120,13 @@ export function useDeletePost() {
     mutationFn: async (postId: string) => {
       const { error } = await api.DELETE("/api/community/posts/{postId}", { params: { path: { postId } } });
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't delete the post.");   // E47-S06
+      return postId;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+    // CH-1 (#1505): it leaves where it was; the rest stays put
+    onSuccess: (postId) => {
+      changeCachedPost(queryClient, postId, () => null);
+      return queryClient.invalidateQueries({ queryKey: [...keys.all, "thread"] });
+    },
   });
 }
 

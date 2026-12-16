@@ -10,7 +10,8 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
-import { useCommunityModeration, useCommunityPosts, useTopics } from "./api";
+import { useCommunityModeration, useCommunityPosts, useCommunityWaiting, useTopics } from "./api";
+import { focusNewestPost, NewPostsButton } from "@/shared/ui/NewPostsButton";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { PeopleMovedHint } from "./PeopleMovedHint";
@@ -73,6 +74,9 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
   // #1669 (TP-1/TP-2 review): a post once, where it first shows: if the team's pin changes between page 1 and page 2,
   // the post that was pinned comes again further down
   const posts = uniqueById(data?.pages.flatMap((p) => p?.items ?? []) ?? []);
+  // CH-1 (#1505): others' new posts wait behind "N new posts"; pressing it shows them and focuses the newest
+  const waitingNew = useCommunityWaiting(topic, following, posts);
+  const showNew = () => { void refetch().then(focusNewestPost); };
   const inRoom = !!current && view === "chat";
   // TL-08 (#1089): a room on a short screen gets the phone's one-row bar at every width, so the chat keeps the height
   const short = useShortScreen();
@@ -112,6 +116,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
       {inRoom ? <CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} onArrived={clearLink} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${isolate(current.name)}…` : "What's on your mind?"} />
+      {!isPending && <NewPostsButton count={waitingNew} onShow={showNew} />}
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
         <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 ? (
@@ -125,7 +130,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
         )
       ) : (
         <>
-          <ul aria-label="Community posts" className="divide-y rounded-xl border">
+          <ul aria-label="Community posts" data-feed-posts="" className="divide-y rounded-xl border">
             {posts.map((post) => <CommunityPostCard key={post.id} post={post} showTopic={!topic} />)}
           </ul>
           {hasNextPage && (

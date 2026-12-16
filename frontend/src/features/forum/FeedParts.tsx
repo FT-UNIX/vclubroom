@@ -1,19 +1,7 @@
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 
-/**
- * CH-1 (#1505, PT-18): others' new posts wait behind this, so nothing moves under the reader; pressing it shows them,
- * at the top. Polite: arriving isn't urgent.
- */
-export function NewPostsButton({ count, onShow }: { count: number; onShow: () => void }) {
-  return (
-    <div className="flex justify-center" role="status">
-      {count > 0 && (
-        <Button variant="outline" size="sm" onClick={onShow}>{count === 1 ? "1 new post" : `${count} new posts`}</Button>
-      )}
-    </div>
-  );
-}
+export { focusNewestPost, NewPostsButton } from "@/shared/ui/NewPostsButton";
 
 /** CH-2 (#1505): the skeleton says what it waits for, to screen readers too. */
 export function PostsLoading() {
