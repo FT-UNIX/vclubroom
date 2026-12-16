@@ -16,7 +16,7 @@ function Chat({ items, loadOlder = () => {}, pendingKey = "", extra = 0 }: { ite
           Object.defineProperty(node, "clientHeight", { value: 200 });
         }
       }} onScroll={scroll.onScroll}>
-        <ul>{items.map((i) => <li key={i}>message {i}</li>)}</ul>
+        <ul>{items.map((i) => <li key={i} id={`message-${i}`}>message {i}</li>)}</ul>
       </div>
       <NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />
       <button onClick={scroll.stickToBottom}>I send</button>
@@ -46,6 +46,7 @@ describe("useChatScroll (E58-S02)", () => {
     view().scrollTo = vi.fn();
     fireEvent.click(pill);
     expect(view().scrollTo).toHaveBeenCalledWith({ top: 400, behavior: "smooth" });
+    expect(document.activeElement?.id).toBe("message-8");                     // A2-23: the pill is gone, focus isn't lost
     expect(screen.queryByRole("button", { name: /new message/ })).toBeNull();
   });
 

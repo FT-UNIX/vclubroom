@@ -81,8 +81,9 @@ describe("JoinButton", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Join club" }, { timeout: 3000 }));
     await waitFor(() => expect(vi.mocked(api.POST).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/join"));
-    expect(await screen.findByRole("button", { name: /Member/ })).toBeTruthy();    // membership refetched
+    const memberButton = await screen.findByRole("button", { name: /Member/ });    // membership refetched
     expect(toast.success).toHaveBeenCalledWith("Joined Chess Club.");   // AX-8
+    await waitFor(() => expect(document.activeElement).toBe(memberButton));         // A2-25: focus follows the swap
   });
 
   it("asks to join an open club after a moderation removal (mustAsk, #1519)", async () => {

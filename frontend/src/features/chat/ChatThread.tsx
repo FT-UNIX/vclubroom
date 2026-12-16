@@ -21,6 +21,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { MessageComposer } from "./MessageComposer";
 import { announce as say } from "@/shared/lib/announce";
+import { jumpTo } from "@/shared/lib/jumpTo";
 import { copyText } from "@/shared/lib/copyText";
 import { isolate, personName } from "@/shared/lib/bidi";
 import { useRegisterChatSkips } from "@/shared/chat/chatSkips";
@@ -322,10 +323,11 @@ export function ChatThread<M extends ThreadMessage>({
               overlay={<>
                 <NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />
                 {report && reporting && (
-                  <ReportDialog targetType={report} targetId={String(reporting.id)} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
+                  <ReportDialog targetType={report} targetId={String(reporting.id)} open onOpenChange={(open) => { if (!open) setReporting(null); }}
+                                finalFocus={() => messageStop(reporting.id)} />
                 )}
                 {moderate && (
-                  <ConfirmDialog action="remove the message" open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? isolate(nameOf(removing)) : ""}'s message?`}
+                  <ConfirmDialog action="remove the message" open={!!removing} onClose={() => setRemoving(null)} finalFocus={() => messageStop(removing?.id)} title={`Remove ${removing ? isolate(nameOf(removing)) : ""}'s message?`}
                                  confirmLabel="Remove message" busyLabel="Removing…"
                                  description="It disappears for everyone, including them."
                                  onConfirm={() => moderate.run(removing!)} />
@@ -382,6 +384,20 @@ export function ChatThread<M extends ThreadMessage>({
   );
 }
 
+/**
+ * A2-24 (#1778): Report and Remove open from a menu item that's gone once the menu closes, so their dialogs give focus
+ * back to the message: its toolbar's tab stop, else the button that opens its sheet (touch), else the row itself.
+ */
+function messageStop(id: unknown): HTMLElement | null {
+  const row = document.getElementById(`message-${String(id)}`);
+  if (!row) return null;
+  const stops = [...row.querySelectorAll<HTMLElement>('[data-tool][tabindex="0"], [data-sheet-opener]')];
+  const stop = stops.find((s) => s.getClientRects().length > 0) ?? stops[0];
+  if (stop) return stop;
+  if (!row.hasAttribute("tabindex")) row.setAttribute("tabindex", "-1");
+  return row;
+}
+
 /** What a reply answers; a click jumps to it when it's loaded, and flashes it. Mine reads "You". */
 function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMessage["replyTo"]>; you: boolean; loaded: boolean; gone: boolean }) {
   const look = "block w-full truncate rounded-md border-l-2 border-muted-foreground/40 bg-muted/40 px-2 py-1 text-left text-xs text-muted-foreground";
@@ -408,12 +424,13 @@ function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMes
     </>
   );
   if (!loaded) return <p className={look} title="Older message, scroll up to find it">{text}</p>;   // not a dead button
+  // A2-22 (#1778): the quoted message takes focus (PT-14's jump: centred, highlighted, no glide under reduced
+  // motion), and a screen reader hears where it went
   const jump = () => {
     const target = document.getElementById(`message-${reply.id}`);
     if (!target) return;
-    target.scrollIntoView?.({ block: "center", behavior: "smooth" });
-    target.classList.add("bg-primary/10");
-    setTimeout(() => target.classList.remove("bg-primary/10"), 1500);
+    jumpTo(target);
+    say(you ? "Jumped to your message." : `Jumped to ${personName(reply.author)}'s message.`);
   };
   return <button type="button" onClick={jump} className={`${look} hover:bg-muted`}>{text}</button>;
 }

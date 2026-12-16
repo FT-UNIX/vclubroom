@@ -110,6 +110,16 @@ describe("one chat thread (E58-S05)", () => {
     expect(within(rows[0]!).getByText("Original message deleted").className).toContain("italic");
   });
 
+  it("a quote takes focus to the message it answers, and says so (A2-22, #1778)", async () => {
+    render(<Thread messages={[
+      { id: 1, author: carol, body: "the first take", createdAt: at(1) },
+      { id: 3, author: me, body: "agreed", createdAt: at(3), replyTo: { id: 1, author: carol, body: "the first take" } },
+    ]} />);
+    fireEvent.click(screen.getByRole("button", { name: /the first take/ }));
+    expect(document.activeElement?.id).toBe("message-1");
+    await waitFor(() => expect(document.querySelector("[data-announcer]")?.textContent).toMatch(/^Jumped to .*Carol.*'s message\.$/));
+  });
+
   it("gives focus back to the message's Edit when an edit ends, and Save stays focusable while it saves (CK-1, CK-4)", async () => {
     let finish!: () => void;
     const save = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
