@@ -24,6 +24,15 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
   const [shown, setShown] = useState(false);
   const [closed, setClosed] = useState(false);
   const section = useRef<HTMLElement>(null);
+  // FD-3a (#1852): where focus goes once the offer has gone; set as it closes, used after the unmount (a 0 ms timer could
+  // run while the offer was still there, as when the browser's own prompt was dismissed, and focus then fell to the page)
+  const giveBackTo = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!closed || !giveBackTo.current) return;
+    const target = giveBackTo.current;
+    giveBackTo.current = null;
+    if (!document.activeElement || document.activeElement === document.body) target.focus();
+  }, [closed]);
   const [guide, setGuide] = useState(false);
   const [blockedHelp, setBlockedHelp] = useState(false);
   const keyboard = useOnScreenKeyboard();
@@ -48,8 +57,7 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
   const handBack = () => {
     const here = section.current;
     if (!here?.contains(document.activeElement)) return;
-    const target = document.querySelector<HTMLElement>("[data-composer]") ?? here.parentElement?.querySelector<HTMLElement>("[aria-pressed='true']");
-    window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) target?.focus(); }, 0);
+    giveBackTo.current = document.querySelector<HTMLElement>("[data-composer]") ?? here.parentElement?.querySelector<HTMLElement>("[aria-pressed='true']") ?? null;
   };
   const later = () => { handBack(); notNow(userId); setClosed(true); };
   const turningOn = turnOn.isPending;
