@@ -75,7 +75,8 @@ export function NotificationsPage() {
                   feedback" as text); the bell, whose rows are links themselves, has none */}
               {notification.type === "ADMIN_PASSWORD_RESET" && (
                 <p className="px-3 pb-3 ps-7 text-sm">
-                  <Link to="/support/new" className="inline-flex min-h-11 items-center font-medium text-link underline underline-offset-4 pointer-fine:min-h-0">Tell us it wasn't you</Link>
+                  {/* 1880-1: the request lands typed, "My account or a club" */}
+                  <Link to="/support/new?type=ACCOUNT" className="inline-flex items-center font-medium text-link underline underline-offset-4 pointer-coarse:min-h-11">Tell us it wasn't you</Link>
                 </p>
               )}
             </li>

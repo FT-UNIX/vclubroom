@@ -34,7 +34,7 @@ describe("NotificationsPage", () => {
     })) as never);
     render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/notifications"><NotificationsPage /></TestRouter></QueryClientProvider>);
     const tell = await screen.findByRole("link", { name: "Tell us it wasn't you" });
-    expect(tell.getAttribute("href")).toBe("/support/new");
+    expect(tell.getAttribute("href")).toBe("/support/new?type=ACCOUNT");       // 1880-1: "My account or a club"
     expect(tell.closest("button")).toBeNull();                                // never nested in the row's own button
     expect(screen.getByText(/tell us in Help & feedback\./).closest("a")).toBeNull();   // the body stays text
     expect(screen.getAllByRole("link", { name: "Tell us it wasn't you" })).toHaveLength(1);   // only on this notice
