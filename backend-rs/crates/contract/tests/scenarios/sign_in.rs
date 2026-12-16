@@ -33,7 +33,7 @@ fn a_login_answers_as_java_s() {
             .problem(401, "INVALID_CREDENTIALS");
         let before = browser.cookie("XSRF-TOKEN");
         let signed = login(&browser, json!({ "username": sam.username.to_uppercase(), "password": PASSWORD })).await;
-        signed.status(200).matches_schema("/api/me");
+        signed.status(200).matches_schema("/api/auth/login"); // Java documents login's 200 as MeResponse
         assert_eq!(signed.body["id"], sam.id.as_str());
         assert_ne!(browser.cookie("XSRF-TOKEN"), before, "a sign-in gets a new CSRF token");
         browser.get("/api/me").await.status(200);
@@ -52,8 +52,11 @@ fn logging_out_ends_the_session_and_clears_the_cache() {
         out.status(204);
         assert!(out.header("Clear-Site-Data").is_some_and(|v| v.contains("cache")), "#1188: nothing of theirs stays");
         lou.browser.get("/api/me").await.status_and_code_if_any(401, "SESSION_ENDED");
-        // logging out again, signed out: still 204
-        Client::anonymous().post("/api/auth/logout", json!({})).await.status(204);
+        // logging out again, signed out: still 204, with the CSRF token any change needs (both backends refuse one
+        // without: 403)
+        let nobody = Client::browser();
+        nobody.get("/api/auth/csrf").await.status(204);
+        nobody.post("/api/auth/logout", json!({})).await.status(204);
     });
 }
 
