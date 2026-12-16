@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { layersLeaveByNavigation } from "@/shared/ui/backLayer";
 import { registerDirtyCheck } from "@/shared/lib/unsaved";
 import {
   Link as RouterLink, NavLink as RouterNavLink, Navigate as RouterNavigate, Outlet as RouterOutlet, useBlocker,
@@ -18,7 +19,11 @@ export type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavL
 export const routerAnnounces = false;
 
 export function Link(props: LinkProps) {
-  return <RouterLink {...props} />;
+  // #1867: a link followed from inside a dialog ends it by navigating (see layersLeaveByNavigation)
+  return <RouterLink {...props} onClick={(event) => {
+    props.onClick?.(event);
+    if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) layersLeaveByNavigation();
+  }} />;
 }
 
 /** A link that knows when its page is the current one: aria-current="page", and `isActive` for its class or children. */
@@ -38,7 +43,7 @@ export function Outlet({ context }: { context?: unknown }) {
 
 export function useNavigate(): NavigateFn {
   const navigate = useRouterNavigate();
-  return useCallback((to, options) => { void navigate(to, options); }, [navigate]);
+  return useCallback((to, options) => { layersLeaveByNavigation(); void navigate(to, options); }, [navigate]);   // #1867
 }
 
 export function useLocation(): Location {

@@ -138,7 +138,7 @@ class GuestIntegrationTests {
     }
 
     private static final String CANT_OWN = "\u2068Rui Moved\u2069 is a guest from another campus, so they can't own a club. "
-        + "Reject the request instead.";
+        + "Turn down the request instead.";
 
     /** The code review: a club asked for at home, approved after the founder became a guest, would make them its owner. */
     @Test
