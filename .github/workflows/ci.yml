@@ -51,6 +51,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Log in to Docker Hub (its pull limit; runs without the secret, like Dependabot's, pull anonymously)
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          fi
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -97,10 +105,16 @@ jobs:
     services:
       redis:
         image: redis:8.8-alpine                 # compose.yaml's
+        credentials:                            # Docker Hub's pull limit; empty (Dependabot) pulls anonymously
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         ports: ["6379:6379"]
         options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
       postgres:
         image: postgres:17-alpine               # compose.yaml's
+        credentials:                            # Docker Hub's pull limit; empty (Dependabot) pulls anonymously
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env: { POSTGRES_PASSWORD: ci }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 2s --health-retries 15
@@ -150,6 +164,9 @@ jobs:
     services:
       postgres:
         image: postgres:17-alpine
+        credentials:                            # Docker Hub's pull limit; empty (Dependabot) pulls anonymously
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env: { POSTGRES_PASSWORD: ci }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 2s --health-retries 15
@@ -242,7 +259,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45  # setup and image builds take ~16 min before the harness step's own 20
     strategy:
       fail-fast: false
       matrix:
@@ -258,6 +275,14 @@ jobs:
       SQLX_OFFLINE: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Log in to Docker Hub (its pull limit; runs without the secret, like Dependabot's, pull anonymously)
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          fi
       - name: Build the proxy images (not pushed)
         run: |
           docker build -t vclubroom-proxy:ci -f frontend/Dockerfile .   # the root: the workspace's lockfile is there
@@ -358,8 +383,8 @@ jobs:
           printf '### Contract harness\n\n| Step | Time |\n|---|---|\n| The stack up | %s s |\n' "$((SECONDS - s))" >> "$GITHUB_STEP_SUMMARY"
           wait $build
       - name: The contract harness (java = every API path on Java; routed = as in production; whoami, login = routed with the sign-in switch on)
-        # A hang fails this step with the job's time left for the logs below (a leg takes about 15 minutes)
-        timeout-minutes: 17
+        # A hang fails this step with the job's time left for the logs below (a leg takes about 13-15 minutes)
+        timeout-minutes: 20
         env:
           PASS: ${{ matrix.pass }}
         run: |

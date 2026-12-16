@@ -54,7 +54,7 @@ export function CommunityRulesPage() {
   if (!current) {
     return (
       <>
-        <div className="max-w-prose"><PageHeader title="Community rules" level={2} /></div>
+        <div className="max-w-prose"><PageHeader title="Community rules" /></div>
         {failedLoad(rules, "the rules") ?? <Skeleton className="h-64 max-w-prose" aria-hidden="true" />}
       </>
     );
@@ -111,7 +111,7 @@ export function CommunityRulesPage() {
   return (
     <>
       <div className="max-w-prose">
-      <PageHeader title="Community rules" level={2}
+      <PageHeader title="Community rules"
                   description={<>What everyone sees at <a href="/rules" target="_blank" rel="noreferrer" className="text-link underline">/rules</a>. Last updated {formatDateTime(current.publishedAt)}.</>}
                   actions={!editing && <Button onClick={() => startEditing()}>Edit</Button>} />
       </div>

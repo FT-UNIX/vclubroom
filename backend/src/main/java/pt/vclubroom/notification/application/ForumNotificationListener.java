@@ -68,13 +68,15 @@ class ForumNotificationListener {
             String post = e.postTitle() == null || e.postTitle().isBlank() ? " your post" : quoted(e.postTitle());
             dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_COMMENT, who(e.authorId()) + " commented on" + post
                 + in(e.clubId()), e.excerpt(),
-                AppLinks.post(e.postId()), Map.of("postId", e.postId()), "NEW_COMMENT:" + e.commentId()), Set.of(e.postAuthorId()), e.authorId());
+                AppLinks.comment(e.postId(), e.commentId()), Map.of("postId", e.postId(), "commentId", e.commentId()),   // #981 (NM-1)
+                "NEW_COMMENT:" + e.commentId()), Set.of(e.postAuthorId()), e.authorId());
         }
         if (e.parentAuthorId() != null && !e.parentAuthorId().equals(e.authorId()) && canRead(e.spaceId(), e.parentAuthorId())) {
             // NT-1 (NT-T2): "Tiago replied to your comment in Robot Lab"
             dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_REPLY, who(e.authorId()) + " replied to your comment"
                 + in(e.clubId()), e.excerpt(),
-                AppLinks.post(e.postId()), Map.of("postId", e.postId()), "NEW_REPLY:" + e.commentId()), Set.of(e.parentAuthorId()), e.authorId());
+                AppLinks.comment(e.postId(), e.commentId()), Map.of("postId", e.postId(), "commentId", e.commentId()),
+                "NEW_REPLY:" + e.commentId()), Set.of(e.parentAuthorId()), e.authorId());
         }
     }
 
