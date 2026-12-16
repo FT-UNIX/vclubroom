@@ -86,6 +86,19 @@ describe("typed dates and times (R8C-7)", () => {
     expect(dayInputText("2026-10-19")).toBe("19/10/2026");
   });
 
+  it("in a field that only takes the future, a day without a year that has passed is next year's (DF-4, #1815)", () => {
+    const today = "2026-12-14";
+    expect(parseDayInput("19/10", now, today)).toBe("2027-10-19");              // passed this year: next year's
+    expect(parseDayInput("19 Oct", now, today)).toBe("2027-10-19");
+    expect(parseDayInput("20/12", now, today)).toBe("2026-12-20");              // still to come: this year's
+    expect(parseDayInput("14/12", now, today)).toBe("2026-12-14");              // today counts
+    expect(parseDayInput("19/10/2026", now, today)).toBe("2026-10-19");         // a typed year is kept (the field says why)
+    expect(parseDayInput("19/10", now, "2026-12-15T09:00")).toBe("2027-10-19"); // a min with a time reads its day
+    expect(parseDayInput("29/02", new Date("2027-03-01T12:00:00Z"), "2027-03-01")).toBe("2028-02-29");   // its next one
+    expect(parseDayInput("31/02", now, today)).toBeNull();                      // never a date
+    expect(parseDayInput("19/10", now)).toBe("2026-10-19");                     // a filter keeps this year
+  });
+
   it("reads a time on the 24-hour clock", () => {
     expect(parseTimeInput("18:00")).toBe("18:00");
     expect(parseTimeInput("1800")).toBe("18:00");

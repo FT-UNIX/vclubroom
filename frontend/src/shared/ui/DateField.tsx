@@ -2,7 +2,7 @@ import { CalendarIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import {
-  dayInputText, formatDate, formatDateTime, fromLisbonInput, lisbonNoon, parseDayInput, parseTimeInput,
+  dateNow, dayInputText, formatDate, formatDateTime, fromLisbonInput, lisbonDay, lisbonNoon, parseDayInput, parseTimeInput,
 } from "@/shared/lib/dates";
 import { useLisbonNote } from "@/shared/lib/useLisbonNote";
 import { Button } from "./button";
@@ -28,6 +28,9 @@ type Shared = {
   invalid?: boolean;
   className?: string;
   disabled?: boolean;
+  /** DF-4 (#1815): only the future makes sense here (an expiry, a due date, an event), so a day typed without a year
+   *  that has passed this year means next year's. Fields with a `min` do it from there; filters keep this year. */
+  future?: boolean;
 };
 
 /** Keeps the typed text while it's being written; takes the value again when it changes from outside. */
@@ -61,7 +64,8 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
   const typed = useTyped(value, dayInputText);
   const field = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const parsed = parseDayInput(typed.text);
+  const rollFrom = min ?? (shared.future ? lisbonDay(dateNow()) : undefined);       // DF-4
+  const parsed = parseDayInput(typed.text, undefined, rollFrom);
   const wrong = typed.text.trim() !== "" && !parsed;
   // only with words to say why: a field whose form says it on submit (Busy, F378-3) stays valid until then
   const outside = !!outOfRange && !!parsed && ((!!min && parsed < min) || (!!max && parsed > max));
@@ -86,7 +90,7 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
                aria-label={shared["aria-label"]} aria-invalid={shared.invalid || wrong || outside || undefined}
                aria-describedby={describedBy(shared["aria-describedby"], said && wordsId)}
                value={typed.text}
-               onChange={(event) => { typed.setText(event.target.value); onTyped?.(event.target.value); set(parseDayInput(event.target.value) ?? ""); }}
+               onChange={(event) => { typed.setText(event.target.value); onTyped?.(event.target.value); set(parseDayInput(event.target.value, undefined, rollFrom) ?? ""); }}
                onBlur={() => { if (parsed) typed.setText(dayInputText(parsed)); }} />
         <span className="relative inline-flex shrink-0">
           <Button type="button" variant="outline" size="icon" disabled={shared.disabled}
