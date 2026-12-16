@@ -1,12 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { LONG_HIDDEN_MS, RECEIPT_WAIT_MS, RealtimeProvider, backoff, useTopic } from "./RealtimeProvider";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LONG_HIDDEN_MS, RECEIPT_WAIT_MS, RealtimeProvider, SILENT_MS, backoff, useTopic } from "./RealtimeProvider";
+
+/** The page's WebSocket, as the client's factory opens it: the test plays what arrives (HB-1) and its state (HB-2). */
+class FakeSocket extends EventTarget {
+  readyState = 1;
+  readonly url: string;
+  constructor(url: string) { super(); this.url = url; }
+  /** Anything from the server: a frame or a heartbeat. */
+  hear() { this.dispatchEvent(new MessageEvent("message", { data: "\n" })); }
+}
+vi.stubGlobal("WebSocket", FakeSocket);
 
 /** A stand-in for @stomp/stompjs: records the client and lets the test play the server. */
 const stomp = vi.hoisted(() => ({
   clients: [] as {
-    brokerURL: string;
+    webSocket?: FakeSocket;
     onConnect?: () => void;
     onWebSocketClose?: () => void;
     subscriptions: Map<string, (message: { body: string }) => void>;
@@ -19,22 +29,25 @@ const stomp = vi.hoisted(() => ({
     subscribeHeaders: Map<string, Record<string, string>>;
     receive: (destination: string) => void;
   }[],
+  unsubscribed: [] as string[],
 }));
 vi.mock("@stomp/stompjs", () => ({
   TickerStrategy: { Interval: "interval", Worker: "worker" },
   Client: class {
-    brokerURL: string;
+    webSocketFactory: () => FakeSocket;
+    webSocket?: FakeSocket;
+    stompVersions = { protocolVersions: () => ["v12.stomp"] };
     onConnect?: () => void;
     onWebSocketClose?: () => void;
     subscriptions = new Map<string, (message: { body: string }) => void>();
-    activate = vi.fn();
+    activate = vi.fn(() => { this.webSocket = this.webSocketFactory(); });
     deactivate = vi.fn();
     forceDisconnect = vi.fn();
     connected = false;
     beforeConnect?: () => Promise<void>;
     heartbeatStrategy?: string;
-    constructor(config: { brokerURL: string; beforeConnect?: () => Promise<void>; heartbeatStrategy?: string }) {
-      this.brokerURL = config.brokerURL;
+    constructor(config: { webSocketFactory: () => FakeSocket; beforeConnect?: () => Promise<void>; heartbeatStrategy?: string }) {
+      this.webSocketFactory = config.webSocketFactory;
       this.heartbeatStrategy = config.heartbeatStrategy;
       this.beforeConnect = config.beforeConnect;
       stomp.clients.push(this);
@@ -45,7 +58,7 @@ vi.mock("@stomp/stompjs", () => ({
     subscribe(destination: string, callback: (message: { body: string }) => void, headers: Record<string, string> = {}) {
       this.subscriptions.set(destination, callback);
       this.subscribeHeaders.set(destination, headers);
-      return { unsubscribe: () => this.subscriptions.delete(destination) };
+      return { unsubscribe: () => { stomp.unsubscribed.push(destination); this.subscriptions.delete(destination); } };
     }
     /** The server's RECEIPT for a destination's latest SUBSCRIBE. */
     receive(destination: string) { this.receipts.get(this.subscribeHeaders.get(destination)?.receipt ?? "")?.(); }
@@ -73,6 +86,7 @@ function Listener({ onMessage }: { onMessage: (type: string) => void }) {
 afterEach(() => {
   cleanup();
   stomp.clients.length = 0;
+  stomp.unsubscribed.length = 0;
   ticks.worker = true;
   settle.hold = false;
   settle.pending = [];
@@ -85,7 +99,7 @@ describe("RealtimeProvider", () => {
 
     await waitFor(() => expect(stomp.clients).toHaveLength(1));       // E21-S02: the client loads on demand
     const client = stomp.clients[0]!;
-    expect(client.brokerURL).toBe("ws://localhost:3000/ws");
+    expect(client.webSocket?.url).toBe("ws://localhost:3000/ws");
     expect(client.activate).toHaveBeenCalled();
     expect(client.subscriptions.size).toBe(0);                          // not before the connection is up
     act(() => client.onConnect?.());
@@ -229,13 +243,18 @@ describe("RealtimeProvider", () => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
       document.dispatchEvent(new Event("visibilitychange"));
     };
+    let now = 1_000_000;
+    beforeEach(() => {
+      now = 1_000_000;
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+    });
     afterEach(() => {
       vi.restoreAllMocks();
       Reflect.deleteProperty(document, "visibilityState");
     });
 
-    async function connected() {
-      render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled>{null}</RealtimeProvider></QueryClientProvider>);
+    async function connected(queryClient = new QueryClient(), children: React.ReactNode = null) {
+      render(<QueryClientProvider client={queryClient}><RealtimeProvider enabled>{children}</RealtimeProvider></QueryClientProvider>);
       await waitFor(() => expect(stomp.clients).toHaveLength(1));
       const client = stomp.clients[0]!;
       client.connected = true;
@@ -249,10 +268,8 @@ describe("RealtimeProvider", () => {
       expect(client.forceDisconnect).toHaveBeenCalledTimes(1);
     });
 
-    it("drops it back in view after a long while hidden, not after a short one", async () => {
+    it("drops a silent socket back in view after a long while hidden, not after a short one", async () => {
       const client = await connected();
-      let now = 1_000_000;
-      vi.spyOn(Date, "now").mockImplementation(() => now);
       act(() => setVisibility("hidden"));
       now += 5_000;
       act(() => setVisibility("visible"));
@@ -261,6 +278,33 @@ describe("RealtimeProvider", () => {
       now += LONG_HIDDEN_MS + 1;
       act(() => setVisibility("visible"));
       expect(client.forceDisconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a socket heard from lately after 60 s hidden, and reads nothing again itself (HB-1, #1744)", async () => {
+      const queryClient = new QueryClient();
+      const client = await connected(queryClient);
+      const refetch = vi.spyOn(queryClient, "invalidateQueries");
+      act(() => setVisibility("hidden"));
+      for (let i = 0; i < 6; i++) { now += 10_000; client.webSocket!.hear(); }   // the server's heartbeat, every 10 s
+      act(() => setVisibility("visible"));
+      expect(client.forceDisconnect).not.toHaveBeenCalled();
+      expect(refetch).not.toHaveBeenCalled();                    // the query cache's refetch on focus is the one pass
+
+      act(() => setVisibility("hidden"));
+      now += SILENT_MS + 40_000;                                 // a sleep: nothing heard for a minute
+      act(() => setVisibility("visible"));
+      expect(client.forceDisconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("never closes a socket that's already closing, nor unsubscribes on one (HB-2, #1744)", async () => {
+      const client = await connected(new QueryClient(), <Listener onMessage={() => {}} />);
+      expect(client.subscriptions.size).toBe(1);
+      client.webSocket!.readyState = 2;                          // CLOSING
+      act(() => { window.dispatchEvent(new Event("online")); });
+      expect(client.forceDisconnect).not.toHaveBeenCalled();
+      client.connected = false;
+      act(() => client.onWebSocketClose?.());                    // the subscription ends with the socket
+      expect(stomp.unsubscribed).toEqual([]);
     });
 
     it("cuts a backoff wait short instead, and a close it asked for doesn't count as a failure", async () => {
