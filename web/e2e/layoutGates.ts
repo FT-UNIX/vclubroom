@@ -170,6 +170,9 @@ async function cutWords(page: Page): Promise<string[]> {
   return page.evaluate(([cuts, clamps]) => [...document.querySelectorAll<HTMLElement>("body *")]
     .filter((el) => {
       const style = getComputedStyle(el) as CSSStyleDeclaration & { webkitLineClamp?: string };
+      // nothing anyone sees: a visually hidden control or text (sr-only clips it to 1 px), or one hidden outright (#1848:
+      // a file picker's sr-only input read as cut)
+      if (el.closest(".sr-only, [hidden], [aria-hidden=true]") || /rect\(0/.test(style.clip) || style.visibility === "hidden") return false;
       if (style.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1) return !cuts.some((s) => el.matches(s));
       const clamp = style.webkitLineClamp ?? style.getPropertyValue("-webkit-line-clamp");
       if (clamp && clamp !== "none" && el.scrollHeight > el.clientHeight + 1) return !clamps.some((s) => el.matches(s));
