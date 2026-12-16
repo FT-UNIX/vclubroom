@@ -30,7 +30,8 @@ export function TokensPanel() {
   const [creating, setCreating] = useState(!!resumed);
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [revoking, setRevoking] = useState<Token | null>(null);
-  const full = (tokens ?? []).filter((t) => !t.expired).length >= MAX_ACTIVE_TOKENS;
+  const active = (tokens ?? []).filter((t) => !t.expired).length;
+  const full = active >= MAX_ACTIVE_TOKENS;
 
   return (
     <div className="space-y-3 text-sm">
@@ -76,8 +77,13 @@ export function TokensPanel() {
           </li>
         ))}
       </ul>
-      {loaded && <Button disabled={full} onClick={() => setCreating(true)}><KeyRoundIcon aria-hidden="true" /> New token</Button>}
-      {full && <p className="text-muted-foreground">You have {MAX_ACTIVE_TOKENS} active tokens: revoke one to create another.</p>}
+      {/* SR-6 (#1800, PT-30): at the limit New token stays in the tab order, tied to why, and a press does nothing */}
+      {loaded && (
+        <Button aria-disabled={full || undefined} aria-describedby={full ? "token-limit" : undefined}
+                onClick={() => { if (!full) setCreating(true); }}><KeyRoundIcon aria-hidden="true" /> New token</Button>
+      )}
+      {/* failure-copy.md TOKEN_LIMIT_REACHED: {n} is the count the server listed, never a number written into the app */}
+      {full && <p id="token-limit" className="text-muted-foreground">You have {active} tokens. Delete one to make another.</p>}
       {creating && (
         <CreateTokenDialog onClose={() => setCreating(false)} resumed={resumed}
                            onCreated={(token) => {

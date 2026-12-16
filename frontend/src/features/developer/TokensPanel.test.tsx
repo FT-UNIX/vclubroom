@@ -76,8 +76,13 @@ describe("TokensPanel", () => {
     renderPanel([...five, old]);
 
     await screen.findByText("Token 5", {}, { timeout: 3000 });
-    expect((screen.getByRole("button", { name: /New token/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/You have 5 active tokens/)).toBeTruthy();
+    // SR-6 (#1800, PT-30): still in the tab order, tied to why, and a press opens nothing
+    const button = screen.getByRole("button", { name: /New token/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toBe("You have 5 tokens. Delete one to make another.");
+    fireEvent.click(button);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("revokes a token after confirming", async () => {
