@@ -1,5 +1,6 @@
 import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import type { Typist } from "@/shared/realtime/typing";
@@ -44,19 +45,62 @@ function replaceMessage(queryClient: QueryClient, channelId: string, message: Ch
 }
 
 /**
- * The room listens to its channel: new messages are appended once, edits and deletions replace theirs.
- * onCreated hears every new message (the room announces other people's to screen readers).
+ * #1688: a push is the same for everyone in the channel, so it never says whose reactions are whose. Its message
+ * (created, updated, deleted) carries no reactionCounts or myReactions: a new one starts with none, and an edit or a
+ * deletion keeps the ones already held, even from an older server that still sends them (they were the sender's).
+ */
+function mergePushed(queryClient: QueryClient, channelId: string, pushed: ChatMessage) {
+  queryClient.setQueriesData<InfiniteData<ChatPage>>({ queryKey: chatKeys.allMessages(channelId) }, (data) => data && {
+    ...data,
+    pages: data.pages.map((page) => ({ ...page, items: page.items?.map((m) => m.id === pushed.id
+      ? { ...pushed, reactionCounts: m.reactionCounts, myReactions: m.myReactions } : m) })),
+  });
+}
+
+function setReactions(queryClient: QueryClient, channelId: string, message: ChatMessage) {
+  queryClient.setQueriesData<InfiniteData<ChatPage>>({ queryKey: chatKeys.allMessages(channelId) }, (data) => data && {
+    ...data,
+    pages: data.pages.map((page) => ({ ...page, items: page.items?.map((m) => m.id === message.id
+      ? { ...m, reactionCounts: message.reactionCounts ?? {}, myReactions: message.myReactions ?? [] } : m) })),
+  });
+}
+
+/** When my own reaction's answer last came back, per message: a refetch asked before it is older, and is dropped. */
+const ownAnswerAt = new Map<number, number>();
+
+/** #1688: message.reactions says only which message changed; its counts and mine come from asking for it as me. */
+async function refetchReactions(queryClient: QueryClient, channelId: string, messageId: number) {
+  const askedAt = performance.now();
+  try {
+    const { data } = await api.GET("/api/messages/{messageId}", { params: { path: { messageId } } });
+    if (!data || (ownAnswerAt.get(messageId) ?? -1) > askedAt) return;   // my own PUT/DELETE answered since: it stands
+    setReactions(queryClient, channelId, data);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return;      // gone or no longer readable: left as it is
+  }
+}
+
+type ReactionsPush = { id?: number; channelId?: string };
+
+/**
+ * The room listens to its channel: new messages are appended once, edits and deletions replace theirs (keeping the
+ * reactions held, #1688), and a reaction change is asked for again as me. onCreated hears every new message (the room
+ * announces other people's to screen readers).
  */
 export function useChatLive(channelId: string, onCreated?: (message: ChatMessage) => void,
                             onTyping?: (who: Typist | undefined) => void) {
   const queryClient = useQueryClient();
-  useTopic<ChatMessage>(channelId ? `/topic/channels/${channelId}/messages` : null, ({ type, payload }) => {
+  useTopic<ChatMessage | ReactionsPush>(channelId ? `/topic/channels/${channelId}/messages` : null, ({ type, payload }) => {
     if (type === "message.created") {
-      addMessage(queryClient, channelId, payload);
-      onCreated?.(payload);
-    } else if (type !== "typing") {                            // an older server's typing here isn't a message (#1334)
-      replaceMessage(queryClient, channelId, payload);
-    }
+      const message = { ...(payload as ChatMessage), reactionCounts: {}, myReactions: [] };
+      addMessage(queryClient, channelId, message);
+      onCreated?.(message);
+    } else if (type === "message.updated" || type === "message.deleted") {
+      mergePushed(queryClient, channelId, payload as ChatMessage);
+    } else if (type === "message.reactions") {
+      const { id, channelId: of } = payload as ReactionsPush;
+      if (typeof id === "number" && (!of || of === channelId)) void refetchReactions(queryClient, channelId, id);
+    }                                                          // typing and anything newer: not a message (#1334)
   }, {
     // #1084 (LU-20): once listening, ask again, for what was sent between the first load and the subscription
     resync: () => void queryClient.invalidateQueries({ queryKey: chatKeys.allMessages(channelId) }),
@@ -106,7 +150,10 @@ export function useReactToChatMessage(channelId: string) {
       return (add ? await api.PUT("/api/messages/{messageId}/reactions/{emoji}", params)
                   : await api.DELETE("/api/messages/{messageId}/reactions/{emoji}", params)).data as ChatMessage | undefined;
     },
-    onSuccess: (message) => { if (message) replaceMessage(queryClient, channelId, message); },
+    onSuccess: (message, { messageId }) => {
+      ownAnswerAt.set(messageId, performance.now());           // #1688: my own answer stands over an older refetch
+      if (message) replaceMessage(queryClient, channelId, message);
+    },
   });
 }
 
