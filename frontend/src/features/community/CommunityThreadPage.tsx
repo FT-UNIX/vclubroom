@@ -40,7 +40,7 @@ export function CommunityThreadPage() {
           {data.post.deleted || data.post.hidden
             ? <p className="text-sm text-muted-foreground">This post isn't available, so its thread takes no new replies.</p>
             : data.post.topic?.archived                               // #1096: an archived topic's threads take no replies
-              ? <p className="text-sm text-muted-foreground">This topic is archived: you can read it, but not reply.</p>
+              ? <p className="text-sm text-muted-foreground">This topic is archived, so it takes no new replies.</p>
               : <CommunityComposer replyTo={data.post.id} placeholder="Write a reply…" />}
           {!!data.replies?.length && (
             <ul aria-label="Replies" className="divide-y rounded-xl border">

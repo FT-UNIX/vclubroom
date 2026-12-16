@@ -158,7 +158,7 @@ describe("CommunityTab (E32-S01)", () => {
     expect(offered.some((label) => label?.includes("Help"))).toBe(false);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
-    expect(await screen.findByText("This topic is archived: you can read it, but not post.")).toBeTruthy();
+    expect(await screen.findByText("This topic is archived, so it takes no new posts or reactions.")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a post" })).toBeNull();
   });
 });
@@ -179,13 +179,17 @@ describe("CommunityThreadPage (E32-S01)", () => {
     expect(await screen.findByText("Better words")).toBeTruthy();
     expect(screen.getByText("(edited)")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Edit your post" })).toBeNull();
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("LI"));            // 1096-2: saved, focus on the post
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Edit your post" }), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit" })));   // Esc: the pencil
   });
 
   it("an archived topic's thread takes no replies, and its posts no edits (#1096)", async () => {
     const archived = { ...post, mine: true, topic: { ...topics[1], archived: true } };
     vi.mocked(api.GET).mockResolvedValue({ data: { post: archived, replies: [] } } as never);
     renderAt("/community/posts/p1", <CommunityThreadPage />, "/community/posts/:postId");
-    expect(await screen.findByText("This topic is archived: you can read it, but not reply.")).toBeTruthy();
+    expect(await screen.findByText("This topic is archived, so it takes no new replies.")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a reply" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });

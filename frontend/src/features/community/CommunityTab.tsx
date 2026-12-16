@@ -114,7 +114,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
       {/* One room per topic (#951): its live messages and draft stay its own */}
       {inRoom ? <CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} onArrived={clearLink} /> : (<>
       {/* #1096: an archived topic is read-only: no composer, and no choosing it from the others' */}
-      {current?.archived ? <p className="text-sm text-muted-foreground">This topic is archived: you can read it, but not post.</p> : (
+      {current?.archived ? <p className="text-sm text-muted-foreground">This topic is archived, so it takes no new posts or reactions.</p> : (
         <CommunityComposer topics={topics?.filter((t) => !t.archived)} topicId={current?.id}
                            placeholder={current ? `Post in ${isolate(current.name)}…` : "What's on your mind?"} />
       )}
