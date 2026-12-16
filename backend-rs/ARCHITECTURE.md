@@ -332,7 +332,7 @@ listener moves.
 
 Goals' events (S06): `goals.milestone_reached` (forum's marker in the goal's thread), `goals.finished` (chat's
 announcement); taken: `membership.member_left`. The reminder of an item due today (#617) goes to `notify` since S08. Moderation's
-(S06): `moderation.community_rules_published` (notification's notice to everyone, when the admin asks for one).
+(S06): none since #1825 (the rules' notice to everyone is `moderation::rules`' own, in the publishing transaction).
 Calendar's (S07): `calendar.event_scheduled`, `calendar.event_updated`, `calendar.event_cancelled`,
 `calendar.event_reminder_due` (notification's, and the activity feed's for a scheduled event); taken:
 `membership.member_left` (the same row goals takes: one consumer runs both) and `club.archived`. An archival cancels
@@ -999,7 +999,7 @@ as a `notify.requested` row, and `notify::dispatch` stores, emails and pushes it
 | notification/MembershipNotificationListener.on | OwnershipInvitationSent (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
 | notification/MembershipNotificationListener.on | OwnerAdded (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
 | notification/MembershipNotificationListener.on | OwnerRemoved (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
-| notification/ReportNotificationListener.on | CommunityRulesPublished (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | fed by Rust's `moderation.community_rules_published` (A.4) |
+| notification/ReportNotificationListener.on | CommunityRulesPublished (`moderation`) | `moderation::rules::publish` requests the notice in its transaction | same tx | api | Rust since #1825 | Java's is no longer fed |
 | notification/ReportNotificationListener.on | ReportFiled (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | F3 (reports) may take it with the area: unverified |
 | notification/ReportNotificationListener.on | ReportSentToAdmins (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | same |
 | notification/ReportNotificationListener.on | ReportHandled (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | same |
@@ -1075,7 +1075,6 @@ Java listener moves (F6). Its writer then calls `notify::request`, or the moved 
 | `goals.finished` | `goals::achievements` | GoalsBridge | GoalChatAnnouncements | the system message in club chat |
 | `forum.post_published` | `posts::posts`, through `posts::bridge::raise` | ForumBridge | ForumNotificationListener, ActivityRecorder, ClubCardProjector, DiscoveryBridge | notices, the activity, Java's club card. DiscoveryBridge writes it back for Rust (target rust, same kind) for `discovery::cards::post_published` |
 | `forum.comment_added` | `posts::comments` | ForumBridge | ForumNotificationListener | notices |
-| `moderation.community_rules_published` | `moderation::rules` (publishing a version) | CommunityRulesBridge | ReportNotificationListener | the notice to everyone, when the admin asks for it |
 | `probe.ping` | `server::routes` (`POST /api/v2-probe/events`, administrators) | BridgeProbe (no Spring event) | — | pushes to `/topic/probe` and answers `probe.pong` for Rust |
 
 The other direction, rows Java writes for Rust (`OutboxWriter.Target.RUST`): `club.profile_updated`,

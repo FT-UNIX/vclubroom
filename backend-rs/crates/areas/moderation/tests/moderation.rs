@@ -6,6 +6,7 @@ use clubs::Actor;
 use moderation::rules::{self, PublishRequest};
 use moderation::{Error, Refusal, moderators, removals};
 use platform::db::PgPool;
+use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -73,13 +74,38 @@ async fn admins_publish_versions_on_top_of_the_one_they_opened() {
     assert_eq!((one.body.as_str(), one.published_by.map(|p| p.id)), (body.as_str(), Some(admin.user)));
     assert_eq!(refused(rules::version(&mut conn, 99_999).await), Refusal::VersionNotFound);
 
-    let told: serde_json::Value = sqlx::query_scalar(
-        "SELECT payload FROM outbox.messages WHERE kind = 'moderation.community_rules_published' ORDER BY id DESC LIMIT 1",
+    // #1825: the notice itself, to everyone who can sign in (the admin too, as Java's did), nothing for Java
+    let told: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox.messages WHERE kind = 'notify.requested'
+           AND payload->'draft'->>'dedupKey' = $1 ORDER BY id",
     )
-    .fetch_one(&pool)
+    .bind(format!("COMMUNITY_RULES_UPDATED:{}", base + 1))
+    .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(told, serde_json::json!({ "version": base + 1, "note": "Kinder.", "tellEveryone": true }));
+    let draft = &told[0]["draft"];
+    assert_eq!(
+        (&draft["type"], &draft["title"], &draft["body"], &draft["link"], &draft["data"]),
+        (
+            &json!("COMMUNITY_RULES_UPDATED"),
+            &json!("The Community rules changed"),
+            &json!("Kinder."),
+            &json!("/rules#what-changed"),
+            &json!({ "version": base + 1 })
+        )
+    );
+    let everyone: Vec<String> = told
+        .iter()
+        .flat_map(|t| t["recipients"].as_array().unwrap().iter().map(|r| r.as_str().unwrap().to_owned()))
+        .collect();
+    assert!(everyone.contains(&admin.user.to_string()), "everyone who can sign in");
+    assert_eq!(told[0]["actorId"], serde_json::Value::Null);
+    let java: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM outbox.messages WHERE kind = 'moderation.community_rules_published'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(java, 0, "nothing for Java any more");
     let (label, details): (String, serde_json::Value) = sqlx::query_as(
         "SELECT target_label, details FROM audit.entries WHERE action = 'RULES_UPDATED' AND target_id = $1",
     )
