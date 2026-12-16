@@ -2,7 +2,7 @@
  * PT-8, #1233: names stay whole inside our sentences, whatever their direction. A right-to-left or emoji-only name in
  * "Remove {name} from {club}?" would otherwise drag the words and the question mark around it. Most of our sentences
  * are strings (toasts, page titles, aria-labels), so the isolation is Unicode's FSI … PDI pair, which works in plain
- * text, document.title, push and email alike; <bdi> (Bdi) is the markup form of the same thing.
+ * text, document.title, push and email alike; <bdi translate="no"> (Bdi) is the markup form of the same thing.
  */
 const FSI = "\u2068";
 const PDI = "\u2069";

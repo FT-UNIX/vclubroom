@@ -1,6 +1,6 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
+import { formatDate, formatDayMonth, formatDayMonthYear, formatMonthName, formatMonthTitle, fromLisbonInput, lisbonDay, lisbonNoon } from "@/shared/lib/dates";
 import { useHydrated } from "@/shared/lib/useHydrated";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { Button } from "@/shared/ui/button";
@@ -101,7 +101,7 @@ export function EventsCalendar({ items, loading, failed = null, showClub, onRang
       </div>
       {/* #1536: never beside a failed load, which says only that it failed */}
       {view !== null && !loading && !failed && next && empty && (
-        <EmptyPeriod where={next} when={view === "week" ? "this week" : `in ${monthName.format(noon(period.start))}`}
+        <EmptyPeriod where={next} when={view === "week" ? "this week" : `in ${formatMonthName(lisbonNoon(period.start))}`}
                      after={fromLisbonInput(`${periodEnd}T00:00`)} onGo={(day) => setDate(day)} line={emptyNote?.line} actions={emptyNote?.actions} />
       )}
       {view === null ? <ListSkeleton />
@@ -135,12 +135,7 @@ function narrowed(view: View, wide: boolean): View {
   return view === "week" && !wide ? "month" : view;
 }
 
-const monthTitle = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
-const dayMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
-const dayMonthYear = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
-const noon = (day: string) => new Date(`${day}T12:00:00Z`);
-const monthName = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" });
-const nextDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
+const noon = (day: string) => new Date(`${day}T12:00:00Z`);           // for the weekday of a day key only
 
 /**
  * QS-4 (#1181): an empty month or week (a summer break) says what comes next, over the list or the grid: "No events in
@@ -158,9 +153,9 @@ function EmptyPeriod({ where, when, after, onGo, line: lineFor, actions }: {
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed px-4 py-3 text-sm">
       <p className="text-muted-foreground">
-        {line ?? <>No events {when}.</>}{!line && next && day && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start!))}.</>}
+        {line ?? <>No events {when}.</>}{!line && next && day && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {formatDate(next.start!)}.</>}
       </p>
-      {!line && day && <Button variant="outline" size="sm" onClick={() => onGo(day)}>Go to {monthName.format(noon(day))}</Button>}
+      {!line && day && <Button variant="outline" size="sm" onClick={() => onGo(day)}>Go to {formatMonthName(lisbonNoon(day))}</Button>}
       {actions}
     </div>
   );
@@ -168,7 +163,7 @@ function EmptyPeriod({ where, when, after, onGo, line: lineFor, actions }: {
 
 /** The month of a day: "December 2026". */
 function monthOf(day: string) {
-  return { start: `${day.slice(0, 7)}-01`, title: monthTitle.format(noon(`${day.slice(0, 7)}-01`)) };
+  return { start: `${day.slice(0, 7)}-01`, title: formatMonthTitle(lisbonNoon(`${day.slice(0, 7)}-01`)) };
 }
 
 /** The week (from Monday) of a day: "7–13 Dec 2026", "29 Dec 2026 – 4 Jan 2027". */
@@ -177,8 +172,8 @@ function weekOf(day: string) {
   const end = addDays(start, 6);
   const sameYear = start.slice(0, 4) === end.slice(0, 4);
   const title = start.slice(0, 7) === end.slice(0, 7)
-    ? `${Number(start.slice(8))}–${dayMonthYear.format(noon(end))}`
-    : `${(sameYear ? dayMonth : dayMonthYear).format(noon(start))} – ${dayMonthYear.format(noon(end))}`;
+    ? `${Number(start.slice(8))}–${formatDayMonthYear(lisbonNoon(end))}`
+    : `${sameYear ? formatDayMonth(lisbonNoon(start), new Date(lisbonNoon(start))) : formatDayMonthYear(lisbonNoon(start))} – ${formatDayMonthYear(lisbonNoon(end))}`;
   return { start, title };
 }
 

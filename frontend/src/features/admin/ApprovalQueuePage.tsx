@@ -3,7 +3,6 @@ import { useJumpToHash } from "@/shared/lib/useJumpToHash";
 import { toastError } from "@/shared/ui/toastError";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { formatRelative } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -16,6 +15,7 @@ import { type AdminClub, decidedElsewhere, nextInQueue, useAdminClubs, useApprov
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
 import { isolate } from "@/shared/lib/bidi";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /**
  * /admin/approvals (E04-S02-T4): pending club requests, oldest first, to approve or reject with a reason. The
@@ -79,7 +79,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
         </div>
         {/* FR-D1: the founder's choice, as the wizard's preview shows it; approving keeps it */}
         <p className="text-sm">Join: {club.joinPolicy === "OPEN" ? "Anyone can join" : "Ask to join"}</p>
-        {club.createdAt && <p className="text-xs text-muted-foreground">Requested <span suppressHydrationWarning>{formatRelative(club.createdAt)}</span></p>}
+        {club.createdAt && <p className="text-xs text-muted-foreground">Requested <RelativeTime value={club.createdAt} /></p>}
         {club.description && (showDescription
           ? <Markdown>{club.description}</Markdown>
           : <Button variant="link" className="h-auto px-0 pointer-coarse:px-0" onClick={() => setShowDescription(true)}>Show description</Button>)}

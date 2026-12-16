@@ -12,7 +12,6 @@ import { type Friend, type FriendRequests, RemoveFriendDialog, useFollowStats, u
 import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
 import { blockConsequence, FollowList, useBlock, useProfile } from "@/features/profiles";
 import { ReportDialog } from "@/features/reports";
-import { formatRelative } from "@/shared/lib/dates";
 import { previousPath } from "@/shared/lib/previousPath";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
@@ -28,6 +27,8 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { toastError } from "@/shared/ui/toastError";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
+import { byName as byNameCollated } from "@/shared/lib/collate";
 
 type Person = NonNullable<Friend["person"]>;
 type Request = NonNullable<FriendRequests["received"]>[number];
@@ -126,7 +127,7 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   const q = query.trim().toLowerCase();
   const shown = q ? list.filter((p) => `${p.displayName ?? ""} ${p.login ?? ""}`.toLowerCase().includes(q)) : list;
   const online = (p: Person) => { const s = presence?.get(p.id!)?.state; return !!s && s !== "OFFLINE"; };
-  const byName = (a: Person, b: Person) => (a.displayName ?? a.login ?? "").localeCompare(b.displayName ?? b.login ?? "");
+  const byName = (a: Person, b: Person) => byNameCollated(a.displayName ?? a.login ?? "", b.displayName ?? b.login ?? "");
   const groups = [
     { title: "Online", people: shown.filter(online).sort(byName) },
     { title: "Offline", people: shown.filter((p) => !online(p)).sort(byName) },
@@ -329,7 +330,7 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
           <ul className="divide-y rounded-xl border bg-card">
             {sent.map((r) => (
               <PersonRow key={r.id} avatar={<PersonAvatar person={r.person} />} name={personName(r.person)} login={r.person?.login}
-                         tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <>Sent <span suppressHydrationWarning>{formatRelative(r.sentAt)}</span></> : "Sent"} actions={<>
+                         tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <>Sent <RelativeTime value={r.sentAt} /></> : "Sent"} actions={<>
                 <Button variant="outline" size="sm" busy={act.isPending && act.variables?.kind === "cancel" && act.variables.requestId === r.id} aria-disabled={act.isPending || undefined}
                         className="pointer-coarse:h-11"
                         onClick={() => !act.isPending && act.mutate({ kind: "cancel", requestId: r.id ?? "" },

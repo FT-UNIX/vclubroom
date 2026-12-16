@@ -6,7 +6,7 @@ import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/classic/theme.css";
 import { useEffect, useRef } from "react";
 import { clubHue } from "@/shared/lib/clubHue";
-import { formatTime, lisbonDay } from "@/shared/lib/dates";
+import { formatTime, formatWeekday, lisbonDay } from "@/shared/lib/dates";
 import { useThemeStore } from "@/shared/lib/theme";
 import { useNavigate } from "@/shared/navigation";
 import type { CalendarItem, CalendarRange } from "./api";
@@ -116,7 +116,6 @@ function WeekTime({ at }: { at?: { start?: string; end?: string } }) {
 }
 
 const DAY = 86_400_000;
-const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Lisbon" });
 
 /**
  * #726: an event of 24 hours or more sits in Week's all-day row (a bar in Month) instead of painting whole columns,
@@ -126,6 +125,6 @@ function allDayIfLong(start?: string, end?: string): Partial<EventInput> {
   if (!start || !end || Date.parse(end) - Date.parse(start) < DAY) return {};
   const lastDay = lisbonDay(new Date(Date.parse(end) - 1));
   const after = new Date(Date.parse(`${lastDay}T12:00:00Z`) + DAY).toISOString().slice(0, 10);
-  const at = (iso: string) => `${weekday.format(new Date(iso))} ${formatTime(iso)}`;
+  const at = (iso: string) => `${formatWeekday(iso)} ${formatTime(iso)}`;
   return { allDay: true, start: lisbonDay(start), end: after, extendedProps: { span: `from ${at(start)} until ${at(end)}` } };
 }
