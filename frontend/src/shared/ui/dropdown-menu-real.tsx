@@ -2,9 +2,34 @@ import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "cn"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
+import { noteOpen, takeKeyboardOpen } from "./lightTrigger"
 
-function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+function DropdownMenu({ onOpenChange, ...props }: MenuPrimitive.Root.Props) {
+  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} onOpenChange={(open, details) => {
+    // FV-6 (#1742): note how it opened, for the content's first item
+    if (open && details?.event instanceof MouseEvent) noteOpen(details.event)
+    onOpenChange?.(open, details)
+  }} />
+}
+
+/**
+ * FV-6 (#1742): opened by Enter with nothing highlighted, the menu takes one ↓, as the person would, so Base UI's own
+ * list navigation lands on the first item (Space already does; a pointer open stays on the menu).
+ */
+function FirstItemOnKeyboardOpen() {
+  React.useEffect(() => {
+    if (!takeKeyboardOpen()) return
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const menu = document.activeElement
+        if (!(menu instanceof HTMLElement) || menu.getAttribute("role") !== "menu") return
+        if (menu.querySelector("[data-highlighted]")) return
+        menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return null
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
@@ -21,6 +46,7 @@ function DropdownMenuContent({
   side = "bottom",
   sideOffset = 4,
   className,
+  children,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<
@@ -40,7 +66,11 @@ function DropdownMenuContent({
           data-slot="dropdown-menu-content"
           className={cn("z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-hidden data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95", className )}
           {...props}
-        />
+        >
+          {children}
+          {/* mounts with the open popup, so it asks once per opening */}
+          <FirstItemOnKeyboardOpen />
+        </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   )
