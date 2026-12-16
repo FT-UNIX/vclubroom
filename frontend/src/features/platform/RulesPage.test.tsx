@@ -40,7 +40,7 @@ describe("community rules (E42-S09, E42-S10)", () => {
     renderPage();
     const heading = await screen.findByRole("heading", { level: 2, name: "What changed" });
     const card = heading.closest("section")!;
-    expect(card.textContent).toBe("What changedThe Community rules changed on Thu 10 DecEmoji count too.");
+    expect(card.textContent).toBe("What changedThe Community rules changed on Thu 10 Dec.Emoji count too.");
     expect(screen.getByText("Emoji count too.").getAttribute("dir")).toBe("auto");
     expect(screen.queryByText("What changed:")).toBeNull();                       // not twice
     expect(screen.getByText("Last updated: Thu 10 Dec")).toBeTruthy();

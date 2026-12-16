@@ -38,7 +38,7 @@ export function RulesPage() {
       {rules && fresh && (
         <section aria-labelledby={WHAT_CHANGED} className="mb-6 space-y-1 rounded-lg border bg-card p-4">
           <h2 id={WHAT_CHANGED} tabIndex={-1} className="scroll-mt-20 text-lg font-semibold outline-hidden">What changed</h2>
-          <p className="text-sm text-muted-foreground">The Community rules changed on {formatDate(rules.publishedAt)}</p>
+          <p className="text-sm text-muted-foreground">The Community rules changed on {formatDate(rules.publishedAt)}.</p>
           <p dir="auto" className="text-base whitespace-pre-wrap">{rules.note}</p>
         </section>
       )}
