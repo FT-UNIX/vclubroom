@@ -427,6 +427,15 @@ public class User {
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
+    /**
+     * #1194 (U-191 A, FD-13b G-1): a guest from another campus: an account whose 42 primary campus, as last seen, isn't
+     * the home one, staff and alumni included. It keys on the stored campus alone, so setting a password and unlinking
+     * 42 doesn't end it. Local accounts and prepared students never linked have no campus.
+     */
+    public boolean guestFrom(long homeCampusId) {
+        return ftCampusId != null && ftCampusId != homeCampusId;
+    }
+
     /** E37-S02: the first Login with 42 with the expected login: linked, and a welcome to show once. */
     public void linkPrepared(FortyTwoProfile p, Instant now) {
         linkFortyTwo(p, now);

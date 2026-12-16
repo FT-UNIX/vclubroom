@@ -99,13 +99,13 @@ function describe(action?: string, details?: Record<string, unknown>) {
 }
 
 /**
- * #1226 (AL-1): "Ana Faria deleted an account on request (Help request #142) · Deleted account". The entry never
+ * #1226 (AL-1): "Ana Faria deleted an account on request (Help request T-142) · Deleted account". The entry never
  * carries the old name (targetLabel is always "Deleted account"); the reference shows only when details carry a
  * ticketNumber (a positive integer).
  */
 function DeletedRow({ actor, details }: { actor: string; details?: Record<string, unknown> }) {
   const reference = details?.ticketNumber;
-  const shown = typeof reference === "number" && Number.isInteger(reference) && reference > 0 ? ` (Help request #${reference})` : "";
+  const shown = typeof reference === "number" && Number.isInteger(reference) && reference > 0 ? ` (Help request T-${reference})` : "";   // HS-6, WQ-7: a help request is T-142; "#142" is the tracker's own number
   return (
     <span>
       <span className="font-medium">{actor}</span> deleted an account on request{shown}{" · "}<span>Deleted account</span>
