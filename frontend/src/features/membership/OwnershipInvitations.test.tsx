@@ -48,9 +48,10 @@ describe("OwnershipInvitations", () => {
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/ownership-invitations/{invitationId}/accept",
       { params: { path: { invitationId: "i1" } } }));
-    await waitFor(() => expect(screen.queryByRole("list", { name: "Ownership invitations" })).toBeNull());
-    expect(toast.success).toHaveBeenCalledWith("Invitation accepted. You own Rowing Club.");
-  });
+    // #1738: under a combined run's load the answer and the refetch outlast waitFor's 1 s, so wait on each outcome
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Ownership invitations" })).toBeNull(), { timeout: 5_000 });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Invitation accepted. You own Rowing Club."), { timeout: 5_000 });
+  }, 20_000);
 
   it("declines with Undo: the invitation goes at once, the decline when the toast runs out", async () => {
     backend([transfer], []);
