@@ -1,6 +1,5 @@
 import { type InfiniteData, type QueryClient, type QueryKey, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { announce } from "@/shared/lib/announce";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
@@ -104,7 +103,7 @@ export function useDeletePost(channelId: string) {
       await api.DELETE("/api/posts/{postId}", { params: { path: { postId } }, body: removal });
       return postId;
     },
-    onSuccess: (postId) => removeCachedPost(queryClient, channelId, postId),        // CH-1: the rest stays put
+    onSuccess: (postId) => feedCache().then((m) => m.removeCachedPost(queryClient, channelId, postId)),   // CH-1: the rest stays put
   });
 }
 
@@ -190,13 +189,6 @@ export function updateCachedItems<P extends { items?: { id?: string }[] }>(
 /** CH-1 (#1505): the in-place changes, loaded on first use (feedCache.ts). */
 const feedCache = () => import("./feedCache");
 
-/** A post gone from every cached page and pinned list that shows it (CH-1: deleted, never a refetch that moves the rest). */
-function removeCachedPost(queryClient: QueryClient, channelId: string, id: string) {
-  postKeys(channelId).forEach((key) => queryClient.setQueriesData<InfiniteData<PostPage>>({ queryKey: key }, (data) => data && {
-    ...data, pages: data.pages.map((page) => ({ ...page, items: page.items?.filter((item) => item.id !== id) })),
-  }));
-  queryClient.setQueriesData<Post[]>({ queryKey: forumKeys.pinned(channelId) }, (list) => list?.filter((item) => item.id !== id));
-}
 
 /**
  * CH-1 (#1505, PT-18): a feed never moves what's being read. Others' new posts wait here, by channel, behind "3 new
@@ -306,21 +298,9 @@ export function useChannelLive(channelId: string) {
     // CH-1: a deleted post leaves where it was, the rest staying put; if it held the focus, focus goes on to the next
     if (type === "post.deleted" && payload.postId) {
       const id = payload.postId;
-      const card = document.getElementById(`post-${id}`);
-      const focused = !!card && card.contains(document.activeElement);
-      const row = card?.closest("li");
-      const nextCard = focused ? (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>("[id^='post-']") : null;
-      removeCachedPost(queryClient, channelId, id);
       const queued = waiting.get(channelId);
       if (queued?.delete(id)) waitingChanged();
-      if (focused) {
-        announce("That post isn't available.");                // CH-1 (shared-patterns PT-18): a polite status, no toast
-        requestAnimationFrame(() => {
-          if (!nextCard) return;
-          if (!nextCard.hasAttribute("tabindex")) nextCard.setAttribute("tabindex", "-1");
-          nextCard.focus();
-        });
-      }
+      void feedCache().then((m) => m.dropPost(queryClient, channelId, id));
       return;
     }
     if (type === "post.updated") {                          // an edit, a pin or an unpin: the post stays where it is

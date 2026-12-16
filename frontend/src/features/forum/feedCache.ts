@@ -1,5 +1,6 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { announce } from "@/shared/lib/announce";
 import { forumKeys } from "./keys";
 import { type Post, postKeys, updateCachedItems } from "./api";
 
@@ -69,4 +70,31 @@ export async function resyncPosts(queryClient: QueryClient, channelId: string, i
   } catch {
     // the live connection keeps going; the next resync tries again
   }
+}
+
+/** A post gone from every cached page and pinned list that shows it (CH-1: deleted, never a refetch that moves the rest). */
+export function removeCachedPost(queryClient: QueryClient, channelId: string, id: string) {
+  postKeys(channelId).forEach((key) => queryClient.setQueriesData<InfiniteData<PostPage>>({ queryKey: key }, (data) => data && {
+    ...data, pages: data.pages.map((page) => ({ ...page, items: page.items?.filter((item) => item.id !== id) })),
+  }));
+  queryClient.setQueriesData<Post[]>({ queryKey: forumKeys.pinned(channelId) }, (list) => list?.filter((item) => item.id !== id));
+}
+
+/**
+ * CH-1 (#1505): someone deleted a post. It leaves where it was, the rest staying put; if it held the focus, focus goes
+ * on to the next post and a polite status says "That post isn't available." (PT-18), never a toast.
+ */
+export function dropPost(queryClient: QueryClient, channelId: string, id: string) {
+  const card = document.getElementById(`post-${id}`);
+  const focused = !!card && card.contains(document.activeElement);
+  const row = card?.closest("li");
+  const nextCard = focused ? (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>("[id^='post-']") : null;
+  removeCachedPost(queryClient, channelId, id);
+  if (!focused) return;
+  announce("That post isn't available.");
+  requestAnimationFrame(() => {
+    if (!nextCard) return;
+    if (!nextCard.hasAttribute("tabindex")) nextCard.setAttribute("tabindex", "-1");
+    nextCard.focus();
+  });
 }
