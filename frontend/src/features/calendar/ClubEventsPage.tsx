@@ -30,7 +30,8 @@ export function ClubEventsPage() {
   const formLoading = useEventDialogLoading(open);                // LD-1 (PT-30)
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      {/* VS-1 (#1758): at large text New event takes its own line rather than push the page sideways */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Events</h2>
         {canSchedule && <Button busy={formLoading} onPointerEnter={preloadEventDialog} onFocus={preloadEventDialog} onClick={() => setOpen(true)}><PlusIcon /> New event</Button>}
       </div>

@@ -76,7 +76,8 @@ export function PickConversation() {
 }
 
 function ConversationList({ selectedId }: { selectedId?: string }) {
-  usePageTitle(selectedId ? null : "Messages");
+  // VW-2 (#1758): with a conversation open, the conversation names the tab; the list's title is only a fallback
+  usePageTitle("Messages", { fallback: !!selectedId });
   const { data, isPending, isError, refetch, isRefetching } = useConversations();
   const { data: me } = useMe();
   const [query, setQuery] = useState("");

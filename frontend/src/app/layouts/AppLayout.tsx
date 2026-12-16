@@ -20,6 +20,7 @@ import { navLinkClass } from "./navLinkClass";
 import { recordPath } from "@/shared/lib/previousPath";
 import { UpdateBar } from "@/shared/ui/UpdateBar";
 import { useChatSkips } from "@/shared/chat/chatSkips";
+import { keepFocusInView } from "@/shared/lib/focusInView";
 import { ReconnectingStrip } from "@/shared/realtime/ReconnectingStrip";
 
 /**
@@ -28,6 +29,7 @@ import { ReconnectingStrip } from "@/shared/realtime/ReconnectingStrip";
  */
 export function AppLayout() {
   const skips = useChatSkips();
+  useEffect(() => keepFocusInView(), []);           // VS-9 (#1758): Tab never lands under the tab bar or the composer
   const { me, state } = useWhoAmI();             // EF-1 (#1136): a deploy keeps the last known person
   // U-293 A (#1436): once the session ended, nothing live: the socket closes, and no private count or prompt asks again
   const ended = useSessionEnded();

@@ -76,7 +76,8 @@ export function EventsCalendar({ items, loading, failed = null, showClub, onRang
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
           <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={`Previous ${unit}`} onClick={() => step(-1)}><ChevronLeftIcon /></Button>
-          <h2 className="min-w-0 flex-1 truncate text-center text-xl font-semibold sm:flex-none sm:text-left">{period.title}</h2>
+          {/* VS-2 (#1758, PT-8b): a heading is never cut; at large text it wraps */}
+          <h2 className="min-w-0 flex-1 text-center text-xl font-semibold text-balance break-words sm:flex-none sm:text-left">{period.title}</h2>
           <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={`Next ${unit}`} onClick={() => step(1)}><ChevronRightIcon /></Button>
         </div>
         <div className="flex items-center gap-2 max-sm:ml-auto">

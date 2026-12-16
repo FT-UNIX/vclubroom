@@ -88,7 +88,7 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
         {overlay}
       </div>
       {/* SA-2: in a conversation that hides the tab bar, the composer sits above the home indicator */}
-      {footer && <div ref={composer} className={cn("shrink-0 space-y-1 pb-3 sm:px-4 short:sticky short:bottom-0 short:z-10 short:bg-card", INSET,
+      {footer && <div ref={composer} data-covers-bottom="" className={cn("shrink-0 space-y-1 pb-3 sm:px-4 short:sticky short:bottom-0 short:z-10 short:bg-card", INSET,
                                                    layout.hideTabsOnPhone && "max-lg:pb-[max(0.75rem,var(--sa-bottom))]",
                                                    // M-5: while the tab bar shows, it sticks above the bar, not under it
                                                    !layout.hideTabsOnPhone && "max-lg:short:bottom-[calc(var(--bottom-tabs-height)+var(--sa-bottom))]")}>{footer}</div>}

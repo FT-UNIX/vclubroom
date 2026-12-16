@@ -202,7 +202,8 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
           <MemberLine club={club} />
         </div>
         {/* Its own row on phones, so the club's name keeps the width it needs. */}
-        <div className="flex w-full items-center gap-2 sm:w-auto">{actions}</div>
+        {/* VS-5 (#1758): at large text its buttons wrap, never cut by the header */}
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div>
       </div>
     </header>
   );
