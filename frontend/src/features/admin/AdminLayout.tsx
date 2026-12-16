@@ -64,7 +64,8 @@ export function AdminLayout() {
                 <Link to={`/admin/${path}`} aria-current={active ? "page" : undefined}
                          aria-label={n > 0 ? `${label}, ${n} waiting` : warn ? `${label}, something is late` : undefined}
                          className={cn(
-                           "relative flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring lg:min-h-10",
+                           // VS-13 (#1111): the ring inside, as the club tabs': the row scrolls sideways and its edges would cut it
+                           "relative flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10",
                            active ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary lg:bg-muted lg:after:hidden"
                              : "text-muted-foreground hover:text-foreground lg:hover:bg-muted",
                          )}>
