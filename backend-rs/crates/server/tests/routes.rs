@@ -289,6 +289,8 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
             ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
             ("GET", "/api/public/login-status", Access::Public), // ops (#1363, FD-3)
+            ("GET", "/v3/api-docs", Access::Public),          // ops (#1766): the published API description
+            ("GET", "/v3/api-docs.yaml", Access::Public),     // ops (#1766)
             ("GET", "/api/public/community-rules", Access::Public), // moderation (E61-S06)
             ("GET", "/ical/feeds/{token}.ics", Access::Public), // calendar (E61-S07): its secret is the path
             ("GET", "/api/public/categories", Access::Public), // discovery (E61-S07)

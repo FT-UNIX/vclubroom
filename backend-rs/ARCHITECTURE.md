@@ -466,9 +466,15 @@ use a `Secret<String>` type whose `Debug` prints `<redacted>`.
 ## 12. OpenAPI
 
 The OpenAPI document is generated from the Rust types with `utoipa`. Wire types derive `ToSchema`, and handlers are
-annotated through `ApiRoutes`, which also feeds the scope test (§7). While both backends run, the published
-`/v3/api-docs` is Java's with the Rust paths merged in. Once an area moves, the frontend's `schema.d.ts` is generated
-from the Rust document, and a CI diff against the committed file catches an accidental contract change.
+annotated through `ApiRoutes`, which also feeds the scope test (§7). Once an area moves, the frontend's `schema.d.ts`
+is generated from the Rust document, and a CI diff against the committed file catches an accidental contract change.
+
+The published `/v3/api-docs` and `/v3/api-docs.yaml` (#1766, U-328 B) are served by Rust (`ops::api_docs`, public
+role) from the saved description, `routes/java-openapi.json`: without `/api/admin/**`, as Java's production profile
+published it, with OpenApiConfig's introduction and the rate limits Rust applies. While Java runs, its snapshot test
+keeps the file equal to its live document; after Java is off, the contract scenarios' schema checks and the route
+inventory (§13) keep it true to what's served. Swagger UI is removed (owner, 2026-12-16): nginx sends
+`/swagger-ui.html` and `/swagger-ui/…` to `/developers/api` (301), and Java's production profile no longer serves it.
 
 ## 13. Nothing gets lost: the route inventory
 
@@ -775,7 +781,7 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | Java | Rust home | Note |
 |---|---|---|
 | shared/config: ClockConfig | `platform` `Clock` seam (§3) | |
-| shared/config: OpenApiConfig | `platform` OpenAPI (§12) | utoipa document, merged with Java's while both run |
+| shared/config: OpenApiConfig | `ops::api_docs` (§12) | the saved description, published with its introduction (#1766) |
 | shared/config: EventPublicationMaintenance | dropped | Spring Modulith's registry; the outbox retries (§8) |
 | shared/error: GlobalExceptionHandler and the exception types | `platform::http` `ApiError`, plus per-area error enums (§6) | W1, W2, W4 |
 | shared/merge: AccountMergeStep, MergeSql, MergeCount, and the 18 `*MergeStep`s | each area's `merge_accounts(tx, from, into) -> MergeCount`; SQL helpers in `platform::merge`; orchestration in `admin` | one transaction for the whole merge |
