@@ -241,6 +241,16 @@ async fn replies_quotes_and_reposts_tell_the_author() {
     );
     // the second repost asks again under the same key: the inbox keeps one (the dedup key), so asking twice is fine
     assert!(said[3..].iter().all(|s| s.3 == repost_key));
+    // CE-4 (#1869): a reply to Rui's reply tells him Ana replied to his comment, as clubs say it
+    let ana_name: String = sqlx::query_scalar("SELECT display_name FROM identity.users WHERE id = $1")
+        .bind(ana)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    publish(&pool, &public, ana, NewPost { reply_to: Some(reply.id), ..text(general, "See you there") }).await.unwrap();
+    let to_rui = notices(&pool, rui).await;
+    let comment = format!("{} replied to your comment in {place}", domain::text::isolate(&ana_name));
+    assert_eq!(to_rui.last().and_then(|d| d["title"].as_str()), Some(comment.as_str()));
     assert_eq!(told[0]["data"]["postId"], post.id.to_string(), "one push per post of mine (PU-5's tag)");
 
     // the code review on S09c: once the reply is deleted, its notice keeps its place but stops quoting it
