@@ -762,3 +762,33 @@ async fn a_frame_before_connect_gets_an_error_and_closes() {
         }
     }
 }
+
+/// #1886: the app's stompjs beats every 10 s and closes a socket it hasn't heard from in 20 s. A client's beat answers
+/// nothing, so it mustn't count as the server's write: a client beating faster than the server (every 3 s here) still
+/// hears the server's heart-beat at least every 10 s plus the 1 s tick.
+#[tokio::test]
+async fn a_client_that_beats_still_hears_the_servers_heart_beats() {
+    let Some(w) = world().await else { return };
+    let mut tab = w.open(As::Session(w.founder), Some(ORIGIN)).await.expect("the handshake");
+    tab.send(Frame::new("CONNECT").header("accept-version", "1.2").header("heart-beat", "10000,10000")).await;
+    assert!(matches!(tab.next().await, Next::Frame(f) if f.command == "CONNECTED"));
+    let start = tokio::time::Instant::now();
+    let end = start + Duration::from_secs(25);
+    let mut beat = tokio::time::interval_at(start + Duration::from_secs(3), Duration::from_secs(3));
+    let mut heard = Vec::new();
+    loop {
+        tokio::select! {
+            () = tokio::time::sleep_until(end) => break,
+            _ = beat.tick() => tab.ws.send(Message::text("\n")).await.expect("a heart-beat out"),
+            message = tab.ws.next() => match message {
+                Some(Ok(Message::Text(t))) if t.as_str() == "\n" => heard.push(start.elapsed()),
+                Some(Ok(Message::Close(_)) | Err(_)) | None => {
+                    panic!("closed after {:?}; the server's heart-beats came at {heard:?}", start.elapsed())
+                }
+                Some(Ok(_)) => {}
+            },
+        }
+    }
+    let mut gaps = heard.iter().scan(Duration::ZERO, |last, &t| Some(t.saturating_sub(std::mem::replace(last, t))));
+    assert!(heard.len() >= 2 && gaps.all(|gap| gap <= Duration::from_secs(12)), "heart-beats at {heard:?}");
+}
