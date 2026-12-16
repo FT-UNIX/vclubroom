@@ -469,7 +469,10 @@ jobs:
           if-no-files-found: ignore
       - name: The stack's logs, when something failed
         if: failure()
-        run: docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300
+        # the job can stop before the stack's .env exists (an image that didn't build): then no stack ran, nothing to show
+        run: |
+          if [ -f .env ]; then docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300
+          else echo "No stack was started, so there are no logs."; fi
 
   conventions:
     name: Branch, commits and PR title
