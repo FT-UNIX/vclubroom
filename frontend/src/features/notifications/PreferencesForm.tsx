@@ -114,7 +114,7 @@ export function PreferencesForm() {
   const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
   const changed = preferences.filter((p) => !isDefault(p));
   // R7B-11 (#1465, SM-2): each switch says "Saved." beside itself (PrefSwitch); Restore the defaults says it in a toast
-  const choose = (choices: PreferenceChoice[]) => save.mutateAsync(choices);
+  const choose = (choices: PreferenceChoice[]) => save.mutateAsync(choices);   // errors: PrefSwitch's useInstantSave says so, with Try again (SM-2)
 
   return (
     <div className="space-y-4">
@@ -148,6 +148,7 @@ export function PreferencesForm() {
                     <label key={channel} className="flex items-center gap-2 text-sm font-semibold">
                       <PrefSwitch label={`${title}: ${word.toLowerCase()}${state === "some" ? ", some on" : ""}`} what={`${title}: ${word}`}
                                   checked={state === "on"} busy={saveGroup.isPending}
+                                  // errors: PrefSwitch's useInstantSave says so, with Try again (SM-2)
                                   save={() => saveGroup.mutateAsync({ group, [channel]: state !== "on" })} />
                       <span>{word}{state === "some" && <span className="block text-xs font-normal text-muted-foreground">some</span>}</span>
                     </label>
