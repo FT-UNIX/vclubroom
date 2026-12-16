@@ -152,7 +152,13 @@ pub async fn restore_post(
     let Some(hidden_at) = post.hidden_at.filter(|_| !post.deleted) else {
         return Err(Refusal::NotRemoved.into()); // never removed, put back already, or its author deleted it
     };
-    let undo = post.hidden_by == Some(actor.user) && now <= hidden_at + UNDO;
+    let mut undo = post.hidden_by == Some(actor.user) && now <= hidden_at + UNDO;
+    if undo {
+        // #1772: by the database's clock too, which the reporters' waiting notices fall due by: an Undo that reopens
+        // reports never meets a notice already going. Past it, this is a restore like any other.
+        undo =
+            sqlx::query_scalar!(r#"SELECT now() <= $1 AS "within!""#, hidden_at + UNDO).fetch_one(&mut *conn).await?;
+    }
     let reason = reason.map(str::trim).filter(|r| !r.is_empty());
     if !undo {
         if !actor.admin {

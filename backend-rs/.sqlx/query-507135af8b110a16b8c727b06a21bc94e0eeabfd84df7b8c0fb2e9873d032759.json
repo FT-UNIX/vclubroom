@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT now() <= $1 AS \"within!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "within!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "507135af8b110a16b8c727b06a21bc94e0eeabfd84df7b8c0fb2e9873d032759"
+}

@@ -641,14 +641,14 @@ async fn an_undo_reopens_the_reports_a_removal_closed_and_nobody_was_told() {
     let why = notify::removal::Why::default();
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap(); // as stored
 
-    // removed: decided at once, the reporters' notices wait for the Undo window (10 s) and 2 s more
+    // removed: decided at once, the reporters' notices wait for the Undo window (10 s) and 30 s more
     let mut tx = pool.begin().await.unwrap();
     removals::post(&mut tx, mia, id, &why, now).await.unwrap();
     tx.commit().await.unwrap();
     assert!(state().await.iter().all(|(s, by, _)| s == "ACTIONED" && *by == Some(mia.user)));
     let waiting = handled(pool.clone(), keys.clone()).await;
     assert_eq!(waiting.len(), 2, "one per reporter");
-    assert!(waiting.iter().all(|(_, due)| *due == now + time::Duration::seconds(12)), "{waiting:?}");
+    assert!(waiting.iter().all(|(_, due)| *due == now + time::Duration::seconds(40)), "{waiting:?}");
     assert!(settled(pool.clone(), received.clone()).await, "the moderators' notice reads it's dealt with");
     let said = rewrites(pool.clone(), received.clone()).await;
 

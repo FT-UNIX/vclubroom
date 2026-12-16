@@ -822,7 +822,7 @@ pub(crate) async fn close_for_removal(
         return Ok(());
     }
     let place = notices::place(conn, target_type, None).await?;
-    // #1772: past the Undo window (and a little more, so a notice can't go while an Undo inside it commits)
+    // #1772: well past the Undo window, so a notice is never being sent while an Undo inside it commits
     let due = undo_until.map(|until| until + AFTER_UNDO);
     for c in closed {
         notices::told(conn, c.id, c.reporter_id, target_type, place.as_deref(), what, None, due).await?;
@@ -831,8 +831,10 @@ pub(crate) async fn close_for_removal(
     notices::settled(conn, item, round, &words::done(by.as_deref(), what), now).await
 }
 
-/// #1772: how long past a removal's Undo window its reporters' "We took action" waits.
-const AFTER_UNDO: time::Duration = time::Duration::seconds(2);
+/// #1772: how long past a removal's Undo window its reporters' "We took action" waits (they hear about 40 s after
+/// it). The outbox leases what's due: an Undo that dropped a row already claimed couldn't stop its notice, so the
+/// row falls due well after any Undo (which `restore_post` also checks by the database's clock).
+const AFTER_UNDO: time::Duration = time::Duration::seconds(30);
 
 /// #1772 (notifications-cold.md): the remover's Undo, within its window, reopens exactly the reports the removal
 /// closed, as they were: the same round and times, so the 2 h escalation still counts from the first report. Their
