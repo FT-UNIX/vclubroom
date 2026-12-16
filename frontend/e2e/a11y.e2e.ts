@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { ADMIN, PASSWORD, sessionAs, waitForSpaces } from "./session";
+import { ADMIN, makePerson, PASSWORD, sessionAs, waitForSpaces } from "./session";
 
 /**
  * #1778: the first screens a person meets, checked by axe (WCAG 2.2 A and AA rules), and a keyboard journey through
@@ -24,9 +24,7 @@ const KNOWN: { page: string; rule: string; issue: string }[] = [];
 test.beforeAll(async ({ baseURL }) => {
   base = baseURL!;
   const admin = await sessionAs(base, ADMIN.username, ADMIN.password);
-  for (const person of [owner, student]) {
-    await admin.send("POST", "/api/admin/users", { username: person.username, displayName: person.name, temporaryPassword: PASSWORD });
-  }
+  for (const person of [owner, student]) await makePerson(admin, base, person);
   const founder = await sessionAs(base, owner.username, PASSWORD);
   const club = await founder.send("POST", "/api/clubs", { name: `A11y Club ${suffix}`, category: "Tech" });
   clubSlug = club.slug;

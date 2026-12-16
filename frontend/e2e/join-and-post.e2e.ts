@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, PASSWORD, sessionAs, waitForSpaces } from "./session";
+import { ADMIN, makePerson, PASSWORD, sessionAs, waitForSpaces } from "./session";
 
 /**
  * The key flow (E16-S07): a student logs in with a local account, joins an OPEN club, posts in its forum and finds
@@ -14,9 +14,7 @@ let clubSlug = "";
 test.beforeAll(async ({ baseURL }) => {
   const admin = await sessionAs(baseURL!, ADMIN.username, ADMIN.password);
   const owner = { username: `e2e-owner-${suffix}`, name: `E2E Owner ${suffix}` };
-  for (const person of [owner, student]) {
-    await admin.send("POST", "/api/admin/users", { username: person.username, displayName: person.name, temporaryPassword: PASSWORD });
-  }
+  for (const person of [owner, student]) await makePerson(admin, baseURL!, person);
   const founder = await sessionAs(baseURL!, owner.username, PASSWORD);
   const club = await founder.send("POST", "/api/clubs", { name: `E2E Club ${suffix}`, category: "Tech" });
   clubSlug = club.slug;
