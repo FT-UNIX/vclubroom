@@ -101,6 +101,58 @@ async function smallTargets(page: Page): Promise<string[]> {
   });
 }
 
+/**
+ * #1814 (LY-5's any-pointer audit): every pair of tap targets whose touch boxes overlap though the targets themselves
+ * don't, so a press meant for one lands on the other. A touch box is the element's box grown to its absolute ::before
+ * or ::after (HIT_AREA_44, a checkbox's inset), centred as both are. Report-only for now: the audit's list.
+ */
+async function overlappingTargets(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const label = (el: Element) => `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 30)}"`;
+    const px = (v: string) => (v.endsWith("px") ? Number.parseFloat(v) : 0);
+    const targets = [...document.querySelectorAll<HTMLElement>("button, a[href], [role=button], [role=tab], [role=switch], [role=checkbox], [role=radio], select, input:not([type=hidden])")]
+      .filter((el) => {
+        const style = getComputedStyle(el);
+        if (style.visibility === "hidden" || el.closest("[aria-hidden=true], .sr-only, [hidden]")) return false;
+        const box = el.getBoundingClientRect();
+        return box.width > 1 && box.height > 1;
+      })
+      .map((el) => {
+        const box = el.getBoundingClientRect();
+        let w = box.width, h = box.height;
+        for (const which of ["::before", "::after"] as const) {
+          const p = getComputedStyle(el, which);
+          if (p.content === "none" || p.position !== "absolute") continue;
+          w = Math.max(w, px(p.width)); h = Math.max(h, px(p.height));
+        }
+        const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+        return { el, box, touch: { l: cx - w / 2, r: cx + w / 2, t: cy - h / 2, b: cy + h / 2 } };
+      });
+    const overlap = (a: { l: number; r: number; t: number; b: number }, b: { l: number; r: number; t: number; b: number }) =>
+      Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1;
+    const rect = (r: DOMRect) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom });
+    const found: string[] = [];
+    for (let i = 0; i < targets.length; i++) {
+      for (let j = i + 1; j < targets.length; j++) {
+        const a = targets[i]!, b = targets[j]!;
+        if (a.el.contains(b.el) || b.el.contains(a.el) || overlap(rect(a.box), rect(b.box))) continue;
+        if (overlap(a.touch, b.touch)) found.push(`${label(a.el)} × ${label(b.el)}`);
+      }
+    }
+    return [...new Set(found)];
+  });
+}
+
+/** #1814: the audit's findings go to the report (an annotation and the log) without failing the run. */
+async function reportOverlaps(page: Page, path: string, where: string) {
+  const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  const pairs = await overlappingTargets(page);
+  if (pairs.length === 0) return;
+  const line = `${where}${coarse ? "" : " (pointer not coarse)"} ${path}: ${pairs.join("; ")}`;
+  test.info().annotations.push({ type: "hit-area overlap (LY-5, #1814)", description: line });
+  console.log(`HIT-AREA OVERLAP ${line}`);
+}
+
 /** LY-9: a product word cut short: an ellipsis on one line, or a line clamp, on a name, title or label that doesn't fit. */
 async function cutWords(page: Page): Promise<string[]> {
   return page.evaluate(([cuts, clamps]) => [...document.querySelectorAll<HTMLElement>("body *")]
@@ -159,6 +211,7 @@ async function checkHere(page: Page, path: string, phone = false, errors: string
     .map((a) => (a.effect as KeyframeEffect | null)?.target?.nodeName ?? "?"));
   expect.soft(endless, `${path}: nothing animates forever with reduced motion`).toEqual([]);
   if (phone) expect.soft(await smallTargets(page), `${path}: every button and link is 44 px on the phone (LY-5)`).toEqual([]);
+  if (phone) await reportOverlaps(page, path, "phone");
   if (!CUT_PAGES_ALLOWED.includes(path)) expect.soft(await cutWords(page), `${path}: no name, title or label cut short`).toEqual([]);
   expect.soft(await coveredFocus(page), `${path}: no fixed bar covers what has focus`).toEqual([]);
   expect.soft(errors, `${path}: no script errors`).toEqual([]);
@@ -200,6 +253,19 @@ export function defineLayoutGates({ allowedConsole: allowed = [] }: { allowedCon
       });
     }
   }
+
+  // #1814: a touch laptop (a wide window, a mouse and a touch screen) with the touch boxes on, as any-pointer would
+  // turn them on; report-only, the audit's list before HIT_AREA_44 moves there
+  test("touch boxes never overlap a neighbour on a touch laptop at 1280 (report-only, #1814)", async ({ browser, baseURL }) => {
+    const ctx = await context(browser, baseURL!, { viewport: { width: 1280, height: 800 }, hasTouch: true, reducedMotion: "reduce" }, true);
+    const page = await ctx.newPage();
+    const club = await someClub(baseURL!);
+    for (const path of [...MEMBER, ...(club ? [`/c/${club}`] : [])]) {
+      await page.goto(path, { waitUntil: "networkidle" });
+      await reportOverlaps(page, path, "touch laptop");
+    }
+    await ctx.close();
+  });
 
   test("layout shift stays under 0.1 at 360 px on slow 3G: Home, Messages, a club", async ({ browser, baseURL, browserName }) => {
     test.skip(browserName !== "chromium", "network throttling is Chromium's");
