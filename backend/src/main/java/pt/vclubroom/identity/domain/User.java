@@ -551,15 +551,18 @@ public class User {
         this.adminSetup = "ACCOUNT";
     }
 
-    /** #1338 (FR-E1 step 1): name, address (unconfirmed until its link) and own password, then two-factor. */
-    public void finishAccountStep(String displayName, String email, String passwordHash, Instant now) {
+    /**
+     * #1338 (FR-E1 step 1): name, address (unconfirmed until its link) and own password, then two-factor; or done, when
+     * two-factor is already on (#1841: turned on from Settings during the account step, nothing would end it).
+     */
+    public void finishAccountStep(String displayName, String email, String passwordHash, boolean twoFactorOn, Instant now) {
         this.displayName = displayName;
         if (email != null && !email.equalsIgnoreCase(this.email)) {
             this.email = email;
             this.emailConfirmedAt = null;
         }
         changePasswordHash(passwordHash, now);
-        this.adminSetup = "TWO_FACTOR";
+        this.adminSetup = twoFactorOn ? null : "TWO_FACTOR";
     }
 
     /** #1338: the second factor is set up, so the first admin's setup is done. */

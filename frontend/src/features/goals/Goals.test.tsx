@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { ClubGoalsPage } from "./ClubGoalsPage";
 import { FeaturedGoalStrip } from "./FeaturedGoalStrip";
 import { GoalPage } from "./GoalPage";
+import { membershipKeys } from "@/features/membership";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 const toastSuccess = vi.fn();
@@ -74,6 +75,43 @@ describe("Club goals (E36-S01)", () => {
     inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
     fireEvent.click(await screen.findByRole("button", { name: 'Mark "Chapters 6-10" done' }));
     await waitFor(() => expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("This goal has ended."));
+  });
+
+  it("asks someone no longer in the club to join it on a goal's page too, with focus on the line (M-1, #1829)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path.includes("goals")
+      ? Promise.reject(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never))
+      : Promise.resolve(path.includes("membership") ? { data: { member: false } } : { data: { id: "u1", login: "ana" } })) as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidated = vi.spyOn(client, "invalidateQueries");
+    render(<QueryClientProvider client={client}>
+      <TestRouter url="/c/chess/goals/g1" path="/c/:slug/goals/:goalId"
+                  outletContext={{ id: "c1", slug: "chess", name: "Chess Club", status: "ACTIVE", joinPolicy: "OPEN" }}><GoalPage /></TestRouter>
+    </QueryClientProvider>);
+    const line = await screen.findByRole("heading", { name: "Join Chess Club to see its goals." });
+    expect(screen.queryByText("This goal isn't available.")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Join club" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    // the club's header still said Member: the club and the membership are read again
+    const keys = invalidated.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
+    expect(keys).toContain(JSON.stringify(membershipKeys.me("c1")));
+    expect(keys).toContain(JSON.stringify(["club", "chess"]));
+  });
+
+  it("puts focus on This goal has ended. when a check-in finds it ended (EG-3, #1829)", async () => {
+    const kata = { id: "g2", clubId: "c1", title: "Daily kata", kind: "CHALLENGE", cadence: "DAILY", progress: "PERSONAL", archived: false,
+      ended: false, joiners: 3, joined: true, canManage: false, challenge: { checkedIn: false, currentStreak: 2, longestStreak: 4, checkedInCount: 1, recent: [] } };
+    let current: object = kata;
+    vi.mocked(api.GET).mockImplementation((() => Promise.resolve({ data: current })) as never);
+    vi.mocked(api.PUT).mockImplementation((() => {
+      current = { ...kata, ended: true, archived: true };                       // it ended meanwhile
+      return Promise.reject(new ApiError(422, { status: 422, code: "GOAL_ENDED" } as never));
+    }) as never);
+    inClub("/c/chess/goals/g2", "/c/:slug/goals/:goalId", <GoalPage />);
+    const checkIn = await screen.findByRole("button", { name: /^Check in/ });
+    checkIn.focus();
+    fireEvent.click(checkIn);
+    const line = await screen.findByText("This goal has ended.");
+    await waitFor(() => expect(document.activeElement).toBe(line));
   });
 
   it("asks someone no longer in the club to join it (GM-3, GOALS_MEMBERS_ONLY)", async () => {

@@ -1,4 +1,5 @@
 import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SEARCH_FIELD } from "./input";
 import { createPortal } from "react-dom";
 import { cn } from "@/shared/lib/utils";
 import { ClubAvatar } from "./ClubAvatar";
@@ -206,7 +207,7 @@ function CustomEmojiPanel({ set, onPick, verb }: { set: CustomEmojiSet; onPick: 
   );
   return (
     <div role="tabpanel" aria-label={set.label} className="w-72 space-y-2 p-1">
-      <input type="search" aria-label={`Search ${set.label} emoji`} placeholder="Search :name:" value={query} onChange={(e) => setQuery(e.target.value)}
+      <input type="search" {...SEARCH_FIELD} aria-label={`Search ${set.label} emoji`} placeholder="Search :name:" value={query} onChange={(e) => setQuery(e.target.value)}
              className="h-8 w-full rounded-md border bg-transparent px-2 text-sm outline-hidden placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring" />
       {recentItems.length > 0 && (
         <div>

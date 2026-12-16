@@ -408,8 +408,9 @@ describe("JoinButton", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText("Your upcoming RSVPs are removed. Your messages, posts and badges stay.")).toBeTruthy();
-    expect(within(dialog).queryByText(/progress|kept for 30 days|You host|passes to/)).toBeNull();
+    // #1838: goal progress is removed too, counted or not
+    expect(await within(dialog).findByText("Your upcoming RSVPs and goal progress are removed. Your messages, posts and badges stay.")).toBeTruthy();
+    expect(within(dialog).queryByText(/kept for 30 days|You host|passes to/)).toBeNull();   // no counted claims
   });
 
   it("back from Log in, asks before sending a request to a club that approves (CD-1, #1517)", async () => {
@@ -421,6 +422,9 @@ describe("JoinButton", () => {
     expect(api.POST).not.toHaveBeenCalled();                                              // nothing sent unseen
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Ask to join" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
+    // FD-2 (#1833): Ask to join became Request sent; focus goes there, never to the page
+    const sent = await screen.findByRole("button", { name: /Request sent/ }, { timeout: 3000 });
+    await waitFor(() => expect(document.activeElement).toBe(sent), { timeout: 3000 });
   });
 
   it("logged out, says Log in to join or Log in to ask to join, and nothing for a hidden club (CD-1, #1517)", async () => {

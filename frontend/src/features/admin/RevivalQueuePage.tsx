@@ -79,7 +79,7 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
         </div>
       </CardHeader>
       <CardContent>
-        <p className="text-sm whitespace-pre-wrap">{request.motivation}</p>
+        <p dir="auto" className="text-sm whitespace-pre-wrap">{request.motivation}</p>
       </CardContent>
     </Card>
   );

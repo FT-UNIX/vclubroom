@@ -34,7 +34,9 @@ describe("CalendarFeedPanel", () => {
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: /Get my calendar link/ }, { timeout: 3000 }));
 
-    expect(((await screen.findByLabelText("Calendar link")) as HTMLInputElement).value).toBe(URL);
+    const link = (await screen.findByLabelText("Calendar link")) as HTMLInputElement;
+    expect(link.value).toBe(URL);
+    await waitFor(() => expect(document.activeElement).toBe(link));              // EG-5b (#1829): the new link, ready to copy
     expect(screen.getByRole("link", { name: "open it in your calendar app" }).getAttribute("href")).toBe("webcal://clubroom.test/ical/feeds/s3cret.ics");
     expect(await screen.findByRole("button", { name: "Get a new link" })).toBeTruthy();
   });

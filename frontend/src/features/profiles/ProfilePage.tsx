@@ -175,7 +175,7 @@ export function ProfilePage() {
               <h2 id="profile-pinned" className="text-lg font-bold">Pinned</h2>
               <Link to={`/community/posts/${pinned.id}`} className="block rounded-xl border bg-card p-4 text-sm hover:bg-muted/50">
                 {pinned.body?.trim()
-                  ? <span className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
+                  ? <span dir="auto" className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
                   // PR-c: a pictures-only post shows its first picture, or says what it is, never an empty card
                   : pinned.media?.find((m) => m.kind === "IMAGE" && m.url)
                     ? <img src={pinned.media.find((m) => m.kind === "IMAGE" && m.url)!.url} alt={`Picture from ${isolate(name)}`} className="max-h-40 rounded-lg object-cover" />

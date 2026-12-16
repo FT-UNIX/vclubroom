@@ -30,7 +30,8 @@ export function useInstantSave(what?: string) {
       timer.current = setTimeout(() => setShown(false), 2000);
     }, () => savingFailed(what, () => run(save))).finally(() => setPending(false));
   };
-  const note = <span role="status" className="text-xs text-muted-foreground">{shown && <span key={saves}>Saved.</span>}</span>;
+  // DP-3 (#1822): its own weight, so "Saved." reads the same beside a radio and beside a switch's semibold label
+  const note = <span role="status" className="text-xs font-normal text-muted-foreground">{shown && <span key={saves}>Saved.</span>}</span>;
   return { run, pending, note };
 }
 

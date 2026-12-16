@@ -254,6 +254,18 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* 34-2, 36-1 (#1847): what people write on several lines (a bio, the rules note, a pinned post, a comment) takes
+     each line's direction from that line, not the whole block's from its first: a right-to-left second line after a
+     left-to-right first keeps its punctuation where it belongs */
+  [dir="auto"]:is(.whitespace-pre-wrap, .whitespace-pre-line) {
+    unicode-bidi: plaintext;
+  }
+  /* 17-1 (#1814, with #1002): an inline text link reached by keyboard gets the app's 2 px ring, not the faint 1 px
+     default (2.1:1 on light); in the base layer, so a link with its own focus classes keeps them */
+  :is(a, button).text-link:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   /* TW-2 (#1354): Tailwind 4 dropped preflight's pointer on buttons. One rule for what can be pressed, instead of
      one-off cursor-pointer classes: buttons, button roles and options, summaries, and labels around a live checkbox or radio (not the search boxes' wrappers) */
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), summary,

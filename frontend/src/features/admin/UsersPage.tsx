@@ -560,7 +560,7 @@ function FortyTwoLoginChoice({ user }: { user: AdminUser }) {
     <select aria-label={`42 login of ${isolate(user.displayName ?? user.login)}`} value={user.fortyTwoLoginVisibility ?? ""} disabled={change.isPending}
             onChange={(e) => change.mutate({ userId: user.id ?? "", visibility: e.target.value as "" | "SHOWN" | "HIDDEN" },
               { onError: (err) => toastError(err, "change who sees the 42 login") })}
-            className="h-8 rounded-md border bg-background px-2 text-sm">
+            className="h-8 rounded-md border bg-background px-2 text-sm pointer-coarse:h-11">   {/* LY5-1 (#1814): 44 px on touch */}
       <option value="">42 login: as in Settings</option>
       <option value="SHOWN">42 login: always shown</option>
       <option value="HIDDEN">42 login: hidden</option>

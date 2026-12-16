@@ -77,7 +77,7 @@ export function CampusGroupsPage() {
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
         <CardTitle className="flex items-center gap-2">{group.name}<Badge variant="secondary">{memberCount(group.memberCount)}</Badge></CardTitle>
-      {group.description && <CardDescription>{group.description}</CardDescription>}
+      {group.description && <CardDescription dir="auto">{group.description}</CardDescription>}
           </div>
           <div className="flex flex-wrap gap-1">
         <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Hide members" : "Members"}</Button>
