@@ -33,7 +33,10 @@ export function TabRow({ as: Tag = "nav", label, end, children, className }: {
     // no label is cut by the fade; the tabs still sit on the row's border
     <Tag aria-label={label} role={Tag === "div" ? "group" : undefined} className={cn("-mx-4 flex items-end border-b sm:mx-0", end && "pr-4 sm:pr-0 max-lg:large-text:flex-wrap", className)}>
       <div ref={fade.ref} onScroll={fade.update} style={fade.style}
-           className={cn("min-w-0 flex-1 overflow-x-auto scroll-px-4 pl-4 [scrollbar-width:none] sm:scroll-px-0 sm:pl-0", !end && "pr-4 sm:pr-0")}>
+           // VW-1 (#1757): with the end on its own line, the tabs take the next whole line; flex-1 alone (basis 0) kept
+           // them on the first, 0 px wide, so the topics vanished and Tab focused them out of sight
+           className={cn("min-w-0 flex-1 overflow-x-auto scroll-px-4 pl-4 [scrollbar-width:none] sm:scroll-px-0 sm:pl-0", !end && "pr-4 sm:pr-0",
+                         end && "max-lg:large-text:basis-full")}>
         <ul className="flex w-max min-w-full gap-1">{children}</ul>
       </div>
       {end && <div className="ml-1 flex shrink-0 items-center self-center border-l pl-2 max-lg:large-text:order-first max-lg:large-text:mb-1 max-lg:large-text:ml-0 max-lg:large-text:basis-full max-lg:large-text:justify-end max-lg:large-text:border-l-0">{end}</div>}
