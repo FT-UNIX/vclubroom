@@ -6,10 +6,11 @@ import {
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { type CreatedToken, useCreateToken } from "./api";
-import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt } from "./scopes";
+import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt, lastExpiryDay, TOKEN_FIELD_WORDS } from "./scopes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { toastError } from "@/shared/ui/toastError";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 
 /** A new personal access token (E20-S02): a name, the scopes it may use, and when it stops working. */
 /** What the form holds, kept across the 42 round trip of "Confirm it's you" (SD-2b). */
@@ -25,10 +26,23 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
   const kept = resumed?.values;
   const [name, setName] = useState(kept?.name ?? "");
   const [scopes, setScopes] = useState<Set<string>>(new Set(kept?.scopes ?? []));
-  const [expiry, setExpiry] = useState<ExpiryChoice>(kept?.expiry ?? "30");
+  // #1140: a token kept from before "Never" went (the 42 round trip) starts again at the default
+  const [expiry, setExpiry] = useState<ExpiryChoice>(kept?.expiry && EXPIRY_CHOICES.some((c) => c.id === kept.expiry) ? kept.expiry : "30");
   const [date, setDate] = useState(kept?.date ?? "");
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const valid = name.trim() !== "" && scopes.size > 0 && (expiry !== "date" || date >= tomorrow);
+  const latest = lastExpiryDay();
+  // #1702 (PT-30): Create token stays pressable; what's missing is said at its field once pressed
+  const [tried, setTried] = useState(false);
+  const problems = {
+    // DT-1 (#1140), DC-1: the words at each field
+    name: !name.trim() ? TOKEN_FIELD_WORDS.name : null,
+    scopes: scopes.size === 0 ? TOKEN_FIELD_WORDS.scopes : null,
+    date: expiry !== "date" ? null : !(date >= tomorrow) ? TOKEN_FIELD_WORDS.dateTooSoon : date > latest ? TOKEN_FIELD_WORDS.dateTooLate : null,
+  };
+  // PT-33 (#1638): what was filled in isn't dropped without asking
+  const [opened] = useState(() => ({ name, scopes: [...scopes].sort(), expiry, date }));
+  const guard = useDiscardGuard({ changed: differs({ name, scopes: [...scopes].sort(), expiry, date }, opened),
+    line: "This token won't be created.", close: onClose });
 
   /** Writing an area implies reading it: ticking write ticks read, unticking read unticks write. */
   function toggle(area: string, kind: "read" | "write", on: boolean) {
@@ -45,6 +59,14 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (create.isPending) return;
+    if (problems.name || problems.scopes || problems.date) {
+      setTried(true);
+      const first = problems.name ? "token-name" : problems.scopes ? "token-scopes" : "token-date";
+      document.getElementById(first)?.querySelector<HTMLElement>("button, input")?.focus();
+      document.getElementById(first)?.focus();
+      return;
+    }
     try {
       const form: TokenForm = { name, scopes: [...scopes], expiry, date };
       onCreated(await create.mutateAsync({ name: name.trim(), scopes: [...scopes], expiresAt: expiresAt(expiry, date), form }));
@@ -54,7 +76,8 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <>
+    <Dialog open onOpenChange={guard.onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New token</DialogTitle>
@@ -64,11 +87,14 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
           {resumed && <p role="status" className="text-sm">{resumed.note}</p>}
           <Field>
             <FieldLabel htmlFor="token-name">Name</FieldLabel>
-            <Input id="token-name" maxLength={80} value={name} placeholder="What uses it, e.g. My Discord bot"
+            <Input id="token-name" maxLength={80} value={name} placeholder="What uses it, like My Discord bot"
+                   aria-invalid={(tried && !!problems.name) || undefined} aria-describedby={tried && problems.name ? "token-name-error" : undefined}
                    onChange={(e) => setName(e.target.value)} />
+            {tried && problems.name && <p id="token-name-error" className="text-xs font-medium text-destructive-ink">{problems.name}</p>}
           </Field>
-          <fieldset className="space-y-2">
+          <fieldset id="token-scopes" className="space-y-2" aria-describedby={tried && problems.scopes ? "token-scopes-error" : undefined}>
             <legend className="text-sm font-medium">Scopes</legend>
+            {tried && problems.scopes && <p id="token-scopes-error" className="text-xs font-medium text-destructive-ink">{problems.scopes}</p>}
             <table className="w-full text-sm">
               <thead className="sr-only"><tr><th>Area</th><th>Read</th><th>Write</th></tr></thead>
               <tbody>
@@ -100,22 +126,22 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
               {EXPIRY_CHOICES.map((choice) => <RadioOption key={choice.id} value={choice.id} label={choice.label} />)}
             </RadioFieldset>
             {expiry === "date" && (
-              <Input type="date" aria-label="Expiry date" min={tomorrow} value={date} className="w-auto"
-                     onChange={(e) => setDate(e.target.value)} />
-            )}
-            {expiry === "never" && (
-              <p role="note" className="text-sm text-amber-700 dark:text-amber-400">
-                A token that never expires works until you revoke it, even if it leaks. Prefer an expiry, and make a new
-                token when it ends.
-              </p>
+              <>
+                <Input id="token-date" type="date" aria-label="Expiry date" min={tomorrow} max={latest} value={date} className="w-auto"
+                       aria-invalid={(tried && !!problems.date) || undefined} aria-describedby={tried && problems.date ? "token-date-error" : undefined}
+                       onChange={(e) => setDate(e.target.value)} />
+                {tried && problems.date && <p id="token-date-error" className="text-xs font-medium text-destructive-ink">{problems.date}</p>}
+              </>
             )}
           </div>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={!valid || create.isPending}>Create token</Button>
+            <Button type="button" variant="ghost" onClick={guard.requestClose}>Cancel</Button>
+            <Button type="submit" busy={create.isPending}>Create token</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+    {guard.confirm}
+    </>
   );
 }

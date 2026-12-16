@@ -54,7 +54,7 @@ impl Refusal {
     #[must_use]
     pub fn problem(&self) -> Problem {
         match self {
-            Self::UserNotFound => Problem::new(404, "USER_NOT_FOUND", "User not found"),
+            Self::UserNotFound => Problem::new(404, "USER_NOT_FOUND", "We couldn't find that person."),
             Self::Password(p) => p.problem(),
             Self::SignInAgain => Problem::new(
                 403,

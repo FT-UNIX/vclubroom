@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.vclubroom.club.api.ArchivedBy;
 import pt.vclubroom.club.api.ClubStatus;
 import pt.vclubroom.club.domain.Club;
 import pt.vclubroom.club.domain.Slug;
@@ -15,6 +16,7 @@ import pt.vclubroom.club.events.ClubArchived;
 import pt.vclubroom.club.events.ClubCreationRequested;
 import pt.vclubroom.club.events.ClubProfileUpdated;
 import pt.vclubroom.club.events.ClubRejected;
+import pt.vclubroom.club.events.ClubRestored;
 import pt.vclubroom.club.persistence.ClubRepository;
 import pt.vclubroom.club.spi.ClubManagementGuard;
 import pt.vclubroom.media.api.MediaCatalog;
@@ -37,10 +39,13 @@ public class ClubService {
     private final ClubProperties properties;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.club.persistence.RevivalRequestRepository revivals;
 
     public ClubService(ClubRepository clubs, ClubManagementGuard managementGuard, MediaCatalog mediaCatalog,
                        ClubDetailsAssembler assembler, ClubProperties properties, ApplicationEventPublisher events,
-                       Clock clock, org.springframework.jdbc.core.JdbcTemplate aliases) {
+                       Clock clock, org.springframework.jdbc.core.JdbcTemplate aliases,
+                       pt.vclubroom.club.persistence.RevivalRequestRepository revivals) {
+        this.revivals = revivals;
         this.aliases = aliases;
         this.clubs = clubs;
         this.managementGuard = managementGuard;
@@ -127,13 +132,65 @@ public class ClubService {
     @Transactional
     public ClubDetails archive(Actor actor, UUID clubId, String reason) {
         requireAdmin(actor);
+        return archive(actor, load(clubId), reason, ArchivedBy.ADMIN);
+    }
+
+    /**
+     * #1393 (U-291 A): the club's owners archive it, with the same effects as an admin's archival, and may restore it
+     * for 30 days. An admin who is also an owner archives as an owner here.
+     */
+    @Transactional
+    public ClubDetails archiveAsOwner(Actor actor, UUID clubId, String reason) {
         Club club = load(clubId);
+        requireOwner(actor, club);
+        String why = pt.vclubroom.shared.error.AuditReasons.optional(reason);   // A1206-2 (PT-31): optional, up to 500
+        return archive(actor, club, why, ArchivedBy.OWNERS);
+    }
+
+    private ClubDetails archive(Actor actor, Club club, String reason, ArchivedBy by) {
         Instant now = clock.instant();
         int endedEra = club.currentEra();
-        club.archive(actor.userId(), reason, now);                         // CLUB_NOT_ACTIVE unless ACTIVE
-        events.publishEvent(new ClubArchived(club.id(), club.name(), endedEra, actor.userId(), reason, now));
+        club.archive(actor.userId(), reason, by, now);                    // CLUB_ALREADY_ARCHIVED; CLUB_NOT_ACTIVE
+        events.publishEvent(new ClubArchived(club.id(), club.name(), endedEra, actor.userId(), reason, now, by.name()));
         events.publishEvent(profileUpdated(club, now));                    // discovery: the "Archived" badge
         return assembler.toDetails(club);
+    }
+
+    /**
+     * #1206 (CM2-7): admins restore an archived club within 30 days; its owners too (#1393), when they archived it
+     * themselves. The same era goes on, with the same owners.
+     */
+    @Transactional
+    /**
+     * asAdmin: through the admin console (ClubAdminController), where an admin restores any archival. Anywhere else,
+     * even an admin restores only as an owner, and only what the owners archived.
+     */
+    public ClubDetails restore(Actor actor, UUID clubId, boolean asAdmin) {
+        Club club = load(clubId);
+        boolean admin = asAdmin && actor.admin();
+        if (!admin) {
+            requireOwner(actor, club);
+            if (club.archivedBy() == ArchivedBy.ADMIN) {
+                throw new ForbiddenException("CLUB_ARCHIVED_BY_ADMIN",
+                    "Clubroom's admins archived " + club.name() + ", so only they can restore it.");
+            }
+        }
+        Instant now = clock.instant();
+        club.restore(now);                                                 // CLUB_NOT_ARCHIVED; CLUB_RESTORE_EXPIRED
+        // Back as it was: nobody needs to revive it any more.
+        revivals.findByClubIdAndStatus(club.id(), pt.vclubroom.club.domain.RevivalStatus.PENDING)
+            // L1206-2: not a refusal, though it closes as one
+            .forEach(r -> r.reject(actor.userId(), club.name() + " was restored, so it doesn't need reviving.", now));
+        events.publishEvent(new ClubRestored(club.id(), club.name(), club.currentEra(), actor.userId(), now,
+            admin ? "ADMIN" : "OWNERS"));
+        events.publishEvent(profileUpdated(club, now));                    // discovery: the badge goes
+        return assembler.toDetails(club);
+    }
+
+    private void requireOwner(Actor actor, Club club) {
+        if (!managementGuard.isOwner(club.id(), actor.userId())) {
+            throw new ForbiddenException("NOT_CLUB_OWNER", "Only the club's owners can do this.");
+        }
     }
 
     /**
@@ -189,7 +246,7 @@ public class ClubService {
 
     private Club load(UUID clubId) {
         return clubs.findWithErasById(clubId)
-            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
     }
 
     /** /api/admin/** already requires ROLE_ADMIN; the service checks again so no other caller can skip it. */

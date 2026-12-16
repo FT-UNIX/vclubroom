@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(DISTINCT (target_type, target_id)) AS \"n!\" FROM report.reports\n           WHERE status = 'OPEN' AND target_type NOT IN ('COMMUNITY_POST', 'ROOM_MESSAGE')\n             AND target_author_id IS DISTINCT FROM $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6c4bc5d114540ec92ba2acb858b8dce09bdbbe4bbd12c2803e750d278aa16977"
+}

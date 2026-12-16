@@ -7,8 +7,9 @@ import { api } from "@/shared/api/client";
 import { UserMenu } from "./UserMenu";
 import type { Me } from "./useMe";
 
-vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(async (path: string) => ({ data: path === "/api/me/status" ? status.current : undefined })), PUT: vi.fn() } }));
-const status = vi.hoisted(() => ({ current: { mode: "AUTO" } as { mode: string } }));
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(async (path: string) => ({ data: path === "/api/me/status" ? status.current
+  : path === "/api/support/tickets" ? status.tickets : undefined })), PUT: vi.fn() } }));
+const status = vi.hoisted(() => ({ current: { mode: "AUTO" } as { mode: string }, tickets: [] as object[] }));
 
 function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
@@ -31,7 +32,7 @@ async function openMenu() {
   return screen.findByRole("menuitem", { name: "Settings" });
 }
 
-afterEach(() => { cleanup(); status.current = { mode: "AUTO" }; vi.mocked(api.GET).mockClear(); });
+afterEach(() => { cleanup(); status.current = { mode: "AUTO" }; status.tickets = []; vi.mocked(api.GET).mockClear(); });
 
 describe("UserMenu", () => {
   it("leads to my own profile", async () => {
@@ -54,5 +55,14 @@ describe("UserMenu", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Choose a date…" }));
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Account menu/ })));
+  });
+
+  it("opens Help & feedback's hub, with a dot while a request waits on me (RQ-1, #1464)", async () => {
+    status.tickets = [{ number: 3, status: "WAITING_ON_REPORTER" }];
+    renderMenu({ id: "u1", login: "ada", displayName: "Ada", admin: false } as Me);
+    await openMenu();
+    const item = await screen.findByRole("menuitem", { name: "Help & feedback, new answer" });
+    fireEvent.click(item);
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/support"));
   });
 });

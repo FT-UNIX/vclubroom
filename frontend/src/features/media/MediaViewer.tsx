@@ -95,7 +95,7 @@ export default function MediaViewer({ items, index, onIndex, onClose }: {
           {count > 1 && (
             <div role="group" aria-label="All pictures" className="flex shrink-0 touch-pan-x justify-center gap-2 overflow-x-auto overscroll-contain px-4 py-3 max-sm:hidden">
               {items.map((m, i) => (
-                <button key={m.id ?? m.url ?? i} type="button" onClick={() => onIndex(i)} aria-label={`Picture ${i + 1}: ${m.alt}`} aria-current={i === index || undefined}
+                <button key={m.id ?? m.url ?? i} type="button" onClick={() => onIndex(i)} aria-label={m.alt && m.alt !== "Picture" ? `Picture ${i + 1}: ${m.alt}` : `Picture ${i + 1}`} aria-current={i === index || undefined}
                         className={cn("size-14 shrink-0 overflow-hidden rounded-md outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white",
                                       i === index ? "ring-2 ring-duck" : "opacity-60 hover:opacity-100")}>
                   {m.kind === "VIDEO"

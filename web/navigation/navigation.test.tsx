@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { Link, Navigate, NavLink, Outlet, OutletProvider, useLeaveGuard, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from "./index";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Link, Navigate, NavLink, Outlet, OutletProvider, useLeaveGuard, useLocation, useNavigate, useOfflineNavigation, useOutletContext, useParams, useSearchParams } from "./index";
 import { match, renderWithRouter } from "./testing";
+import { toast } from "sonner";
 
 afterEach(cleanup);
 
@@ -106,5 +107,55 @@ describe("the Next.js app's navigation (E43-S02)", () => {
     expect(match("/c/:slug/*", "/c/chess/s/general")).toEqual({ slug: "chess", "*": "s/general" });
     expect(match("/clubs/:slug", "/clubs")).toBeNull();
     expect(match("/clubs", "/clubs/chess")).toBeNull();
+  });
+
+  it("offline, only changes the address and waits; back online, goes there (ON-1, #1779)", () => {
+    function Page() {
+      const navigate = useNavigate();
+      const offline = useOfflineNavigation();
+      return <>
+        <button type="button" onClick={() => navigate("/clubs/chess")}>Chess</button>
+        <button type="button" onClick={offline.retry}>Try again</button>
+        {offline.to && <p>offline, waiting for {offline.to}</p>}
+        <Where />
+      </>;
+    }
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      renderWithRouter(<Page />, { url: "/" });
+      fireEvent.click(screen.getByRole("button", { name: "Chess" }));
+      expect(screen.getByText("offline, waiting for /clubs/chess")).toBeTruthy();
+      expect(window.location.pathname).toBe("/clubs/chess");          // the address changed
+      expect(where()).toBe("/");                                        // the router wasn't asked: no full load
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(where()).toBe("/");                                        // still offline: it stays
+      onLine.mockReturnValue(true);
+      act(() => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
+      expect(where()).toBe("/clubs/chess");
+      expect(screen.queryByText(/offline, waiting/)).toBeNull();
+    } finally {
+      onLine.mockRestore();
+    }
+  });
+
+  it("offline, keeps a tab or filter as it is and says so, instead of a full load (ON-1, #1779)", () => {
+    function Tabs() {
+      const [params, setParams] = useSearchParams();
+      return <><button type="button" onClick={() => setParams({ scope: "all" })}>Everything</button><p>{params.get("scope") ?? "mine"}</p><Where /></>;
+    }
+    const error = vi.spyOn(toast, "error").mockImplementation(() => "");
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      renderWithRouter(<Tabs />, { url: "/calendar" });
+      fireEvent.click(screen.getByRole("button", { name: "Everything" }));
+      expect(where()).toBe("/calendar");
+      expect(error).toHaveBeenCalledWith("You're offline. Try again when you're back.");
+      onLine.mockReturnValue(true);
+      fireEvent.click(screen.getByRole("button", { name: "Everything" }));
+      expect(where()).toBe("/calendar?scope=all");
+    } finally {
+      onLine.mockRestore();
+      error.mockRestore();
+    }
   });
 });

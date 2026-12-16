@@ -11,10 +11,11 @@ vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PATCH: vi.fn(), PUT
 // the real limits (#1370: IMAGE_ACCEPT, PICTURE_HINT and the checks), only the upload mocked
 vi.mock("@/features/media", async () => ({ ...(await vi.importActual<typeof import("@/features/media/limits")>("@/features/media/limits")), uploadMedia: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+const club = vi.hoisted(() => ({ status: "ACTIVE" }));
 vi.mock("./currentClub", () => ({
   useCurrentClub: () => ({
     id: "c1", slug: "photo-club", name: "Photo Club", tagline: "Golden hour", category: "Arts", description: "Walks",
-    tags: ["photography"], status: "ACTIVE", joinPolicy: "APPROVAL",
+    tags: ["photography"], status: club.status, joinPolicy: "APPROVAL",
   }),
 }));
 
@@ -28,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  club.status = "ACTIVE";
 });
 
 function renderProfile() {
@@ -35,9 +37,19 @@ function renderProfile() {
 }
 
 describe("ClubSettingsProfile", () => {
+  it("while waiting for approval offers only the picture, banner and description, with Save busy, not disabled (OC-1, #1475)", async () => {
+    club.status = "PENDING_APPROVAL";
+    renderProfile();
+    expect(await screen.findByLabelText("Description (optional)")).toBeTruthy();
+    for (const label of ["Name", "Tagline (optional)", "Category", "Tags (optional)"]) expect(screen.queryByLabelText(label)).toBeNull();
+    expect(screen.queryByText(/change it under Address below/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Joining" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Save changes/ }).hasAttribute("disabled")).toBe(false);
+  });
+
   it("sends only what changed, and opening the club says what it means", async () => {
     renderProfile();
-    const tagline = await screen.findByLabelText("Tagline");
+    const tagline = await screen.findByLabelText("Tagline (optional)");
     expect((tagline as HTMLInputElement).value).toBe("Golden hour");
 
     fireEvent.change(tagline, { target: { value: "Every season" } });
@@ -52,7 +64,7 @@ describe("ClubSettingsProfile", () => {
 
   it("saves once when Save is pressed twice while the club rules still load", async () => {
     renderProfile();
-    fireEvent.change(await screen.findByLabelText("Tagline"), { target: { value: "Every season" } });
+    fireEvent.change(await screen.findByLabelText("Tagline (optional)"), { target: { value: "Every season" } });
     const save = screen.getByRole("button", { name: "Save changes" });
     fireEvent.click(save);
     fireEvent.click(save);                                       // the first Save still waits for zod
@@ -92,8 +104,9 @@ describe("ClubSettingsProfile", () => {
     const address = await screen.findByLabelText("Club address");
     const button = screen.getByRole("button", { name: "Change address" });
     fireEvent.change(address, { target: { value: "Photo_Walks" } });
-    expect(screen.getByText(/Use lowercase letters/)).toBeTruthy();
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Use 3 to 40 lowercase letters, digits and hyphens, not starting or ending with a hyphen.")).toBeTruthy();
+    fireEvent.click(button);                                                         // #1702: pressable, the rule stays
+    expect(api.PUT).not.toHaveBeenCalled();
     fireEvent.change(address, { target: { value: "photo-walks" } });
     fireEvent.click(button);
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/clubs/{clubId}/slug", { params: { path: { clubId: "c1" } }, body: { slug: "photo-walks" } }));

@@ -146,7 +146,7 @@ class SecurityConfig {
             .addFilterBefore(new SessionClockFilter(revocation, clock, idle, absolute, cutover, json),                // #1188: idle and absolute limits
                 org.springframework.security.web.context.SecurityContextHolderFilter.class)
             // #1610 B (FP-2): a Rust session signs this request in when Java's holds nobody
-            .addFilterAfter(new RustSessionAuthenticationFilter(rustSessions, userRepository, clock),
+            .addFilterAfter(new RustSessionAuthenticationFilter(rustSessions, userRepository, clock, json),
                 org.springframework.security.web.context.SecurityContextHolderFilter.class)
             .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
             .addFilterBefore(new PasswordChangeFilter(temporary, json), AuthorizationFilter.class)   // #1081

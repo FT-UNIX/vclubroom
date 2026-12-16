@@ -17,7 +17,7 @@ export function ClubAboutPage() {
   return (
     <div className="max-w-2xl space-y-8">
       <section aria-labelledby="about-heading" className="space-y-3">
-        <h2 id="about-heading" className="font-display text-[28px] leading-none font-normal">About</h2>
+        <h2 id="about-heading" className="font-display text-[1.75rem] leading-none font-normal">About</h2>
         {club.description ? <Markdown>{club.description}</Markdown> : <p className="text-sm text-muted-foreground">No description yet.</p>}
         <div className="flex flex-wrap gap-2">
           {club.category && <Badge variant="secondary">{club.category}</Badge>}
@@ -36,7 +36,7 @@ export function ClubAboutPage() {
             {summary.owners.map((owner) => (
               <li key={owner.id} className="flex items-center gap-2 text-sm">
                 <ClubAvatar name={owner.displayName ?? owner.login ?? ""} url={owner.avatarUrl} size="sm" />
-                <PersonLink login={owner.login} name={owner.displayName} className="min-w-0 truncate font-semibold" />
+                <PersonLink login={owner.login} name={owner.displayName} className="min-w-0 line-clamp-2 break-words font-semibold" />
                 <span className="truncate text-muted-foreground">@{owner.login}</span>
               </li>
             ))}
@@ -57,7 +57,7 @@ function AboutLink({ to, title, about }: { to: string; title: string; about: str
       <Link to={to} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-muted/50">
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{title}</span>
-          <span className="block text-[13px] text-muted-foreground">{about}</span>
+          <span className="block text-[0.8125rem] text-muted-foreground">{about}</span>
         </span>
         <ChevronRightIcon aria-hidden="true" className="size-5 text-muted-foreground" />
       </Link>

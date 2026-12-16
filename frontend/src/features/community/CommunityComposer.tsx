@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { MediaPicker } from "@/features/media";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -8,7 +9,7 @@ import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { toastError } from "@/shared/ui/toastError";
 import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
-import { useDraftText } from "@/shared/chat/placeDrafts";
+import { draftBoxProps, useDraftText } from "@/shared/chat/placeDrafts";
 
 /** FUB-1: where Community's composer keeps its text: per reply, quote or topic. */
 export const communityDraft = ({ replyTo, quoteOf, topicId }: { replyTo?: string; quoteOf?: string; topicId?: string }) =>
@@ -32,7 +33,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   const publish = usePublish();
   // FUB-1: kept across a reload, per person, for this reply, quote or topic
   const place = communityDraft({ replyTo, quoteOf, topicId });
-  const [body, setBody] = useDraftText(place);
+  const [body, setBody, read] = useDraftText(place);
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [chosenTopic, setChosenTopic] = useState("");
   const [mediaIds, setMediaIds] = useState<string[]>([]);
@@ -42,8 +43,33 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   const length = [...body].length;
   const topic = topicId ?? chosenTopic;
   const ready = (body.trim() || mediaIds.length > 0) && length <= MAX_LENGTH && (replyTo || topic || quoteOf) && !uploading;
+  // #1704: what the server refuses is said under the composer, keeping the text and pictures
+  const fieldId = useId();
+  const failures = useFieldFailures({
+    words: { body: { required: "Write something or add a picture.", tooLong: `Use ${MAX_LENGTH.toLocaleString("en")} characters or fewer.` }, mediaIds: {}, topicId: {} },
+    codes: {
+      COMMUNITY_POST_EMPTY: ["body", "Write something or add a picture."],
+      COMMUNITY_POST_TOO_LONG: ["body", `Use ${MAX_LENGTH.toLocaleString("en")} characters or fewer.`],
+      COMMUNITY_TOO_MANY_IMAGES: ["mediaIds", `A post can have up to ${MAX_IMAGES} pictures.`],
+      COMMUNITY_TOPIC_INVALID: ["topicId", "Choose a topic."],
+    },
+    ids: { body: fieldId, topicId: `${fieldId}-topic` },
+  });
+  // IV6-1 (#1384): Post stays pressable; pressed with something missing, it says what, under the composer
+  const [tried, setTried] = useState(false);
+  const empty = !body.trim() && mediaIds.length === 0;
+  const bodyError = tried && empty ? "Write something or add a picture."
+    : tried && length > MAX_LENGTH ? `Use ${MAX_LENGTH.toLocaleString("en")} characters or fewer.` : failures.errors.body;
+  const topicError = tried && !(replyTo || topic || quoteOf) ? "Choose a topic." : failures.errors.topicId;
+  const problem = bodyError ?? failures.errors.mediaIds ?? topicError;
 
   function send() {
+    if (publish.isPending || uploading) return;
+    if (!ready) {
+      setTried(true);
+      document.getElementById(empty || length > MAX_LENGTH ? fieldId : `${fieldId}-topic`)?.focus();
+      return;
+    }
     // the hook clears the draft, even if the box or the page is gone by then (#1359 review)
     publish.mutate({ body, mediaIds, ...(replyTo ? { replyTo } : quoteOf ? { quoteOf } : { topicId: topic }), draft: place }, {
       onSuccess: () => {
@@ -52,36 +78,41 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
         setPickerKey((k) => k + 1);
         onDone?.();
       },
-      onError: (e) => toastError(e, "post"),
+      onError: (e) => { if (!failures.show(e)) toastError(e, "post"); },
     });
   }
 
   return (
     <div className="space-y-2 rounded-xl border p-3">
       <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
-                aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
-                value={body} onChange={(e) => setBody(e.target.value)} />
+                {...draftBoxProps(read)} aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
+                value={body} onChange={(e) => { setBody(e.target.value); failures.clear("body"); }} id={fieldId}
+                aria-invalid={!!bodyError || undefined} aria-describedby={problem ? `${fieldId}-error` : undefined} />
       {emoji.list}
       {/* E57-S07: one row on phones too: the paperclip, the topic taking what's left, the count and Post */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
+      {/* VS-16 (#1758): at large text the topic picker takes its own full line */}
+      <div className="flex items-start justify-between gap-2 max-lg:large-text:flex-wrap">
+        <div className="flex min-w-0 flex-1 items-start gap-2 max-lg:large-text:basis-full max-lg:large-text:flex-wrap">
           <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" picturesOnly max={MAX_IMAGES} compact
-                       onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
+                       onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); failures.clear("mediaIds"); }} />
           {!replyTo && !topicId && !quoteOf && (
-            <ChoiceSelect aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic} onValueChange={setChosenTopic}
-                          className="min-w-0 flex-1 sm:max-w-48 sm:flex-none" options={(topics ?? []).map((t) => ({ value: t.id ?? "", label: t.name ?? "" }))} />
+            <ChoiceSelect id={`${fieldId}-topic`} aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic}
+                          onValueChange={(next) => { setChosenTopic(next); failures.clear("topicId"); }}
+                          aria-invalid={!!topicError || undefined} aria-describedby={topicError ? `${fieldId}-error` : undefined}
+                          className="min-w-0 flex-1 sm:max-w-48 sm:flex-none max-lg:large-text:data-[size=default]:h-auto max-lg:large-text:max-w-none max-lg:large-text:basis-full max-lg:large-text:whitespace-normal max-lg:large-text:*:data-[slot=select-value]:line-clamp-none" options={(topics ?? []).map((t) => ({ value: t.id ?? "", label: t.name ?? "" }))} />
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 max-lg:large-text:ml-auto">
           <span aria-live="polite" className={cn("text-xs tabular-nums text-muted-foreground", length > MAX_LENGTH && "text-destructive")}>
             {length > MAX_LENGTH - 50 ? `${MAX_LENGTH - length}` : ""}
           </span>
           {onCancel && <Button type="button" variant="ghost" size="sm" onClick={() => onCancel(body)}>Cancel</Button>}
-          <Button size="sm" onClick={send} disabled={!ready || publish.isPending}>
+          <Button size="sm" onClick={send} busy={uploading || publish.isPending}>
             {uploading ? "Uploading…" : replyTo ? "Reply" : quoteOf ? "Quote" : "Post"}
           </Button>
         </div>
       </div>
+      {problem && <p id={`${fieldId}-error`} className="text-xs font-medium text-destructive-ink">{problem}</p>}
       {/* CO-2 / CF2-1 (#1209): the rules stay in reach after the first-post sheet; not under every reply */}
       {!replyTo && (
         <p className="text-xs text-muted-foreground">

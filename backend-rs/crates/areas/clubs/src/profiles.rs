@@ -26,6 +26,8 @@ pub struct ProfileClub {
     pub owner: bool,
     pub shared: bool,
     pub avatar_url: Option<String>,
+    /// #1206 (R6D-3): only ever on your own profile; to anyone else an archived club isn't listed.
+    pub archived: bool,
 }
 
 /// Java's `ProfileService.Profile`.
@@ -69,13 +71,15 @@ pub async fn by_login(
         return Ok(Some(ProfilePage { person, clubs: Vec::new(), can_connect }));
     }
     let theirs = sqlx::query!(
-        r#"SELECT c.id, c.slug, c.name, c.avatar_media_id,
+        r#"SELECT c.id, c.slug, c.name, c.avatar_media_id, c.status = 'ARCHIVED' AS "archived!",
                   EXISTS (SELECT 1 FROM membership.membership_roles mr
                           JOIN membership.club_roles r ON r.id = mr.role_id AND r.system_role = 'OWNER'
                           WHERE mr.membership_id = m.id) AS "owner!"
            FROM membership.memberships m JOIN club.clubs c ON c.id = m.club_id
-           WHERE m.user_id = $1 AND m.status = 'ACTIVE' AND c.status = 'ACTIVE'"#,
-        person.id
+           WHERE m.user_id = $1 AND m.status = 'ACTIVE'
+             AND (c.status = 'ACTIVE' OR ($2 AND c.status = 'ARCHIVED'))"#,
+        person.id,
+        viewer == person.id
     )
     .fetch_all(&mut *conn)
     .await?;
@@ -91,10 +95,12 @@ pub async fn by_login(
             slug: c.slug,
             name: c.name,
             owner: c.owner,
+            archived: c.archived,
         })
         .filter(|c| c.shared || c.owner)
         .collect();
-    clubs.sort_by(|a, b| by_name(&a.name, &b.name));
+    // #1206 (R6D-3): your archived clubs last, as on Home
+    clubs.sort_by(|a, b| a.archived.cmp(&b.archived).then_with(|| by_name(&a.name, &b.name)));
     Ok(Some(ProfilePage { person, clubs, can_connect }))
 }
 

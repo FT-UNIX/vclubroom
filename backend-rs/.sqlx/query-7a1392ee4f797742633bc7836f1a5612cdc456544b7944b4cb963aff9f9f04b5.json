@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE social.activities SET title = $2, excerpt = $3 WHERE kind = 'POSTED' AND target_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7a1392ee4f797742633bc7836f1a5612cdc456544b7944b4cb963aff9f9f04b5"
+}

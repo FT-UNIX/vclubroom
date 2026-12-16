@@ -99,7 +99,7 @@ impl Refusal {
     #[must_use]
     pub fn problem(&self) -> Problem {
         match self {
-            Self::UserNotFound => Problem::new(404, "USER_NOT_FOUND", "User not found"),
+            Self::UserNotFound => Problem::new(404, "USER_NOT_FOUND", "We couldn't find that person."),
             Self::Password(p) => p.problem(),
             Self::SignInAgain => Problem::new(
                 403,
@@ -124,8 +124,7 @@ impl Refusal {
             Self::RequiredForAdmins => Problem::new(
                 403,
                 "TWO_FACTOR_REQUIRED_FOR_ADMINS",
-                "Administrators must keep two-factor sign-in on. Another administrator can reset it if you lose your \
-                 phone.",
+                "Admins must keep two-factor login on. Another admin can reset it if you lose your phone.",
             ),
             Self::Locked(minutes) => Problem::new(
                 422,
@@ -443,6 +442,10 @@ pub async fn confirm(
 ) -> Result<Vec<String>, Error> {
     let row = locked_row(conn, user).await?.filter(|r| r.confirmed_at.is_none()).ok_or(Refusal::NotStarted)?;
     app_code(conn, key, user, &row, code, now).await?;
+    // the code review (Java's User::twoFactorSetUp): the first admin's last setup step is done with it
+    sqlx::query!("UPDATE identity.users SET admin_setup = NULL WHERE id = $1 AND admin_setup = 'TWO_FACTOR'", user)
+        .execute(&mut *conn)
+        .await?;
     new_recovery_codes(conn, user, now).await
 }
 

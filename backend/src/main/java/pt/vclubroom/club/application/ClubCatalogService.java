@@ -76,7 +76,7 @@ class ClubCatalogService implements ClubCatalog {
 
     @Override
     public ClubSnapshot require(UUID clubId) {
-        return findById(clubId).orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+        return findById(clubId).orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
     }
 
     private static ClubSnapshot snapshot(Club c) {

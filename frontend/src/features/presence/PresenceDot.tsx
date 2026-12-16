@@ -1,12 +1,13 @@
 import { cn } from "@/shared/lib/utils";
+import { busyUntilText } from "./api";
 import type { Presence } from "./api";
 
 type State = NonNullable<Presence["state"]> | "INVISIBLE";
 
 const LOOK: Record<State, { label: string; colour: string }> = {
-  ONLINE: { label: "Online", colour: "fill-emerald-500" },
-  AWAY: { label: "Away", colour: "fill-amber-400" },
-  BUSY: { label: "Busy", colour: "fill-rose-500" },
+  ONLINE: { label: "Online", colour: "fill-live" },            // IV19-1: tokens, 3:1 or more in both themes
+  AWAY: { label: "Away", colour: "fill-warning" },
+  BUSY: { label: "Busy", colour: "fill-destructive" },
   OFFLINE: { label: "Offline", colour: "fill-muted-foreground/60" },
   INVISIBLE: { label: "Invisible", colour: "fill-muted-foreground/60" },
 };
@@ -23,7 +24,8 @@ export function PresenceDot({ presence, state, label, className, silent = false 
 }) {
   const s: State = state ?? presence?.state ?? "OFFLINE";
   const look = LOOK[s];
-  const name = label ?? look.label;
+  // FC-10 (#1190): "Busy until 18:00" to the people allowed to see it (the server sends the end only to them)
+  const name = label ?? (s === "BUSY" && presence?.busyUntil ? `Busy ${busyUntilText(presence)}` : look.label);
   return (
     <span {...(silent ? { "aria-hidden": true } : { role: "img", "aria-label": name })} title={name} data-state={s}
           className={cn("inline-block size-2.5 shrink-0 rounded-full bg-background ring-2 ring-background", className)}>
@@ -49,5 +51,6 @@ export function CustomStatus({ presence, className }: { presence?: Presence; cla
 }
 
 export function presenceLabel(presence?: Presence) {
+  if (presence?.state === "BUSY" && presence.busyUntil) return `Busy ${busyUntilText(presence)}`;   // FC-10
   return LOOK[presence?.state ?? "OFFLINE"].label;
 }

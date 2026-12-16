@@ -72,7 +72,7 @@ public class TopicAdminService {
 
     private AdminTopicView find(UUID id) {
         return all().stream().filter(t -> t.id().equals(id)).findFirst()
-            .orElseThrow(() -> new NotFoundException("COMMUNITY_TOPIC_NOT_FOUND", "Topic not found"));
+            .orElseThrow(() -> new NotFoundException("COMMUNITY_TOPIC_NOT_FOUND", "This topic isn't available."));
     }
 
     private static String name(String name) {

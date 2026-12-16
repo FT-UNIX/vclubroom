@@ -173,4 +173,30 @@ class SpaceAccessEvaluatorTests {
         assertThat(evaluator.clubMembersWithReadAccess(boardRoom.id()))
             .containsExactlyInAnyOrder(boardMember.userId(), owner.userId());   // never non-members
     }
+
+    /**
+     * #1119's rule for every space (the code review's 1.5.0 Must): a club waiting for approval or rejected is known only
+     * to its members and admins, so even its PUBLIC spaces are nobody else's to read; an archived club stays public.
+     */
+    @org.junit.jupiter.api.Test
+    void aClubThatIsntPublicKeepsEvenItsPublicSpacesToMembers() {
+        for (ClubStatus hidden : List.of(ClubStatus.PENDING_APPROVAL, ClubStatus.REJECTED)) {
+            clubIs(hidden);
+            Space open = space(AccessRule.publicRule(), AccessRule.publicRule());
+            // to a stranger it reads as a missing space: 404 SPACE_NOT_FOUND, never 403 (the code review)
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> access(open, stranger)).as(hidden.name())
+                .isInstanceOf(pt.vclubroom.shared.error.NotFoundException.class).hasMessage("This space isn't available.")
+                .extracting("code").isEqualTo("SPACE_NOT_FOUND");
+            Channel talk = open.addChannel(ChannelType.CHAT, "Talk", NOW);
+            given(channels.findById(talk.id())).willReturn(Optional.of(talk));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> evaluator.forChannel(talk.id(), stranger))
+                .isInstanceOf(pt.vclubroom.shared.error.NotFoundException.class).extracting("code").isEqualTo("CHANNEL_NOT_FOUND");
+            org.assertj.core.api.Assertions.assertThat(evaluator.forChannel(talk.id(), member).canRead()).isTrue();
+            org.assertj.core.api.Assertions.assertThat(access(open, member).canRead()).as(hidden.name()).isTrue();
+            org.assertj.core.api.Assertions.assertThat(access(open, admin).canRead()).as(hidden.name()).isTrue();
+        }
+        clubIs(ClubStatus.ARCHIVED);
+        org.assertj.core.api.Assertions.assertThat(access(space(AccessRule.publicRule(), AccessRule.publicRule()), stranger)
+            .canRead()).isTrue();
+    }
 }

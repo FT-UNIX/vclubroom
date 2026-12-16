@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE support.ticket_links SET title = $2, state = $3, milestone = $4, released = $5, updated_at = $6\n             WHERE issue = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f821d22da8486a855eeb59576327262098fc9124204b6325605e217a55a82bf2"
+}

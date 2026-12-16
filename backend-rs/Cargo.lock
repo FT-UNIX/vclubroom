@@ -13,13 +13,18 @@ name = "admin"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "clubs",
  "domain",
  "identity",
+ "notify",
  "platform",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "time",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -402,12 +407,17 @@ name = "clubs"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "clubs",
+ "domain",
  "identity",
  "media",
  "platform",
  "serde",
+ "serde_json",
  "sqlx",
+ "time",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -1853,6 +1863,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "domain",
+ "image",
  "media",
  "platform",
  "serde",
@@ -1952,13 +1963,19 @@ dependencies = [
  "axum",
  "clubs",
  "domain",
+ "emoji",
  "identity",
+ "media",
+ "messages",
+ "notify",
  "platform",
+ "posts",
  "serde",
  "serde_json",
  "sqlx",
  "time",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -1987,6 +2004,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
  "jiff 0.2.46",
@@ -2085,6 +2103,7 @@ dependencies = [
  "axum",
  "notify",
  "platform",
+ "redis",
  "serde",
  "serde_json",
  "sqlx",
@@ -2183,8 +2202,10 @@ name = "platform"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "domain",
  "futures-util",
+ "hmac",
  "http-body-util",
  "jiff 1.1.0",
  "lettre",
@@ -2194,6 +2215,7 @@ dependencies = [
  "rusty-s3",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "subtle",
  "thiserror",
@@ -2249,6 +2271,7 @@ dependencies = [
 name = "posts"
 version = "0.1.0"
 dependencies = [
+ "admin",
  "axum",
  "base64 0.22.1",
  "clubs",
@@ -2256,9 +2279,11 @@ dependencies = [
  "emoji",
  "identity",
  "media",
+ "notify",
  "platform",
  "serde",
  "serde_json",
+ "social",
  "sqlx",
  "time",
  "tokio",
@@ -2878,6 +2903,7 @@ dependencies = [
  "serde_json",
  "social",
  "sqlx",
+ "support",
  "time",
  "tokio",
  "tower",
@@ -3002,10 +3028,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
  "image",
  "jiff 0.2.46",
+ "media",
  "platform",
  "redis",
  "serde",
@@ -3269,6 +3297,24 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[package]]
+name = "support"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "domain",
+ "identity",
+ "notify",
+ "platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
+]
 
 [[package]]
 name = "syn"

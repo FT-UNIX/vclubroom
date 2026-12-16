@@ -41,7 +41,7 @@ impl Refusal {
                 "TOKEN_LIMIT_REACHED",
                 format!("You already have {MAX_ACTIVE} active tokens. Revoke one to create another."),
             ),
-            Self::NotFound => Problem::new(404, "TOKEN_NOT_FOUND", "No such token."),
+            Self::NotFound => Problem::new(404, "TOKEN_NOT_FOUND", "This token isn't available."),
         }
     }
 }

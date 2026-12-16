@@ -134,6 +134,9 @@ class JoinIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForObject("""
             select count(*) from notification.notifications where recipient_id = ? and type = 'JOIN_REQUEST_RECEIVED'""",
             Integer.class, founder)).isEqualTo(1));
+        assertThat(jdbc.queryForObject("""
+            select link from notification.notifications where recipient_id = ? and type = 'JOIN_REQUEST_RECEIVED'""",
+            String.class, founder)).contains("/settings/requests?request=");          // #1070 (UXM-138): the card in view
 
         mvc.perform(post("/api/clubs/{id}/join-requests/{r}/reject", clubId, request).with(user(founder, false)).with(xsrf(mvc)))
             .andExpect(status().is2xxSuccessful());

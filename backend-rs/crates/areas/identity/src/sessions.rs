@@ -190,6 +190,13 @@ impl Record {
         self.field("lastProof").and_then(parse_instant)
     }
 
+    /// #618 code review: where the absolute limit counts from, when that isn't the start (a login carried over from
+    /// 1.4.3, which had no absolute limit); the start otherwise. The cut-over reads the start only.
+    #[must_use]
+    pub fn clock_from(&self) -> Option<OffsetDateTime> {
+        self.field("clockFrom").and_then(parse_instant).or_else(|| self.started())
+    }
+
     #[must_use]
     pub fn amr(&self) -> Option<&str> {
         self.field("amr")
@@ -217,7 +224,8 @@ pub fn judge(r: &Record, now: OffsetDateTime, cutover: Option<OffsetDateTime>) -
         return Verdict::Refused;
     }
     let active = r.last_active().unwrap_or(started);
-    if now >= started + ABSOLUTE || now >= active + IDLE {
+    let clock_from = r.clock_from().unwrap_or(started);
+    if now >= clock_from + ABSOLUTE || now >= active + IDLE {
         return Verdict::Refused;
     }
     let verdict = match r.field("factor") {
@@ -260,7 +268,10 @@ pub async fn touch(
         .key(keys::rust_index(user))
         .arg(millis(now))
         .arg(IDLE.whole_milliseconds())
-        .arg(ABSOLUTE.whole_milliseconds());
+        .arg(ABSOLUTE.whole_milliseconds())
+        // #634 code review: the script ends a pre-cut-over record's TTL with its carry, as judge ends the record
+        .arg(cutover().map_or(0, millis))
+        .arg(CARRY.whole_milliseconds());
     for (field, value) in changes {
         call.arg(*field).arg(value);
     }
@@ -312,6 +323,17 @@ pub struct Handoff {
     pub auth_time: OffsetDateTime,
     pub amr: &'static str,
     pub last_proof: Option<OffsetDateTime>,
+    /// Java's `clockFrom` (#618): where the absolute limit counts from for a login carried over from 1.4.3; absent
+    /// otherwise.
+    pub clock_from: Option<OffsetDateTime>,
+}
+
+impl Handoff {
+    /// The absolute limit's start: `clockFrom` when Java gave one, else the start (the cut-over reads the start only).
+    #[must_use]
+    pub fn absolute_from(&self) -> OffsetDateTime {
+        self.clock_from.unwrap_or(self.started)
+    }
 }
 
 #[derive(Deserialize)]
@@ -325,6 +347,7 @@ struct RawHandoff {
     auth_time: Option<String>,
     amr: Option<String>,
     last_proof: Option<String>,
+    clock_from: Option<String>,
 }
 
 /// The text of a JDK-serialized `java.lang.String` as Spring Session stores it: exactly `AC ED 00 05 74`, a big-endian
@@ -365,7 +388,88 @@ pub fn handoff(bytes: &[u8]) -> Option<Handoff> {
     let started = optional(raw.started)?.unwrap_or(auth_time);
     let last_active = optional(raw.last_active)?.unwrap_or(started);
     let amr = AMRS.into_iter().find(|a| raw.amr.as_deref() == Some(*a))?;
-    Some(Handoff { user: raw.user_id, started, last_active, auth_time, amr, last_proof: optional(raw.last_proof)? })
+    Some(Handoff {
+        user: raw.user_id,
+        started,
+        last_active,
+        auth_time,
+        amr,
+        last_proof: optional(raw.last_proof)?,
+        clock_from: optional(raw.clock_from)?,
+    })
+}
+
+/// A session as whoami names it in `X-Vc-Session-Id`: Spring Session's id for a Java login, `rs:<hash>` for a Rust
+/// record (#598 F5: the gateway keeps it per socket and asks [`session_alive`]).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Handle {
+    Java(String),
+    Rust(String),
+}
+
+impl Handle {
+    /// The header's value as whoami writes it; none for anything else.
+    #[must_use]
+    pub fn parse(header: &str) -> Option<Self> {
+        if let Some(hash) = header.strip_prefix("rs:") {
+            return (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+                .then(|| Self::Rust(hash.to_owned()));
+        }
+        let parsed = Uuid::parse_str(header).ok()?;
+        (parsed.hyphenated().to_string() == header).then(|| Self::Java(header.to_owned()))
+    }
+}
+
+/// Whether each session still holds, in one Redis round trip (the gateway's sweep; it closes the sockets of those that
+/// don't). A Java login: Spring's `expires` marker (its session hash outlives the end by minutes) and, once Java
+/// handed it over, the same idle, absolute and cut-over ends a conversion would apply. A Rust record: [`judge`]
+/// says Accepted.
+///
+/// # Errors
+/// Redis's.
+pub async fn session_alive(
+    redis: &ConnectionManager,
+    handles: &[Handle],
+    now: OffsetDateTime,
+    cutover: Option<OffsetDateTime>,
+) -> redis::RedisResult<Vec<bool>> {
+    if handles.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut pipe = redis::pipe();
+    for handle in handles {
+        match handle {
+            Handle::Java(id) => {
+                pipe.cmd("EXISTS").arg(keys::java_expires(id));
+                pipe.cmd("HGET").arg(keys::java_session(id)).arg(HANDOFF_FIELD);
+            }
+            Handle::Rust(hash) => {
+                pipe.cmd("HGETALL").arg(keys::rust_session(hash));
+            }
+        }
+    }
+    let values: Vec<redis::Value> = pipe.query_async(&mut redis.clone()).await?;
+    let mut answers = values.into_iter();
+    let mut alive = Vec::with_capacity(handles.len());
+    for handle in handles {
+        alive.push(match handle {
+            Handle::Java(_) => {
+                let marked: bool = redis::from_redis_value(answers.next().unwrap_or(redis::Value::Nil))?;
+                let bytes: Option<Vec<u8>> = redis::from_redis_value(answers.next().unwrap_or(redis::Value::Nil))?;
+                marked
+                    && bytes.as_deref().and_then(handoff).is_none_or(|h| {
+                        (h.last_active + IDLE).min(h.absolute_from() + ABSOLUTE) > now
+                            && !ended_by_update(cutover, h.started, now)
+                    })
+            }
+            Handle::Rust(hash) => {
+                let fields: HashMap<String, String> =
+                    redis::from_redis_value(answers.next().unwrap_or(redis::Value::Nil))?;
+                !fields.is_empty() && judge(&Record { hash: hash.clone(), fields }, now, cutover) == Verdict::Accepted
+            }
+        });
+    }
+    Ok(alive)
 }
 
 /// What Java handed over for its session `java_id`, if it did.
@@ -447,7 +551,10 @@ pub async fn convert(
     cutover: Option<OffsetDateTime>,
     user_agent: Option<&str>,
 ) -> redis::RedisResult<Option<Conversion>> {
-    let ends = (h.last_active + IDLE).min(h.started + ABSOLUTE);
+    let mut ends = (h.last_active + IDLE).min(h.absolute_from() + ABSOLUTE);
+    if let Some(cut) = cutover.filter(|cut| h.started < *cut) {
+        ends = ends.min(cut + CARRY); // #634 code review: a login from before the cut-over lives no longer than its carry
+    }
     if ends <= now || ended_by_update(cutover, h.started, now) {
         return Ok(None);
     }
@@ -464,6 +571,9 @@ pub async fn convert(
     ];
     if let Some(proof) = h.last_proof {
         fields.push(("lastProof", instant(proof)));
+    }
+    if let Some(from) = h.clock_from {
+        fields.push(("clockFrom", instant(from)));
     }
     if let Some(agent) = user_agent.filter(|a| !a.is_empty()) {
         fields.push(("userAgent", agent.chars().take(300).collect()));
@@ -518,11 +628,14 @@ mod tests {
                 }
             }
             let now = parse_instant(case["now"].as_str().unwrap()).unwrap();
-            let got = judge(&Record { hash: "x".into(), fields }, now, None);
+            let cut = case["cutover"].as_str().and_then(parse_instant); // #634: a case may set a cut-over
+            let got = judge(&Record { hash: "x".into(), fields }, now, cut);
             let want = if case["accepted"].as_bool().unwrap() {
                 Verdict::Accepted
             } else if case["why"] == "pending" {
                 Verdict::Pending
+            } else if case["why"] == "ended-update" {
+                Verdict::EndedByUpdate
             } else {
                 Verdict::Refused
             };
@@ -546,6 +659,40 @@ mod tests {
         assert_eq!(judge(&r, datetime!(2026-12-27 10:00 UTC), None), Verdict::Accepted, "no cut-over: no end");
         assert!(telling(Some(cut), datetime!(2027-01-05 00:00 UTC)));
         assert!(!telling(Some(cut), datetime!(2027-01-10 10:00 UTC)), "14 days after the carry");
+    }
+
+    /// #618 code review: a login carried over from 1.4.3 counts its 14 days from clockFrom, never its start; the cut-over
+    /// still reads its start; and a handoff without clockFrom is read as before.
+    #[test]
+    fn a_carried_over_login_counts_its_fourteen_days_from_clock_from() {
+        let fields = |clock: Option<&'static str>| {
+            let mut f = vec![
+                ("v", "1"),
+                ("userId", "0193d5a1-7f00-7a00-8000-000000000001"),
+                ("factor", "done"),
+                ("started", "2026-11-10T10:00:00.000Z"),
+                ("lastActive", "2026-12-24T10:00:00.000Z"),
+                ("authTime", "2026-11-10T10:00:00.000Z"),
+            ];
+            f.extend(clock.map(|c| ("clockFrom", c)));
+            f
+        };
+        let now = datetime!(2026-12-25 10:00 UTC);
+        assert_eq!(judge(&record(&fields(None)), now, None), Verdict::Refused, "45 days from its start");
+        let carried = record(&fields(Some("2026-12-20T10:00:00.000Z")));
+        assert_eq!(judge(&carried, now, None), Verdict::Accepted);
+        assert_eq!(judge(&carried, datetime!(2027-01-03 10:00 UTC), None), Verdict::Refused, "clockFrom + 14 d");
+        let cut = datetime!(2026-12-20 09:00 UTC);
+        assert_eq!(judge(&carried, now, Some(cut)), Verdict::Accepted, "inside the carry");
+        assert_eq!(judge(&carried, datetime!(2026-12-27 09:00 UTC), Some(cut)), Verdict::EndedByUpdate, "by its start");
+
+        let with = br#"{"v":1,"factor":"done","userId":"0193d5a1-7f00-7a00-8000-000000000001","started":"2026-11-10T10:00:00Z","lastActive":"2026-12-20T10:00:00Z","authTime":"2026-11-10T10:00:00Z","amr":"pwd","lastProof":null,"clockFrom":"2026-12-20T10:00:00.5Z"}"#;
+        let h = handoff(&java_string(with)).unwrap();
+        assert_eq!(h.clock_from, Some(datetime!(2026-12-20 10:00:00.5 UTC)));
+        assert_eq!(h.absolute_from(), datetime!(2026-12-20 10:00:00.5 UTC));
+        let without = br#"{"v":1,"factor":"done","userId":"0193d5a1-7f00-7a00-8000-000000000001","started":"2026-11-10T10:00:00Z","lastActive":"2026-12-20T10:00:00Z","authTime":"2026-11-10T10:00:00Z","amr":"pwd","lastProof":null}"#;
+        let h = handoff(&java_string(without)).unwrap();
+        assert_eq!((h.clock_from, h.absolute_from()), (None, datetime!(2026-11-10 10:00 UTC)));
     }
 
     #[test]

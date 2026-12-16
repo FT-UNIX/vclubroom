@@ -12,13 +12,14 @@ declare const __CLUBROOM_VERSION__: string | undefined;
 export const BUILD_VERSION: string = typeof __CLUBROOM_VERSION__ === "string" ? __CLUBROOM_VERSION__ : "";
 
 type Semver = [number, number, number];
-const parse = (version: string | null | undefined): Semver | null => {
+/** A release's numbers, or null for anything else (a constant that kept its quotes, #1752). */
+export const parseVersion = (version: string | null | undefined): Semver | null => {
   const m = version?.trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 };
 
 /** What the update bar needs: whether this tab is behind, and whether it may be hidden (not for a major version). */
-export type AppUpdate = { behind: boolean; required: boolean; hidden: boolean };
+export type AppUpdate = { behind: boolean; required: boolean; hidden: boolean; rolledBack?: boolean };
 let state: AppUpdate = { behind: false, required: false, hidden: false };
 const listeners = new Set<() => void>();
 const set = (next: AppUpdate) => { state = next; listeners.forEach((l) => l()); };
@@ -37,7 +38,7 @@ function reloadedFor(now = Date.now()): string | null {
   try {
     const saved = JSON.parse(sessionStorage.getItem(RELOADED_FOR) ?? "null") as { version?: unknown; at?: unknown } | null;
     const fresh = typeof saved?.version === "string" && typeof saved.at === "number" && now - saved.at < RELOADED_FOR_MS
-      && saved.version !== parse(BUILD_VERSION)?.join(".");
+      && saved.version !== parseVersion(BUILD_VERSION)?.join(".");
     if (!fresh) sessionStorage.removeItem(RELOADED_FOR);
     return fresh ? saved!.version as string : null;
   } catch {
@@ -46,18 +47,24 @@ function reloadedFor(now = Date.now()): string | null {
 }
 
 /**
- * UP-1 (EF-4): an API response's X-Clubroom-Version. Only a release newer than this build's means the tab is behind (an
- * older or rolled-back server doesn't); until the backend sends the header, nothing happens. Development builds
+ * UP-1 (EF-4): an API response's X-Clubroom-Version. A release newer than this build's means the tab is behind; an
+ * older one means the server rolled back (FP-3), with its own words; until the backend sends the header, nothing happens. Development builds
  * ("local", "ci", "dev", "") never compare. Once a Reload was for that release, it isn't offered again in this tab:
  * version skew (an old cached file) can't leave a bar that Reload can't clear.
  */
 export function noteServerVersion(header: string | null, build = BUILD_VERSION) {
-  const server = parse(header);
-  const mine = parse(build);
-  if (!server || !mine || !newer(server, mine) || reloadedFor() === server.join(".")) return;
+  const server = parseVersion(header);
+  const mine = parseVersion(build);
+  if (!server || !mine || reloadedFor() === server.join(".")) return;
+  // FP-3 (#1611): the server went back to an older release (a rollback): Reload to match it, in its own words
+  if (newer(mine, server)) {
+    if (!state.rolledBack) set({ behind: true, required: false, hidden: false, rolledBack: true });
+    return;
+  }
+  if (!newer(server, mine)) return;
   latest = server;
   const required = server[0] > mine[0];
-  if (state.behind && state.required === required) return;
+  if (state.behind && !state.rolledBack && state.required === required) return;
   set({ behind: true, required, hidden: state.hidden && !required });
 }
 
@@ -105,6 +112,52 @@ export function isStaleCodeError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return error.name === "ChunkLoadError"
     || /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading (CSS )?chunk [\w-]+ failed|Unable to preload CSS/i.test(String(error));
+}
+
+/** Why an on-demand file didn't load (#1699): offline, a deploy replaced it (stale), or anything else. */
+export type LoadFailureKind = "offline" | "stale" | "other";
+
+let versionCheck = {
+  build: BUILD_VERSION,
+  // any API answer carries X-Clubroom-Version, a 401 too; /api/me is the lightest every tab already makes
+  ask: () => fetch("/api/me", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(3000) }),
+};
+
+/** For tests: this build's version and how the server's is asked for. */
+export function setVersionCheckForTests(next: Partial<typeof versionCheck>) {
+  versionCheck = { ...versionCheck, ...next };
+  asked = undefined;
+}
+
+/** The server's version, asked once for every failure around the same moment: the answer is reused for 10 s. */
+let asked: { promise: Promise<string | null>; at: number } | undefined;
+function serverVersion(): Promise<string | null> {
+  if (asked && Date.now() - asked.at < 10_000) return asked.promise;
+  const promise = versionCheck.ask().then((response) => response.headers.get("X-Clubroom-Version"));
+  asked = { promise, at: Date.now() };
+  promise.catch(() => { if (asked?.promise === promise) asked = undefined; });   // a failed check is asked again
+  return promise;
+}
+
+const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+
+/**
+ * #1699 (SG-1, the design helper's Slow 3G pass): a failed load's words alone don't tell a deploy from the network.
+ * Chrome says the same offline and on a slow failure. So offline comes first; a load that looks stale is stale only
+ * when the server's version differs from this build's. A same version is an ordinary failure (Try again), and so is
+ * a check that can't be made. Development and test builds have no version to compare: the words decide there.
+ */
+export async function whyLoadFailed(error: unknown): Promise<LoadFailureKind> {
+  if (offline()) return "offline";
+  if (!isStaleCodeError(error)) return "other";
+  const mine = parseVersion(versionCheck.build);
+  if (!mine) return "stale";
+  try {
+    const server = parseVersion(await serverVersion());            // 3 s at most: a timeout reads as an ordinary failure
+    return server && server.join(".") !== mine.join(".") ? "stale" : "other";
+  } catch {
+    return offline() ? "offline" : "other";
+  }
 }
 
 /** Reload is for this release: remembered, so older cached code after it doesn't bring the bar straight back. */

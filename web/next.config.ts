@@ -11,8 +11,10 @@ const config: NextConfig = {
   output: "standalone",                     // web/Dockerfile copies .next/standalone: no node_modules in the image
   outputFileTracingRoot: repo,
   poweredByHeader: false,
-  // UP-1: the release this build is for (the image's APP_VERSION build argument), compared with X-Clubroom-Version
-  compiler: { define: { __CLUBROOM_VERSION__: JSON.stringify(process.env.APP_VERSION ?? "") } },
+  // UP-1: the release this build is for (the image's APP_VERSION build argument), compared with X-Clubroom-Version.
+  // The plain string: Next stringifies each define itself, unlike Vite's (#1752: stringified twice, the constant was
+  // '"1.5.0"' with its quotes, never equal to the header, so the update bar never showed)
+  compiler: { define: { __CLUBROOM_VERSION__: process.env.APP_VERSION ?? "" } },
   // E43-S04: the share preview images read the display font at run time (server/og.tsx); the logo is in public/
   outputFileTracingIncludes: {
     "/clubs/[slug]/about/opengraph-image": ["../node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff", "../node_modules/@fontsource/figtree/files/figtree-latin-400-normal.woff"],

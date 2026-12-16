@@ -111,6 +111,6 @@ public class RsvpService implements RsvpQuery {
     }
 
     private ClubEvent load(UUID eventId) {
-        return events.findById(eventId).orElseThrow(() -> new NotFoundException("EVENT_NOT_FOUND", "Event not found"));
+        return events.findById(eventId).orElseThrow(() -> new NotFoundException("EVENT_NOT_FOUND", "This event isn't available."));
     }
 }

@@ -87,3 +87,17 @@ export function useGroupMembership(clubId: string, groupId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: groupKeys.ofClub(clubId) }),
   });
 }
+
+/**
+ * CM2-4 (#1079): the spaces only this group can read (besides owners and space managers), which deleting it closes.
+ * Read straight from the spaces API: the spaces feature imports this one (GroupPicker), not the other way round.
+ */
+export function useSpacesOnlyFor(clubId: string, groupId: string | undefined) {
+  return useQuery({
+    queryKey: ["club", clubId, "spaces", "only-for", groupId ?? ""],
+    queryFn: async () => ((await api.GET("/api/clubs/{clubId}/spaces", { params: { path: { clubId } } })).data ?? [])
+      .filter((space) => space.readLevel === "GROUPS" && (space.readGroupIds ?? []).length === 1 && space.readGroupIds![0] === groupId)
+      .map((space) => space.name ?? ""),
+    enabled: !!clubId && !!groupId,
+  });
+}

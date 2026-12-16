@@ -9,6 +9,12 @@ import { Input } from "./input";
 afterEach(cleanup);
 
 describe("Markdown", () => {
+  it("gives a picture in the text without its own alt the one it's given (#1678, MD-1)", async () => {
+    render(<TestRouter><Markdown pictureAlt="Picture from Ana Silva">{"See **this**: ![](/media-public/p/x.png) and ![the map](/media-public/p/y.png)"}</Markdown></TestRouter>);
+    expect(await screen.findByRole("img", { name: "Picture from Ana Silva" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "the map" })).toBeTruthy();                 // its own alt stays
+  });
+
   it("lets what people write, and what they type, keep its own direction (PT-8, #1233)", () => {
     const { container } = render(<Markdown>{"مرحبا بالجميع"}</Markdown>);
     expect(container.firstElementChild?.getAttribute("dir")).toBe("auto");      // an Arabic post reads right to left

@@ -46,6 +46,7 @@ export function RemoveWithReasonDialog({ open, onClose, title, description, conf
   const close = () => { setRule(null); setOther(""); setOtherMissing(false); setRuleMissing(false); onClose(); };
   return (
     <ConfirmDialog action={action} open={open} onClose={close} tone="danger" title={title} description={description}
+                   changed={rule !== null || other.trim() !== ""}
                    confirmLabel={confirmLabel} busyLabel="Removing…"
                    // F368-1: Remove stays enabled (PT-30); with no rule chosen it says so under the rules and goes to the
                    // first one, and "Something else" left empty says so at its field
@@ -63,7 +64,7 @@ export function RemoveWithReasonDialog({ open, onClose, title, description, conf
                    reason={{ label: "Note for them (optional)", required: false, placeholder: "Anything they should know" }}
                    onConfirm={(note) => {
                      const cited = rules.find((r) => String(r.number) === rule);
-                     const reason = rule === OTHER ? other.trim() : cited ? `Rule ${cited.number}: ${cited.name}` : "";   // sent as written (PT-8: isolate is display only)
+                     const reason = rule === OTHER ? other.trim() : cited ? `Rule ${cited.number}: ${cited.name}` : "";   // sent as written (PT-8: isolate is display only; rtl-ok: sent to the server, PD-1)
                      if (!reason) return Promise.reject(new Error("Choose the rule it broke."));      // validate stops this first
                      return onConfirm({ reason, note: note || undefined }).then(() => { setRule(null); setOther(""); });
                    }}>

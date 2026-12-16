@@ -4,7 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
-import { EventPage, isStreetAddress } from "./EventPage";
+import { EventPage, isStreetAddress, startsWithinADay } from "./EventPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -68,7 +68,7 @@ describe("EventPage", () => {
   });
 
   it("lets a manager cancel it with a reason; it stays, struck through", async () => {
-    renderPage(blitz);
+    renderPage({ ...blitz, startsAt: "2099-10-23T17:00:00Z", endsAt: "2099-10-23T20:00:00Z" });    // still to come (#1432)
 
     fireEvent.click(await screen.findByRole("button", { name: "Cancel event" }));
     fireEvent.change(screen.getByLabelText("Reason (optional)"), { target: { value: "Room taken" } });
@@ -109,5 +109,25 @@ describe("Maps beside a place (design QA, #343)", () => {
       "https://meet.example/rua-augusta", "www.largo.pt"]) {
       expect(isStreetAddress(room), room).toBe(false);
     }
+  });
+
+  it("points the people running it to the club's chat from 24 h before (EV-3, ED-12)", async () => {
+    const soon = new Date(Date.now() + 3 * 3_600_000).toISOString();
+    renderPage({ ...blitz, startsAt: soon, endsAt: new Date(Date.now() + 5 * 3_600_000).toISOString() });
+    expect(await screen.findByText("Need to tell people something? Post in the club's chat, so people coming see it.", {}, { timeout: 3000 })).toBeTruthy();
+    expect(startsWithinADay(soon)).toBe(true);
+    expect(startsWithinADay(new Date(Date.now() + 25 * 3_600_000).toISOString())).toBe(false);
+    expect(startsWithinADay(new Date(Date.now() - 60_000).toISOString())).toBe(false);
+  });
+
+  it("has nothing to manage once cancelled, and keeps Edit but not Cancel once ended (#1432)", async () => {
+    renderPage({ ...blitz, status: "CANCELLED" });
+    expect(await screen.findByText("This event was cancelled")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel event" })).toBeNull();
+    cleanup();
+    renderPage({ ...blitz, startsAt: "2020-10-23T18:00:00Z", endsAt: "2020-10-23T20:00:00Z" });
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel event" })).toBeNull();
   });
 });

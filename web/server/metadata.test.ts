@@ -12,6 +12,11 @@ describe("share previews (E43-S04, NX-4)", () => {
     expect(pageMetadata("Chess Club", "x", { ownImage: true }).openGraph).not.toHaveProperty("images");   // its own file
   });
 
+  it("names the page's own address as canonical, so ?ref and utm links aren't indexed as copies (NX-W2, #717)", () => {
+    // "./" is resolved by Next against the page's path, without its query (checked on a built server: /clubs?ref=abc → /clubs)
+    expect(pageMetadata("Clubs", "x").alternates).toEqual({ canonical: "./" });
+  });
+
   it("describes a club with the plain words of its Markdown, at most 160 characters, cut at a word", () => {
     expect(excerpt("## About us\n\nWe play **blitz** on [Fridays](https://x.example).\n\n- bring a clock")).toBe("About us We play blitz on Fridays. bring a clock");
     expect(excerpt("```js\ncode()\n```\nText with `code` and ![a board](/m/b.png) <b>tags</b>")).toBe("Text with code and a board tags");

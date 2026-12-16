@@ -349,8 +349,10 @@ pub struct Person {
 }
 
 impl Person {
-    /// A token of theirs with these scopes.
+    /// A token of theirs with these scopes. Making one needs a sign-in or confirmation under 10 minutes old (SD-2), and
+    /// a slow run can be past that since this person signed in: they confirm it's them first, as the app asks.
     pub async fn token(&self, scopes: &[&str]) -> String {
+        self.browser.post("/api/me/confirm-identity", json!({ "password": PASSWORD })).await.status(204);
         let answer =
             self.browser.post("/api/me/tokens", json!({ "name": format!("harness {}", *RUN), "scopes": scopes })).await;
         answer.status(201);

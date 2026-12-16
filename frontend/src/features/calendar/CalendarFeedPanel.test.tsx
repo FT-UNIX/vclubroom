@@ -34,7 +34,7 @@ describe("CalendarFeedPanel", () => {
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: /Get my calendar link/ }, { timeout: 3000 }));
 
-    expect(((await screen.findByLabelText("Calendar feed link")) as HTMLInputElement).value).toBe(URL);
+    expect(((await screen.findByLabelText("Calendar link")) as HTMLInputElement).value).toBe(URL);
     expect(screen.getByRole("link", { name: "open it in your calendar app" }).getAttribute("href")).toBe("webcal://clubroom.test/ical/feeds/s3cret.ics");
     expect(await screen.findByRole("button", { name: "Get a new link" })).toBeTruthy();
   });
@@ -42,11 +42,11 @@ describe("CalendarFeedPanel", () => {
   it("an existing link isn't shown again; it can be replaced or turned off", async () => {
     renderPanel("2026-10-01T10:00:00Z");
     expect(await screen.findByText(/You have a calendar link, made on/, {}, { timeout: 3000 })).toBeTruthy();
-    expect(screen.queryByLabelText("Calendar feed link")).toBeNull();
+    expect(screen.queryByLabelText("Calendar link")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Get a new link" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Get a new link" }));
-    expect(((await screen.findByLabelText("Calendar feed link")) as HTMLInputElement).value).toBe(URL);
+    expect(((await screen.findByLabelText("Calendar link")) as HTMLInputElement).value).toBe(URL);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));

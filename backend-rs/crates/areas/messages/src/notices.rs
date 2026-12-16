@@ -91,7 +91,7 @@ pub(crate) async fn invited(
     let draft = Draft {
         kind: Type::GroupInvited,
         title: format!(
-            "{} wants to add you back to {}.",
+            "{} wants to add you back to {}", // NT-T8: no full stop
             conversations::name(conn, by).await?,
             group_name(c.title.as_deref())
         ),
@@ -107,9 +107,9 @@ pub(crate) async fn invited(
 pub(crate) async fn removed(conn: &mut PgConnection, c: &Conversation, person: Uuid) -> Result<(), sqlx::Error> {
     let draft = Draft {
         kind: Type::GroupRemoved,
-        title: format!("You were removed from {}.", group_name(c.title.as_deref())),
+        title: format!("You were removed from {}", group_name(c.title.as_deref())), // NT-T8: no full stop
         body: None,
-        link: Some("/messages".to_owned()),
+        link: Some("/messages".to_owned()), // the conversation's read-only view, its landing, is #1635
         data: json!({ "conversationId": c.id }),
         dedup_key: format!("GROUP_REMOVED:{}:{person}:{}", c.id, uuid::Uuid::new_v4()),
     };

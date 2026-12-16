@@ -92,9 +92,9 @@ class SignInMethodsController {
         return methods.removePassword(me.userId(), proof == null ? null : proof.password(), lastProof(http));
     }
 
-    /** #1372: the later of this session's sign-in and its last "Confirm it's you". */
+    /** #1372: the later of this session's sign-in and its last "Confirm it's you"; #1610 B: Java's or Rust's session. */
     private static Instant lastProof(HttpServletRequest http) {
-        return SecondFactorSessions.lastProof(http.getSession(false));
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.lastProof(http);
     }
 
     private static Instant signedInAt(HttpServletRequest http) {

@@ -19,7 +19,8 @@ PROJECT=${CONTRACT_PROJECT:-vclubroom-contract}
 MARK="# Written by scripts/contract-harness.sh: throwaway values for a test stack."
 SERVICES=(postgres redis seaweedfs mailpit backend backend-rs-api backend-rs-public backend-rs-worker backend-rs-media proxy)
 
-compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml "$@"; }
+# The harness's own override last: its object store's volume size (scripts/contract-harness.compose.yaml)
+compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml -f scripts/contract-harness.compose.yaml "$@"; }
 secret() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 env_value() { sed -n "s/^$1=//p" .env | tail -n 1; }
 

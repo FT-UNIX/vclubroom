@@ -57,8 +57,12 @@ jobs:
           java-version: "21"
           cache: maven
           cache-dependency-path: backend/pom.xml
+      - name: The migrate image, for the check that it migrates as Java does (#1604)
+        run: docker build -q -f deploy/migrate/Dockerfile -t vclubroom-migrate:ci .
       - name: Verify (unit, integration with Testcontainers, modularity)
         working-directory: backend
+        env:
+          MIGRATE_IMAGE: vclubroom-migrate:ci        # MigrateImageIntegrationTests: the same schema as Java's Flyway
         run: ./mvnw -B -ntp verify
       - name: Keep test reports when something fails
         if: failure()
@@ -180,6 +184,9 @@ jobs:
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read                  # What's new's SHIPPED check reads which pull requests merged (#1659)
     defaults:
       run:
         working-directory: frontend
@@ -201,6 +208,13 @@ jobs:
         run: time npx tsc -b
       - run: npm run lint
       - run: npm test
+      # #1659: SHIPPED (What's new's guarded lines) never lists what hasn't merged; on main only, where it's decided.
+      # What merged but isn't listed yet is a warning here; the release lead runs it with --strict at the tag.
+      - name: What's new lists only what has shipped (#1659)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-shipped.mjs
       - run: npm run build
       - name: Size budget of the first visit (E21-S01-T4)
         run: npm run size
@@ -248,6 +262,10 @@ jobs:
         run: |
           docker build -t vclubroom-proxy:ci -f frontend/Dockerfile .   # the root: the workspace's lockfile is there
           docker build -t vclubroom-frontend:ci -f web/Dockerfile .     # the Next.js app (E43), off in the stack below
+      - name: deploy.sh's reason for a failed migration (#1604)
+        run: deploy/tests/migration-failure.sh
+      - name: Build the migrate image (not pushed; #1604, the stack below migrates with it before the backends start)
+        run: docker build -t vclubroom-migrate:ci -f deploy/migrate/Dockerfile .
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Cached across runs, so a run downloads the Maven dependencies only when pom.xml changes: Maven Central answers
       # 429 to repeated full downloads (#848). Goes away with the Java backend (E61-S12).
@@ -369,11 +387,13 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
         run: .github/scripts/check-conventions.sh "$BASE_SHA" "$HEAD_SHA" "$BRANCH" "$TITLE" "$AUTHOR"
-      - name: New migrations come after main's newest (Flyway runs them in order only)
+      - name: New migrations come after main's newest (Flyway runs them in order only), and only add (#1604; while Java can come back, #598)
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           git fetch --no-tags --quiet origin main
+          python3 -I .github/scripts/check-expand-only.py --self-test
+          .github/scripts/check-migrations-test.sh FETCH_HEAD
           .github/scripts/check-migrations.sh FETCH_HEAD "$HEAD_SHA"
 
   secrets:

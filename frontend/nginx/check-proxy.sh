@@ -14,7 +14,8 @@
 # - #597 C1: a cookie the sign-in check hands over (X-Vc-Set-Cookie) reaches the browser on the Rust route's answer,
 #   which keeps its security headers, and on nothing else; Java's check never gets the Rust backend's secret;
 # - with the backends away (EF-4, EO-14, #1136): a backend's own 503 passes unchanged, too many logins get a 429
-#   problem with Retry-After 60, and once the stub is stopped /api answers a 503 problem and pages the updating page.
+#   problem with Retry-After 60, and once the stub is stopped /api answers a 503 problem and pages the updating page,
+#   whose own files still come from this image (#1747).
 # - stored files stay inert (#1492): a public read reaches storage with no query (storage would honour
 #   response-content-type and response-content-disposition), uploads and presigned reads keep theirs, and both media
 #   locations answer with the sandbox CSP, Content-Disposition inline and nosniff.
@@ -93,6 +94,9 @@ policy() {   # policy <path> <expected Referrer-Policy>
     if [ "$got" = "$2" ]; then echo "ok   $1 Referrer-Policy: $got"; else fail "$1 Referrer-Policy: \"$got\", expected \"$2\""; fi
 }
 policy "/reset-password?token=x" "no-referrer"
+policy "/confirm-email?token=x" "no-referrer"
+policy "/confirm%2Demail?token=x" "no-referrer"          # #1338: encoded too
+policy "/%63onfirm-email?token=x" "no-referrer"          # and an encoded letter
 policy "/reset%2Dpassword?token=x" "no-referrer"          # #1188 (the code review): an encoded path too
 policy "//sign-in-link/x" "no-referrer"
 policy "/resets" "strict-origin-when-cross-origin"
@@ -114,6 +118,8 @@ media GET  "/media-public/club_avatar/x?response-content-type=text/html&response
 media HEAD "/media-public/club_avatar/x?response-content-type=text/html" ""
 media PUT  "/media-public/club_avatar/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
 media GET  "/media-private/post_attachment/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
+# A presigned private read that asks storage for HTML: its signed query can't change, and the answer is still inert
+media GET  "/media-private/post_attachment/x?X-Amz-Signature=abc&response-content-type=text/html" "X-Amz-Signature=abc&response-content-type=text/html"
 
 # The bridge hears the real method and path, even when a visitor sends their own X-Vc-Original-* (#1188)
 : > /tmp/whoami.log
@@ -229,6 +235,13 @@ else
     if echo "$headers" | head -1 | grep -q " 200" && [ "$csp" = 1 ]; then echo "ok   /, backend stopped: the SPA, 200, with its CSP"
     else fail "/, backend stopped: $(echo "$headers" | head -1), CSP headers $csp"; fi
 fi
+# WG-1 (#1747): the updating page's own files come from this image, never the pages upstream that's away (with
+# NEXT_PAGES=1 they came back as the updating page: no retry, always light, no logo)
+for file in /updating.js /theme-init.js /logo.svg /favicon.svg; do
+    got=$(curl -s -o /tmp/f -w '%{http_code}' "http://127.0.0.1$file")
+    if [ "$got" = 200 ] && cmp -s /tmp/f "/usr/share/nginx/html$file"; then echo "ok   $file, pages away: the file itself"
+    else fail "$file, pages away: $got, $(head -c 80 /tmp/f)"; fi
+done
 # The updating page and the API's problem keep the token pages' no-referrer (#1136): a token in the address must never
 # leave in a Referer, whichever location answered
 policy "/reset-password?token=x" "no-referrer"

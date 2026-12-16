@@ -97,7 +97,7 @@ public class TwoFactorService {
      */
     @Transactional
     public TwoFactorSetup startWithProof(UUID userId, String password, Instant signedInAt) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         if (user.passwordHash() != null) {
             passwordCheck.check(user, password);                    // #1331: counts toward the throttle
         } else if (signedInAt == null || signedInAt.isBefore(clock.instant().minus(FRESH_SIGN_IN))) {
@@ -109,7 +109,7 @@ public class TwoFactorService {
     /** A new secret, not on until confirm() gets a code from the app. Starting again replaces an unconfirmed one. */
     @Transactional
     public TwoFactorSetup start(UUID userId) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
         Instant now = clock.instant();
         byte[] secret = Totp.newSecret();
         byte[] sealed = cipher.encrypt(userId, secret);                         // TWO_FACTOR_UNAVAILABLE without a key
@@ -130,6 +130,7 @@ public class TwoFactorService {
             .orElseThrow(() -> new ConflictException("TWO_FACTOR_NOT_STARTED", "Start the setup again: scan the new QR code."));
         checkAppCode(t, code);
         log.info("Two-factor sign-in turned on for user {}", userId);
+        users.findById(userId).ifPresent(User::twoFactorSetUp);     // #1338: the first admin's setup is done
         return newRecoveryCodes(userId);
     }
 
@@ -189,6 +190,19 @@ public class TwoFactorService {
     @Transactional(noRollbackFor = WrongCode.class)    // the wrong-code count must be kept
     public void confirmIdentity(UUID userId, String code) {
         checkAppOrRecoveryCode(requireOn(userId), code);
+    }
+
+    /**
+     * #1458 (account merge): the merged-in account's second factor goes to the account that stays. Its secret is sealed
+     * to the account it belongs to (TwoFactorCipher's associated data), so it's opened with the old id and sealed with
+     * the new one; when it was confirmed and the last step used stay, wrong-code counts and locks start over.
+     */
+    void moveTo(UUID from, UUID into) {
+        byte[] stored = jdbc.queryForObject("select secret from identity.two_factor where user_id = ?", byte[].class, from);
+        byte[] resealed = cipher.encrypt(into, cipher.decrypt(from, stored));
+        jdbc.update("""
+            update identity.two_factor set user_id = ?, secret = ?, failed_attempts = 0, locked_until = null
+            where user_id = ?""", into, resealed, from);
     }
 
     /** A code from the app, or else a recovery code (used up by this): E23-S02's second step. */

@@ -10,8 +10,10 @@ RUN --mount=type=cache,target=/root/.npm npm ci -w frontend
 COPY frontend/ frontend/
 # UP-1: the release (v1.5.0) the code is built for, so an open tab can tell when the server has moved on
 ARG APP_VERSION=""
+# #1436: E2E_HOOKS=1 only for an image the end-to-end tests run against (docker build --build-arg E2E_HOOKS=1)
+ARG E2E_HOOKS=""
 # src/shared/api/schema.d.ts is committed (generated from the backend's OpenAPI during development).
-RUN APP_VERSION="$APP_VERSION" npm run build -w frontend
+RUN APP_VERSION="$APP_VERSION" VITE_E2E_HOOKS="$E2E_HOOKS" npm run build -w frontend
 
 # One container serves the SPA and is the reverse proxy for the API, WebSocket and media (09-deployment §5).
 FROM nginx:1.31-alpine

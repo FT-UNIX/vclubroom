@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH stale AS (\n                   SELECT n.id, n.type, c.name AS club, NULL AS who FROM notification.notifications n\n                   JOIN forum.posts p ON n.type = 'NEW_POST' AND n.dedup_key = 'NEW_POST:' || p.id::text\n                   LEFT JOIN club.clubs c ON c.id = p.club_id\n                   WHERE p.deleted_at < $1 AND n.body IS DISTINCT FROM 'This post isn''t available.'\n                   UNION ALL\n                   SELECT n.id, n.type, c.name, NULL FROM notification.notifications n\n                   JOIN forum.comments m ON n.type IN ('NEW_COMMENT', 'NEW_REPLY')\n                                        AND n.dedup_key = n.type || ':' || m.id::text\n                   JOIN forum.posts p ON p.id = m.post_id\n                   LEFT JOIN club.clubs c ON c.id = p.club_id\n                   WHERE m.deleted_at < $1 AND n.body IS DISTINCT FROM 'This comment isn''t available.'\n                   UNION ALL\n                   -- a comment that stays, on a post that went: its notice quoted the post (NT-1)\n                   SELECT n.id, 'COMMENTED_ON_GONE', c.name,\n                          coalesce(nullif(btrim(u.display_name), ''), u.handle, 'Someone')\n                   FROM notification.notifications n\n                   JOIN forum.comments m ON n.type = 'NEW_COMMENT' AND n.dedup_key = 'NEW_COMMENT:' || m.id::text\n                   JOIN forum.posts p ON p.id = m.post_id\n                   LEFT JOIN identity.users u ON u.id = m.author_id\n                   LEFT JOIN club.clubs c ON c.id = p.club_id\n                   WHERE m.deleted_at IS NULL AND p.deleted_at < $1\n                     AND n.body IS DISTINCT FROM 'This post isn''t available.'\n                   UNION ALL\n                   -- the code review on S09c: a Community reply's or quote's notices, once it's deleted or removed\n                   SELECT n.id, 'COMMUNITY', NULL, NULL FROM notification.notifications n\n                   JOIN community.posts cp\n                     ON n.dedup_key IN ('COMMUNITY_REPLY:' || cp.id::text, 'COMMUNITY_QUOTE:' || cp.id::text)\n                   WHERE coalesce(cp.deleted_at, cp.hidden_at) < $1\n                     AND n.body IS DISTINCT FROM 'This reply isn''t available.'\n                   LIMIT $2),\n               cleared AS (\n                   UPDATE notification.notifications n\n                   SET title = CASE WHEN stale.type = 'NEW_POST' THEN COALESCE('A post in ' || stale.club, 'A post')\n                                    WHEN stale.type = 'COMMENTED_ON_GONE'\n                                    THEN stale.who || COALESCE(' commented on a post in ' || stale.club, ' commented on a post')\n                                    WHEN stale.type IN ('NEW_COMMENT', 'NEW_REPLY')\n                                    THEN COALESCE('A comment in ' || stale.club, 'A comment')\n                                    ELSE n.title END,\n                       body = CASE WHEN stale.type IN ('NEW_POST', 'COMMENTED_ON_GONE') THEN 'This post isn''t available.'\n                                   WHEN stale.type = 'COMMUNITY' THEN 'This reply isn''t available.'\n                                   ELSE 'This comment isn''t available.' END\n                   FROM stale WHERE n.id = stale.id RETURNING n.id)\n               SELECT count(*) AS \"rows!\" FROM cleared",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "81b5c0aca05ed88405b77c1d8893ec783482ef8f7ebd79202f1a23f00e231323"
+}

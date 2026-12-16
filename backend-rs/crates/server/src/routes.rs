@@ -36,6 +36,9 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(emoji::routes())
         .merge(moderation::routes())
         .merge(ops::routes())
+        .merge(ops::report::routes()) // #598 F1: the operators' report
+        .merge(admin::audit_log::routes()) // #598 F1: the audit log
+        .merge(admin::needs_you::routes()) // #598 F1: Needs you
         .merge(calendar::routes())
         .merge(history::routes())
         .merge(media::routes())
@@ -48,6 +51,10 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(identity::security_http::routes()) // #597 B1: tokens, the second factor, sign-in methods
         .merge(identity::me::routes()) // #597 C2: GET /api/me (nginx sends it here with BACKEND_RS_WHOAMI=rust-login)
         .merge(identity::auth_http::routes()) // #597 C2: logging in (likewise)
+        .merge(clubs::routes()) // #596 slices A, C and D: spaces and channels, roles and groups, ownership
+        .merge(admin::routes()) // #596 slice C: campus groups (admins)
+        .merge(admin::club_owners::routes()) // #596 slice D: owners (admins)
+        .merge(support::routes())
 }
 
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or
@@ -160,7 +167,7 @@ async fn raise_probe(pool: &PgPool, probe: &crate::events::Probe) -> Result<(), 
 }
 
 async fn not_found(uri: Uri) -> ApiProblem {
-    ApiProblem::from(Problem::new(404, "NOT_FOUND", "No such resource.").with_instance(uri.path()))
+    ApiProblem::from(Problem::new(404, "NOT_FOUND", "This isn't available.").with_instance(uri.path()))
 }
 
 async fn method_not_allowed(uri: Uri) -> ApiProblem {

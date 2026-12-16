@@ -32,7 +32,7 @@ describe("CalendarList (PT-15)", () => {
     expect(screen.getByText("No more events this month.")).toBeTruthy();
     cleanup();
     show([], "2027-01");
-    expect(screen.getByText("No events in this period.")).toBeTruthy();
+    expect(screen.getByText(/^No events in January( 2027)?\.$/)).toBeTruthy();                  // EV-3 (#1432): the month by name
     expect(screen.queryByRole("button", { name: /Show earlier/ })).toBeNull();
   });
 
