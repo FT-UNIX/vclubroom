@@ -49,8 +49,7 @@ public class ArchivePreviewService {
             throw new ForbiddenException("NOT_CLUB_OWNER", "Only the club's owners can do this.");
         }
         if (club.status() != ClubStatus.ACTIVE) {
-            throw new pt.vclubroom.shared.error.BusinessRuleException("CLUB_NOT_ACTIVE",
-                "Club is " + club.status() + ", expected ACTIVE.");
+            throw new pt.vclubroom.shared.error.BusinessRuleException("CLUB_NOT_ACTIVE", club.status().readOnly());
         }
         var p = new MapSqlParameterSource("club", clubId).addValue("me", actor.userId())
             .addValue("now", Timestamp.from(clock.instant()));

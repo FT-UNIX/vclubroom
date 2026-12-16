@@ -718,10 +718,12 @@ pub(crate) async fn require_member(conn: &mut PgConnection, actor: Actor, club: 
 }
 
 async fn require_manager(conn: &mut PgConnection, actor: Actor, club: Uuid) -> Result<(), Error> {
+    let found = clubs::find(&mut *conn, club).await?;
     if !clubs::has_permission(&mut *conn, club, actor, Permission::GoalsManage).await? {
-        return Err(Refusal::PermissionDenied.into());
+        // #1768: named; a club that isn't there is "this club" (the permission comes first, as Java's)
+        return Err(Error::PermissionDenied(found.map_or_else(|| "this club".to_owned(), |c| c.name)));
     }
-    match clubs::find(&mut *conn, club).await? {
+    match found {
         None => Err(Refusal::ClubNotFound.into()),
         Some(c) if !c.is_active() => Err(Refusal::ClubNotActive.into()),
         Some(_) => Ok(()),

@@ -206,8 +206,9 @@ public class OwnershipService {
     }
 
     private void requireActiveClub(UUID clubId) {
-        if (!clubs.require(clubId).isActive()) {
-            throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is read-only.");
+        ClubSnapshot club = clubs.require(clubId);
+        if (!club.isActive()) {
+            throw new BusinessRuleException("CLUB_NOT_ACTIVE", club.status().readOnly());
         }
     }
 

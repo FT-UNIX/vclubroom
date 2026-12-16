@@ -92,6 +92,14 @@ async fn world() -> Option<World> {
     Some(World { pool, club, owner, ana, rui })
 }
 
+/// #1768: Manage goals is missing; the club named.
+fn denied<T: std::fmt::Debug>(r: Result<T, Error>) -> String {
+    match r {
+        Err(Error::PermissionDenied(club)) => club,
+        other => panic!("expected PERMISSION_DENIED, got {other:?}"),
+    }
+}
+
 fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
     match r {
         Err(Error::Refused(why)) => why,
@@ -104,7 +112,7 @@ async fn personal_goals_count_joiners_and_show_only_finishers() {
     let Some(w) = world().await else { return };
     let new = NewGoal { title: Some("x".into()), items: Some(vec![Some(NewItem::default())]), ..NewGoal::default() };
     let mut c = w.conn().await;
-    assert_eq!(refused(g::create(&mut c, w.ana, w.club, new, NOW).await), Refusal::PermissionDenied);
+    denied(g::create(&mut c, w.ana, w.club, new, NOW).await);
     let outsider = Actor { user: identity::test_person(&w.pool, "out", None).await, admin: false };
     assert_eq!(refused(g::of_club(&mut c, outsider, w.club, false, NOW).await), Refusal::MembersOnly);
 
@@ -162,7 +170,7 @@ async fn one_featured_goal_per_club_and_ended_goals_are_read_only() {
     let archived = archived.unwrap();
     assert!(archived.ended && archived.archived && !archived.featured);
     assert_eq!(g::of_club(&mut c, w.ana, w.club, true, NOW).await.unwrap().len(), 1);
-    assert_eq!(refused(g::delete(&mut c, w.ana, a.id).await), Refusal::PermissionDenied);
+    denied(g::delete(&mut c, w.ana, a.id).await);
     g::delete(&mut c, w.owner, a.id).await.unwrap();
     assert_eq!(refused(g::get(&mut c, w.ana, a.id, NOW).await), Refusal::GoalNotFound);
 }
@@ -265,7 +273,7 @@ async fn leaderboards_are_opt_in_and_hideable() {
     let goal = g::create(&mut c, w.owner, w.club, new, NOW).await.unwrap();
     assert_eq!(refused(g::leaderboard(&mut c, w.ana, goal.id, NOW).await), Refusal::LeaderboardOff);
     let on = GoalChange { leaderboard: Some(true), ..GoalChange::default() };
-    assert_eq!(refused(g::change(&mut c, w.ana, goal.id, on.clone(), NOW).await), Refusal::PermissionDenied);
+    denied(g::change(&mut c, w.ana, goal.id, on.clone(), NOW).await);
     g::change(&mut c, w.owner, goal.id, on.clone(), NOW).await.unwrap();
     g::join(&mut c, w.rui, goal.id, true, NOW).await.unwrap();
     g::check_in(&mut c, w.ana, goal.id, true, NOW).await.unwrap();

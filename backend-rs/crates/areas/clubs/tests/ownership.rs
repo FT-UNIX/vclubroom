@@ -99,7 +99,9 @@ async fn an_invitation_makes_a_co_owner_and_a_transfer_steps_the_inviter_down() 
     assert_eq!(outbox(&mut c, ownership::OWNER_STEPPED_DOWN, club).await, 1);
     assert_eq!(refused(ownership::decline(&mut c, me(rui), invitation, now()).await), Refusal::InvitationNotPending);
     // BR-04: the last owner can't step down
-    assert_eq!(refused(ownership::step_down(&mut c, me(rui), club, now()).await), Refusal::LastOwner);
+    let last = refused(ownership::step_down(&mut c, me(rui), club, now()).await);
+    assert_eq!(last, Refusal::LastOwner);
+    assert_eq!(last.problem().status, 409, "#1768");
     assert_eq!(refused(ownership::step_down(&mut c, me(ana), club, now()).await), Refusal::YouAreNotOwner);
 }
 

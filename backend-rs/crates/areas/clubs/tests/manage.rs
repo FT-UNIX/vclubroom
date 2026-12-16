@@ -71,10 +71,14 @@ async fn spaces_are_made_named_moved_and_archived_as_java_does() {
     assert_eq!((view.name.as_str(), view.write_level, view.description), ("Board room", Level::ClubMembers, None));
 
     // Java's order of refusals: permission, then the name, then the rules
-    assert_eq!(
-        refused(manage::create(&mut c, me(member), club, &new_space("X", members(), members()), now).await),
-        Refusal::PermissionDenied
-    );
+    let denied = refused(manage::create(&mut c, me(member), club, &new_space("X", members(), members()), now).await);
+    assert!(matches!(denied, Refusal::PermissionDenied(_)), "{denied:?}");
+    // #1768: the person's words, the code in a field
+    let p = denied.problem();
+    assert_eq!((p.status, p.extensions.get("permission").map(String::as_str)), (403, Some("SPACE_MANAGE")));
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(club).fetch_one(&pool).await.unwrap();
+    assert_eq!(p.detail, Some(format!("You need the “Manage spaces” permission in {name} for this.")));
     assert_eq!(
         refused(manage::create(&mut c, me(owner), club, &new_space("!!", members(), members()), now).await),
         Refusal::NameNeedsLetters
@@ -158,10 +162,9 @@ async fn a_space_manager_outside_a_group_space_cant_open_it() {
     let admin = Actor { user: Uuid::now_v7(), admin: true };
     manage::archive(&mut c, admin, room, now).await.unwrap();
     sqlx::query("UPDATE club.clubs SET status = 'ARCHIVED' WHERE id = $1").bind(club).execute(&mut *c).await.unwrap();
-    assert_eq!(
-        refused(manage::update(&mut c, me(owner), room, &Change::default()).await),
-        Refusal::ClubNotActive("ARCHIVED".into())
-    );
+    let archived = refused(manage::update(&mut c, me(owner), room, &Change::default()).await);
+    assert_eq!(archived, Refusal::ClubNotActive("ARCHIVED".into()));
+    assert_eq!(archived.problem().detail.as_deref(), Some("This club is archived."), "#1768: never the raw status");
 }
 
 /// #1119 (the code review): to an outsider a waiting club's space and channel don't exist, as a missing one; its members

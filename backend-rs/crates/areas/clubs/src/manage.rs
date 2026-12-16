@@ -23,7 +23,8 @@ pub enum Refusal {
     ClubNotFound,
     /// The club's status, as Java names it (`ARCHIVED`).
     ClubNotActive(String),
-    PermissionDenied,
+    /// 403, in the person's words (#1768): the club's name.
+    PermissionDenied(String),
     SpaceNotFound,
     ChannelNotFound,
     SpaceReadDenied,
@@ -40,10 +41,8 @@ impl Refusal {
     pub fn problem(&self) -> Problem {
         let (status, code, detail): (u16, &str, String) = match self {
             Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available.".into()),
-            Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", format!("This club is {status} and is read-only.")),
-            Self::PermissionDenied => {
-                (403, "PERMISSION_DENIED", "You need the club's Manage spaces permission (SPACE_MANAGE).".into())
-            }
+            Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", crate::read_only(status).into()), // #1768
+            Self::PermissionDenied(club) => return crate::denied("SPACE_MANAGE", club),
             Self::SpaceNotFound => (404, "SPACE_NOT_FOUND", "This space isn't available.".into()),
             Self::ChannelNotFound => (404, "CHANNEL_NOT_FOUND", "This channel isn't available.".into()),
             Self::SpaceReadDenied => {
@@ -265,7 +264,7 @@ async fn require_manage(conn: &mut PgConnection, club: Uuid, actor: Actor) -> Re
         return Err(Refusal::ClubNotActive(found.status).into());
     }
     if !crate::has_permission(&mut *conn, club, actor, crate::Permission::SpaceManage).await? {
-        return Err(Refusal::PermissionDenied.into());
+        return Err(Refusal::PermissionDenied(found.name).into());
     }
     Ok(())
 }

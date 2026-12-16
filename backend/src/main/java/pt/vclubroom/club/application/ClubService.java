@@ -93,7 +93,7 @@ public class ClubService {
     public ClubDetails changeSlug(Actor actor, UUID clubId, String requested) {
         Club club = load(clubId);
         if (club.status() != ClubStatus.ACTIVE || !managementGuard.canManageSettings(clubId, actor)) {
-            throw new ForbiddenException("PERMISSION_DENIED", "You cannot change this club's address.");
+            throw editTheClub(club.name());
         }
         Slug slug = new Slug(requested == null ? "" : requested.strip().toLowerCase(java.util.Locale.ROOT));    // INVALID_SLUG
         if (slug.value().equals(club.slug())) {
@@ -207,7 +207,7 @@ public class ClubService {
             default -> false;
         };
         if (!allowed) {
-            throw new ForbiddenException("PERMISSION_DENIED", "You cannot edit this club.");
+            throw editTheClub(club.name());
         }
         properties.requireValidCategory(cmd.category());
 
@@ -254,5 +254,14 @@ public class ClubService {
         if (!actor.admin()) {
             throw new ForbiddenException("ADMIN_ONLY", "Only admins can do this.");
         }
+    }
+
+    /**
+     * PERMISSION_DENIED for editing a club, in the person's words (#1768, failure-copy): the role editor's "Edit the club"
+     * (CLUB_SETTINGS_MANAGE, membership's catalogue), as every other club permission says it.
+     */
+    private static ForbiddenException editTheClub(String club) {
+        return new ForbiddenException("PERMISSION_DENIED", "You need the “Edit the club” permission in " + club + " for this.",
+            java.util.Map.of("permission", "CLUB_SETTINGS_MANAGE"));
     }
 }

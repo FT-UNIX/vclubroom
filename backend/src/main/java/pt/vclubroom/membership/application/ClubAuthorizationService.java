@@ -83,10 +83,10 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     public void require(UUID clubId, Actor actor, ClubPermission permission) {
         ClubSnapshot club = clubs.require(clubId);
         if (!club.isActive()) {
-            throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is " + club.status() + " and is read-only.");
+            throw new BusinessRuleException("CLUB_NOT_ACTIVE", club.status().readOnly());
         }
         if (!hasPermission(clubId, actor, permission)) {
-            throw new ForbiddenException("PERMISSION_DENIED", PermissionCatalog.denied(permission));
+            throw PermissionCatalog.denied(permission, club.name());
         }
     }
 
