@@ -61,6 +61,8 @@ types! {
     AccessRestored = (true, true),
     // #1399 (DE-1): a reset, a restore or your choice removed your tokens and app access.
     AccessRemoved = (true, true),
+    // #1880 (AR-1): an admin reset your password: on every reset, with what went (replacing ACCESS_REMOVED for it)
+    AdminPasswordReset = (true, true),
     AccountMerged = (true, true),
     ClubroomNameAssigned = (true, true),
     FtLoginShownAgain = (true, false),
@@ -194,6 +196,7 @@ impl Type {
             | Self::SignInLink
             | Self::AccessRestored
             | Self::AccessRemoved
+            | Self::AdminPasswordReset
             | Self::AccountMerged
             | Self::ClubroomNameAssigned
             | Self::FtLoginShownAgain
@@ -237,6 +240,7 @@ impl Type {
                 | Self::SignInLink
                 | Self::AccessRestored
                 | Self::AccessRemoved
+                | Self::AdminPasswordReset
                 | Self::AccountMerged
                 // #1328: an ownership offer, and SM-6's admin actions on your account, always reach you.
                 | Self::OwnershipInvitationReceived
@@ -269,7 +273,9 @@ impl Type {
     #[must_use]
     pub fn security(self) -> bool {
         let n = self.name();
-        n.starts_with("TWO_FACTOR_") || n.starts_with("SIGN_IN_") || matches!(self, Self::AccessRemoved)
+        n.starts_with("TWO_FACTOR_")
+            || n.starts_with("SIGN_IN_")
+            || matches!(self, Self::AccessRemoved | Self::AdminPasswordReset)
     }
 
     /// #1543: its link holds a secret (a login or reset token): cleared once the email went or stopped, and its
@@ -298,6 +304,7 @@ impl Type {
                 | Self::ClubMembershipRemoved
                 | Self::FortyTwoAppRejected
                 | Self::EmailConfirmationLink // #1338: by email only
+                | Self::AdminPasswordReset // #1880 (AR-1): bell and email, never pushed
                 | Self::EmailAddressInUse
                 | Self::InviteLinkTurnedOff // #1486: the bell and email only
                 | Self::AccountDisabled // #1070: by email only
@@ -391,7 +398,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 64);
+        assert_eq!(Type::ALL.len(), 65);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -414,6 +421,11 @@ mod tests {
         // #1399: a security notice, always sent, emailed even while Busy.
         assert_eq!(Type::AccessRemoved.group(), Group::Account);
         assert!(Type::AccessRemoved.locked() && Type::AccessRemoved.security() && Type::AccessRemoved.push_default());
+        // #1880: an admin's reset: locked, emailed even while Busy, in the bell, never pushed
+        let reset = Type::AdminPasswordReset;
+        assert_eq!(reset.name(), "ADMIN_PASSWORD_RESET");
+        assert_eq!(reset.group(), Group::Account);
+        assert!(reset.locked() && reset.security() && !reset.pushable());
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
         assert_eq!(Type::CalendarLinkChanged.group(), Group::Account);
@@ -462,9 +474,9 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (32, 9)); // NT-7 grouped reports, #1743 their escalation, #1096 replies, #1080 restores, #1165 sign-in paused, #1399 access
+        assert_eq!((on, never.len()), (32, 10)); // NT-7 grouped reports, #1743 their escalation, #1096 replies, #1080 restores, #1165 sign-in paused, #1399 access
         // removed, R9A-10/11 admin changes and #1070 role changes push; #1142 club removal, #1363 42 app, #1070 a disabled
-        // account, #1338 two address notices, #1486 an invite link turned off: never pushed
+        // account, #1338 two address notices, #1486 an invite link turned off, #1880 an admin's reset: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

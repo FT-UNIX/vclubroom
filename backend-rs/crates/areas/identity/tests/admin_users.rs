@@ -261,6 +261,39 @@ async fn an_admin_s_password_reset_ends_tokens_and_apps() {
         admin_users::reset_password(&mut c, &redis, me, them, Some("temporary-pass-1"), "Asked", now()).await.unwrap();
     assert_eq!(line.details["reason"], "Asked");
     assert!(!identity::credentials::kept(&mut c, them, now()).await.unwrap().any(), "no token or app access left");
+    // #1880 (AR-1): one notice, with what went, and no ACCESS_REMOVED besides
+    let told = notices(&mut c, them, "ADMIN_PASSWORD_RESET").await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0].0, "A Clubroom admin reset your password");
+    assert_eq!(
+        told[0].1,
+        "Log in with the temporary password the admin gave you, then choose your own. If you didn't ask for this, tell \
+         us.\nWe also removed 1 personal token."
+    );
+    assert_eq!(notices(&mut c, them, "ACCESS_REMOVED").await, Vec::<(String, String)>::new());
+    // and a reset that removes nothing still tells them
+    let later = now() + time::Duration::seconds(1);
+    admin_users::reset_password(&mut c, &redis, me, them, Some("temporary-pass-2"), "Asked again", later)
+        .await
+        .unwrap();
+    let told = notices(&mut c, them, "ADMIN_PASSWORD_RESET").await;
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert_eq!(
+        told[1].1,
+        "Log in with the temporary password the admin gave you, then choose your own. If you didn't ask for this, tell us."
+    );
+}
+
+async fn notices(conn: &mut PgConnection, user: Uuid, kind: &str) -> Vec<(String, String)> {
+    sqlx::query_as(
+        "SELECT payload->'draft'->>'title', payload->'draft'->>'body' FROM outbox.messages
+          WHERE kind = 'notify.requested' AND payload->'draft'->>'type' = $2 AND payload->'recipients' ? $1 ORDER BY id",
+    )
+    .bind(user.to_string())
+    .bind(kind)
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap()
 }
 
 #[tokio::test]

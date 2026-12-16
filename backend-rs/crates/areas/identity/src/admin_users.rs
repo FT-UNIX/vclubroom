@@ -1053,13 +1053,37 @@ pub async fn reset_password(
     .execute(&mut *conn)
     .await?;
     end_all(redis, conn, user).await?;
-    credentials::revoke_tokens_and_apps(conn, user, Cause::AdminReset, now).await?;
+    // #1880 (AR-1): every reset tells the person, with what went, in one notice (not ACCESS_REMOVED besides): a reset
+    // nobody hears of is a quiet way to take an account over
+    let removed = credentials::revoke_quietly(conn, user, now).await?;
+    notices::send(conn, reset_notice(user, &removed, now), &[user]).await?;
     Ok(AuditLine {
         action: "USER_PASSWORD_RESET",
         target: user,
         label: Some(a.handle),
         details: json!({ "reason": reason }),
     })
+}
+
+/// #1880's notice (notifications-cold.md, AR-1): locked, bell and email, never pushed; "tell us" is the email's
+/// security footer, and a link to Help & feedback in the bell.
+fn reset_notice(user: Uuid, removed: &credentials::Removed, now: OffsetDateTime) -> Notice<'static> {
+    let mut body = "Log in with the temporary password the admin gave you, then choose your own. If you didn't ask \
+                    for this, tell us."
+        .to_owned();
+    if removed.any() {
+        body.push_str("\nWe also removed ");
+        body.push_str(&removed.items());
+        body.push('.');
+    }
+    Notice {
+        kind: "ADMIN_PASSWORD_RESET",
+        title: "A Clubroom admin reset your password".to_owned(),
+        body,
+        link: "/settings/security".to_owned(),
+        data: json!({ "tokens": removed.tokens, "apps": removed.apps.len(), "calendarLinkRemoved": removed.calendar_link }),
+        dedup_key: format!("ADMIN_PASSWORD_RESET:{user}:{}", notices::millis(now)),
+    }
 }
 
 /// Every token of theirs revoked; no check that they exist (Java's, #1651: the label is then null).
