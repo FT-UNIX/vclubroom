@@ -108,7 +108,9 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
             {/* DF-2c (#1815): a fixed layout, so at 200% the areas' descriptions wrap instead of widening the dialog past
                 its edges (465 px in a 326 px dialog, its calendar button out of reach) */}
             <table className="w-full table-fixed text-sm">
-              <colgroup><col /><col className="w-[5.5rem]" /><col className="w-[5.5rem]" /></colgroup>
+              {/* 15-1 (#1815 review): Read and Write a quarter each, never a fixed width (5.5rem was 176 px at 200%, 352 px in
+                  a 326 px dialog), so the area keeps half the row at any size */}
+              <colgroup><col /><col className="w-1/4" /><col className="w-1/4" /></colgroup>
               <thead className="sr-only"><tr><th>Area</th><th>Read</th><th>Write</th></tr></thead>
               <tbody>
                 {AREAS.map((area) => (
@@ -121,7 +123,7 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
                     </td>
                     {(["read", "write"] as const).map((kind) => (
                       <td key={kind} className="px-2 py-1.5">
-                        <label className="flex items-center gap-1.5 whitespace-nowrap">
+                        <label className="flex min-w-0 flex-wrap items-center gap-1.5">   {/* 15-1: wraps under its box when narrow */}
                           <Checkbox aria-label={`${area.label}: ${kind}`} checked={scopes.has(`${area.id}:${kind}`)}
  onCheckedChange={(checked) => toggle(area.id, kind, checked)} />
                           {kind === "read" ? "Read" : "Write"}
