@@ -70,10 +70,15 @@ pub async fn escalate_due(pool: &PgPool, now: OffsetDateTime) -> Result<usize, s
             continue;
         }
         notices::mark_escalated(&mut tx, item, now).await?;
-        // #1762: a thing removed or deleted has nothing left to put before the admins (a removal closes its reports;
-        // this catches what was left open before that): marked all the same, so it isn't picked again
+        // #1762, #1773: a Community thing a moderator hid had its reports decided with the removal (close_for_removal,
+        // Java's room removals through the outbox); one left open from before that is only marked, not put before the
+        // admins. Everything else escalates as usual: a thing its author deleted (deleting is no way out of a report,
+        // moderation-system.md:118), one gone with nobody known (an admin dismisses it), and a club's content a
+        // moderator deleted (nothing closes those reports).
         let there = super::targets::resolve(&mut tx, &d.target_type, &d.target_id).await?;
-        if there.as_ref().is_none_or(|t| t.deleted || t.removed) {
+        let hidden = matches!(d.target_type.as_str(), "COMMUNITY_POST" | "ROOM_MESSAGE")
+            && there.as_ref().is_some_and(|t| t.removed);
+        if hidden {
             continue;
         }
         let club = match d.club_id {

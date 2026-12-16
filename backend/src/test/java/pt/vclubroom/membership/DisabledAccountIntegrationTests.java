@@ -91,9 +91,12 @@ class DisabledAccountIntegrationTests {
             assertThat(owners.withOwner(List.of(clubId))).isEmpty();                     // AW-5: counts as ownerless
             assertThat(jdbc.queryForObject("select count(*) from membership.invite_links where club_id = ? and revoked_at is null",
                 Integer.class, clubId)).isZero();
-            assertThat(jdbc.queryForObject("select hidden_at is not null from community.posts where id = ?::uuid", Boolean.class, postId))
-                .isTrue();
         });
+        // #1773: the Community posts go in Rust (moderation::removals::account_disabled), from the bridge's row
+        assertThat(jdbc.queryForObject("""
+                select count(*) from outbox.messages where target = 'rust' and kind = 'identity.account_disabled'
+                and (payload ->> 'userId')::uuid = ? and payload ->> 'removePostsSince' is not null""",
+            Integer.class, founder.id())).isEqualTo(1);
 
         setStatus(founder.id(), "{\"status\":\"ACTIVE\",\"reason\":\"Cleared\"}");
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->

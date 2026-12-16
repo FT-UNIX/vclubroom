@@ -20,6 +20,7 @@ import pt.vclubroom.identity.api.UserSummary;
 import pt.vclubroom.realtime.api.RealtimePublisher;
 import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.outbox.OutboxWriter;
 import pt.vclubroom.shared.security.Actor;
 import pt.vclubroom.shared.web.AppLinks;
 
@@ -33,6 +34,20 @@ public class ModerationService implements CommunityContent {
 
     public record ModeratorView(UserSummary person, Instant appointedAt) { }
 
+    /**
+     * #1773: a removed room message's open reports are decided in Rust (moderation::removals::content_removed), as a
+     * Rust removal decides them: each reporter told, the moderators' notices of the round settled. {@code what}:
+     * REMOVED, or HANDLED when its author had deleted it first (#1531).
+     */
+    static final String CONTENT_REMOVED = "moderation.content_removed";
+
+    record ContentRemoved(String targetType, String targetId, UUID by, Instant at, String what) { }
+
+    /** #1773: the remover's Undo reopens the reports the removal closed (moderation::removals::content_restored). */
+    static final String CONTENT_RESTORED = "moderation.content_restored";
+
+    record ContentRestored(String targetType, String targetId, UUID by, Instant removedAt, Instant at) { }
+
     private final NamedParameterJdbcTemplate jdbc;
     private final UserDirectory users;
     private final RealtimePublisher realtime;
@@ -40,10 +55,12 @@ public class ModerationService implements CommunityContent {
     private final pt.vclubroom.audit.api.AuditTrail audit;
     private final Clock clock;
     private final RoomService rooms;
+    private final OutboxWriter outbox;
 
     ModerationService(NamedParameterJdbcTemplate jdbc, UserDirectory users, RealtimePublisher realtime, ApplicationEventPublisher events,
-                      pt.vclubroom.audit.api.AuditTrail audit, Clock clock, RoomService rooms) {
+                      pt.vclubroom.audit.api.AuditTrail audit, Clock clock, RoomService rooms, OutboxWriter outbox) {
         this.rooms = rooms;
+        this.outbox = outbox;
         this.audit = audit;
         this.jdbc = jdbc;
         this.users = users;
@@ -117,7 +134,8 @@ public class ModerationService implements CommunityContent {
 
     /**
      * Removes a room message. Answers the author's name when they had deleted it already (#1531): then nothing is
-     * removed or said, its open reports are decided, and the caller answers 409 ALREADY_DELETED once this commits.
+     * removed or said, its open reports are decided (in Rust, #1773), and the caller answers 409 ALREADY_DELETED once
+     * this commits.
      */
     @Transactional
     public Optional<String> removeRoomMessage(Actor actor, long messageId) {
@@ -139,8 +157,8 @@ public class ModerationService implements CommunityContent {
             return Optional.empty();
         }
         if (row.get("deleted_at") != null) {
-            events.publishEvent(new pt.vclubroom.community.api.ContentAlreadyDeleted("ROOM_MESSAGE", Long.toString(messageId),
-                actor.userId()));
+            outbox.write(OutboxWriter.Target.RUST, CONTENT_REMOVED,
+                new ContentRemoved("ROOM_MESSAGE", Long.toString(messageId), actor.userId(), clock.instant(), "HANDLED"));
             return Optional.of(users.findById((UUID) row.get("author_id")).map(UserSummary::displayName).orElse("Its author"));
         }
         Instant now = clock.instant();
@@ -152,6 +170,8 @@ public class ModerationService implements CommunityContent {
             where id = :id""",
             new MapSqlParameterSource("at", Timestamp.from(now)).addValue("by", actor.userId()).addValue("id", messageId)
                 .addValue("why", why).addValue("note", said));
+        outbox.write(OutboxWriter.Target.RUST, CONTENT_REMOVED,
+            new ContentRemoved("ROOM_MESSAGE", Long.toString(messageId), actor.userId(), now, "REMOVED"));
         realtime.toTopic(RoomService.topic(topicId), "message.deleted", rooms.broadcastView(messageId));
         events.publishEvent(new CommunityContentRemoved(authorId, "MESSAGE", Long.toString(messageId), (String) row.get("topic"),
             excerpt((String) row.get("body")), actor.userId(), now, why, said, (String) row.get("body"),
@@ -210,6 +230,10 @@ public class ModerationService implements CommunityContent {
         jdbc.update("""
             update community.room_messages set hidden_at = null, hidden_by = null, hidden_reason = null, hidden_note = null
             where id = :id""", new MapSqlParameterSource("id", messageId));
+        if (undo) {
+            outbox.write(OutboxWriter.Target.RUST, CONTENT_RESTORED,
+                new ContentRestored("ROOM_MESSAGE", Long.toString(messageId), actor.userId(), hiddenAt, now));
+        }
         realtime.toTopic(RoomService.topic((UUID) row.get("topic_id")), "message.restored", rooms.broadcastView(messageId));
         UUID authorId = (UUID) row.get("author_id");
         events.publishEvent(new pt.vclubroom.community.events.CommunityContentRestored(authorId, "MESSAGE",

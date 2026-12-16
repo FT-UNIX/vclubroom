@@ -232,21 +232,6 @@ public class ReportService {
     }
 
     /**
-     * #1531: a moderator went to remove Community content its author had deleted already: its open reports are decided
-     * ACTIONED by that moderator (with decided_at, so they age out with the rest: #1534), and each reporter hears back.
-     */
-    @org.springframework.modulith.events.ApplicationModuleListener
-    void on(pt.vclubroom.community.api.ContentAlreadyDeleted e) {
-        Instant now = clock.instant();
-        for (Map<String, Object> row : jdbc.queryForList("""
-                update report.reports set status = 'ACTIONED', decided_by = ?, decided_at = ?
-                where target_type = ? and target_id = ? and status = 'OPEN' returning id, reporter_id""",
-            e.moderatorId(), Timestamp.from(now), e.targetType(), e.targetId())) {
-            events.publishEvent(new ReportHandled((UUID) row.get("id"), (UUID) row.get("reporter_id")));
-        }
-    }
-
-    /**
      * #1215 (MO-1): a club moderator who can't or won't decide a report sends it to the platform admins. It stays in the
      * club's queue (either side may decide it); admins are told, and the club's log has it.
      */
