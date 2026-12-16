@@ -3,7 +3,7 @@ import { toastError } from "@/shared/ui/toastError";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { formatDate } from "@/shared/lib/dates";
 import { holdSend } from "@/shared/lib/heldSends";
-import { Link, useLocation, useNavigate } from "@/shared/navigation";
+import { useLocation, useNavigate } from "@/shared/navigation";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useLeaveClub, useLeavingCounts, useMemberSummary } from "./api";
@@ -47,6 +47,9 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   const { data: me } = useMe();
   const { data: summary } = useMemberSummary(owner && open ? club.id : "");
   const coOwners = (summary?.owners ?? []).filter((o) => o.id !== me?.id);
+  // LV-1 (#1856, JR-7): the only owner can't leave (the server refuses LAST_OWNER), so they're never offered Leave; until
+  // the owners are known an owner sees this too, so nobody is told "You left" for a leave that can't happen
+  const onlyOwner = owner && (!summary || coOwners.length === 0);
   const { rsvps, goals } = useLeavingCounts(club.id, open);
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -86,12 +89,22 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
     );
   })();
 
+  if (onlyOwner) {
+    const ownership = club.slug ? `/c/${club.slug}/settings/ownership` : null;
+    const alone = !!summary && (summary.memberCount ?? 0) <= 1;
+    return (
+      <ConfirmDialog action="go to Ownership" open={open} onClose={onClose} tone="default"
+                     title={<>You're the only owner of <bdi translate="no">{club.name}</bdi></>}
+                     description={!summary ? <Skeleton className="h-10" aria-label="Checking the club's owners" />
+                       : alone ? <>Nobody else is in <bdi translate="no">{club.name}</bdi> yet. Invite someone as owner in Settings › Ownership, then you can leave.</>
+                       : "A club always has an owner. Invite a co-owner in Settings › Ownership, then you can leave."}
+                     cancelLabel="Stay" confirmLabel="Go to Ownership"
+                     onConfirm={() => { if (ownership) navigate(ownership); return Promise.resolve(); }} />
+    );
+  }
   return (
     <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${isolate(club.name)}?`}
-                   description={owner && coOwners.length > 0 ? `You'll stop being an owner. ${staysAsOwner(coOwners)}` : owner ? (
-                     <>You own <bdi translate="no">{club.name}</bdi>. If you're its only owner, invite a co-owner or transfer ownership in{" "}
-                       {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Settings › Ownership</Link> : "Settings › Ownership"} first.</>
-                   ) : comeBack}
+                   description={owner ? `You'll stop being an owner. ${staysAsOwner(coOwners)}` : comeBack}   // the only owner: above
                    tone="danger" cancelLabel="Stay" confirmLabel="Leave club" busyLabel="Leaving…"      // LD-4
                    onConfirm={() => {
                      // #1288: a channel, settings or members page is for members; the club's home is for everyone
@@ -133,6 +146,8 @@ export function leaveWithUndo(name: string, send: () => Promise<unknown>) {
   };
   const attempt = () => {
     send().catch((error: unknown) => {
+      // LV-1 (#1856): a refused leave never leaves "You left" standing; the error takes its place
+      if (typeof toast.dismiss === "function") toast.dismiss(shown);
       // LD-3, through toastError (#452): Try again where it may help; LAST_OWNER says where to go instead
       toastError(error, `leave ${isolate(name)}`, { retry: attempt, known: {
         LAST_OWNER: `Couldn't leave ${isolate(name)}. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.`,
