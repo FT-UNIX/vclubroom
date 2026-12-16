@@ -111,8 +111,9 @@ export function GroupPanel({ conversation, meId, trigger }: {
             {descriptionError && <span id="group-description-error" className="text-xs font-medium text-destructive-ink">{descriptionError}</span>}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CharacterCount id="group-description-count" length={textLength(description)} limit={200} />
-              <Button type="submit" variant="outline" size="sm" className="ml-auto" disabled={description === (conversation.description ?? "")}
-                      busy={running("describe")} aria-disabled={(act.isPending && !running("describe")) || undefined}>Save description</Button>
+              <Button type="submit" variant="outline" size="sm" disabled={description === (conversation.description ?? "")}
+                      busy={running("describe")} aria-disabled={(act.isPending && !running("describe")) || undefined}
+                      className="ml-auto h-auto min-h-8 max-w-full whitespace-normal">Save description</Button>
             </div>
           </form>
           <fieldset className="space-y-2">

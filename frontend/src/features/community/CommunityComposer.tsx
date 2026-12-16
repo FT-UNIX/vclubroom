@@ -99,7 +99,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
             <ChoiceSelect id={`${fieldId}-topic`} aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic}
                           onValueChange={(next) => { setChosenTopic(next); failures.clear("topicId"); }}
                           aria-invalid={!!topicError || undefined} aria-describedby={topicError ? `${fieldId}-error` : undefined}
-                          className="min-w-0 flex-1 sm:max-w-48 sm:flex-none max-lg:large-text:max-w-none max-lg:large-text:basis-full" options={(topics ?? []).map((t) => ({ value: t.id ?? "", label: t.name ?? "" }))} />
+                          className="min-w-0 flex-1 sm:max-w-48 sm:flex-none max-lg:large-text:data-[size=default]:h-auto max-lg:large-text:max-w-none max-lg:large-text:basis-full max-lg:large-text:whitespace-normal max-lg:large-text:*:data-[slot=select-value]:line-clamp-none" options={(topics ?? []).map((t) => ({ value: t.id ?? "", label: t.name ?? "" }))} />
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2 max-lg:large-text:ml-auto">

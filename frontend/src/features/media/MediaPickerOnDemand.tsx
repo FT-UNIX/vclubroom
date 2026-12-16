@@ -34,7 +34,8 @@ export function MediaPicker(props: Props) {
   const adding = chosen && (chosen.every((file) => kindOf(file) === "image")
     ? `Adding ${chosen.length} ${chosen.length === 1 ? "photo" : "photos"}…` : `Adding ${chosen.length} ${chosen.length === 1 ? "file" : "files"}…`);
   const light = (
-    <div className="space-y-2">
+    // VS-4, MD-4 (#1758): as MediaPicker, never wider than its place; its button and hint wrap at large text
+    <div className="min-w-0 max-w-full space-y-2">
       <input ref={input} type="file" multiple accept={picturesOnly ? IMAGE_ACCEPT : ANY_ACCEPT} aria-label="Choose files" className="sr-only"
              tabIndex={-1} onChange={(event) => {
                const files = Array.from(event.target.files ?? []);
@@ -43,7 +44,8 @@ export function MediaPicker(props: Props) {
                setChosen(files);
                props.onChange([], true);                                   // P1692-1: the owner holds Post
              }} />
-      <Button type="button" variant="outline" size="sm" aria-disabled={waiting || undefined} onPointerEnter={warm} onFocus={warm}
+      <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal text-left"
+              aria-disabled={waiting || undefined} onPointerEnter={warm} onFocus={warm}
               onClick={() => { if (!waiting) input.current?.click(); }}>
         <PaperclipIcon aria-hidden="true" />
         <span className={props.compact ? "max-sm:sr-only" : undefined}>{picturesOnly ? "Choose an image" : "Add photos, videos or audio"}</span>
