@@ -523,7 +523,10 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
           {/* RA-1 (#496) */}
           <DialogTitle>Reset <bdi translate="no">{user.displayName}</bdi>'s password?</DialogTitle>
           <DialogDescription>
-            They're logged out everywhere, and they log in with the temporary password you give them. {(user.displayName ?? user.login ?? "They").split(" ")[0]} gets an email.
+            {/* AR-1 (#1880): an email only goes where there's an address; without one the admin is who tells them */}
+            They're logged out everywhere, and they log in with the temporary password you give them.{" "}
+            {user.email ? `${isolate(firstName(user))} gets an email.`
+              : `${isolate(firstName(user))} has no email, so give them the new password yourself.`}
           </DialogDescription>
         </DialogHeader>
         <PasswordField id="reset-password" value={password} error={passwordError} onChange={(next) => { setPassword(next); setPasswordError(null); }} />

@@ -203,6 +203,11 @@ async fn send_or_stop(sink: &mut Sink, close: &Notify, message: Message) -> bool
     }
 }
 
+/// The STOMP versions as WebSocket subprotocols (#1881), best first: axum answers the first of these the client offers,
+/// as Spring's `SubProtocolWebSocketHandler` does for stompjs's offer (`v12.stomp, v11.stomp, v10.stomp`). A browser
+/// that offers some and gets none back in the 101 drops the socket (RFC 6455 4.1), so it must be echoed.
+pub const SUBPROTOCOLS: [&str; 3] = ["v12.stomp", "v11.stomp", "v10.stomp"];
+
 async fn upgrade(
     Extension(gateway): Extension<Gateway>,
     Extension(context): Extension<RequestContext>,
@@ -224,7 +229,8 @@ async fn upgrade(
     let Some(handle) = context.session.id.clone().filter(|h| gateway.0.sessions.knows(h)) else {
         return EdgeError::Unauthenticated.into_response();
     };
-    ws.max_message_size(TRANSPORT_LIMIT)
+    ws.protocols(SUBPROTOCOLS)
+        .max_message_size(TRANSPORT_LIMIT)
         .max_frame_size(TRANSPORT_LIMIT)
         .on_upgrade(move |socket| gateway.run(socket, person, handle))
 }

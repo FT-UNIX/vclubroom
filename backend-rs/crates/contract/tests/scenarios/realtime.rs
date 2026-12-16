@@ -110,3 +110,14 @@ fn the_chat_topic_carries_nothing_that_differs_by_reader() {
         rae.browser.get("/api/messages/9223372036854775807").await.problem(404, "MESSAGE_NOT_FOUND");
     });
 }
+
+/// #1881: a browser offers STOMP's subprotocols and drops a socket whose 101 names none of them, so `/ws` answers the
+/// best one it speaks: `v12.stomp`, as Spring does.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn the_handshake_answers_the_stomp_subprotocol_a_browser_offers() {
+    run(async {
+        let stomp = Stomp::connect(&rae().await.browser).await;
+        assert_eq!(stomp.subprotocol.as_deref(), Some("v12.stomp"));
+    });
+}

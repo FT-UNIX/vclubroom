@@ -54,6 +54,8 @@ pub struct Stomp {
     subscriptions: usize,
     /// Frames that came while `subscribe` waited for its receipt, for `next` to hand out first.
     pending: VecDeque<Frame>,
+    /// The subprotocol the 101 answered with (#1881): a browser drops a socket whose 101 names none.
+    pub subprotocol: Option<String>,
 }
 
 impl Stomp {
@@ -70,9 +72,13 @@ impl Stomp {
             headers.insert("Cookie", HeaderValue::from_str(&cookies).expect("cookies"));
         }
         headers.insert("Origin", HeaderValue::from_str(&SETTINGS.origin).expect("an origin"));
-        let (socket, _) =
+        // what the app's stompjs offers (#1881); tungstenite, as a browser, refuses a 101 that answers none of them
+        headers.insert("Sec-WebSocket-Protocol", HeaderValue::from_static("v12.stomp, v11.stomp, v10.stomp"));
+        let (socket, response) =
             tokio_tungstenite::connect_async(request).await.unwrap_or_else(|e| panic!("opening /ws: {e}"));
-        let mut stomp = Self { socket, subscriptions: 0, pending: VecDeque::new() };
+        let subprotocol =
+            response.headers().get("Sec-WebSocket-Protocol").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let mut stomp = Self { socket, subscriptions: 0, pending: VecDeque::new(), subprotocol };
         stomp.send("CONNECT", &[("accept-version", "1.2"), ("host", "localhost"), ("heart-beat", "0,0")]).await;
         let connected = stomp.next(Duration::from_secs(10)).await.expect("an answer to CONNECT");
         assert_eq!(connected.command, "CONNECTED", "STOMP CONNECT: {connected:?}");

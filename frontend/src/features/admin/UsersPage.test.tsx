@@ -57,6 +57,20 @@ describe("UsersPage", () => {
     expect(within(await row("Nina Partner")).getByRole("button", { name: /Reset password/ })).toBeTruthy();   // not an admin
   });
 
+  it("the reset dialog promises an email only to someone with an address (AR-1, #1880)", async () => {
+    const noEmail = { ...users[1], id: "u-omar", login: "omar", displayName: "Omar Local", email: undefined };
+    renderPage([...users, noEmail]);
+    fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: /Reset password/ }));
+    let dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Nina gets an email.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(within(await row("Omar Local")).getByRole("button", { name: /Reset password/ }));
+    dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Omar has no email, so give them the new password yourself.");
+    expect(dialog.textContent).not.toContain("gets an email");
+  });
+
   it("says before any press that the only admin can't stop being one, with Remove admin aria-disabled (#1525)", async () => {
     const rui = { id: "u-rui", login: "rui", displayName: "Rui Costa", provider: "LOCAL", role: "ADMIN", status: "ACTIVE", createdAt: "2026-10-04T10:00:00Z", twoFactorEnabled: true, onlyAdmin: true };
     renderPage([users[1], rui]);
