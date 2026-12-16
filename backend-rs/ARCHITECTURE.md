@@ -758,13 +758,16 @@ Rust (a rollback usually means Rust is broken).
   else of Java's) becomes a Rust session through `contracts/rust-session-convert.lua`, one atomic script:
   `KEYS = [mapping, record, index, javaExpires, converted]`, `ARGV = [cookie, hash, recordTtlMillis, mappingTtlMillis,
   field, value, …]`. If `vclubroom:rs:handoff:<java id>` exists it returns that cookie (the rest of a page's burst gets
-  the same session); if Spring has let the Java session go (`vclubroom:session:sessions:expires:<id>` gone) it returns
-  nothing; otherwise it writes the record (its `started` is the Java login's, so the carry still counts from it), indexes
+  the same session); if Spring has let the Java session go (`vclubroom:session:sessions:expires:<id>` gone), or the
+  login was converted before (the mark below exists: #1793 B, **once**), it returns nothing; otherwise it writes the record (its `started` is the Java login's, so the carry still counts from it), indexes
   it, and sets the mapping, which **holds the raw new cookie for 120 s**, and the mark Java reads,
   `vclubroom:rs:converted:<java id>` = the record's hash, for as long as the Java session could live. The caller never
   converts a login past idle, absolute or its carry. nginx gives the browser the cookie (`X-Vc-Set-Cookie`). Java,
   seeing both cookies with the mark naming that browser's good Rust session, drops its own session without the
-  signed-out cleanup; the browser's push devices move to the Rust session's hash (`identity.session_converted`).
+  signed-out cleanup; the browser's push devices move to the Rust session's hash (`identity.session_converted`). A
+  converted login lives on only as its Rust session (#1793 B): once the record the mark names has ended or gone, Java
+  drops the Java session too, whatever cookies come with it, Rust's whoami answers `anonymous` for it, and
+  `session_alive` calls it dead.
 
 ## Appendix A. Coverage map: every Java entry point and its Rust home
 
