@@ -1,5 +1,6 @@
 //! The community rules (E42-S10): versions, the newest is what /rules shows; admins publish a new one on top of the
-//! one they opened, and may tell everyone (Java's notification listener, through the outbox).
+//! one they opened, and may tell everyone: a notice in the same transaction (#1825; Java's notification listener said
+//! it from an outbox row before).
 
 use std::collections::HashSet;
 
@@ -8,7 +9,6 @@ use domain::problem::{FieldError, Problem};
 use domain::text::{java_len, java_strip};
 use identity::UserSummary;
 use platform::http::ApiProblem;
-use platform::outbox::{self, Target};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
@@ -18,8 +18,6 @@ use crate::{Error, Refusal};
 /// The longest rules and note, in UTF-16 units (Java's `String.length`).
 pub const MAX_BODY: usize = 20_000;
 pub const MAX_NOTE: usize = 300;
-/// What Java's notification module listens for (`CommunityRulesPublished`).
-pub const PUBLISHED: &str = "moderation.community_rules_published";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -213,9 +211,28 @@ pub async fn publish(
         details,
     };
     admin::audit::record(&mut *conn, entry, now).await?;
-    let event = serde_json::json!({ "version": version, "note": note, "tellEveryone": tell_everyone });
-    outbox::append(&mut *conn, Target::Java, PUBLISHED, &event).await?;
+    if tell_everyone {
+        tell(&mut *conn, version, note.as_deref()).await?;
+    }
     Ok(Current { version, body: text, note, published_at: now })
+}
+
+/// NT-1 (the design lead, 2026-12-16): "The Community rules changed", with the admin's "what changed" note as its body
+/// (Java said "The community rules were updated" / "What changed: …"), to everyone who can sign in; in the app only,
+/// and people can turn it off. Telling everyone needs a note, so there's always one.
+async fn tell(conn: &mut PgConnection, version: i32, note: Option<&str>) -> Result<(), sqlx::Error> {
+    let recipients = sqlx::query_scalar!("SELECT id FROM identity.users WHERE status = 'ACTIVE' ORDER BY id")
+        .fetch_all(&mut *conn)
+        .await?;
+    let draft = notify::Draft {
+        kind: notify::Type::CommunityRulesUpdated,
+        title: "The Community rules changed".to_owned(),
+        body: note.map(str::to_owned),
+        link: Some("/rules".to_owned()),
+        data: serde_json::json!({ "version": version }),
+        dedup_key: format!("COMMUNITY_RULES_UPDATED:{version}"),
+    };
+    notify::request(conn, &notify::Request { draft, recipients, actor_id: None, through_busy: false }).await
 }
 
 #[cfg(test)]
