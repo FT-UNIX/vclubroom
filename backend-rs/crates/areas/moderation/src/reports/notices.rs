@@ -34,6 +34,22 @@ impl Item<'_> {
     }
 }
 
+/// Whether a club moderator sent this thing's open reports to the admins (#1215): they're the admins' now.
+async fn already_sent(conn: &mut PgConnection, item: Item<'_>) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM report.reports WHERE target_type = $1 AND target_id = $2 AND status = 'OPEN'
+                          AND sent_to_admins_at IS NOT NULL) AS "sent!""#,
+        item.target_type,
+        item.target_id
+    )
+    .fetch_one(conn)
+    .await
+}
+
+fn sent_title(club: &str) -> String {
+    format!("Report from {club} needs an admin")
+}
+
 /// The thing's round: its oldest open report, by when it was filed (then id), as [`Summary::round`]; none when
 /// nothing is open. #1755: not by id alone, since a Java-era report's id (v4) is random, and a Rust one (v7) filed later
 /// could sort first and move the round.
@@ -256,6 +272,30 @@ pub async fn filed(conn: &mut PgConnection, e: &Filed<'_>, now: OffsetDateTime) 
         return rewrite(conn, received(title, s.with_note, admin_link(s.newest)), to).await;
     };
     let Some(club) = club(conn, club_id).await? else { return Ok(()) };
+    if already_sent(conn, e.item).await? {
+        // #1730: before the admins already: their notice says the new count in place, quietly (unread again, no new
+        // sound); the club's moderators' notice was settled when it went
+        let title = sent_title(&club.name);
+        let sent = draft(
+            Type::ReportReceived,
+            e.item,
+            "REPORT_SENT_TO_ADMINS",
+            round,
+            title,
+            s.plain,
+            admin_link(newest),
+            newest,
+        );
+        let to = admins(conn, e.author).await?;
+        if to.is_empty() {
+            return Ok(());
+        }
+        return notify::dispatch::request_rewrite_quietly(
+            conn,
+            &Request { draft: sent, recipients: to, actor_id: None, through_busy: false },
+        )
+        .await;
+    }
     let readers = moderators_who_can_read(conn, club_id, e.channel).await?;
     let moderators = handlers(conn, &readers, e.author).await?;
     if moderators.is_empty() {
@@ -301,7 +341,7 @@ pub async fn sent_to_admins(
     now: OffsetDateTime,
 ) -> Result<(), sqlx::Error> {
     let Some(round) = round(conn, item).await? else { return Ok(()) };
-    let title = format!("Report from {} needs an admin", club.name);
+    let title = sent_title(&club.name);
     let body = "A moderator sent it to admins.".to_owned();
     let to = admins(conn, author).await?;
     let sent =
