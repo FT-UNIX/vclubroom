@@ -15,7 +15,8 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Loading } from "@/shared/ui/Loading";
 import { isolate } from "@/shared/lib/bidi";
 import { type Release, useChangelog } from "./api";
-import { type Audience, loggedOutOnceShows, notesFor, sessionsEndAt } from "./releaseNotes";
+import { type Audience, notesFor } from "./releaseNotes";
+import { useJustAfterTheSwitch } from "./useJustAfterTheSwitch";
 
 /** "1.5.0" from "v1.5.0" or "1.5.0". */
 const bare = (version?: string | null) => version?.trim().replace(/^v/i, "") ?? "";
@@ -74,7 +75,7 @@ function EveryChange({ release }: { release: Release }) {
   );
 }
 
-function ReleaseSection({ release, current, audiences, endsAt }: { release: Release; current: boolean; audiences: Set<Audience>; endsAt: string | null }) {
+function ReleaseSection({ release, current, audiences, loggedOutOnce }: { release: Release; current: boolean; audiences: Set<Audience>; loggedOutOnce: boolean }) {
   const notes = notesFor(release.version);
   const sections = notes?.sections.filter((s) => audiences.has(s.audience) && s.lines.length > 0) ?? [];
   return (
@@ -85,7 +86,7 @@ function ReleaseSection({ release, current, audiences, endsAt }: { release: Rele
         {bare(release.version)}{release.date && <> · {formatDate(release.date)}</>}
         {current && <Badge variant="secondary">Running now</Badge>}
       </h2>
-      {notes?.loggedOutOnce && loggedOutOnceShows(Date.now(), endsAt) && <Markdown className="text-base">{notes.loggedOutOnce}</Markdown>}
+      {notes?.loggedOutOnce && loggedOutOnce && <Markdown className="text-base">{notes.loggedOutOnce}</Markdown>}
       {notes ? (
         <>
           {sections.map((section) => (
@@ -127,6 +128,7 @@ export function WhatsNewPage() {
   const navigate = useNavigate();
   // unreleased changes ("Coming in the next release") are for developers only
   const releases = (data?.releases ?? []).filter((r) => !!r.version);
+  const justAfter = useJustAfterTheSwitch();                         // FD-1 (#1832): "Logged out once?" only for whom it concerns
 
   // Links in (AN-3's card, AN-4's post): /whats-new#v1-5-0 lands on that release's header, with focus there
   useEffect(() => {
@@ -166,7 +168,7 @@ export function WhatsNewPage() {
         {data && releases.length === 0 && <p className="text-muted-foreground">Nothing here yet.</p>}
         {releases.map((release) => (
           <ReleaseSection key={release.version} release={release} current={bare(release.version) === bare(data?.current)} audiences={audiences}
-                          endsAt={sessionsEndAt(data)} />
+                          loggedOutOnce={justAfter} />
         ))}
       </div>
     </div>
