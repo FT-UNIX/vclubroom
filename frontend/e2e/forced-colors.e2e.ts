@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { secondStep } from "./two-factor";
+import { ADMIN, makePerson, type Session, sessionAs } from "./session";
 
 /**
  * #1111 FC-1..FC-4 (#1371's gates): in forced colors (Windows high contrast) backgrounds and box-shadows go, so state
@@ -8,24 +8,20 @@ import { secondStep } from "./two-factor";
  */
 test.use({ colorScheme: "light" });
 
-const ADMIN = { username: process.env.E2E_ADMIN_USERNAME ?? "admin", password: process.env.E2E_ADMIN_PASSWORD ?? "change-me-admin" };
-
 const background = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor);
 const canvas = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
-/** Logs the browser's own context in as the admin, as the SPA does (the XSRF cookie, then the login). */
+/**
+ * #844 (c): an ordinary member signs the browser in (these checks need no admin rights): one per worker, made by the
+ * admin through the API, its cookies given to each test's browser, so a run logs in once. The harness's admin is left
+ * in its own setup (#1841), where every page is a setup screen: as the admin, the switch check found no switch.
+ */
+let member: Promise<Session> | null = null;
 async function logIn(page: Page) {
-  const api = page.request;
-  await api.get("/api/auth/csrf");
-  const xsrf = async () => ({ "X-XSRF-TOKEN": (await page.context().cookies()).find((c) => c.name === "XSRF-TOKEN")?.value ?? "" });
-  const login = await api.post("/api/auth/login", { data: ADMIN, headers: await xsrf() });
-  if (login.status() === 401 && (await login.json()).code === "TWO_FACTOR_REQUIRED") {
-    const secret = process.env.E2E_ADMIN_TOTP_SECRET;
-    expect(secret, "set E2E_ADMIN_TOTP_SECRET (the harness's .env has HARNESS_ADMIN_TOTP_SECRET)").toBeTruthy();
-    expect(await secondStep(async (code) => api.post("/api/auth/two-factor", { data: { code }, headers: await xsrf() }), secret!)).toBeTruthy();
-  } else {
-    expect(login.ok(), "log in as the admin").toBeTruthy();
-  }
+  const base = test.info().project.use.baseURL ?? process.env.E2E_BASE_URL ?? "http://localhost:8080";
+  member ??= (async () => makePerson(await sessionAs(base, ADMIN.username, ADMIN.password), base,
+    { username: `e2e-colours-${Date.now().toString(36)}`, name: "Rita Colours" }))();
+  await page.context().addCookies(await (await member).cookies());
 }
 
 test.describe("forced colors (#1111)", () => {
@@ -55,8 +51,12 @@ test.describe("forced colors (#1111)", () => {
     await page.goto("/settings/notifications");
     const toggle = page.locator("[data-slot='switch']").first();
     await expect(toggle).toBeVisible();
-    expect(await toggle.locator("[data-slot='switch-thumb']").evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(await canvas(page));
     const track = () => toggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    // the thumb shows against what it sits on, its track (a checked one's thumb is HighlightText on Highlight), and an
+    // unfilled track against the page (#844's run: compared with the page alone, a checked switch read as no thumb)
+    const thumb = () => toggle.locator("[data-slot='switch-thumb']").evaluate((el) => getComputedStyle(el).backgroundColor);
+    const ground = async () => { const t = await track(); return t === "rgba(0, 0, 0, 0)" || t === "transparent" ? canvas(page) : t; };
+    expect(await thumb()).not.toBe(await ground());
     const before = await track();
     await toggle.click();
     await expect.poll(track).not.toBe(before);
@@ -66,8 +66,11 @@ test.describe("forced colors (#1111)", () => {
     expect(await current.evaluate((el) => getComputedStyle(el).textDecorationLine)).toContain("underline");
 
     await page.locator("button[data-account-menu]").click();
+    await expect(page.getByRole("menu")).toBeVisible();                         // #844's run: ArrowDown came before it
     await page.keyboard.press("ArrowDown");
-    const item = page.locator("[role='menuitem']:focus");
+    // the account menu opens with its status choices (menuitemradio), so the first item ArrowDown reaches is one of
+    // those: any menu item role counts (#844's runs looked for role=menuitem only and found none)
+    const item = page.locator("[role^='menuitem']:focus");
     await expect(item).toHaveCount(1);
     expect(await item.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
   });

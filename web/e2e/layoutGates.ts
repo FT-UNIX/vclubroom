@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, type BrowserContextOptions, expect, type Page, test } from "@playwright/test";
-import { adminSession, sessionAs } from "./session";
+import { adminSession, memberSession, sessionAs } from "./session";
 
 /**
  * #1371, the 1.5.0 release check: the main routes of an app at 360 px, 1280 px and 200% zoom, light and dark, with
@@ -23,8 +23,9 @@ const SIZES: { name: string; options: BrowserContextOptions }[] = [
 ];
 const SCHEMES = ["light", "dark"] as const;
 const PUBLIC = ["/", "/login", "/clubs", "/status", "/whats-new", "/privacy", "/rules"];
-const MEMBER = ["/", "/messages", "/calendar", "/notifications", "/people", "/settings/profile", "/settings/security",
-  "/admin/health", "/admin/audit"];                                  // the signed-in account is the admin (G-8, AL-1)
+const MEMBER = ["/", "/messages", "/calendar", "/notifications", "/people", "/settings/profile", "/settings/security"];
+/** The admin console's pages (G-8, AL-1), as the admin. */
+const ADMIN_PAGES = ["/admin/health", "/admin/audit"];
 
 /** A public club to open (/c/{slug}), if the stack has one. */
 async function someClub(baseURL: string): Promise<string | null> {
@@ -36,9 +37,20 @@ async function someClub(baseURL: string): Promise<string | null> {
   return list.find((club) => club.slug)?.slug ?? null;
 }
 
-async function context(browser: Browser, baseURL: string, options: BrowserContextOptions, member: boolean) {
-  const storageState = member ? await (await adminSession(baseURL)).api.storageState() : undefined;
+async function context(browser: Browser, baseURL: string, options: BrowserContextOptions, member: boolean, as: "member" | "admin" = "member") {
+  // #844 (c): signed in as an ordinary member; the admin only where admin rights are the point
+  const session = !member ? null : as === "admin" ? await adminSession(baseURL) : await memberSession(baseURL);
+  const storageState = session ? await session.api.storageState() : undefined;
   return unclipped(await browser.newContext({ ...options, baseURL, storageState }));
+}
+
+/**
+ * #1841: the harness's admin is left in its own setup (two-factor was on before its account step), so every page it
+ * opens is a setup screen. Its checks say so and skip until the server finishes that setup; then they run as written.
+ */
+async function adminStillSettingUp(baseURL: string): Promise<boolean> {
+  const me = await (await (await adminSession(baseURL)).api.get("/api/me")).json() as { adminSetup?: string | null };
+  return !!me.adminSetup;
 }
 
 /**
@@ -60,9 +72,10 @@ async function unclipped(ctx: BrowserContext): Promise<BrowserContext> {
 const ALLOWED_CUTS = ["header [data-club-title]"];
 /**
  * Two-line clamps by design: the bell's notice bodies (NT-1:23; NM-8's security notice shows two lines there, and the
- * Notifications page shows every body in full). Only the bell's rows, nothing else.
+ * Notifications page shows every body in full), and a name marked data-clamp-tooltip: Home's club tiles (#1855, design
+ * call b), whose whole name is in the link's name and in a tooltip. Nothing else.
  */
-const ALLOWED_CLAMPS = [...ALLOWED_CUTS, "[data-bell] [role=menuitem] *"];
+const ALLOWED_CLAMPS = [...ALLOWED_CUTS, "[data-bell] [role=menuitem] *", "[data-clamp-tooltip]"];
 const CUT_PAGES_ALLOWED = ["/admin/people"];
 
 /**
@@ -101,17 +114,74 @@ async function smallTargets(page: Page): Promise<string[]> {
   });
 }
 
+/**
+ * #1814 (LY-5's any-pointer audit): every pair of tap targets whose touch boxes overlap though the targets themselves
+ * don't, so a press meant for one lands on the other. A touch box is the element's box grown to its absolute ::before
+ * or ::after (HIT_AREA_44, a checkbox's inset), centred as both are. Report-only for now: the audit's list.
+ */
+async function overlappingTargets(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const label = (el: Element) => `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 30)}"`;
+    const px = (v: string) => (v.endsWith("px") ? Number.parseFloat(v) : 0);
+    const targets = [...document.querySelectorAll<HTMLElement>("button, a[href], [role=button], [role=tab], [role=switch], [role=checkbox], [role=radio], select, input:not([type=hidden])")]
+      .filter((el) => {
+        const style = getComputedStyle(el);
+        if (style.visibility === "hidden" || el.closest("[aria-hidden=true], .sr-only, [hidden]")) return false;
+        const box = el.getBoundingClientRect();
+        return box.width > 1 && box.height > 1;
+      })
+      .map((el) => {
+        const box = el.getBoundingClientRect();
+        let w = box.width, h = box.height;
+        for (const which of ["::before", "::after"] as const) {
+          const p = getComputedStyle(el, which);
+          if (p.content === "none" || p.position !== "absolute") continue;
+          w = Math.max(w, px(p.width)); h = Math.max(h, px(p.height));
+        }
+        const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+        return { el, box, touch: { l: cx - w / 2, r: cx + w / 2, t: cy - h / 2, b: cy + h / 2 } };
+      });
+    const overlap = (a: { l: number; r: number; t: number; b: number }, b: { l: number; r: number; t: number; b: number }) =>
+      Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1;
+    const rect = (r: DOMRect) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom });
+    const found: string[] = [];
+    for (let i = 0; i < targets.length; i++) {
+      for (let j = i + 1; j < targets.length; j++) {
+        const a = targets[i]!, b = targets[j]!;
+        if (a.el.contains(b.el) || b.el.contains(a.el) || overlap(rect(a.box), rect(b.box))) continue;
+        if (overlap(a.touch, b.touch)) found.push(`${label(a.el)} × ${label(b.el)}`);
+      }
+    }
+    return [...new Set(found)];
+  });
+}
+
+/** #1814: the audit's findings go to the report (an annotation and the log) without failing the run. */
+async function reportOverlaps(page: Page, path: string, where: string) {
+  const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  const pairs = await overlappingTargets(page);
+  if (pairs.length === 0) return;
+  const line = `${where}${coarse ? "" : " (pointer not coarse)"} ${path}: ${pairs.join("; ")}`;
+  test.info().annotations.push({ type: "hit-area overlap (LY-5, #1814)", description: line });
+  console.log(`HIT-AREA OVERLAP ${line}`);
+}
+
 /** LY-9: a product word cut short: an ellipsis on one line, or a line clamp, on a name, title or label that doesn't fit. */
 async function cutWords(page: Page): Promise<string[]> {
   return page.evaluate(([cuts, clamps]) => [...document.querySelectorAll<HTMLElement>("body *")]
     .filter((el) => {
       const style = getComputedStyle(el) as CSSStyleDeclaration & { webkitLineClamp?: string };
+      // nothing anyone sees: a visually hidden control or text (sr-only clips it to 1 px), or one hidden outright (#1848:
+      // a file picker's sr-only input read as cut)
+      if (el.closest(".sr-only, [hidden], [aria-hidden=true]") || /rect\(0/.test(style.clip) || style.visibility === "hidden") return false;
       if (style.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1) return !cuts.some((s) => el.matches(s));
       const clamp = style.webkitLineClamp ?? style.getPropertyValue("-webkit-line-clamp");
       if (clamp && clamp !== "none" && el.scrollHeight > el.clientHeight + 1) return !clamps.some((s) => el.matches(s));
       return false;
     })
-    .map((el) => (el.textContent ?? "").trim().slice(0, 40)), [ALLOWED_CUTS, ALLOWED_CLAMPS] as const);
+    // an element cut with no text of its own says what it is, to find it (#844's run reported "")
+    .map((el) => (el.textContent ?? "").trim().slice(0, 40) || `<${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 60)}">`),
+    [ALLOWED_CUTS, ALLOWED_CLAMPS] as const);
 }
 
 /** LY-9: Tab through the page once; no fixed or sticky bar may sit over the focused element. */
@@ -134,43 +204,76 @@ async function coveredFocus(page: Page, presses = 40): Promise<string[]> {
   return covered;
 }
 
-/** The checks every page passes. */
+/** Console errors an app's run expects (defineLayoutGates' allowedConsole); none for the Next app. */
+let allowedConsole: RegExp[] = [];
+
+/** The checks every page passes. #1818: soft, so one run reports every check on every page, failing at the end. */
 async function checkPage(page: Page, path: string, phone = false) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+  page.on("console", (message) => {
+    if (message.type() === "error" && !allowedConsole.some((pattern) => pattern.test(message.text()))) errors.push(message.text());
+  });
+  // #1848: a console "Failed to load resource" doesn't say which; the refused request's status and path do (no query:
+  // it can carry tokens)
+  page.on("response", (response) => {
+    // 401 is a signed-out session check (allowed as a console line above); everything else at 400 or more is said
+    if (response.status() >= 400 && response.status() !== 401) {
+      const url = new URL(response.url());
+      errors.push(`${response.status()} ${response.request().method()} ${url.pathname}`);
+    }
+  });
   const response = await page.goto(path, { waitUntil: "networkidle" });
-  expect(response?.status() ?? 200, `${path} answers`).toBeLessThan(400);
+  expect.soft(response?.status() ?? 200, `${path} answers`).toBeLessThan(400);
   await checkHere(page, path, phone, errors);
 }
 
 /** The same checks on the page as it is now (after picking something on it, say). */
 async function checkHere(page: Page, path: string, phone = false, errors: string[] = []) {
-  await expect(page.locator("h1").first(), `${path} has its h1`).toBeVisible();
+  // #844: a missing h1 says where the page was, with a screenshot (uploaded by CI when the run fails)
+  const shown = await page.locator("h1").first().waitFor({ state: "visible", timeout: 5_000 }).then(() => true, () => false);
+  expect.soft(shown, `${path} has its h1 (the page was at ${page.url()})`).toBe(true);
+  if (!shown) await page.screenshot({ path: test.info().outputPath(`no-h1${path.replace(/[^a-z0-9]+/gi, "-")}.png`) }).catch(() => undefined);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow, `${path} is no wider than the window`).toBeLessThanOrEqual(1);
+  expect.soft(overflow, `${path} is no wider than the window`).toBeLessThanOrEqual(1);
   const endless = await page.evaluate(() => document.getAnimations()
     .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity)
     .map((a) => (a.effect as KeyframeEffect | null)?.target?.nodeName ?? "?"));
-  expect(endless, `${path}: nothing animates forever with reduced motion`).toEqual([]);
-  if (phone) expect(await smallTargets(page), `${path}: every button and link is 44 px on the phone (LY-5)`).toEqual([]);
-  if (!CUT_PAGES_ALLOWED.includes(path)) expect(await cutWords(page), `${path}: no name, title or label cut short`).toEqual([]);
-  expect(await coveredFocus(page), `${path}: no fixed bar covers what has focus`).toEqual([]);
-  expect(errors, `${path}: no script errors`).toEqual([]);
+  expect.soft(endless, `${path}: nothing animates forever with reduced motion`).toEqual([]);
+  if (phone) expect.soft(await smallTargets(page), `${path}: every button and link is 44 px on the phone (LY-5)`).toEqual([]);
+  if (phone) await reportOverlaps(page, path, "phone");
+  if (!CUT_PAGES_ALLOWED.includes(path)) expect.soft(await cutWords(page), `${path}: no name, title or label cut short`).toEqual([]);
+  expect.soft(await coveredFocus(page), `${path}: no fixed bar covers what has focus`).toEqual([]);
+  expect.soft(errors, `${path}: no script errors`).toEqual([]);
 }
 
-export function defineLayoutGates() {
-  test.describe.configure({ mode: "serial" });                       // one admin login for all, under nginx's limit
+/**
+ * `allowedConsole`: console errors an app's run expects and the gates let pass, as the SPA's signed-out session check
+ * (GET /api/me answers 401, which Chromium logs). The Next app's run passes none, so it stays strict.
+ */
+export function defineLayoutGates({ allowedConsole: allowed = [] }: { allowedConsole?: RegExp[] } = {}) {
+  allowedConsole = allowed;
+
+  // #1818: the public pages need no login, so they run on their own: one that fails never skips the others
+  test.describe("signed out", () => {
+    for (const size of SIZES) {
+      for (const scheme of SCHEMES) {
+        test(`public pages at ${size.name}, ${scheme}, reduced motion`, async ({ browser, baseURL }) => {
+          const ctx = await context(browser, baseURL!, { ...size.options, colorScheme: scheme, reducedMotion: "reduce" }, false);
+          const page = await ctx.newPage();
+          for (const path of PUBLIC) await checkPage(page, path, size.name === "360 px");
+          await ctx.close();
+        });
+      }
+    }
+  });
+
+  // #1818: not serial either, so one failing gate never skips the next; one worker runs them in order and keeps one
+  // admin login (adminSession), and a restarted worker's new login waits its turn under nginx's limit (session.ts)
+  test.describe("signed in", () => {
 
   for (const size of SIZES) {
     for (const scheme of SCHEMES) {
-      test(`public pages at ${size.name}, ${scheme}, reduced motion`, async ({ browser, baseURL }) => {
-        const ctx = await context(browser, baseURL!, { ...size.options, colorScheme: scheme, reducedMotion: "reduce" }, false);
-        const page = await ctx.newPage();
-        for (const path of PUBLIC) await checkPage(page, path, size.name === "360 px");
-        await ctx.close();
-      });
-
       test(`member pages at ${size.name}, ${scheme}, reduced motion`, async ({ browser, baseURL }) => {
         const ctx = await context(browser, baseURL!, { ...size.options, colorScheme: scheme, reducedMotion: "reduce" }, true);
         const page = await ctx.newPage();
@@ -178,18 +281,49 @@ export function defineLayoutGates() {
         for (const path of [...MEMBER, ...(club ? [`/c/${club}`] : [])]) await checkPage(page, path, size.name === "360 px");
         await ctx.close();
       });
+
+      // G-8, AL-1: the admin console's pages, as the admin; they wait for #1841
+      test(`admin pages at ${size.name}, ${scheme}, reduced motion`, async ({ browser, baseURL }) => {
+        test.skip(await adminStillSettingUp(baseURL!), "the harness admin is still in its own setup (#1841)");
+        const ctx = await context(browser, baseURL!, { ...size.options, colorScheme: scheme, reducedMotion: "reduce" }, true, "admin");
+        const page = await ctx.newPage();
+        for (const path of ADMIN_PAGES) await checkPage(page, path, size.name === "360 px");
+        await ctx.close();
+      });
     }
   }
+
+  // #1814: a touch laptop (a wide window, a mouse and a touch screen) with the touch boxes on, as any-pointer would
+  // turn them on; report-only, the audit's list before HIT_AREA_44 moves there
+  test("touch boxes never overlap a neighbour on a touch laptop at 1280 (report-only, #1814)", async ({ browser, baseURL }) => {
+    const ctx = await context(browser, baseURL!, { viewport: { width: 1280, height: 800 }, hasTouch: true, reducedMotion: "reduce" }, true);
+    const page = await ctx.newPage();
+    const club = await someClub(baseURL!);
+    for (const path of [...MEMBER, ...(club ? [`/c/${club}`] : [])]) {
+      await page.goto(path, { waitUntil: "networkidle" });
+      await reportOverlaps(page, path, "touch laptop");
+    }
+    await ctx.close();
+  });
 
   test("layout shift stays under 0.1 at 360 px on slow 3G: Home, Messages, a club", async ({ browser, baseURL, browserName }) => {
     test.skip(browserName !== "chromium", "network throttling is Chromium's");
     const ctx = await context(browser, baseURL!, SIZES[0]!.options, true);
     await ctx.addInitScript(() => {
-      const w = window as unknown as { __cls: number };
+      const w = window as unknown as { __cls: number; __shifts: string[] };
       w.__cls = 0;
+      w.__shifts = [];
+      type Shift = PerformanceEntry & { value: number; hadRecentInput: boolean; sources?: { node?: Node | null }[] };
       new PerformanceObserver((list) => {
-        for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) {
-          if (!entry.hadRecentInput) w.__cls += entry.value;
+        for (const entry of list.getEntries() as Shift[]) {
+          if (entry.hadRecentInput) continue;
+          w.__cls += entry.value;
+          // #1848: what moved, to find it when the total is over (an element's tag, id and first classes)
+          const moved = (entry.sources ?? []).map(({ node }) => {
+            const el = node instanceof Element ? node : node?.parentElement;
+            return el ? `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${String(el.className).split(" ").slice(0, 3).join(".")}` : "?";
+          });
+          w.__shifts.push(`${entry.value.toFixed(3)} ${moved.join(" + ")}`);
         }
       }).observe({ type: "layout-shift", buffered: true });
     });
@@ -201,7 +335,13 @@ export function defineLayoutGates() {
     for (const path of ["/", "/messages", ...(club ? [`/c/${club}`] : [])]) {
       await page.goto(path, { waitUntil: "networkidle", timeout: 60_000 });
       await page.waitForTimeout(1_000);
-      const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
+      const { cls, shifts } = await page.evaluate(() => {
+        const w = window as unknown as { __cls: number; __shifts: string[] };
+        const seen = { cls: w.__cls, shifts: w.__shifts };
+        w.__cls = 0; w.__shifts = [];                                   // each page its own (#1848)
+        return seen;
+      });
+      if (cls >= 0.1) console.log(`LAYOUT SHIFT ${path} ${cls.toFixed(3)}: ${shifts.join("; ")}`);
       expect(cls, `${path}: cumulative layout shift`).toBeLessThan(0.1);
     }
     await ctx.close();
@@ -283,18 +423,26 @@ export function defineLayoutGates() {
 
   test("LY-9's flagged pages at 360 px: long names wrap, never cut", async ({ browser, baseURL }) => {
     const fx = await longNames(baseURL!);
-    const ctx = await context(browser, baseURL!, { ...SIZES[0]!.options, reducedMotion: "reduce" }, true);
-    const page = await ctx.newPage();
 
-    // AP-1: both accounts in full, and the picker's rows too
-    await checkPage(page, `/admin/people/${fx.keepId}/merge`, true);
-    await page.getByRole("textbox", { name: "Find the account to merge in" }).fill(fx.twinLogin);
-    const pick = page.getByRole("list", { name: "Accounts" }).getByRole("button").first();
-    await expect(pick, "the picker finds the other account").toBeVisible();
-    expect(await cutWords(page), "Merge accounts: the picker's rows aren't cut").toEqual([]);
-    await pick.click();
-    await expect(page.getByText(fx.twinName).first()).toBeVisible();
-    await checkHere(page, "Merge accounts, both sides", true);
+    // AP-1: both accounts in full, and the picker's rows too; the admin's, so it waits for #1841
+    if (await adminStillSettingUp(baseURL!)) skipped("AP-1: the harness admin is still in its own setup (#1841)");
+    else {
+      const admin = await context(browser, baseURL!, { ...SIZES[0]!.options, reducedMotion: "reduce" }, true, "admin");
+      const merge = await admin.newPage();
+      await checkPage(merge, `/admin/people/${fx.keepId}/merge`, true);
+      await merge.getByRole("textbox", { name: "Find the account to merge in" }).fill(fx.twinLogin);
+      const pick = merge.getByRole("list", { name: "Accounts" }).getByRole("button").first();
+      await expect(pick, "the picker finds the other account").toBeVisible();
+      expect(await cutWords(merge), "Merge accounts: the picker's rows aren't cut").toEqual([]);
+      await pick.click();
+      await expect(merge.getByText(fx.twinName).first()).toBeVisible();
+      await checkHere(merge, "Merge accounts, both sides", true);
+      await admin.close();
+    }
+
+    // the rest as the founder, in their own club (#844 c)
+    const ctx = await unclipped(await browser.newContext({ ...SIZES[0]!.options, baseURL, reducedMotion: "reduce", storageState: await fx.founder.storageState() }));
+    const page = await ctx.newPage();
 
     // CD-1, CL-3: the long name wraps on its card and in the big header
     await checkPage(page, "/clubs", true);
@@ -307,8 +455,11 @@ export function defineLayoutGates() {
       await files.setInputFiles(["first", "second", "third"].map((name) => ({
         name: `${name}-photo-from-the-robotics-workshop-at-campus-lisboa.png`, mimeType: "image/png", buffer: PNG,
       })));
-      await expect(page.locator("[data-file-row]")).toHaveCount(3);
-      expect(await squeezedFileRows(page), "PH-1: each file row's name and size stay readable at 360 px").toEqual([]);
+      // the chat's tiles (ChatAttachments), each with its Remove; PH-1's named rows are MediaPicker's (#844's run)
+      await expect(page.locator('[data-file-action="remove"]')).toHaveCount(3);
+      if (await page.locator("[data-file-row]").count()) {
+        expect(await squeezedFileRows(page), "PH-1: each file row's name and size stay readable at 360 px").toEqual([]);
+      } else skipped("PH-1: the chat shows tiles, not named rows");
       await checkHere(page, "the club's chat with three files", true);
     } else skipped("PH-1: the club's chat has no file input on this stack");
 
@@ -360,6 +511,7 @@ export function defineLayoutGates() {
     } else skipped("forced colors: no New event button in the fixture club");
     await ctx.close();
   });
+  });
 }
 
 /** A gate that couldn't run here says so in the report, never passing in silence. */
@@ -379,11 +531,15 @@ function longNames(baseURL: string): Promise<LongNames> {
     const admin = await adminSession(baseURL);
     const stamp = Date.now().toString(36);
     const PASSWORD = "Layout-gates-1-5-0!";
+    // #1818: an admin-made account answers 403 PASSWORD_CHANGE_REQUIRED until its temporary password is changed, so the
+    // founder changes it first, and that session (kept: only other devices are logged out) makes the club
+    const TEMPORARY = "Layout-gates-temporary-1!";
     const keep = { username: `ly9keep${stamp}`, displayName: "Maria Constança Albuquerque de Vasconcelos Sampaio" };
     const twin = { username: `ly9twin${stamp}`, displayName: "Maria Constança Albuquerque de Vasconcelos (old account)" };
-    const keepId: string = (await admin.send("POST", "/api/admin/users", { ...keep, temporaryPassword: PASSWORD })).id;
-    await admin.send("POST", "/api/admin/users", { ...twin, temporaryPassword: PASSWORD });
-    const founder = await sessionAs(baseURL, keep.username, PASSWORD);
+    const keepId: string = (await admin.send("POST", "/api/admin/users", { ...keep, temporaryPassword: TEMPORARY })).id;
+    await admin.send("POST", "/api/admin/users", { ...twin, temporaryPassword: TEMPORARY });   // never logs in: Merge's other side
+    const founder = await sessionAs(baseURL, keep.username, TEMPORARY);
+    await founder.send("PUT", "/api/me/password", { currentPassword: TEMPORARY, newPassword: PASSWORD });
     const requested = await founder.send("POST", "/api/clubs", { name: "Associação de Robótica e Eletrónica de Lisboa", category: "Tech" });
     const slug: string = (await admin.send("POST", `/api/admin/clubs/${requested.id}/approve`, {})).slug;
     await expect.poll(async () => ((await (await founder.api.get(`/api/clubs/${requested.id}/spaces`)).json()) as unknown[]).length,
@@ -443,7 +599,8 @@ async function selectedByFillOnly(page: Page): Promise<string[]> {
       const pseudo = (which: string) => { const p = getComputedStyle(el, which); return p.content !== "none" && marked(p); };
       return !(marked(getComputedStyle(el)) || pseudo("::before") || pseudo("::after"));
     })
-    .map((el) => `${el.getAttribute("role") ?? el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 30)}"`));
+    // its accessible name first (aria-label), so an icon-only control reads by name, not as "" (#844's run)
+    .map((el) => `${el.getAttribute("role") ?? el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}"`));
 }
 
 /** FC-2: an on and an off switch differ by their thumb's place or their border, not only their fill; null without both. */

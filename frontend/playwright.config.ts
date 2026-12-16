@@ -11,12 +11,15 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.e2e.ts",                 // not *.test.ts: those are Vitest's
+  globalSetup: "./e2e/global-setup.ts",     // #1813: the bootstrap admin's own account set up first, once
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8080",
-    trace: "retain-on-failure",
+    // #844: on CI only screenshots, uploaded when something fails; traces (and HAR) carry the session's cookies
+    trace: process.env.CI ? "off" : "retain-on-failure",
+    screenshot: "only-on-failure",
     launchOptions: process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {},
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

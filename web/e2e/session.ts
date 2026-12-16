@@ -71,6 +71,31 @@ export function adminSession(baseURL: string): ReturnType<typeof signInAdmin> {
 
 const admins = new Map<string, ReturnType<typeof signInAdmin>>();
 
+/**
+ * #844 (c): an ordinary member's session, made by the admin, for the checks that need a signed-in person but no admin
+ * rights (member pages, forced colours). While the harness's admin is stuck in its own setup (#1841) every page it
+ * opens is a setup screen, so those checks saw nothing. One per worker, as the admin's; its temporary password changed
+ * first (an admin-made account answers 403 until then), in the session that's kept.
+ */
+export function memberSession(baseURL: string): Promise<Awaited<ReturnType<typeof sessionAs>>> {
+  const cached = members.get(baseURL) ?? makeMember(baseURL);
+  members.set(baseURL, cached);
+  cached.catch(() => members.delete(baseURL));
+  return cached;
+}
+
+const members = new Map<string, Promise<Awaited<ReturnType<typeof sessionAs>>>>();
+
+async function makeMember(baseURL: string) {
+  const admin = await adminSession(baseURL);
+  const temporary = "Member-gates-temporary-1!";
+  const username = `e2e-member-${Date.now().toString(36)}`;
+  await admin.send("POST", "/api/admin/users", { username, displayName: "Marta Gates", temporaryPassword: temporary });
+  const member = await sessionAs(baseURL, username, temporary);
+  await member.send("PUT", "/api/me/password", { currentPassword: temporary, newPassword: "Member-gates-chosen-1!" });
+  return member;
+}
+
 async function signInAdmin(baseURL: string) {
   // Kept for the next run against the same stack (Playwright empties test-results/ at the start of each run)
   const SAVED_SECRET = path.join(tmpdir(), `clubroom-e2e-admin-totp-${new URL(baseURL).host.replace(/[^a-z0-9]/gi, "-")}`);

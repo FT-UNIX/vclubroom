@@ -405,6 +405,108 @@ jobs:
         if: failure() || cancelled()
         run: docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300
 
+  # #1778: the frontend's e2e suite (frontend/e2e: axe on the first screens, a keyboard journey, join and post, focus
+  # rings, forced colours, the layout gates) on a stack of its own, as in production (the routed pass's). Its own job,
+  # so the contract harness keeps its 30 minutes and the two run side by side; the images come from the same caches.
+  # One browser and one worker: a TOTP code is good once, and only one process can track which it sent. Retries as
+  # playwright.config.ts sets them for CI. The suites' global set-up finishes the bootstrap admin's own account first
+  # (#1813), so the forced-colors checks and the gates' member pages see the pages they check.
+  e2e:
+    name: The e2e suite against the stack (axe, journeys, layout gates)
+    needs: changes
+    if: needs.changes.outputs.stack == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+      SQLX_OFFLINE: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Log in to Docker Hub (its pull limit; runs without the secret, like Dependabot's, pull anonymously)
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          fi
+      - name: Build the proxy and migrate images (not pushed)
+        run: |
+          docker build -t vclubroom-proxy:ci -f frontend/Dockerfile .
+          docker build -t vclubroom-frontend:ci -f web/Dockerfile .
+          docker build -t vclubroom-migrate:ci -f deploy/migrate/Dockerfile .
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: The Java backend image (from the harness job's cache; never writes it)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          tags: vclubroom-backend:ci
+          load: true
+          cache-from: type=gha,scope=backend
+      - name: The Rust backend image (from the harness job's cache; never writes it)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend-rs
+          tags: vclubroom-backend-rs:ci
+          load: true
+          cache-from: type=gha,scope=backend-rs
+      - name: Toolchain for the stack's admin enrolment
+        run: cd backend-rs && rustup toolchain install
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.20.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend-rs
+          cache-targets: "false"
+          save-if: "false"                       # the harness job saves it
+      - name: The stack up
+        run: |
+          s=$SECONDS
+          IMAGE_REPO=vclubroom APP_VERSION=ci scripts/contract-harness.sh up
+          printf '### The e2e suite\n\n| Step | Time |\n|---|---|\n| The stack up | %s s |\n' "$((SECONDS - s))" >> "$GITHUB_STEP_SUMMARY"
+      # signed in as the stack's admin (its two-factor secret is in .env)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"                     # frontend/Dockerfile's node:26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: The e2e suite against the stack (#1778)
+        run: |
+          npm ci --no-audit --no-fund
+          cd frontend
+          npx playwright install --with-deps chromium
+          env_value() { sed -n "s/^$1=//p" ../.env | tail -n 1; }
+          s=$SECONDS
+          failed=0                                   # the run reports everything, then the step fails if it did
+          # one run, so the global set-up (the admin's account, #1813) happens once and every suite uses its password
+          E2E_BASE_URL="http://127.0.0.1:$(env_value HTTP_PORT)" \
+          E2E_ADMIN_USERNAME="$(env_value APP_BOOTSTRAP_ADMIN_USERNAME)" \
+          E2E_ADMIN_PASSWORD="$(env_value APP_BOOTSTRAP_ADMIN_PASSWORD)" \
+          E2E_ADMIN_TOTP_SECRET="$(env_value HARNESS_ADMIN_TOTP_SECRET)" \
+            npx playwright test --project chromium --workers 1 e2e/a11y.e2e.ts e2e/join-and-post.e2e.ts e2e/focus-ring.e2e.ts \
+              e2e/forced-colors.e2e.ts e2e/dialog-navigation.e2e.ts e2e/layout-gates.e2e.ts || failed=1
+          echo "| The e2e suite | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+      # #844: what a failing page showed, screenshots only (traces and HAR carry cookies), kept 3 days
+      - name: The e2e suite's screenshots, when something failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-screenshots
+          path: frontend/test-results/**/*.png
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: The stack's logs, when something failed
+        if: failure()
+        # the job can stop before the stack's .env exists (an image that didn't build): then no stack ran, nothing to show
+        run: |
+          if [ -f .env ]; then docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300
+          else echo "No stack was started, so there are no logs."; fi
+
   conventions:
     name: Branch, commits and PR title
     if: github.event_name == 'pull_request'
@@ -465,7 +567,7 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [changes, backend, backend-rs, backend-rs-queries, frontend, images, conventions, secrets, dependencies]
+    needs: [changes, backend, backend-rs, backend-rs-queries, frontend, images, e2e, conventions, secrets, dependencies]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
