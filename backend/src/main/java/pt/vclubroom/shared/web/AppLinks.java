@@ -34,6 +34,8 @@ public final class AppLinks {
     public static String oauthError(String what) { return "/oauth/error?what=" + what; }
 
     public static String post(UUID postId) { return "/posts/" + postId; }
+    /** #981 (NM-1): the post, opened at this comment. */
+    public static String comment(UUID postId, UUID commentId) { return post(postId) + "?comment=" + commentId; }
 
     public static String event(UUID eventId) { return "/events/" + eventId; }
 
