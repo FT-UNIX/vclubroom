@@ -13,7 +13,16 @@ import { backoff, LONG_HIDDEN_MS, OPEN, SILENT_MS } from "./RealtimeProvider";
  * (a channel's posts, a club feed, Community's lists) catch up through their resync, so missed posts wait behind "N new
  * posts" instead of dropping into the list.
  */
-const refreshAll = (queryClient: QueryClient) => queryClient.invalidateQueries({ predicate: (query) => query.meta?.calm !== true });
+const refreshAll = (queryClient: QueryClient, skipSettledSince?: number) => queryClient.invalidateQueries({
+  predicate: (query) => query.meta?.calm !== true
+    && !(skipSettledSince !== undefined && Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt) >= skipSettledSince),
+});
+
+/**
+ * M-1b (#1854): the first connect skips what was answered (or failed) this recently: nothing can have been missed yet,
+ * and asking again put a page that had just failed back to pending, so it blinked to a skeleton and lost focus.
+ */
+export const FIRST_CONNECT_FRESH_MS = 5000;
 
 export function connect(queryClient: QueryClient, onState: (state: { client: Client | null; connected: boolean }) => void): () => void {
   let client: Client | null = null;
@@ -22,6 +31,7 @@ export function connect(queryClient: QueryClient, onState: (state: { client: Cli
   let hiddenAt: number | null = null;
   let forced = false;                                           // RT-2: the next close is ours, not a failure
   let refetchOnView = false;                                    // RT-1: reconnected while hidden; refetch once seen
+  let connectedBefore = false;                                  // M-1b: the first connect skips what's just settled
   let heardAt = 0;                                              // HB-1: when the socket last brought anything
   const open = (worker: boolean) => {
     if (gone) return;
@@ -55,8 +65,10 @@ export function connect(queryClient: QueryClient, onState: (state: { client: Cli
       onState({ client: opened, connected: true });
       // #1556: every connect refetches, the first too (it now comes later); RT-1 (#1358): while the tab is hidden, only
       // once it's seen
+      const first = !connectedBefore;
+      connectedBefore = true;
       if (document.visibilityState === "hidden") refetchOnView = true;
-      else void refreshAll(queryClient);
+      else void refreshAll(queryClient, first ? Date.now() - FIRST_CONNECT_FRESH_MS : undefined);
     };
     opened.onWebSocketClose = () => {
       failures = forced ? 0 : failures + 1;                   // RT-2: a close we asked for reconnects without waiting
