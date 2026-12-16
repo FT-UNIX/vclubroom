@@ -33,7 +33,7 @@ pub struct MeResponse {
     pub welcome_pending: bool,
     pub forty_two_login: Option<String>,
     pub password_change_required: bool,
-    /// #1338: the first admin's next setup step ("ACCOUNT", "TWO_FACTOR"), or none; #1720: an admin's own, so never
+    /// #1338: the first admin's next setup step (`ACCOUNT`, `TWO_FACTOR`), or none; #1720: an admin's own, so never
     /// sent to anyone who isn't one.
     pub admin_setup: Option<String>,
     /// #1338: the only active admin (Java's: admin, active, and the active admins are just them).
