@@ -58,6 +58,9 @@ describe("Recovery through support (E37-S06)", () => {
   it("after a temporary password, the person picks their own before anything else", async () => {
     vi.mocked(api.PUT).mockResolvedValue({ data: {} } as never);
     wrap(<ChooseNewPasswordGate me={{ id: "u1", passwordChangeRequired: true }} />);
+    // FD-6 (#1833): a real h1, and the tab says the same
+    expect(screen.getByRole("heading", { level: 1, name: "Choose a new password" })).toBeTruthy();
+    await waitFor(() => expect(document.title).toMatch(/^Choose a new password/));
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "my-own-password-1" } });
     fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "my-own-password-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
