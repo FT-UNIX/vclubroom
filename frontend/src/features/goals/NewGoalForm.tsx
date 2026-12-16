@@ -133,7 +133,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
             <div key={item.key} className="flex flex-col gap-2 min-[30rem]:flex-row min-[30rem]:items-end">
               <div className="min-w-0 flex-1 space-y-1">
                 <label htmlFor={`${id}-item-${item.key}`} className="text-xs text-muted-foreground">{kind === "MILESTONES" ? "Milestone" : "Item"} {i + 1}</label>
-                <Input id={`${id}-item-${item.key}`} placeholder={kind === "MILESTONES" ? "Chapters 1-5" : "Book the room"} maxLength={160}
+                <Input id={`${id}-item-${item.key}`} placeholder={kind === "MILESTONES" ? "Chapters 1–5" : "Book the room"} maxLength={160}
                        value={item.title} aria-invalid={i === 0 && !!errors.items}
                        onChange={(e) => {
                          setItems((list) => list.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)));

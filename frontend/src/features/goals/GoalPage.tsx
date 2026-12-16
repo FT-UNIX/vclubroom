@@ -49,7 +49,7 @@ export function GoalPage() {
   const undo = useUndoable();
   const change = useChangeGoal(goalId);
   const remove = useDeleteGoal(goalId);
-  const tick = useTickWithUndo();
+  const tick = useTickWithUndo({ goal: goal?.title, club: club.name });
   const navigate = useNavigate();
   usePageTitle(gone ? "Goal isn't available" : goal?.title ?? "Goal");
 
@@ -122,7 +122,7 @@ export function GoalPage() {
           <div className="space-y-2">
             <StreakRow challenge={goal.challenge} />
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              {writable && <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} />}
+              {writable && <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} club={club.name} />}
               <span className="text-muted-foreground">{goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in {goal.cadence === "WEEKLY" ? "this week" : "today"} · days end at 04:00</span>
             </div>
           </div>
@@ -148,6 +148,10 @@ export function GoalPage() {
           )}
         </div>
       </header>
+      {/* GM-1 (#1459): a shared goal I haven't joined says why its boxes don't tick (until U-129, v1.7.0) */}
+      {!goal.challenge && writable && !personal && !goal.joined && !goal.canManage && (
+        <p className="text-sm text-muted-foreground">Join this goal to tick its items.</p>
+      )}
       {!goal.challenge && <ol aria-label="Items" className="divide-y rounded-xl border">
         {goal.items?.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">
@@ -184,7 +188,7 @@ export function GoalPage() {
                      known: { GOAL_NOT_JOINED: goal.challenge ? "Join this challenge first." : "Join this goal first." } }) })} />
       )}
       {personal && !goal.challenge && joined && total > 0 && done >= total && <FinishedCard goal={goal} clubName={club.name} />}
-      {goal.challenge && <LeaderboardPanel goal={goal} />}
+      {goal.challenge && <LeaderboardPanel goal={goal} club={club.name} />}
       {goal.canManage && clubOpen && (
         <section aria-label="Manage this goal" className="flex flex-wrap gap-2 border-t pt-4">
           {/* F457-2: switches with a fixed label, not pressed buttons whose words change */}
