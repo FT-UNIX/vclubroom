@@ -472,6 +472,15 @@ pub async fn session_alive(
     Ok(alive)
 }
 
+/// Whether Java's session `java_id` holds a handoff at all, read or not (#1839: telling a missing handoff from one this
+/// can't read).
+///
+/// # Errors
+/// Redis's.
+pub async fn handoff_stored(redis: &ConnectionManager, java_id: &str) -> redis::RedisResult<bool> {
+    redis::cmd("HEXISTS").arg(keys::java_session(java_id)).arg(HANDOFF_FIELD).query_async(&mut redis.clone()).await
+}
+
 /// What Java handed over for its session `java_id`, if it did.
 ///
 /// # Errors

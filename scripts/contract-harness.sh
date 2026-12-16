@@ -11,6 +11,7 @@
 #   scripts/contract-harness.sh carried       a login from before the cut-over, past it, on both backends (#1732;
 #                                             it sets the stack's cut-over, so it runs last)
 #   scripts/contract-harness.sh egress        only backend-rs-media (media and mail) gets out to the internet (E61-S07)
+#   scripts/contract-harness.sh logs [N]      the last N lines (default 300) of backend-rs-api, backend and proxy (#1839)
 #   scripts/contract-harness.sh down          stop it and delete its volumes
 #
 # It writes .env with throwaway secrets, so it refuses to run where a .env it didn't write exists. One Java instance,
@@ -163,7 +164,8 @@ case ${1:-} in
   egress) egress ;;
   run) run_harness "${2:-}" ;;
   carried) carried ;;
+  logs) compose logs --no-color --tail="${2:-300}" backend-rs-api backend proxy ;;
   down) compose --profile demo down -v --remove-orphans;   # Mailpit is in the demo profile
         rm -f .env deploy/seaweedfs/s3.prod.json deploy/release-notes/changelog.json ;;
-  *) sed -n '2,14p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,18p' "$0" >&2; exit 2 ;;
 esac
