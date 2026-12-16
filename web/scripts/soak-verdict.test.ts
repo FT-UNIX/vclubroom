@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { growthPerHour, samples, usedMb, verdict, WARM_UP_S } from "./soak-verdict.mjs";
-import { totp, writeSeed } from "./soak-seed.mjs";
+import { SeedError, totp, writeSeed } from "./soak-seed.mjs";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,5 +56,10 @@ describe("the soak's verdict (#829)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("says a failure in fixed words, the step and the status only (#907)", () => {
+    expect(new SeedError("logging in as the admin was refused", 401).message).toBe("logging in as the admin was refused (HTTP 401)");
+    expect(new SeedError("the club's default space never came").message).toBe("the club's default space never came");
   });
 });
