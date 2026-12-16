@@ -98,7 +98,7 @@ function Categories({ categories }: { categories: Landing["categories"] }) {
     <section className="space-y-4">
       <h2 className="text-xl font-semibold tracking-tight">Browse by category</h2>
       {/* #1812 (LY-5): each chip a 44 px target on touch; the rows part a little more there so the targets don't overlap */}
-      <ul className="flex flex-wrap gap-2 any-pointer-coarse:gap-y-3">
+      <ul className="flex flex-wrap gap-2 pointer-coarse:gap-y-3">
         {categories.map(({ name, count }) => (
           <li key={name}>
             <Link
