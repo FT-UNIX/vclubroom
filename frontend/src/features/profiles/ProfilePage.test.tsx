@@ -56,6 +56,10 @@ describe("ProfilePage", () => {
     expect(screen.queryByText(/ghost/)).toBeNull();
     expect(screen.getByRole("link", { name: "← People" }).getAttribute("href")).toBe("/people");
     cleanup();
+    renderAt("merged", new ApiError(403, { status: 403, code: "PROFILE_HIDDEN" }));     // PF-1: merged away reads the same
+    expect(await screen.findByText("This profile isn't available.")).toBeTruthy();
+    expect(screen.queryByText(/merged|blocked|hidden/i)).toBeNull();
+    cleanup();
     renderAt("ada", {});                                                                // PF-2: no person in the answer
     expect(await screen.findByText(/Couldn't load this profile/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
