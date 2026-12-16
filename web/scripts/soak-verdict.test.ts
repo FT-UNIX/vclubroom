@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { growthPerHour, samples, usedMb, verdict, WARM_UP_S } from "./soak-verdict.mjs";
-import { totp } from "./soak-seed.mjs";
+import { totp, writeSeed } from "./soak-seed.mjs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /** A stats log: a line every 30 s for `hours`, memory from `mb(seconds)`. */
 const log = (hours: number, mb: (t: number) => number) =>
@@ -39,5 +42,19 @@ describe("the soak's verdict (#829)", () => {
   it("makes the admin's second-factor code as authenticators do (RFC 6238's SHA-1 test vector)", () => {
     // RFC 6238 appendix B: the key "12345678901234567890", at 59 s, 8 digits 94287082 (6 digits: 287082)
     expect(totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59_000)).toBe("287082");
+  });
+
+  it("hands the session over in a new 0600 file, never reused, quoted for the shell (#907)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "soak-seed-"));
+    try {
+      const file = join(dir, ".seed.env");
+      writeSeed(file, { SOAK_COOKIE_NAME: "SESSION", SOAK_SESSION: "YWJj+/d==", SOAK_CLUB: "soak-club" });
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expect(readFileSync(file, "utf8")).toBe("SOAK_COOKIE_NAME='SESSION' SOAK_SESSION='YWJj+/d==' SOAK_CLUB='soak-club'\n");
+      expect(() => writeSeed(file, { SOAK_CLUB: "again" })).toThrow();          // an existing file is refused
+      expect(() => writeSeed(join(dir, "other"), { SOAK_SESSION: "it's" })).toThrow(/a quote/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

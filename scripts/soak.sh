@@ -44,7 +44,9 @@ if [ "${SOAK_BUILD:-}" = 1 ]; then
 fi
 
 stats_pid=""
+SEED_FILE="$OUT/.seed.env"                        # the member's session: mode 0600, sourced, then deleted (#907)
 cleanup() {
+  rm -f "$SEED_FILE"
   [ -n "$stats_pid" ] && kill "$stats_pid" 2>/dev/null || true
   if [ "${SOAK_KEEP:-}" != 1 ]; then say "taking the stack down"; scripts/contract-harness.sh down >/dev/null 2>&1 || true; fi
 }
@@ -59,10 +61,13 @@ container=$(compose ps -q frontend)
 [ -n "$container" ] || { echo "the Next container isn't running" >&2; exit 1; }
 
 say "test data"
-seeded=$(BASE_URL="http://127.0.0.1:$HTTP_PORT" ADMIN_USERNAME="$(env_value APP_BOOTSTRAP_ADMIN_USERNAME)" \
+rm -f "$SEED_FILE"
+BASE_URL="http://127.0.0.1:$HTTP_PORT" ADMIN_USERNAME="$(env_value APP_BOOTSTRAP_ADMIN_USERNAME)" \
   ADMIN_PASSWORD="$(env_value APP_BOOTSTRAP_ADMIN_PASSWORD)" ADMIN_TOTP_SECRET="$(env_value HARNESS_ADMIN_TOTP_SECRET)" \
-  node web/scripts/soak-seed.mjs)
-eval "$seeded"                                    # SOAK_COOKIE_NAME, SOAK_SESSION, SOAK_CLUB, each single-quoted
+  SOAK_SEED_FILE="$SEED_FILE" node web/scripts/soak-seed.mjs
+# shellcheck disable=SC1090
+. "$SEED_FILE"                                    # SOAK_COOKIE_NAME, SOAK_SESSION, SOAK_CLUB, each single-quoted
+rm -f "$SEED_FILE"
 say "signed-in visitors read club $SOAK_CLUB as its member"
 
 say "memory every 30 s into $OUT/stats.csv"

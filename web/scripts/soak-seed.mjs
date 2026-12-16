@@ -1,11 +1,14 @@
 // #829 (E43-S21): what the soak's signed-in visitors read. On a test stack (scripts/contract-harness.sh, its .env), as
 // its admin: a member made with a temporary password, changed first, then a club of theirs, approved, with posts, chat
-// messages and events, so the member pages draw real data. Prints shell assignments for scripts/soak.sh:
+// messages and events, so the member pages draw real data. Writes shell assignments for scripts/soak.sh to SOAK_SEED_FILE,
+// a file it creates with mode 0600 (and refuses to reuse); the session never goes to the output or a log:
 //
 //   SOAK_COOKIE_NAME='…' SOAK_SESSION='…' SOAK_CLUB='…'
 //
-// Env: BASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_TOTP_SECRET (the harness's HARNESS_* values). Test data only.
+// Env: BASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_TOTP_SECRET (the harness's HARNESS_* values), SOAK_SEED_FILE.
+// Test data only.
 import { createHmac, randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
 
 const BASE = process.env.BASE_URL ?? "http://127.0.0.1:18080";
 const TEMPORARY = "Soak-temporary-1!";
@@ -23,6 +26,19 @@ export function totp(base32, at = Date.now()) {
   const hmac = createHmac("sha1", key).update(counter).digest();
   const offset = hmac[hmac.length - 1] & 0xf;
   return ((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, "0");
+}
+
+/**
+ * #907 (CodeQL js/clear-text-logging): the values, as shell assignments, to a new file only its owner reads (0600; an
+ * existing file is refused, never reused), never stdout; soak.sh sources it and deletes it. Each value single-quoted (a
+ * Java SESSION is base64, so =, + and / happen); none may hold a quote.
+ */
+export function writeSeed(file, values) {
+  const line = Object.entries(values).map(([key, value]) => {
+    if (value.includes("'")) throw new Error(`a quote in ${key}`);
+    return `${key}='${value}'`;
+  }).join(" ");
+  writeFileSync(file, `${line}\n`, { mode: 0o600, flag: "wx" });
 }
 
 /** A browser-like API session: its own cookies, the XSRF token sent back on writes. */
@@ -78,6 +94,8 @@ async function logIn(username, password, secret) {
 }
 
 async function main() {
+  const file = process.env.SOAK_SEED_FILE;
+  if (!file) throw new Error("SOAK_SEED_FILE isn't set: where to write the session");
   const admin = await logIn(process.env.ADMIN_USERNAME ?? "admin", process.env.ADMIN_PASSWORD ?? "", process.env.ADMIN_TOTP_SECRET);
   const suffix = randomBytes(3).toString("hex");
   const username = `soak${suffix}`;
@@ -113,12 +131,8 @@ async function main() {
 
   const name = SESSION_COOKIES.find((cookie) => member.jar.has(cookie));
   if (!name) throw new Error(`no session cookie after logging in (cookies: ${[...member.jar.keys()].join(", ")})`);
-  // for the shell's eval: each value single-quoted (a Java SESSION is base64, so =, + and / happen); none may hold a quote
-  const quoted = (value) => {
-    if (value.includes("'")) throw new Error(`a quote in "${value}"`);
-    return `'${value}'`;
-  };
-  console.log(`SOAK_COOKIE_NAME=${quoted(name)} SOAK_SESSION=${quoted(member.jar.get(name))} SOAK_CLUB=${quoted(slug)}`);
+  writeSeed(file, { SOAK_COOKIE_NAME: name, SOAK_SESSION: member.jar.get(name), SOAK_CLUB: slug });
+  console.log(`seeded: a member and club ${slug}, with posts, chat and events`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
