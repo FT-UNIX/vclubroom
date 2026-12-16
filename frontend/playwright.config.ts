@@ -11,6 +11,7 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.e2e.ts",                 // not *.test.ts: those are Vitest's
+  globalSetup: "./e2e/global-setup.ts",     // #1813: the bootstrap admin's own account set up first, once
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
