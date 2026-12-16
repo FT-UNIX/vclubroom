@@ -445,6 +445,15 @@ jobs:
               e2e/forced-colors.e2e.ts e2e/layout-gates.e2e.ts || failed=1
           echo "| The e2e suite | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
           exit "$failed"
+      # #844: what a failing page showed, screenshots only (traces and HAR carry cookies), kept 3 days
+      - name: The e2e suite's screenshots, when something failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-screenshots
+          path: frontend/test-results/**/*.png
+          retention-days: 3
+          if-no-files-found: ignore
       - name: The stack's logs, when something failed
         if: failure()
         run: docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300

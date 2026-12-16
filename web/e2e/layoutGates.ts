@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, type BrowserContextOptions, expect, type Page, test } from "@playwright/test";
-import { adminSession, sessionAs } from "./session";
+import { adminSession, memberSession, sessionAs } from "./session";
 
 /**
  * #1371, the 1.5.0 release check: the main routes of an app at 360 px, 1280 px and 200% zoom, light and dark, with
@@ -23,8 +23,9 @@ const SIZES: { name: string; options: BrowserContextOptions }[] = [
 ];
 const SCHEMES = ["light", "dark"] as const;
 const PUBLIC = ["/", "/login", "/clubs", "/status", "/whats-new", "/privacy", "/rules"];
-const MEMBER = ["/", "/messages", "/calendar", "/notifications", "/people", "/settings/profile", "/settings/security",
-  "/admin/health", "/admin/audit"];                                  // the signed-in account is the admin (G-8, AL-1)
+const MEMBER = ["/", "/messages", "/calendar", "/notifications", "/people", "/settings/profile", "/settings/security"];
+/** The admin console's pages (G-8, AL-1), as the admin. */
+const ADMIN_PAGES = ["/admin/health", "/admin/audit"];
 
 /** A public club to open (/c/{slug}), if the stack has one. */
 async function someClub(baseURL: string): Promise<string | null> {
@@ -36,9 +37,20 @@ async function someClub(baseURL: string): Promise<string | null> {
   return list.find((club) => club.slug)?.slug ?? null;
 }
 
-async function context(browser: Browser, baseURL: string, options: BrowserContextOptions, member: boolean) {
-  const storageState = member ? await (await adminSession(baseURL)).api.storageState() : undefined;
+async function context(browser: Browser, baseURL: string, options: BrowserContextOptions, member: boolean, as: "member" | "admin" = "member") {
+  // #844 (c): signed in as an ordinary member; the admin only where admin rights are the point
+  const session = !member ? null : as === "admin" ? await adminSession(baseURL) : await memberSession(baseURL);
+  const storageState = session ? await session.api.storageState() : undefined;
   return unclipped(await browser.newContext({ ...options, baseURL, storageState }));
+}
+
+/**
+ * #1841: the harness's admin is left in its own setup (two-factor was on before its account step), so every page it
+ * opens is a setup screen. Its checks say so and skip until the server finishes that setup; then they run as written.
+ */
+async function adminStillSettingUp(baseURL: string): Promise<boolean> {
+  const me = await (await (await adminSession(baseURL)).api.get("/api/me")).json() as { adminSetup?: string | null };
+  return !!me.adminSetup;
 }
 
 /**
@@ -203,7 +215,10 @@ async function checkPage(page: Page, path: string, phone = false) {
 
 /** The same checks on the page as it is now (after picking something on it, say). */
 async function checkHere(page: Page, path: string, phone = false, errors: string[] = []) {
-  await expect.soft(page.locator("h1").first(), `${path} has its h1`).toBeVisible();
+  // #844: a missing h1 says where the page was, with a screenshot (uploaded by CI when the run fails)
+  const shown = await page.locator("h1").first().waitFor({ state: "visible", timeout: 5_000 }).then(() => true, () => false);
+  expect.soft(shown, `${path} has its h1 (the page was at ${page.url()})`).toBe(true);
+  if (!shown) await page.screenshot({ path: test.info().outputPath(`no-h1${path.replace(/[^a-z0-9]+/gi, "-")}.png`) }).catch(() => undefined);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect.soft(overflow, `${path} is no wider than the window`).toBeLessThanOrEqual(1);
   const endless = await page.evaluate(() => document.getAnimations()
@@ -249,6 +264,15 @@ export function defineLayoutGates({ allowedConsole: allowed = [] }: { allowedCon
         const page = await ctx.newPage();
         const club = await someClub(baseURL!);
         for (const path of [...MEMBER, ...(club ? [`/c/${club}`] : [])]) await checkPage(page, path, size.name === "360 px");
+        await ctx.close();
+      });
+
+      // G-8, AL-1: the admin console's pages, as the admin; they wait for #1841
+      test(`admin pages at ${size.name}, ${scheme}, reduced motion`, async ({ browser, baseURL }) => {
+        test.skip(await adminStillSettingUp(baseURL!), "the harness admin is still in its own setup (#1841)");
+        const ctx = await context(browser, baseURL!, { ...size.options, colorScheme: scheme, reducedMotion: "reduce" }, true, "admin");
+        const page = await ctx.newPage();
+        for (const path of ADMIN_PAGES) await checkPage(page, path, size.name === "360 px");
         await ctx.close();
       });
     }
@@ -369,18 +393,26 @@ export function defineLayoutGates({ allowedConsole: allowed = [] }: { allowedCon
 
   test("LY-9's flagged pages at 360 px: long names wrap, never cut", async ({ browser, baseURL }) => {
     const fx = await longNames(baseURL!);
-    const ctx = await context(browser, baseURL!, { ...SIZES[0]!.options, reducedMotion: "reduce" }, true);
-    const page = await ctx.newPage();
 
-    // AP-1: both accounts in full, and the picker's rows too
-    await checkPage(page, `/admin/people/${fx.keepId}/merge`, true);
-    await page.getByRole("textbox", { name: "Find the account to merge in" }).fill(fx.twinLogin);
-    const pick = page.getByRole("list", { name: "Accounts" }).getByRole("button").first();
-    await expect(pick, "the picker finds the other account").toBeVisible();
-    expect(await cutWords(page), "Merge accounts: the picker's rows aren't cut").toEqual([]);
-    await pick.click();
-    await expect(page.getByText(fx.twinName).first()).toBeVisible();
-    await checkHere(page, "Merge accounts, both sides", true);
+    // AP-1: both accounts in full, and the picker's rows too; the admin's, so it waits for #1841
+    if (await adminStillSettingUp(baseURL!)) skipped("AP-1: the harness admin is still in its own setup (#1841)");
+    else {
+      const admin = await context(browser, baseURL!, { ...SIZES[0]!.options, reducedMotion: "reduce" }, true, "admin");
+      const merge = await admin.newPage();
+      await checkPage(merge, `/admin/people/${fx.keepId}/merge`, true);
+      await merge.getByRole("textbox", { name: "Find the account to merge in" }).fill(fx.twinLogin);
+      const pick = merge.getByRole("list", { name: "Accounts" }).getByRole("button").first();
+      await expect(pick, "the picker finds the other account").toBeVisible();
+      expect(await cutWords(merge), "Merge accounts: the picker's rows aren't cut").toEqual([]);
+      await pick.click();
+      await expect(merge.getByText(fx.twinName).first()).toBeVisible();
+      await checkHere(merge, "Merge accounts, both sides", true);
+      await admin.close();
+    }
+
+    // the rest as the founder, in their own club (#844 c)
+    const ctx = await unclipped(await browser.newContext({ ...SIZES[0]!.options, baseURL, reducedMotion: "reduce", storageState: await fx.founder.storageState() }));
+    const page = await ctx.newPage();
 
     // CD-1, CL-3: the long name wraps on its card and in the big header
     await checkPage(page, "/clubs", true);
