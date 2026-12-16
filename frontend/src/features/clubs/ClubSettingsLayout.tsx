@@ -13,7 +13,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useCurrentClub } from "./currentClub";
-import { deniedSettingsTab, useIsFounder, visibleSettingsTabs } from "./settingsTabs";
+import { deniedSettingsTab, useSettingsStatus, visibleSettingsTabs } from "./settingsTabs";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /** /c/:slug/settings/*: one tab per permission the viewer holds, the open tab below. */
@@ -26,16 +26,17 @@ export function ClubSettingsLayout() {
   const { pathname } = useLocation();
   // R7B-18, CS2-1 (#1465, #1390): Reports carries its count, as Join requests does
   const { data: reports } = useClubReports(can(membership, "CONTENT_MODERATE") ? club.id ?? "" : "");
-  const founder = useIsFounder(club);                      // #1876: a pending club's founder, before approval
-  useLostTab(club.id ?? "", club.name, club.status, slug, pathname, membership, founder);
+  // #1876: a pending club's founder, before approval; FS-1: and for the moment after it
+  const { status, founder } = useSettingsStatus(club, membershipQuery);
+  useLostTab(club.id ?? "", club.name, status, slug, pathname, membership, founder);
 
   // ES-1 (#1289): a failed load says so, with Try again, instead of spinning forever
   const failed = failedLoad(membershipQuery, "this club's settings");
   if (failed) return failed;
   if (!membership) return <FullPageSpinner />;
-  const tabs = visibleSettingsTabs(membership, club.status, founder);
+  const tabs = visibleSettingsTabs(membership, status, founder);
   // CM2-4 (#1079): a page opened by its address without the permission says so, with the way back
-  const denied = deniedSettingsTab(pathname, membership, club.status, founder);
+  const denied = deniedSettingsTab(pathname, membership, status, founder);
   // CS-1 (#1456): a tab lost while open goes on to the first one left (useLostTab); "Nothing to manage here" when none
   if (denied && tabs.length === 0) {
     return <EmptyState icon={LockIcon} title="Nothing to manage here" description="Club settings are for owners and members with a management role." />;
@@ -93,16 +94,18 @@ function useLostTab(clubId: string, clubName: string | undefined, status: Parame
       if (error instanceof ApiError && error.status === 403) void queryClient.invalidateQueries({ queryKey: membershipKeys.me(clubId) });
     });
   }, [clubId, queryClient]);
-  const held = useRef<string | null>(null);                     // the tab open while it was mine
+  const held = useRef<{ tab: string; status?: string } | null>(null);   // the tab open while it was mine
   const tab = pathname.split("/settings/")[1]?.split(/[/?#]/)[0] ?? "";
   const denied = membership ? deniedSettingsTab(pathname, membership, status, founder) : null;
   useEffect(() => {
     if (!membership || !tab) return;
-    if (!denied) { held.current = tab; return; }
-    if (held.current !== tab) return;                           // never mine here: CM2-4's page says so
+    if (!denied) { held.current = { tab, status }; return; }
+    if (held.current?.tab !== tab) return;                      // never mine here: CM2-4's page says so
+    const approved = held.current.status === "PENDING_APPROVAL" && status === "ACTIVE";
     held.current = null;
     const first = visibleSettingsTabs(membership, status, founder)[0];
-    toast.info(`You don't manage ${denied.label} in ${isolate(clubName ?? "this club")} any more.`);   // rtl-ok: denied.label is a settings tab's own label
+    // FS-1: the club being approved is never "you don't manage it any more"
+    if (!approved) toast.info(`You don't manage ${denied.label} in ${isolate(clubName ?? "this club")} any more.`);   // rtl-ok: denied.label is a settings tab's own label
     if (first) void navigate(`/c/${slug}/settings/${first.path}`, { replace: true });
   }, [membership, denied, tab, status, slug, clubName, navigate, founder]);
 }
@@ -111,8 +114,8 @@ function useLostTab(clubId: string, clubName: string | undefined, status: Parame
 export function ClubSettingsIndex() {
   const club = useCurrentClub();
   const { slug = "" } = useParams();
-  const { data: membership } = useMyMembership(club.id ?? "");
-  const founder = useIsFounder(club);
-  const first = visibleSettingsTabs(membership, club.status, founder)[0];
+  const membershipQuery = useMyMembership(club.id ?? "");
+  const { status, founder } = useSettingsStatus(club, membershipQuery);
+  const first = visibleSettingsTabs(membershipQuery.data, status, founder)[0];
   return first ? <Navigate to={`/c/${slug}/settings/${first.path}`} replace /> : null;
 }

@@ -1,4 +1,6 @@
-import { can, type MembershipView } from "@/features/membership";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { can, membershipKeys, type MembershipView } from "@/features/membership";
 import { useMe } from "@/features/auth";
 
 /** Club settings tabs (08-frontend §4): each one needs its permission, Ownership is for owners. */
@@ -47,4 +49,27 @@ export function deniedSettingsTab(pathname: string, membership: MembershipView |
 export function useIsFounder(club: { founderId?: string }): boolean {
   const { data: me } = useMe();
   return !!me?.id && !!club.founderId && me.id === club.founderId;
+}
+
+/**
+ * FS-1 (#1876): the status the settings tabs go by, and whether the viewer founded the club. On approval the club comes
+ * back ACTIVE before membership/me says its founder is an owner; until membership/me has been fetched again after that
+ * change, the founder keeps the pending club's Profile tab, so it never looks lost for a moment. Worked out while
+ * rendering (not in an effect), so the very render that first sees ACTIVE already has it.
+ */
+export function useSettingsStatus(club: { id?: string; status?: string; founderId?: string },
+                                  membership: { dataUpdatedAt: number }) {
+  const founder = useIsFounder(club);
+  const queryClient = useQueryClient();
+  const [seen, setSeen] = useState(club.status);
+  const [approvedAt, setApprovedAt] = useState<number | null>(null);   // membership/me's fetch time when it was approved
+  if (seen !== club.status) {
+    setSeen(club.status);
+    setApprovedAt(seen === "PENDING_APPROVAL" && club.status === "ACTIVE" ? membership.dataUpdatedAt : null);
+  }
+  const waiting = founder && approvedAt !== null && membership.dataUpdatedAt <= approvedAt;
+  useEffect(() => {
+    if (waiting && club.id) void queryClient.invalidateQueries({ queryKey: membershipKeys.me(club.id) });
+  }, [waiting, club.id, queryClient]);
+  return { status: waiting ? "PENDING_APPROVAL" : club.status, founder };
 }
