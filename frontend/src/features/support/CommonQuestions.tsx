@@ -1,8 +1,8 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { cn } from "@/shared/lib/utils";
-import { COMMON_QUESTIONS } from "./commonQuestions";
-import { useJustAfterTheSwitch } from "@/features/platform";
+import { COMMON_QUESTIONS, linesFor } from "./commonQuestions";
+import { shippedKeys, useJustAfterTheSwitch } from "@/features/platform";
 
 /** HR-2 section 1, HR-10: disclosure buttons, one answer open at a time, all closed at first; static, so offline too. */
 /** SW-7 (#1611 SWW-5): while it applies, the first question. */
@@ -30,7 +30,7 @@ export function CommonQuestions() {
               </button>
             </h3>
             <div id={`${id}-${i}`} hidden={open !== i} className="space-y-2 px-3 pb-3 text-sm text-muted-foreground">
-              {answer.map((p) => <p key={p}>{p}</p>)}
+              {linesFor(answer, shippedKeys).map((p) => <p key={p}>{p}</p>)}
             </div>
           </li>
         ))}
