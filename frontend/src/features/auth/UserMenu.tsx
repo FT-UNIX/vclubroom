@@ -13,7 +13,8 @@ export const ACCOUNT_TRIGGER_CLASS = `rounded-full outline-hidden focus-visible:
 export function AccountAvatar({ me }: { me: Me }) {
   return (
     <span className="relative inline-flex">
-      <ClubAvatar name={me.displayName || me.login || "Me"} url={me.avatarUrl} />
+      {/* #1816: the initials are a picture of the person here, never part of the button's name */}
+      <ClubAvatar name={me.displayName || me.login || "Me"} url={me.avatarUrl} decorativeInitials />
       <MyPresenceBadge className="absolute -right-0.5 -bottom-0.5 size-3" />
     </span>
   );

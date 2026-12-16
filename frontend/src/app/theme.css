@@ -605,3 +605,9 @@ html[data-short] [data-app-frame]:has([data-chat-frame]) [data-chat-sr] {
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
+
+/* #1816 (WCAG 2.5.3): initials drawn as decoration, with an empty alternative (the "/" part), so a control's
+   accessible name, "Account menu, Online", isn't contradicted by text it shows (ClubAvatar's decorativeInitials) */
+[data-initials]::before {
+  content: attr(data-initials) / "";
+}
