@@ -112,6 +112,8 @@ async fn disabling_ends_sessions_tells_java_and_is_audited() {
     redis::pipe()
         .hset(keys::java_session(&sid), "a", "b")
         .sadd(keys::java_index(them), spring(&sid)) // #1799: as Java's serializer writes it
+        // B1a's review (#1827's helper): a stray entry never stops an admin shutting the account out
+        .sadd(keys::java_index(them), "plain-id")
         .query_async::<()>(&mut r)
         .await
         .unwrap();
@@ -244,7 +246,7 @@ async fn access_is_restored_with_a_temporary_password_and_never_for_an_admin() {
     assert!(admin_users::optional_reason(Some(&"x".repeat(501))).is_err());
 }
 
-/// B1a's review: an admin's password reset ends the person's tokens and app access too (ADMIN_RESET, #1399).
+/// B1a's review: an admin's password reset ends the person's tokens and app access too (`ADMIN_RESET`, #1399).
 #[tokio::test]
 async fn an_admin_s_password_reset_ends_tokens_and_apps() {
     let (Some(pool), Some(redis)) = (platform::testing::database().await, platform::testing::redis().await) else {

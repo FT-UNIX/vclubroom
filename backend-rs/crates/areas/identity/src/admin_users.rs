@@ -201,6 +201,17 @@ pub struct AuditLine {
     pub details: Value,
 }
 
+/// Every session of `user` in both stores, and push told, for an admin's disable, role change, restore, password
+/// reset or two-factor reset. Through the break-glass read (#1827): one stray entry in Java's session index never
+/// stops an admin from shutting out a compromised account; it's logged, and Java ends that session while it runs.
+async fn end_all(redis: &ConnectionManager, conn: &mut PgConnection, user: Uuid) -> Result<(), Error> {
+    let (_, unreadable) = revocation::revoke_all_break_glass(redis, conn, user).await.map_err(Error::Redis)?;
+    if unreadable > 0 {
+        tracing::warn!(%user, unreadable, "entries in Java's session index couldn't be read; Java ends those sessions");
+    }
+    Ok(())
+}
+
 /// Java's `AdminUserView`.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -613,7 +624,7 @@ pub async fn update(
     if let Some(role) = u.role.filter(|r| *r != before.role) {
         // #1720, as Java's changeRole: a setup step is an admin's own, so it goes with the role
         sqlx::query!(
-            "UPDATE identity.users SET platform_role = $2, admin_setup = CASE WHEN $2 = 'ADMIN' THEN admin_setup END,
+            "UPDATE identity.users SET platform_role = $2, admin_setup = CASE WHEN $2::varchar = 'ADMIN' THEN admin_setup END,
                     updated_at = $3 WHERE id = $1",
             user,
             role,
@@ -651,7 +662,7 @@ pub async fn update(
         changed = true;
     }
     if changed {
-        revocation::revoke_all(redis, conn, user).await.map_err(Error::Redis)?;
+        end_all(redis, conn, user).await?;
     }
     let reason = reason.unwrap_or_default();
     let login = before.login.clone();
@@ -941,7 +952,7 @@ async fn end_everything(
     user: Uuid,
     now: OffsetDateTime,
 ) -> Result<(), Error> {
-    revocation::revoke_all(redis, conn, user).await.map_err(Error::Redis)?;
+    end_all(redis, conn, user).await?;
     credentials::revoke_tokens_and_apps(conn, user, Cause::Restored, now).await?;
     Ok(())
 }
@@ -1025,7 +1036,7 @@ pub async fn reset_password(
     )
     .execute(&mut *conn)
     .await?;
-    revocation::revoke_all(redis, conn, user).await.map_err(Error::Redis)?;
+    end_all(redis, conn, user).await?;
     credentials::revoke_tokens_and_apps(conn, user, Cause::AdminReset, now).await?;
     Ok(AuditLine {
         action: "USER_PASSWORD_RESET",
@@ -1091,7 +1102,7 @@ pub async fn reset_two_factor(
     }
     sqlx::query!("DELETE FROM identity.two_factor_recovery_codes WHERE user_id = $1", user).execute(&mut *conn).await?;
     sqlx::query!("DELETE FROM identity.two_factor WHERE user_id = $1", user).execute(&mut *conn).await?;
-    revocation::revoke_all(redis, conn, user).await.map_err(Error::Redis)?;
+    end_all(redis, conn, user).await?;
     let notice = Notice {
         kind: "TWO_FACTOR_RESET",
         // one builder with the server's reset (#1338), in the design lead's words, so the two can't drift
