@@ -4,15 +4,18 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChannelFeed, type FeedChannel } from "./ChannelFeed";
+import { resetWaitingPosts } from "./api";
 import { toast } from "sonner";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
 // The live connection is replaced by a record of who listens where, so the test can play a push.
-const live = vi.hoisted(() => ({ handlers: new Map<string, (envelope: { type: string; payload: unknown }) => void>() }));
+const live = vi.hoisted(() => ({ handlers: new Map<string, (envelope: { type: string; payload: unknown }) => void>(),
+  resyncs: new Map<string, () => void>() }));
 vi.mock("@/shared/realtime/RealtimeProvider", () => ({
-  useTopic: (destination: string | null, handler: (envelope: { type: string; payload: unknown }) => void) => {
+  useTopic: (destination: string | null, handler: (envelope: { type: string; payload: unknown }) => void, options?: { resync?: () => void }) => {
     if (destination) live.handlers.set(destination, handler);
+    if (destination && options?.resync) live.resyncs.set(destination, options.resync);
   },
 }));
 
@@ -39,6 +42,8 @@ function renderFeed(channel: FeedChannel, url = "/c/chess/s/general/posts") {
 }
 
 afterEach(() => {
+  resetWaitingPosts();
+  resetWaitingPosts();
   cleanup();
   vi.clearAllMocks();
 });
@@ -50,10 +55,11 @@ describe("ChannelFeed", () => {
 
     expect(await screen.findByText("Post 3")).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Write a post" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Load older posts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show older posts" }));
     expect(await screen.findByText("Post 1")).toBeTruthy();
     expect(queryOf(1)).toMatchObject({ cursor: "c2", limit: 20 });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Load older posts" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Show older posts" })).toBeNull());
+    expect(screen.getByText("You're all caught up.")).toBeTruthy();                       // CH-3 (#1505, PT-18)
   });
 
   it("has no composer for readers", async () => {
@@ -80,9 +86,14 @@ describe("ChannelFeed", () => {
     expect(await screen.findByText("Post 3")).toBeTruthy();
     const push = (type: string, payload: unknown) => act(() => live.handlers.get("/topic/channels/ch1/posts")?.({ type, payload }));
 
+    // CH-1 (#1505): someone's new post waits behind "1 new post"; nothing reloads or moves until it's asked for
     const before = vi.mocked(api.GET).mock.calls.length;
     push("post.created", { postId: "p4" });
-    await waitFor(() => expect(vi.mocked(api.GET).mock.calls.length).toBeGreaterThan(before));   // the feed reloads
+    const shownNew = await screen.findByRole("button", { name: "1 new post" });
+    expect(vi.mocked(api.GET).mock.calls.length).toBe(before);
+    fireEvent.click(shownNew);
+    await waitFor(() => expect(vi.mocked(api.GET).mock.calls.length).toBeGreaterThan(before));   // asked for: it loads
+    await waitFor(() => expect(screen.queryByRole("button", { name: /new post/ })).toBeNull());
     push("comment.created", { postId: "p3", commentId: "c9", commentCount: 4 });
     expect(await screen.findByRole("button", { name: "4 comments" })).toBeTruthy();
     push("comment.created", { postId: "p3", commentId: "c9", commentCount: 4 });              // a repeat changes nothing
@@ -135,5 +146,45 @@ describe("ChannelFeed", () => {
       Promise.resolve({ data: path === "/api/reactions" || path.includes("pinned") ? [] : { items: [post(2)], nextCursor: null } })) as never);
     renderFeed({ id: "ch1", canWrite: false, currentEra: 1 }, "/c/chess/s/general/posts?post=gone");
     await waitFor(() => expect(toast).toHaveBeenCalledWith("This post isn't available."));
+  });
+
+  it("takes a deleted post out where it was, moving focus on and saying so, without reloading (CH-1, #1505)", async () => {
+    backend();
+    renderFeed({ id: "ch1", canWrite: true, currentEra: 1 });
+    expect(await screen.findByText("Post 3")).toBeTruthy();
+    const card = document.getElementById("post-p3")!;
+    card.setAttribute("tabindex", "-1");
+    card.focus();
+    const before = vi.mocked(api.GET).mock.calls.length;
+    act(() => live.handlers.get("/topic/channels/ch1/posts")?.({ type: "post.deleted", payload: { postId: "p3" } }));
+    await waitFor(() => expect(screen.queryByText("Post 3")).toBeNull());
+    expect(vi.mocked(api.GET).mock.calls.length).toBe(before);
+    expect(await screen.findByText("That post isn't available.")).toBeTruthy();       // a polite status, not a toast
+    expect(toast).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement?.id).toMatch(/^post-/));
+  });
+
+  it("puts an edit where the post is, reading only that post again (CH-1, #1505)", async () => {
+    backend();
+    renderFeed({ id: "ch1", canWrite: true, currentEra: 1 });
+    expect(await screen.findByText("Post 3")).toBeTruthy();
+    const lists = () => (vi.mocked(api.GET).mock.calls as unknown as [string][]).filter(([path]) => path === "/api/channels/{channelId}/posts").length;
+    const before = lists();
+    vi.mocked(api.GET).mockImplementationOnce((async () => ({ data: { ...post(3), body: "Post 3, edited" } })) as never);
+    act(() => live.handlers.get("/topic/channels/ch1/posts")?.({ type: "post.updated", payload: { postId: "p3" } }));
+    expect(await screen.findByText("Post 3, edited")).toBeTruthy();
+    expect(vi.mocked(api.GET)).toHaveBeenCalledWith("/api/posts/{postId}", { params: { path: { postId: "p3" } } });
+    expect(lists()).toBe(before);                                                     // the pages weren't read again
+  });
+
+  it("after a gap, keeps a newer post behind the button instead of pulling it in (CH-1, #1505)", async () => {
+    backend();
+    renderFeed({ id: "ch1", canWrite: true, currentEra: 1 });
+    expect(await screen.findByText("Post 3")).toBeTruthy();
+    const later = { ...post(5), createdAt: new Date(Date.now() + 60_000).toISOString() };
+    vi.mocked(api.GET).mockImplementationOnce((async () => ({ data: { items: [later, post(3), post(2)], nextCursor: "c2" } })) as never);
+    await act(async () => { live.resyncs.get("/topic/channels/ch1/posts")?.(); await new Promise((done) => setTimeout(done, 0)); });
+    expect(await screen.findByRole("button", { name: "1 new post" })).toBeTruthy();
+    expect(screen.queryByText("Post 5")).toBeNull();
   });
 });
