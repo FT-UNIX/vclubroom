@@ -152,7 +152,7 @@ function ClubTile({ club }: { club: MyClub }) {
     <li className="w-20 shrink-0">
       <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name}>
-        <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
+        <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" decorativeInitials /></span>{/* 16-1 */}
         <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
         {archived && <span aria-hidden="true" className="font-mono text-xs leading-3 text-muted-foreground lowercase">Archived</span>}
         <CountBadge count={unread} className="absolute top-0 right-1" />
@@ -167,7 +167,7 @@ function WaitingTile({ name, slug, avatarUrl }: { name: string; slug: string; av
     <li className="w-20 shrink-0">
       <Link to={`/c/${slug}`} className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={`${isolate(name)}, waiting for review`}>
-        <span /* opacity-ok: a club picture, not text */ className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
+        <span /* opacity-ok: a club picture, not text */ className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" decorativeInitials /></span>
         <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
         <span className="text-xs leading-3 text-muted-foreground">Waiting for review</span>
       </Link>
