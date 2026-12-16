@@ -1,18 +1,42 @@
-//! #1338 (FA-2): the break-glass command against a real database. Skipped without `TEST_DATABASE_URL`.
+//! #1338 (FA-2): the break-glass command against a real database and Redis. Skipped without `TEST_DATABASE_URL` and
+//! `TEST_REDIS_URL`.
 
 use server::setup::{Outcome, reset_two_factor};
 use time::OffsetDateTime;
 
 #[tokio::test]
 async fn the_break_glass_turns_two_factor_off_audits_and_emails() {
-    let Some(pool) = platform::testing::database().await else { return };
+    let (Some(pool), Some(redis)) = (platform::testing::database().await, platform::testing::redis().await) else {
+        return;
+    };
     let now = OffsetDateTime::now_utc();
-    assert_eq!(reset_two_factor(&pool, "nobody-here", now).await.unwrap(), Outcome::NoAccount("nobody-here".into()));
+    assert_eq!(
+        reset_two_factor(&pool, &redis, "nobody-here", now).await.unwrap(),
+        Outcome::NoAccount("nobody-here".into())
+    );
 
     let id = identity::test_person(&pool, "glass", None).await;
     let login: String =
         sqlx::query_scalar("SELECT handle FROM identity.users WHERE id = $1").bind(id).fetch_one(&pool).await.unwrap();
-    let outcome = reset_two_factor(&pool, &login.to_uppercase(), now).await.unwrap();
+    // #1827: the lost phone signed in through a Rust session (a §16 record and the person's index, as Rust writes them)
+    let phone = format!("{:064x}", uuid::Uuid::new_v4().as_u128());
+    let at = identity::sessions::instant(now);
+    let fields = [
+        ("v", "1".to_owned()),
+        ("userId", id.to_string()),
+        ("factor", "done".to_owned()),
+        ("started", at.clone()),
+        ("lastActive", at.clone()),
+        ("authTime", at),
+        ("amr", "pwd otp".to_owned()),
+    ];
+    redis::pipe()
+        .hset_multiple(identity::revocation::keys::rust_session(&phone), &fields)
+        .sadd(identity::revocation::keys::rust_index(id), &phone)
+        .query_async::<()>(&mut redis.clone())
+        .await
+        .unwrap();
+    let outcome = reset_two_factor(&pool, &redis, &login.to_uppercase(), now).await.unwrap();
     assert_eq!(outcome, Outcome::Reset(login.clone()));
     let audited: (uuid::Uuid, String) = sqlx::query_as(
         "SELECT actor_id, details->>'by' FROM audit.entries WHERE action = 'USER_TWO_FACTOR_RESET' AND target_id = $1",
@@ -47,4 +71,20 @@ async fn the_break_glass_turns_two_factor_off_audits_and_emails() {
     .await
     .unwrap();
     assert_eq!(ended, 1, "its sessions end too");
+    // #1827: the Rust session ends at once, and push unbinds every device of theirs
+    let left: bool = redis::cmd("EXISTS")
+        .arg(identity::revocation::keys::rust_session(&phone))
+        .query_async(&mut redis.clone())
+        .await
+        .unwrap();
+    assert!(!left, "the lost phone is signed out");
+    let unbound: Option<serde_json::Value> = sqlx::query_scalar(
+        "SELECT payload->'keptSessionHash' FROM outbox.messages WHERE target = 'rust' AND kind = 'identity.signed_out'
+           AND payload->>'userId' = $1",
+    )
+    .bind(id.to_string())
+    .fetch_optional(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unbound, Some(serde_json::Value::Null), "push unbinds all of them, the phone's included");
 }

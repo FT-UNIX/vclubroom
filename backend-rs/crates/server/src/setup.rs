@@ -28,22 +28,36 @@ impl Outcome {
 /// `{userId, before}`): a sign-in after the reset survives a late delivery.
 pub const SESSIONS_END: &str = "identity.sessions_end";
 
-/// Turns `login`'s two-factor login off, audited as "Clubroom setup", and emails them (`identity::two_factor_off`'s words).
+/// Why the reset failed.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("the database: {0}")]
+    Db(#[from] sqlx::Error),
+    #[error("ending the sessions: {0}")]
+    Sessions(String),
+}
+
+/// Turns `login`'s two-factor login off, signs them out everywhere, audited as "Clubroom setup", and emails them
+/// (`identity::two_factor_off`'s words).
 ///
 /// # Errors
-/// The database's.
+/// The database's, Redis's.
 pub async fn reset_two_factor(
     pool: &platform::db::PgPool,
+    redis: &platform::kv::ConnectionManager,
     login: &str,
     now: OffsetDateTime,
-) -> Result<Outcome, sqlx::Error> {
+) -> Result<Outcome, Error> {
     let mut tx = pool.begin().await?;
     let Some(person) = identity::find_by_login(&mut tx, login).await? else {
         return Ok(Outcome::NoAccount(login.to_owned()));
     };
     identity::reset_two_factor(&mut tx, person.id).await?;
     // #1338 (the code review): whoever is signed in with the lost factor is signed out too, as Java's admin reset does.
-    // Sessions live in Spring Session (Java's), so Java ends them from the outbox (identity's SessionsEndBridge).
+    // #1827: in both stores, here and now, so a Rust session (BACKEND_RS_WHOAMI=rust, or Java off) ends with Java's,
+    // and push unbinds the lost phone's devices (identity.signed_out). Java still hears it while it runs (its
+    // SessionsEndBridge ends what it holds signed in before the reset; by then nothing is left).
+    identity::revocation::revoke_all(redis, &mut tx, person.id).await.map_err(Error::Sessions)?;
     platform::outbox::append(
         &mut tx,
         platform::outbox::Target::Java,
@@ -106,8 +120,18 @@ pub async fn run(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let redis = match platform::kv::RedisConfig::from_vars(var)
+        .map_err(|e| e.to_string())
+        .and_then(|c| platform::kv::connect_lazy(&c, std::time::Duration::from_secs(2)).map_err(|e| e.to_string()))
+    {
+        Ok(redis) => redis,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let login = login.trim_start_matches('@');
-    match reset_two_factor(&pool, login, OffsetDateTime::now_utc()).await {
+    match reset_two_factor(&pool, &redis, login, OffsetDateTime::now_utc()).await {
         Ok(outcome) => {
             println!("{}", outcome.line());
             if matches!(outcome, Outcome::Reset(_)) { ExitCode::SUCCESS } else { ExitCode::from(1) }
