@@ -31,7 +31,8 @@ export function AppLayout() {
   const { me, state } = useWhoAmI();             // EF-1 (#1136): a deploy keeps the last known person
   // U-293 A (#1436): once the session ended, nothing live: the socket closes, and no private count or prompt asks again
   const ended = useSessionEnded();
-  const live = !!me && !ended;
+  // #1744: nor while a new password must be chosen first: the gate is all there is, and the socket would be refused
+  const live = !!me && !ended && !me.passwordChangeRequired;
   const location = useLocation();
   recordPath(location.pathname);                    // PM-5: People's back knows whether it came from Messages
   // On the login pages themselves there's no Log in button: it would only link to the page (and be a second primary)

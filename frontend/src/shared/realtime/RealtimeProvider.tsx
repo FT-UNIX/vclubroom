@@ -36,8 +36,18 @@ export function backoff(failures: number, random = Math.random): number {
   return Math.round(Math.min(30_000, 1000 * 2 ** (failures - 1)) * (0.5 + random()));
 }
 
-/** RT-2 (#1358): hidden longer than this (a laptop asleep, a phone in a pocket), the socket is likely dead. */
+/** RT-2 (#1358): hidden longer than this (a laptop asleep, a phone in a pocket), the socket may be dead. */
 export const LONG_HIDDEN_MS = 30_000;
+
+/**
+ * HB-1 (#1744): a socket that heard nothing (no frame, no heartbeat: the server sends one every 10 s) for this long is
+ * taken for dead. One heard from more recently is kept when the tab comes back: forcing it closed made a healthy tab
+ * reconnect and read everything again (about 28 requests).
+ */
+export const SILENT_MS = 20_000;
+
+/** WebSocket.OPEN, without needing a WebSocket global (tests, the server). */
+const OPEN = 1;
 
 /**
  * One STOMP connection per tab, opened only for logged-in users (08-frontend §7). The STOMP client loads on demand
@@ -58,6 +68,7 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
     let hiddenAt: number | null = null;
     let forced = false;                                           // RT-2: the next close is ours, not a failure
     let refetchOnView = false;                                    // RT-1: reconnected while hidden; refetch once seen
+    let heardAt = 0;                                              // HB-1: when the socket last brought anything
     // The chunk can fail to load (a flaky network, or a deploy that replaced it): try again a few times, then give up
     // until the next login rather than leave realtime off without a word.
     const load = (attempt: number) => {
@@ -75,8 +86,14 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
       if (gone) return;
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
       let failures = 0;                                         // closes since the last connect
-      const opened = new StompClient({
-        brokerURL: `${scheme}://${window.location.host}/ws`,    // same origin: the SESSION cookie goes along
+      const opened: Client = new StompClient({
+        // same origin: the SESSION cookie goes along. HB-1: every frame and heartbeat that arrives is noted
+        webSocketFactory: () => {
+          const socket = new WebSocket(`${scheme}://${window.location.host}/ws`, opened.stompVersions.protocolVersions());
+          heardAt = Date.now();
+          socket.addEventListener("message", () => { heardAt = Date.now(); });
+          return socket;
+        },
         // EF-4 (#1136, EO-47): the client reconnects at once; beforeConnect waits 1 s doubling to 30 s, ±50 %, so a deploy
         // doesn't have every tab retrying every 3 s and all coming back in the same second
         reconnectDelay: 1,
@@ -113,7 +130,8 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
     const reconnectNow = () => {
       if (!client || gone) return;
       if (wake) { wake(); return; }                               // waiting to try again: try now
-      if (client.connected) {
+      // HB-2 (#1744): only an open socket is closed: one already closing logged "already in CLOSING or CLOSED state"
+      if (client.connected && client.webSocket?.readyState === OPEN) {
         forced = true;
         client.forceDisconnect();                                 // closes; the client reconnects by itself
       }
@@ -123,7 +141,9 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
       if (refetchOnView) { refetchOnView = false; void queryClient.invalidateQueries(); }
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
-      if (away > LONG_HIDDEN_MS) reconnectNow();
+      // HB-1 (#1744): a socket heard from lately is alive (the Worker kept its heartbeat going, RT-1): keep it, and
+      // let the query cache's own refetch on focus be the one pass. Only a silent one is reconnected
+      if (away > LONG_HIDDEN_MS && !(client?.connected && Date.now() - heardAt < SILENT_MS)) reconnectNow();
     };
     window.addEventListener("online", reconnectNow);
     document.addEventListener("visibilitychange", onVisibility);
@@ -186,7 +206,8 @@ export function useTopic<T>(destination: string | null, onMessage: (envelope: Re
     return () => {
       waiting = false;                                   // a RECEIPT after this changes nothing
       clearTimeout(fallback);
-      subscription.unsubscribe();
+      // HB-2 (#1744): a closed socket has dropped the subscription already; telling it would log a send on a closed socket
+      if (client.connected && client.webSocket?.readyState === OPEN) subscription.unsubscribe();
     };
   }, [client, connected, destination]);
 }
