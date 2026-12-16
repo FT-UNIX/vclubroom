@@ -1,4 +1,6 @@
 import { toast } from "sonner";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { toastError } from "@/shared/ui/toastError";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { formatDate } from "@/shared/lib/dates";
@@ -45,11 +47,13 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
 }) {
   const leave = useLeaveClub(club.id);
   const { data: me } = useMe();
-  const { data: summary } = useMemberSummary(owner && open ? club.id : "");
+  const ownersQuery = useMemberSummary(owner && open ? club.id : "");
+  const { data: summary } = ownersQuery;
   const coOwners = (summary?.owners ?? []).filter((o) => o.id !== me?.id);
-  // LV-1 (#1856, JR-7): the only owner can't leave (the server refuses LAST_OWNER), so they're never offered Leave; until
-  // the owners are known an owner sees this too, so nobody is told "You left" for a leave that can't happen
-  const onlyOwner = owner && (!summary || coOwners.length === 0);
+  // LV-1 (#1856, JR-7): the only owner can't leave (the server refuses LAST_OWNER), so they're never offered Leave
+  const onlyOwner = owner && !!summary && coOwners.length === 0;
+  // 1856-1, 1856-2: until an owner's co-owners are known, a neutral dialog with Stay only (never "the only owner" to a
+  // co-owner, never Leave on a guess); if they can't be read, it says so with Try again
   const { rsvps, goals } = useLeavingCounts(club.id, open);
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -89,14 +93,32 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
     );
   })();
 
+  if (owner && !summary) {
+    return (
+      <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Leave <bdi translate="no">{club.name}</bdi>?</DialogTitle>
+            {ownersQuery.isError
+              ? <DialogDescription role="alert">Couldn't check <bdi translate="no">{club.name}</bdi>'s owners.</DialogDescription>
+              : <Skeleton className="h-10" aria-label="Checking the club's owners" />}
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>Stay</Button>
+            {ownersQuery.isError && <Button busy={ownersQuery.isFetching} onClick={() => void ownersQuery.refetch()}>Try again</Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   if (onlyOwner) {
     const ownership = club.slug ? `/c/${club.slug}/settings/ownership` : null;
-    const alone = !!summary && (summary.memberCount ?? 0) <= 1;
+    const alone = (summary.memberCount ?? 0) <= 1;
     return (
       <ConfirmDialog action="go to Ownership" open={open} onClose={onClose} tone="default"
                      title={<>You're the only owner of <bdi translate="no">{club.name}</bdi></>}
-                     description={!summary ? <Skeleton className="h-10" aria-label="Checking the club's owners" />
-                       : alone ? <>Nobody else is in <bdi translate="no">{club.name}</bdi> yet. Invite someone as owner in Settings › Ownership, then you can leave.</>
+                     description={alone ? <>Nobody else is in <bdi translate="no">{club.name}</bdi> yet. Invite someone as owner in Settings › Ownership, then you can leave.</>
                        : "A club always has an owner. Invite a co-owner in Settings › Ownership, then you can leave."}
                      cancelLabel="Stay" confirmLabel="Go to Ownership"
                      onConfirm={() => { if (ownership) navigate(ownership); return Promise.resolve(); }} />
