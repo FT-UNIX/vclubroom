@@ -10,7 +10,7 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useCommunityModeration, useCommunityPosts, useCommunityWaiting, useTopics } from "./api";
-import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "@/shared/ui/feedParts";
+import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "./feedParts";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { PeopleMovedHint } from "./PeopleMovedHint";

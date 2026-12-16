@@ -2,7 +2,7 @@ import { NewspaperIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { clearWaitingPosts, useChannelLive, useClubFeed, useWaitingPosts } from "./api";
-import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "@/shared/ui/feedParts";
+import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "./FeedParts";
 import { PostCard } from "./PostCard";
 import { ErrorState } from "@/shared/ui/ErrorState";
 
