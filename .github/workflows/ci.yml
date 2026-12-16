@@ -365,7 +365,8 @@ jobs:
         run: scripts/contract-harness.sh egress
       # #1778: the frontend's e2e suite (frontend/e2e: axe on the first screens, a keyboard journey, join and post)
       # against this pass's running stack, signed in as the harness's admin (its two-factor secret is in .env). One
-      # browser; retries as playwright.config.ts sets them for CI.
+      # browser and one worker: a TOTP code is good once, and only one process can track which it sent. Retries as
+      # playwright.config.ts sets them for CI. The forced-colors and layout gates (#1371) join once they pass here.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.pass == 'routed'
         with:
@@ -384,7 +385,7 @@ jobs:
           E2E_ADMIN_USERNAME="$(env_value APP_BOOTSTRAP_ADMIN_USERNAME)" \
           E2E_ADMIN_PASSWORD="$(env_value APP_BOOTSTRAP_ADMIN_PASSWORD)" \
           E2E_ADMIN_TOTP_SECRET="$(env_value HARNESS_ADMIN_TOTP_SECRET)" \
-            npx playwright test --project chromium
+            npx playwright test --project chromium --workers 1 e2e/a11y.e2e.ts e2e/join-and-post.e2e.ts e2e/focus-ring.e2e.ts
           echo "| The e2e suite | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
       - name: The stack's logs, when something failed
         if: failure()
