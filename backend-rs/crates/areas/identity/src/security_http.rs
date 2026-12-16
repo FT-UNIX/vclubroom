@@ -1,4 +1,4 @@
-//! #597 B1's routes: a person's own tokens, second factor and sign-in methods (Java's `TokenController`,
+//! #597 B1's routes: a person's own tokens, second factor and sign-in methods, and (#1807) their signed-in sessions (Java's `TokenController`,
 //! `TwoFactorController`, `SignInMethodsController` but for starting a 42 link). All are the app's only, never a
 //! token's (Java's `ApiScopes.NOT_FOR_TOKENS`). Java still signs people in; whoami tells these routes when this session
 //! signed in, how, and its id ([`ThisSession`]).
@@ -34,6 +34,69 @@ pub fn routes() -> ApiRoutes<AppState> {
         .get("/api/me/sign-in-methods", app, sign_in_methods)
         .put("/api/me/sign-in-methods/password", app, set_password)
         .delete("/api/me/sign-in-methods/password", app, remove_password)
+        .get("/api/me/sessions", app, my_sessions)
+        .delete("/api/me/sessions/{id}", app, end_session)
+        .post("/api/me/sessions/log-out-others", app, log_out_others)
+}
+
+/// #1807 (SD-1): "Your sessions", this browser first, then by last activity, in both stores.
+async fn my_sessions(
+    State(state): State<AppState>,
+    me: ThisSession,
+) -> Result<Json<Vec<crate::my_sessions::SessionView>>, Refused> {
+    let current = me.facts.id.as_deref().map(Kept::from_session_id);
+    let views = crate::my_sessions::list(&state.redis, me.user.0, current.as_ref(), now(), crate::sessions::cutover())
+        .await
+        .map_err(ApiProblem::from)?;
+    Ok(Json(views))
+}
+
+/// #1807 (SD-1): logs one of my browsers out, by its listed id. As Java's: no fresh proof and no notice (#1188's
+/// security review: ending one, which the owner picks, only takes access away).
+async fn end_session(
+    State(state): State<AppState>,
+    me: ThisSession,
+    PathParam(id): PathParam<String>,
+) -> Result<StatusCode, Refused> {
+    let mut tx = state.pool.begin().await?;
+    let ended = crate::my_sessions::end(&state.redis, &mut tx, me.user.0, &id).await.map_err(|e| match e {
+        crate::my_sessions::Error::Redis(e) => ApiProblem::from(e),
+        crate::my_sessions::Error::Db(e) => ApiProblem::from(e),
+    })?;
+    if !ended {
+        return Err(Problem::new(404, "SESSION_NOT_FOUND", "That session already ended.").into());
+    }
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LoggedOut {
+    logged_out: usize,
+}
+
+/// #1807 (SD-1): "Log out other devices", for everyone; this browser stays. Behind SD-2's check (a sign-in or "Confirm
+/// it's you" from the last 10 minutes); the security notice when any went.
+async fn log_out_others(
+    State(state): State<AppState>,
+    me: ThisSession,
+    axum::Extension(context): axum::Extension<RequestContext>,
+) -> Result<Json<LoggedOut>, Refused> {
+    if context.last_proof.is_none_or(|at| at + platform::http::caller::FRESH_PROOF < now()) {
+        return Err(Problem::new(403, "SIGN_IN_AGAIN", "Confirm it's you first.").into());
+    }
+    let kept = me.facts.id.as_deref().map(Kept::from_session_id);
+    let at = now();
+    let mut tx = state.pool.begin().await?;
+    let ended = crate::revocation::revoke_all_except(&state.redis, &mut tx, me.user.0, kept.as_ref())
+        .await
+        .map_err(|e| ApiProblem::internal("ending sessions", &e))?;
+    if ended.total() > 0 {
+        crate::notices::security_action(&mut tx, me.user.0, "OTHER_DEVICES_LOGGED_OUT", None, at).await?;
+    }
+    tx.commit().await?;
+    Ok(Json(LoggedOut { logged_out: ended.total() }))
 }
 
 fn now() -> OffsetDateTime {

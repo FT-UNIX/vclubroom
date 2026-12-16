@@ -4,6 +4,7 @@
 
 pub mod credentials;
 pub mod http;
+pub mod my_sessions;
 pub mod names;
 pub mod notices;
 pub mod password_check;
