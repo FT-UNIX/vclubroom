@@ -9,7 +9,9 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
-import { Switch } from "@/shared/ui/switch";
+import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { lazyDialog } from "@/shared/ui/lazyDialog";
+import { can, useJoinRequests, useMyMembership } from "@/features/membership";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Club, type UpdateClubInput, useCategories, useUpdateClub } from "./api";
 import { parseTags, type ClubFormValues } from "./clubForm";
@@ -17,6 +19,8 @@ import { useClubProfileForm } from "./useClubProfileForm";
 import { ClubAddressForm } from "./ClubAddressForm";
 import { useCurrentClub } from "./currentClub";
 import { showServerErrors } from "@/shared/api/formErrors";
+
+const Confirm = lazyDialog(() => import("@/shared/ui/ConfirmDialog").then((m) => m.ConfirmDialog));
 
 
 function formValues(club: Club): ClubFormValues {
@@ -40,7 +44,8 @@ function changes(club: Club, values: ClubFormValues): UpdateClubInput {
 
 /**
  * Club settings › Profile (E04-S04, 08-frontend §9.3), for CLUB_SETTINGS_MANAGE: the texts, the avatar and banner
- * (uploaded straight to storage, attached on save), and the join policy. Turning OPEN on lets everyone waiting in.
+ * (uploaded straight to storage, attached on save), and who can join. R7B-17 (#1465): one form; changing to Anyone while
+ * people are waiting asks first (GA-2), since it lets them all in.
  */
 export function ClubSettingsProfile() {
   const club = useCurrentClub();
@@ -49,6 +54,11 @@ export function ClubSettingsProfile() {
   const update = useUpdateClub(club.id!);
   const form = useClubProfileForm(formValues(club));
   const [open, setOpen] = useState(club.joinPolicy === "OPEN");
+  // the layout's own query (the Join requests count), so no second request
+  const { data: membership } = useMyMembership(club.id ?? "");
+  const { data: requests } = useJoinRequests(club.id ?? "", can(membership, "MEMBER_APPROVE"));
+  const waiting = requests?.length ?? 0;
+  const [letIn, setLetIn] = useState<UpdateClubInput | null>(null);   // a save that would let the waiting people in
   const pending = club.status === "PENDING_APPROVAL";            // OC-1 (#1475): waiting for an admin
   const [avatar, setAvatar] = useState<Picked | null>(null);
   const [banner, setBanner] = useState<Picked | null>(null);
@@ -69,15 +79,23 @@ export function ClubSettingsProfile() {
       toast.info("Nothing to save.");
       return;
     }
+    if (body.joinPolicy === "OPEN" && waiting > 0) {               // GA-2: it lets everyone waiting in, so ask first
+      setLetIn(body);
+      return;
+    }
+    await send(body);
+  });
+
+  async function send(body: UpdateClubInput) {
     try {
       await update.mutateAsync(body);
       setAvatar(null);
       setBanner(null);
-      toast.success(body.joinPolicy === "OPEN" ? "Saved. Anyone can join now, and everyone waiting is in." : "Saved.");
+      toast.success("Club profile saved.");                          // R7B-17
     } catch (error) {
       showServerErrors<ClubFormValues>(form, error, "save the profile");  // #1146 (FC2-4): on the fields where they belong, else at the form
     }
-  });
+  }
 
   return (
     <>
@@ -138,19 +156,12 @@ export function ClubSettingsProfile() {
 
       {/* OC-1 (#1475): who can join is set once the club is approved (the server refuses it before) */}
       {!pending && (
-      <section aria-labelledby="joining-heading" className="space-y-2">
-        <h2 id="joining-heading" className="text-base font-semibold">Joining</h2>
-        <label className="flex items-center gap-3 text-sm">
-          {/* R7B-10 (#1465): the switch's own name, not the section's */}
-          <Switch checked={open} onCheckedChange={setOpen} aria-labelledby="join-open-label" />
-          <span id="join-open-label">Anyone can join, without approval</span>
-        </label>
-        <p className="text-sm text-muted-foreground">
-          {open
-            ? "Students join with one click. Turning this on also lets in everyone who is waiting."
-            : "Students ask to join, and members with the right role approve them in Join requests."}
-        </p>
-      </section>
+      // R7B-17 (#1465): a choice inside the form, saved with it (no switch that looks instant)
+      <RadioFieldset legend="Who can join" legendClassName="text-base font-semibold" value={open ? "OPEN" : "APPROVAL"}
+                     onValueChange={(policy) => setOpen(policy === "OPEN")}>
+        <RadioOption value="OPEN" label="Anyone, with one click" description="Saving this also lets in everyone who is waiting." />
+        <RadioOption value="APPROVAL" label="People members approve" description="Members with the right role approve them in Join requests." />
+      </RadioFieldset>
       )}
 
       <FieldError errors={[errors.root]} />
@@ -161,6 +172,12 @@ export function ClubSettingsProfile() {
     </form>
     {club.status === "ACTIVE" && <ClubAddressForm club={club} />}
     {leave.confirm}
+    <Confirm.Dialog open={!!letIn} onClose={() => setLetIn(null)} tone="default" action="save the profile"
+                    // GA-2 (polish-epics.md:33): the waiting people, by number; Cancel keeps the form as it is
+                    title="Let everyone waiting in?"
+                    description={waiting === 1 ? "This also lets in the 1 person waiting." : `This also lets in the ${waiting} people waiting.`}
+                    confirmLabel="Save and let them in" busyLabel="Saving…"
+                    onConfirm={async () => { if (letIn) await send(letIn); setLetIn(null); }} />
     </>
   );
 }
