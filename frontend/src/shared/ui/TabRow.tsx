@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/shared/lib/utils";
+import { CURRENT_TAB } from "./currentMark";
 
 /**
  * One underline tab (E59-S03): People's tabs and Community's topics look the same, under a page's section chips. The
@@ -8,7 +9,7 @@ import { cn } from "@/shared/lib/utils";
 export function tabClass(current: boolean) {
   return cn(
     "relative flex min-h-11 shrink-0 items-center gap-1.5 px-3 text-sm font-semibold whitespace-nowrap outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
-    current ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary" : "text-muted-foreground hover:text-foreground",
+    current ? CURRENT_TAB : "text-muted-foreground hover:text-foreground",              // MK-1: stays in forced colours
   );
 }
 
@@ -33,7 +34,10 @@ export function TabRow({ as: Tag = "nav", label, end, children, className }: {
     // no label is cut by the fade; the tabs still sit on the row's border
     <Tag aria-label={label} role={Tag === "div" ? "group" : undefined} className={cn("-mx-4 flex items-end border-b sm:mx-0", end && "pr-4 sm:pr-0 max-lg:large-text:flex-wrap", className)}>
       <div ref={fade.ref} onScroll={fade.update} style={fade.style}
-           className={cn("min-w-0 flex-1 overflow-x-auto scroll-px-4 pl-4 [scrollbar-width:none] sm:scroll-px-0 sm:pl-0", !end && "pr-4 sm:pr-0")}>
+           // VW-1 (#1757): with the end on its own line, the tabs take the next whole line; flex-1 alone (basis 0) kept
+           // them on the first, 0 px wide, so the topics vanished and Tab focused them out of sight
+           className={cn("min-w-0 flex-1 overflow-x-auto scroll-px-4 pl-4 [scrollbar-width:none] sm:scroll-px-0 sm:pl-0", !end && "pr-4 sm:pr-0",
+                         end && "max-lg:large-text:basis-full")}>
         <ul className="flex w-max min-w-full gap-1">{children}</ul>
       </div>
       {end && <div className="ml-1 flex shrink-0 items-center self-center border-l pl-2 max-lg:large-text:order-first max-lg:large-text:mb-1 max-lg:large-text:ml-0 max-lg:large-text:basis-full max-lg:large-text:justify-end max-lg:large-text:border-l-0">{end}</div>}

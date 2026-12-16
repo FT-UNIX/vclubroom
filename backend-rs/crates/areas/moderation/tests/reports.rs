@@ -113,7 +113,7 @@ fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
 /// Staff notices' keys end in their round (`:<oldest open report>`); this takes every round's.
 async fn notices(pool: &PgPool, key: &str) -> Vec<Value> {
     sqlx::query_scalar::<_, Value>(
-        "SELECT payload FROM outbox.messages WHERE kind IN ('notify.requested', 'notify.rewrite')
+        "SELECT payload FROM outbox.messages WHERE kind IN ('notify.requested', 'notify.rewrite', 'notify.rewrite-quietly')
            AND (payload->'draft'->>'dedupKey' = $1 OR payload->'draft'->>'dedupKey' LIKE $1 || ':%') ORDER BY id",
     )
     .bind(key)
@@ -547,7 +547,8 @@ async fn a_club_with_nobody_to_handle_reports_sends_them_to_the_admins_at_once()
 /// The outbox's notice requests under this exact key, handed to notify as the worker does: into the inbox.
 async fn deliver(pool: &PgPool, key: &str) {
     let rows: Vec<(String, Value)> = sqlx::query_as(
-        "SELECT kind, payload FROM outbox.messages WHERE kind IN ('notify.requested', 'notify.rewrite')
+        "SELECT kind, payload FROM outbox.messages
+          WHERE kind IN ('notify.requested', 'notify.rewrite', 'notify.rewrite-quietly')
            AND payload->'draft'->>'dedupKey' = $1 ORDER BY id",
     )
     .bind(key)
@@ -558,7 +559,9 @@ async fn deliver(pool: &PgPool, key: &str) {
     for (kind, payload) in rows {
         let request: notify::Request = serde_json::from_value(payload).unwrap();
         let now = OffsetDateTime::now_utc();
-        if kind == "notify.rewrite" {
+        if kind == "notify.rewrite-quietly" {
+            notify::dispatch::handle_rewrite_quietly(pool, &request, now).await.unwrap();
+        } else if kind == "notify.rewrite" {
             notify::dispatch::handle_rewrite(pool, &request, now).await.unwrap();
         } else {
             notify::dispatch::handle(pool, &request, now).await.unwrap();
@@ -706,10 +709,20 @@ async fn a_java_era_report_keeps_its_round_when_a_rust_one_follows() {
 
     let rust = file(&w, member(w.carl), &new("POST", &id, "HARASSMENT")).await.unwrap();
     assert!(rust < java, "a v7 id sorts before this v4 one");
-    let same = notices(&w.pool, &format!("REPORT_RECEIVED:POST:{id}:{java}")).await;
+    // #1730: sent to admins already, so the admins' notice is said again quietly, in the Java report's round
+    let kinds: Vec<String> =
+        sqlx::query_scalar("SELECT kind FROM outbox.messages WHERE payload->'draft'->>'dedupKey' = $1 ORDER BY id")
+            .bind(&sent)
+            .fetch_all(&w.pool)
+            .await
+            .unwrap();
+    assert_eq!(kinds, ["notify.requested", "notify.rewrite-quietly"], "the same round, said again quietly");
     let body = format!("2 reports · Spam (1), Harassment (1) · post by {}", name(&w.pool, w.ana).await);
-    assert_eq!(same.last().map(|n| n["draft"]["body"].clone()), Some(Value::String(body)), "said in the same round");
-    assert!(notices(&w.pool, &format!("REPORT_RECEIVED:POST:{id}:{rust}")).await.is_empty(), "no new round");
+    let same = notices(&w.pool, &sent).await;
+    assert_eq!(same.last().map(|n| n["draft"]["body"].clone()), Some(Value::String(body)));
+    for kind in ["REPORT_RECEIVED", "REPORT_SENT_TO_ADMINS"] {
+        assert!(notices(&w.pool, &format!("{kind}:POST:{id}:{rust}")).await.is_empty(), "no new round");
+    }
 
     decide(&w, Actor { user: w.admin, admin: true }, rust, "DISMISSED").await.unwrap();
     let settled: bool =
@@ -719,4 +732,90 @@ async fn a_java_era_report_keeps_its_round_when_a_rust_one_follows() {
             .await
             .unwrap();
     assert!(settled, "deciding settles what was said under the Java report's round");
+}
+
+/// #1730: a new report on a thing a moderator already sent to the admins says the new count in the admins' notice,
+/// in place and unread again (quietly: no new push or email); the club's moderators hear nothing more.
+#[tokio::test]
+async fn a_new_report_on_a_thing_sent_to_admins_updates_their_notice_in_place() {
+    let Some(w) = world("rsent2").await else { return };
+    let post = post(&w, w.ana, "Again", "sent on").await;
+    let id = post.to_string();
+    let first = file(&w, member(w.bob), &new("POST", &id, "SPAM")).await.unwrap();
+    let mut tx = w.pool.begin().await.unwrap();
+    reports::send_to_admins(&mut tx, member(w.owner), first, OffsetDateTime::now_utc()).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = format!("REPORT_SENT_TO_ADMINS:POST:{id}:{first}");
+    deliver(&w.pool, &key).await;
+    sqlx::query("UPDATE notification.notifications SET read_at = now() WHERE recipient_id = $1 AND dedup_key = $2")
+        .bind(w.admin)
+        .bind(&key)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+
+    file(&w, member(w.carl), &new("POST", &id, "HARASSMENT")).await.unwrap();
+    let kinds: Vec<String> =
+        sqlx::query_scalar("SELECT kind FROM outbox.messages WHERE payload->'draft'->>'dedupKey' = $1 ORDER BY id")
+            .bind(&key)
+            .fetch_all(&w.pool)
+            .await
+            .unwrap();
+    assert_eq!(kinds, ["notify.requested", "notify.rewrite-quietly"], "said again quietly");
+    deliver(&w.pool, &key).await;
+    let body = format!("2 reports · Spam (1), Harassment (1) · post by {}", name(&w.pool, w.ana).await);
+    assert_eq!(inbox(&w.pool, w.admin, &key).await, Some((true, Some(body))), "unread again, with the count");
+    let title: String =
+        sqlx::query_scalar("SELECT title FROM notification.notifications WHERE recipient_id = $1 AND dedup_key = $2")
+            .bind(w.admin)
+            .bind(&key)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert_eq!(title, format!("Report from {} needs an admin", club_name(&w).await));
+    let received = format!("REPORT_RECEIVED:POST:{id}:{first}");
+    assert_eq!(notices(&w.pool, &received).await.len(), 1, "the club's moderators hear nothing more");
+}
+
+/// #1731: the round moves when a picture removal closes its oldest report (a report about another picture stays):
+/// the old round's notice is settled, never left unread with a dead link, and the open report is said under its own.
+#[tokio::test]
+async fn a_picture_removal_that_moves_the_round_settles_the_old_one() {
+    let Some(w) = world("rpic3").await else { return };
+    let admin = Actor { user: w.admin, admin: true };
+    let ana = w.ana.to_string();
+    sqlx::query("UPDATE identity.users SET ft_avatar_url = 'https://42.invalid/b.jpg', avatar_url = 'https://42.invalid/b.jpg' WHERE id = $1")
+        .bind(w.ana)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let first = file(&w, member(w.bob), &new("PROFILE_PICTURE", &ana, "INAPPROPRIATE")).await.unwrap();
+    let other = file(&w, member(w.carl), &new("PROFILE_PICTURE", &ana, "OTHER")).await.unwrap();
+    // Carl's was about a picture she had in between (she then switched back to this one)
+    sqlx::query(
+        "UPDATE report.reports SET picture_ref = 'between', picture_url = 'https://42.invalid/q.jpg' WHERE id = $1",
+    )
+    .bind(other)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    let old = format!("REPORT_RECEIVED:PROFILE_PICTURE:{ana}:{first}");
+    deliver(&w.pool, &old).await;
+    assert_eq!(inbox(&w.pool, w.admin, &old).await.map(|n| n.0), Some(true));
+
+    let mut tx = w.pool.begin().await.unwrap();
+    reports::remove_picture(&mut tx, admin, first, Some("nudity"), "https://club.invalid", OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let settled: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM notification.settled_keys WHERE dedup_key = $1)")
+            .bind(&old)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert!(settled, "the old round is settled");
+    let new_round = notices(&w.pool, &format!("REPORT_RECEIVED:PROFILE_PICTURE:{ana}:{other}")).await;
+    assert_eq!(new_round.len(), 1, "Carl's report, said under its own round");
+    assert!(recipients(&new_round[0]).contains(&w.admin));
 }

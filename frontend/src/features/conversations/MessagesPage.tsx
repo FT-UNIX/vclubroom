@@ -1,4 +1,6 @@
 import { MessageCircleIcon, MessagesSquareIcon, SearchIcon } from "lucide-react";
+import { CURRENT_ROW } from "@/shared/ui/currentMark";
+import { markOpened } from "./openedHere";
 import { useState } from "react";
 import { Link, Outlet, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -130,13 +132,13 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
               const selected = c.id === selectedId;
               return (
                 <li key={c.id}>
-                  <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined}
+                  <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined} onClick={() => markOpened(c.id)}   /* FV-3: a click or Enter */
                         className={cn("group/conv flex items-center gap-3 rounded-lg max-lg:large-text:flex-wrap px-2.5 py-2 outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
-                                      selected && "bg-muted")}>
+                                      selected && CURRENT_ROW)}>{/* UXW-41: the bar, not the hover fill */}
                     {/* one 54 px column (a group's pair), so every name starts on the same line (design review) */}
                     <span className="flex w-[54px] shrink-0">
                       <ConversationAvatar conversation={c} meId={me?.id} presence={presence} size={40}
-                                          ring={selected ? "ring-muted" : "ring-card group-hover/conv:ring-muted"} />
+                                          ring="ring-card group-hover/conv:ring-muted" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={cn("line-clamp-2 break-words large-text:line-clamp-3", unread > 0 ? "font-semibold text-foreground" : "font-medium")}>{name}</span>

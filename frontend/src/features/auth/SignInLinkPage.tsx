@@ -9,7 +9,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useMe } from "./useMe";
 
-const USED = "This login link has expired or was already used. Ask an admin for a new one.";
+// SD-9 (#1771): the dead link's state
+const DEAD_TITLE = "This login link doesn't work any more";
+const DEAD = "It was already used, or it's too old. Ask for a new one, and say an admin sent you a link.";
 
 /**
  * /sign-in-link?token= (R7E-3, #1221): an admin's emailed sign-in link asks first, "Log in as @rui?". Opening the page
@@ -40,7 +42,7 @@ export function SignInLinkPage() {
     <div className="mx-auto max-w-md py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">{failed ? "This link doesn't work" : preview.data?.login ? `Log in as @${preview.data.login}?` : "Log in with a link"}</CardTitle>
+          <CardTitle className="text-xl">{failed ? DEAD_TITLE : preview.data?.login ? `Log in as @${preview.data.login}?` : "Log in with a link"}</CardTitle>
           {!failed && <CardDescription>This link logs you in to Clubroom once. If you didn't ask for it, close this page.</CardDescription>}
           {/* F351-4: someone else is logged in in this browser; continuing ends that */}
           {!failed && me?.login && preview.data?.login && me.login !== preview.data.login && (
@@ -50,8 +52,11 @@ export function SignInLinkPage() {
         <CardContent className="space-y-3 text-sm">
           {failed ? (
             <>
-              <p role="alert">{USED}</p>
-              <Link to="/login" className="text-link underline underline-offset-4">Go to Log in</Link>
+              <p role="alert">{DEAD}</p>
+              <p className="flex flex-wrap gap-x-4 gap-y-1">
+                <Link to="/cant-log-in?what=OTHER" className="font-semibold text-link underline underline-offset-4">Can't log in?</Link>
+                <Link to="/login" className="text-link underline underline-offset-4">Go to the login page</Link>
+              </p>
             </>
           ) : preview.isPending ? <Skeleton className="h-10" /> : preview.isError ? (
             <p role="alert">Couldn't check this link. <Button variant="link" className={`h-auto p-0 ${HIT_AREA_44}`} onClick={() => void preview.refetch()}>Try again</Button></p>

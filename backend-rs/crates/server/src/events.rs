@@ -137,6 +137,14 @@ impl Handlers {
                     .map(|_| ())
                     .map_err(retry)
             }
+            // #1730: said again in place, with no new sound (a report on a thing already sent to admins).
+            notify::dispatch::REWRITE_QUIETLY => {
+                let request: notify::Request = payload(&delivery)?;
+                notify::dispatch::handle_rewrite_quietly(&self.pool, &request, OffsetDateTime::now_utc())
+                    .await
+                    .map(|_| ())
+                    .map_err(retry)
+            }
             // Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes.
             notify::push::SIGNED_OUT => {
                 notify::push::signed_out(&self.pool, &payload(&delivery)?).await.map(|_| ()).map_err(retry)

@@ -28,17 +28,21 @@ impl Refusal {
     #[must_use]
     pub fn problem(&self) -> Problem {
         match self {
-            Self::UserNotFound => Problem::new(404, "USER_NOT_FOUND", "User not found"),
+            Self::UserNotFound => Problem::new(404, "USER_NOT_FOUND", "We couldn't find that person."),
             Self::NoFortyTwoPicture => {
                 Problem::new(422, "NO_FORTY_TWO_PICTURE", "There's no 42 picture to use. Link 42 first.")
             }
             Self::FortyTwoPictureRemoved => Problem::new(
                 422,
                 "FORTY_TWO_PICTURE_REMOVED",
-                "An admin removed your 42 picture. It can be used again once it changes on 42.",
+                "Your 42 picture isn't there any more. Upload one instead.",
             ),
             Self::NoUploadedPicture => Problem::new(422, "NO_UPLOADED_PICTURE", "Upload a picture first."),
-            Self::InvalidSource => Problem::new(400, "PICTURE_SOURCE_INVALID", "Choose FORTY_TWO, UPLOAD or INITIALS."),
+            Self::InvalidSource => Problem::new(
+                400,
+                "PICTURE_SOURCE_INVALID",
+                "Choose where the profile picture comes from: FORTY_TWO, UPLOAD or INITIALS.",
+            ),
             Self::MediaIdRequired => Problem::new(400, "MEDIA_ID_REQUIRED", "Upload the picture first."),
             Self::NotAttachable(words) => Problem::new(422, "MEDIA_NOT_ATTACHABLE", words.clone()),
         }

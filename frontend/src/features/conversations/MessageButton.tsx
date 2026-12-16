@@ -1,4 +1,5 @@
 import { MessageCircleIcon } from "lucide-react";
+import { markOpened } from "./openedHere";
 import { useNavigate } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -31,7 +32,7 @@ export function MessageButton({ userId, friend = false, iconOnly = false, name, 
   }
   if (!friend && allowed !== true) return null;
   // R7F-21: busy while starting (Button ignores presses then and keeps focus), until the conversation opens on its composer
-  const go = () => start.mutate({ userIds: [userId] }, { onSuccess: (c) => navigate(`/messages/${c.id}`), onError: (e) => toastError(e, "start the conversation") });
+  const go = () => start.mutate({ userIds: [userId] }, { onSuccess: (c) => { markOpened(c.id); void navigate(`/messages/${c.id}`); }, onError: (e) => toastError(e, "start the conversation") });
   return iconOnly ? (
     <Button variant="outline" size="icon" aria-label={name ? `Message ${name}` : "Message"} title="Message" busy={start.isPending} onClick={go}
             className={cn("size-9 pointer-coarse:size-11", className)}>

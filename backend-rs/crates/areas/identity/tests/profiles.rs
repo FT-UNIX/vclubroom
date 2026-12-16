@@ -119,6 +119,18 @@ async fn hiding_42_logins_renames_whoever_goes_by_theirs_and_tells_them() {
     .await
     .unwrap();
     assert_eq!(told, format!("Your Clubroom name is @{renamed}"));
+    // and shown again: the notice opens their profile as the app routes it, /u/<their Clubroom name> (Java's
+    // AppLinks.profile), never /u/id/<id>, which no page serves yet (#1641)
+    names::switch_to(&mut tx, Some("shown"), now()).await.unwrap();
+    let link: String = sqlx::query_scalar(
+        "SELECT payload->'draft'->>'link' FROM outbox.messages WHERE kind = 'notify.requested'
+         AND payload->'recipients'->>0 = $1 AND payload->'draft'->>'type' = 'FT_LOGIN_SHOWN_AGAIN' ORDER BY id DESC LIMIT 1",
+    )
+    .bind(rui.to_string())
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(link, format!("/u/{renamed}"));
     // never committed: the platform setting is shared by every test
     tx.rollback().await.unwrap();
 }

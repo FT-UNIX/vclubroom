@@ -13,13 +13,13 @@ import { spaceKeys } from "@/features/spaces/keys";
 import { PATH_HEADER } from "../proxy";
 import { serverApi } from "./api";
 import { ownAddress } from "./club-exists";
-import { type Prefetch, prefetch } from "./prefetch";
+import { answered, type Prefetch, prefetch } from "./prefetch";
 
 /** The club of a /c/:slug request, asked once for its metadata and its frame. Undefined when the API refuses it. */
 export const clubOf = cache(async (slug: string): Promise<Club | undefined> => {
   const api = await serverApi();
   try {
-    const club = (await api.GET("/api/clubs/{idOrSlug}", { params: { path: { idOrSlug: slug } } })).data as Club;
+    const club = answered((await api.GET("/api/clubs/{idOrSlug}", { params: { path: { idOrSlug: slug } } })).data) as Club;
     if (club?.slug === slug) ownAddress(slug);          // its own address: the proxy's next check needs no request (#821)
     return club;
   } catch {
@@ -43,13 +43,13 @@ export async function clubFrame(slug: string) {
   const clubId = club.id ?? "";
   return prefetch([
     [clubKeys.detail(slug), async () => club],
-    [membershipKeys.me(clubId), async (api) => (await api.GET("/api/clubs/{clubId}/membership/me", { params: { path: { clubId } } })).data],
-    [membershipKeys.summary(clubId), async (api) => (await api.GET("/api/clubs/{clubId}/member-summary", { params: { path: { clubId } } })).data],
-    [spaceKeys.ofClub(clubId), async (api) => (await api.GET("/api/clubs/{clubId}/spaces", { params: { path: { clubId } } })).data ?? []],
+    [membershipKeys.me(clubId), async (api) => answered((await api.GET("/api/clubs/{clubId}/membership/me", { params: { path: { clubId } } })).data)],
+    [membershipKeys.summary(clubId), async (api) => answered((await api.GET("/api/clubs/{clubId}/member-summary", { params: { path: { clubId } } })).data)],
+    [spaceKeys.ofClub(clubId), async (api) => answered((await api.GET("/api/clubs/{clubId}/spaces", { params: { path: { clubId } } })).data)],
     // The frame's CustomEmojiProvider reads them, and so does Settings > Emoji: from the server, or the frame's own fetch
     // can land before that page hydrates and draw a list where the server sent its skeleton (#418, E59-S12). Refused
     // (not a member: 403) leaves it to the browser, as before.
-    [emojiKeys.set(clubId), async (api) => (await api.GET("/api/clubs/{clubId}/emoji", { params: { path: { clubId } } })).data],
+    [emojiKeys.set(clubId), async (api) => answered((await api.GET("/api/clubs/{clubId}/emoji", { params: { path: { clubId } } })).data)],
   ]);
 }
 
@@ -66,24 +66,24 @@ const PAGE_QUERIES = {
     const clubId = club.id ?? "";
     const range = upcomingRange();
     return [
-      [forumKeys.feed(clubId, null), async (api) => firstPage((await api.GET("/api/clubs/{clubId}/feed", {
-        params: { path: { clubId }, query: { limit: 20 } } })).data ?? { items: [] }, undefined)],
-      [calendarKeys.club(clubId, range), async (api) => (await api.GET("/api/clubs/{clubId}/events", {
-        params: { path: { clubId }, query: range } })).data ?? []],
-      [goalKeys.club(clubId, false), async (api) => (await api.GET("/api/clubs/{clubId}/goals", {
-        params: { path: { clubId }, query: { archived: false } } })).data ?? []],
-      [spaceKeys.busy(clubId), async (api) => (await api.GET("/api/clubs/{clubId}/busy", { params: { path: { clubId } } })).data ?? []],
+      [forumKeys.feed(clubId, null), async (api) => firstPage(answered((await api.GET("/api/clubs/{clubId}/feed", {
+        params: { path: { clubId }, query: { limit: 20 } } })).data), undefined)],
+      [calendarKeys.club(clubId, range), async (api) => answered((await api.GET("/api/clubs/{clubId}/events", {
+        params: { path: { clubId }, query: range } })).data)],
+      [goalKeys.club(clubId, false), async (api) => answered((await api.GET("/api/clubs/{clubId}/goals", {
+        params: { path: { clubId }, query: { archived: false } } })).data)],
+      [spaceKeys.busy(clubId), async (api) => answered((await api.GET("/api/clubs/{clubId}/busy", { params: { path: { clubId } } })).data)],
     ];
   },
   goals: (club: Club): Prefetch[] => {
     const clubId = club.id ?? "";
-    return [[goalKeys.club(clubId, false), async (api) => (await api.GET("/api/clubs/{clubId}/goals", {
-      params: { path: { clubId }, query: { archived: false } } })).data ?? []]];
+    return [[goalKeys.club(clubId, false), async (api) => answered((await api.GET("/api/clubs/{clubId}/goals", {
+      params: { path: { clubId }, query: { archived: false } } })).data)]];
   },
   members: (club: Club): Prefetch[] => {
     const clubId = club.id ?? "";
-    return [[membershipKeys.members(clubId, ""), async (api) => firstPage((await api.GET("/api/clubs/{clubId}/members", {
-      params: { path: { clubId }, query: { page: 0, size: 50 } } })).data, 0)]];
+    return [[membershipKeys.members(clubId, ""), async (api) => firstPage(answered((await api.GET("/api/clubs/{clubId}/members", {
+      params: { path: { clubId }, query: { page: 0, size: 50 } } })).data), 0)]];
   },
 } satisfies Record<string, (club: Club) => Prefetch[]>;
 

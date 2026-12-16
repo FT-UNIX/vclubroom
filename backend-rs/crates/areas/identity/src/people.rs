@@ -23,9 +23,9 @@ impl Refusal {
     #[must_use]
     pub fn problem(&self) -> Problem {
         match self {
-            Self::UserNotFound => Problem::new(404, "USER_NOT_FOUND", "User not found"),
+            Self::UserNotFound => Problem::new(404, "USER_NOT_FOUND", "We couldn't find that person."),
             Self::ProfileUnavailable => unavailable(),
-            Self::BioTooLong => Problem::new(400, "BIO_TOO_LONG", "A bio can be up to 500 characters."),
+            Self::BioTooLong => Problem::new(400, "BIO_TOO_LONG", "Use 500 characters or fewer."),
         }
     }
 }

@@ -1,4 +1,4 @@
-import { type CSSProperties, lazy, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, lazy, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/shared/lib/utils";
 import { ClubAvatar } from "./ClubAvatar";
@@ -69,10 +69,29 @@ export function ReactionPicker({ onPick, onClose, quick = QUICK_REACTIONS, class
       document.removeEventListener("click", track, true);
     };
   }, [anchor]);
-  useEffect(() => {
-    if (autoFocus) panel.current?.querySelector<HTMLElement>("button")?.focus();
-  }, [autoFocus]);
   const placed = useFloat(float, panel, align, [full, tab]);
+  // FV-4 (#1741): into the picker once it's placed: a floating one is hidden until then, and focus can't go into it
+  const shown = placed?.visibility !== "hidden";
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!autoFocus || !shown || focused.current) return;
+    const first = panel.current?.querySelector<HTMLElement>("[data-pick]") ?? panel.current?.querySelector<HTMLElement>("button");
+    if (first) { first.focus(); focused.current = true; }
+  }, [autoFocus, shown]);
+  // FV-4: the quick picks are one stop for Tab; the arrow keys, Home and End move along them (roving tabindex)
+  const [current, setCurrent] = useState(0);
+  function rove(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const picks = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-pick]")];
+    const at = picks.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+    const step = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1, ArrowDown: 1, ArrowUp: -1 }[event.key];
+    const to = event.key === "Home" ? 0 : event.key === "End" ? picks.length - 1 : step === undefined ? -1 : (at + step + picks.length) % picks.length;
+    if (to < 0) return;
+    event.preventDefault();
+    setCurrent(to);
+    picks[to]?.focus();
+  }
 
   function pick(emoji: string) {
     if (set) rememberEmoji(set.key, emoji);
@@ -103,13 +122,14 @@ export function ReactionPicker({ onPick, onClose, quick = QUICK_REACTIONS, class
                        emojiStyle={"native" as never} theme={"auto" as never} />
         </Suspense>
       ) : (
-        <div className="flex items-center gap-0.5">
-          {quick.map((emoji) => (
-            <button key={emoji} type="button" aria-label={`${verb} ${emoji}`} onClick={() => pick(emoji)}
-                    className="rounded-md px-1.5 py-1 text-lg hover:bg-muted">{emoji}</button>
+        <div role="toolbar" aria-label={write ? "Quick emoji" : "Quick reactions"} onKeyDown={rove} className="flex items-center gap-0.5">
+          {quick.map((emoji, i) => (
+            <button key={emoji} type="button" data-pick="" tabIndex={i === current ? 0 : -1} aria-label={`${verb} ${emoji}`} onClick={() => pick(emoji)}
+                    onFocus={() => setCurrent(i)}
+                    className="rounded-md px-1.5 py-1 text-lg outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">{emoji}</button>
           ))}
-          <button type="button" onClick={() => setFull(true)}
-                  className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">More…</button>
+          <button type="button" data-pick="" tabIndex={current === quick.length ? 0 : -1} onClick={() => setFull(true)} onFocus={() => setCurrent(quick.length)}
+                  className="rounded-md px-2 py-1 text-xs text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">More…</button>
         </div>
       )}
     </div>
