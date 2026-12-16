@@ -3,8 +3,11 @@
 //! names. Sign-in, sessions and the rest move here in #597's later slices.
 
 pub mod admin_users;
+pub mod auth_http;
 pub mod credentials;
 pub mod http;
+pub mod login;
+pub mod me;
 pub mod my_sessions;
 pub mod names;
 pub mod notices;

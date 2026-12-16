@@ -34,6 +34,13 @@ pub fn when(at: OffsetDateTime) -> String {
     lisbon(at).map_or_else(String::new, |z| z.strftime("%-d %b at %H:%M").to_string())
 }
 
+/// The club day of `at` (Java's `at.atZone(Lisbon).minusHours(4).toLocalDate()`: a day runs to 04:00 Lisbon time), as
+/// once-a-day notices key on it: "2026-12-14".
+#[must_use]
+pub fn club_day(at: OffsetDateTime) -> String {
+    lisbon(at - time::Duration::hours(4)).map_or_else(String::new, |z| z.date().to_string())
+}
+
 /// Milliseconds since the epoch, as Java's dedup keys write an `Instant`.
 #[must_use]
 pub fn millis(at: OffsetDateTime) -> i128 {

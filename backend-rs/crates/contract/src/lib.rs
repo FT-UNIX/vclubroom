@@ -81,8 +81,9 @@ impl Settings {
             base: Url::parse(&base).expect("HARNESS_BASE_URL is a URL"),
             mode: match var("HARNESS_MODE").as_deref() {
                 Some("java") => Mode::Java,
-                Some("routed") | None => Mode::Routed,
-                Some(other) => panic!("HARNESS_MODE is java or routed, not {other:?}"),
+                // whoami and login (#597 C1, C2): routed, with the sign-in switch on; the scenarios answer the same
+                Some("routed" | "whoami" | "login") | None => Mode::Routed,
+                Some(other) => panic!("HARNESS_MODE is java, routed, whoami or login, not {other:?}"),
             },
             admin_username: var("HARNESS_ADMIN_USERNAME").unwrap_or_else(|| "admin".to_owned()),
             admin_password: var("HARNESS_ADMIN_PASSWORD").expect("HARNESS_ADMIN_PASSWORD (the bootstrap admin's)"),
@@ -95,18 +96,23 @@ impl Settings {
 
 pub static SETTINGS: LazyLock<Settings> = LazyLock::new(Settings::from_env);
 
-/// A run-unique suffix for names: base 36 of the time in milliseconds and the process id, 8 characters or so.
+/// A run-unique suffix for names: 8 lowercase letters from the time in milliseconds and the process id. Letters
+/// only (#1875): a digit pair could spell "42", which app names may only carry once an admin checked them (#581),
+/// so a run drawing it failed the OIDC scenario.
 pub static RUN: LazyLock<String> = LazyLock::new(|| {
     let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
-    let mixed = ms.wrapping_mul(31).wrapping_add(u128::from(std::process::id()));
-    let mut n = mixed % 36u128.pow(8);
+    run_suffix(ms.wrapping_mul(31).wrapping_add(u128::from(std::process::id())))
+});
+
+fn run_suffix(mixed: u128) -> String {
+    let mut n = mixed % 26u128.pow(8);
     let mut s = String::new();
     for _ in 0..8 {
-        s.push(char::from_digit(u32::try_from(n % 36).unwrap_or(0), 36).unwrap_or('0'));
-        n /= 36;
+        s.push(char::from(b'a' + u8::try_from(n % 26).unwrap_or(0)));
+        n /= 26;
     }
     s
-});
+}
 
 /// An HTTP answer: status, headers, and the body as JSON (`Value::Null` when empty or not JSON).
 #[derive(Debug)]
@@ -196,6 +202,17 @@ impl Client {
     pub fn browser() -> Self {
         let jar = Arc::new(Jar::default());
         Self { http: build(Some(jar.clone())), jar, bearer: None }
+    }
+
+    /// A browser holding these cookies (a `Cookie` header, as [`Client::cookie_header`] gives it): a login another
+    /// process made (#1732's carried login).
+    #[must_use]
+    pub fn with_cookies(header: &str) -> Self {
+        let browser = Self::browser();
+        for pair in header.split("; ").filter(|p| p.contains('=')) {
+            browser.jar.add_cookie_str(&format!("{pair}; Path=/"), &SETTINGS.base);
+        }
+        browser
     }
 
     /// A token: `Authorization: Bearer`, no cookies.
@@ -385,7 +402,8 @@ pub async fn cast() -> &'static Cast {
     .await
 }
 
-const PASSWORD: &str = "harness-password-1";
+/// The password every harness person sets for themselves (`person`), for scenarios that ask for it again.
+pub const PASSWORD: &str = "harness-password-1";
 const TEMPORARY_PASSWORD: &str = "harness-temporary-1";
 
 /// A new person, created by the run's admin and signed in: for an area's scenarios that would otherwise spend the
@@ -418,4 +436,16 @@ async fn create(admin: &Client, name: &str) -> Person {
     let me = browser.get("/api/me").await;
     assert_eq!(me.status(200).body["passwordChangeRequired"], false, "{username} has their own password");
     Person { id, username, browser }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_run_suffix_is_eight_letters_whatever_the_seed() {
+        for seed in [0, 1, 25, 26, 42, 4242, u128::from(u32::MAX), u128::MAX, 1_734_352_000_000 * 31 + 12_345] {
+            let s = super::run_suffix(seed);
+            assert_eq!(s.len(), 8, "{s}");
+            assert!(s.chars().all(|c| c.is_ascii_lowercase()), "{s}");
+        }
+    }
 }

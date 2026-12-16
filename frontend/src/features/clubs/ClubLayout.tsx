@@ -23,7 +23,7 @@ import { ArchivedNotice } from "./ArchivedNotice";
 // #1393 (CM2-11): the owners' Restore and its confirm; most clubs are active, so they load only for an archived one,
 // off the club page's first load (the Next size budget), inside the notice drawn with the page (P648-1)
 const ArchivedActions = lazy(() => import("./ArchivedBanner").then((m) => ({ default: m.ArchivedActions })));
-import { visibleSettingsTabs } from "./settingsTabs";
+import { useSettingsStatus, visibleSettingsTabs } from "./settingsTabs";
 import { settingsTitle } from "./settingsTabs";
 import { NoChannels } from "./NoChannels";
 import { isolate } from "@/shared/lib/bidi";
@@ -50,7 +50,12 @@ export function ClubLayout() {
   const { slug = "" } = useParams();
   const { data: club, error, isPending } = useClub(slug);
   const { data: me } = useMe();
-  const { data: membership } = useMyMembership(club?.id ?? "", !!club?.id);
+  const membershipQuery = useMyMembership(club?.id ?? "", !!club?.id);
+  const membership = membershipQuery.data;
+  // #1876 (CL-1): a pending club's founder isn't a member until approval (membership/me says owner false); its
+  // founderId says it's theirs, for its profile and the review notice's Edit your request. FS-1: and for the moment
+  // after approval, before membership/me has caught up (the gear doesn't blink away)
+  const { status: tabsStatus, founder } = useSettingsStatus(club ?? {}, membershipQuery);
   const { pathname, search } = useLocation();
   // E58-S01: a chat channel takes the height left under the club's header; only its messages scroll
   const chat = useInChatLayout();
@@ -84,7 +89,7 @@ export function ClubLayout() {
   const open = club.status === "ACTIVE" || club.status === "ARCHIVED";
   const viewer = { membership, admin: !!me?.admin };
   // OC-1 (#1475): the founder of a club waiting for approval edits its profile too
-  const canManage = (club.status === "ACTIVE" || club.status === "PENDING_APPROVAL") && visibleSettingsTabs(membership, club.status).length > 0;
+  const canManage = (club.status === "ACTIVE" || club.status === "PENDING_APPROVAL") && visibleSettingsTabs(membership, tabsStatus, founder).length > 0;
   const showRail = open && (current !== "Channels" || inChannel);
   return (
     // E58-S05 (design review): in a chat channel the club's chrome tightens, so the thread gets the height
@@ -106,7 +111,7 @@ export function ClubLayout() {
       )}
       <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden", inChannel && !shortChat && "md:block")}>
         <ClubHeader club={club} canManage={canManage} compact={chat} />
-        {!open && <ReviewNotice club={club} editable={club.status === "PENDING_APPROVAL" && !!membership?.owner} />}
+        {!open && <ReviewNotice club={club} editable={club.status === "PENDING_APPROVAL" && (!!membership?.owner || founder)} />}
         {club.status === "ARCHIVED" && (
           // the notice is there at once; its actions that don't load say so in a toast (DeferredBoundary), it stays
           <ArchivedNotice club={club}>

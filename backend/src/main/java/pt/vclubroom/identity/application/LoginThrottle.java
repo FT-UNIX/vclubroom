@@ -50,8 +50,18 @@ public class LoginThrottle {
 
     /** This name's keys. */
     public Subject subject(String username) {
-        String name = username == null ? "" : username.strip().toLowerCase(Locale.ROOT);
-        return new Subject("name:" + sha256(name), users.findLocalByLogin(name).map(u -> u.id().toString()).orElse(null));
+        String name = normalized(username);
+        return new Subject(nameSubject(username), users.findLocalByLogin(name).map(u -> u.id().toString()).orElse(null));
+    }
+
+    /** The typed name as the throttle keys it: stripped, lower-cased. */
+    static String normalized(String username) {
+        return username == null ? "" : username.strip().toLowerCase(Locale.ROOT);
+    }
+
+    /** #597 C2: the typed name's key, as the Rust backend writes it too (backend-rs/contracts/login-names.json). */
+    static String nameSubject(String username) {
+        return "name:" + sha256(normalized(username));
     }
 
     /** PASSWORD_PAUSED (429) while this typed name is paused, before the password is looked at. */

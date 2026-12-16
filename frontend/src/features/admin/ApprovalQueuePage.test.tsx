@@ -67,6 +67,16 @@ describe("ApprovalQueuePage", () => {
       { params: { path: { clubId: "c2" } }, body: { reason: "Same as the Chess Club" } }));
   });
 
+  it("a founder who became a guest: says the server's line, naming them and to turn it down (#1877, CL-3)", async () => {
+    const line = "\u2068Rui Costa\u2069 is a guest from another campus, so they can't own a club. Turn down the request instead.";
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(403, { status: 403, code: "GUEST_CANNOT_OWN_CLUB", detail: line } as never));
+    renderQueue();
+    fireEvent.click(within(await card("Chess Club")).getByRole("button", { name: "Approve" }));
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(JSON.stringify(vi.mocked(toast.error).mock.calls[0])).toContain("so they can't own a club. Turn down the request instead.");
+    expect(JSON.stringify(vi.mocked(toast.error).mock.calls[0])).not.toContain("Guests can't own a club.");
+  });
+
   it("says another admin decided first, and the card goes (AF-1, #1736)", async () => {
     vi.mocked(api.POST).mockRejectedValue(new ApiError(422, { status: 422, code: "CLUB_NOT_PENDING", detail: "Club is not pending." } as never));
     renderQueue();

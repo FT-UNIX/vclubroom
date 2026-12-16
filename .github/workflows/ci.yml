@@ -246,7 +246,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pass: [java, routed]
+        # java: every API path on Java; routed: as in production; whoami and login: routed with the sign-in switch at
+        # rust (the Rust sign-in check, #597 C1) and rust-login (signing in itself too, C2), so the switched paths stay
+        # green before and after the owner flips it
+        pass: [java, routed, whoami, login]
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: always
@@ -354,17 +357,27 @@ jobs:
           IMAGE_REPO=vclubroom APP_VERSION=ci scripts/contract-harness.sh up
           printf '### Contract harness\n\n| Step | Time |\n|---|---|\n| The stack up | %s s |\n' "$((SECONDS - s))" >> "$GITHUB_STEP_SUMMARY"
           wait $build
-      - name: The contract harness (java = every API path on Java; routed = as in production)
+      - name: The contract harness (java = every API path on Java; routed = as in production; whoami, login = routed with the sign-in switch on)
+        # A hang fails this step with the job's time left for the logs below (a leg takes about 15 minutes)
+        timeout-minutes: 17
         env:
           PASS: ${{ matrix.pass }}
         run: |
           s=$SECONDS; scripts/contract-harness.sh run "$PASS"
           echo "| The harness, $PASS | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
+      - name: When the harness fails, the backends' and the proxy's last lines (#1839)
+        if: failure() || cancelled()
+        run: scripts/contract-harness.sh logs 300
+      - name: A login from before the cut-over says when it ends, the same from both backends (#1732)
+        if: matrix.pass == 'login'
+        run: |
+          s=$SECONDS; scripts/contract-harness.sh carried
+          echo "| The carried login | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
       - name: Only the media role gets out to the internet
         if: matrix.pass == 'routed'
         run: scripts/contract-harness.sh egress
       - name: The stack's logs, when something failed
-        if: failure()
+        if: failure() || cancelled()
         run: docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300
 
   # #1778: the frontend's e2e suite (frontend/e2e: axe on the first screens, a keyboard journey, join and post, focus

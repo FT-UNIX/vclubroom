@@ -160,3 +160,37 @@ fn the_key_names_are_spring_s_and_section_16_s() {
     assert_eq!(keys::rust_session("ab"), "vclubroom:rs:session:ab");
     assert_eq!(keys::rust_index(user), "vclubroom:rs:user:00000000-0000-0000-0000-000000000000");
 }
+
+/// #1839: a kept Java login that Rust converted keeps the Rust record it became (the same browser), and push keeps
+/// that record's hash; every other session still ends.
+#[tokio::test]
+async fn a_kept_java_login_keeps_the_rust_session_it_became() {
+    let (Some(redis), Some(pool)) = (platform::testing::redis().await, platform::testing::database().await) else {
+        return;
+    };
+    let user = Uuid::new_v4();
+    let (here, there) = (java_session(&redis, user).await, java_session(&redis, user).await);
+    let (became, other) = (rust_session(&redis, user).await, rust_session(&redis, user).await);
+    redis::cmd("SET")
+        .arg(identity::sessions::more_keys::converted(&here))
+        .arg(&became)
+        .query_async::<()>(&mut redis.clone())
+        .await
+        .unwrap();
+
+    let mut tx = pool.begin().await.unwrap();
+    let ended = revocation::revoke_all_except(&redis, &mut tx, user, Some(&Kept::Java(here.clone()))).await.unwrap();
+    assert_eq!(ended, Ended { java: 1, rust: 1 });
+    assert!(exists(&redis, &keys::rust_session(&became)).await, "the browser's own Rust session stays");
+    assert!(!exists(&redis, &keys::rust_session(&other)).await && !exists(&redis, &keys::java_session(&there)).await);
+    let row: serde_json::Value = sqlx::query_scalar(
+        "SELECT payload FROM outbox.messages WHERE kind = $1 AND payload->>'userId' = $2 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(revocation::SIGNED_OUT)
+    .bind(user.to_string())
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(row["keptSessionHash"].as_str(), Some(became.as_str()), "its push devices moved there");
+    tx.rollback().await.unwrap();
+}
