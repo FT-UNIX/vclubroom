@@ -1,6 +1,7 @@
 package pt.vclubroom.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -230,15 +231,17 @@ class RustSessionsIntegrationTests {
     /**
      * #597 C1 (the code review's M1): once Rust has turned a Java login into a Rust session (the converted mark names
      * it), Java drops its own session the first time the browser shows both, without the signed-out cleanup (the
-     * pushes moved to the Rust session), and the browser drops SESSION. A mark naming another session changes nothing.
+     * pushes moved to the Rust session), and the browser drops SESSION. A mark naming another good session changes
+     * nothing.
      */
     @Test
     void aJavaLoginTurnedIntoARustSessionGoesQuietlyWhenBothAreShown() throws Exception {
         User ana = person("Ana", PlatformRole.USER);
         Cookie java = login(ana);
         Cookie rust = record(ana.id(), Map.of());
+        Cookie other = record(ana.id(), Map.of());
         String id = javaId(java);
-        redis.opsForValue().set("vclubroom:rs:converted:" + id, "0".repeat(64), Duration.ofMinutes(5));
+        redis.opsForValue().set("vclubroom:rs:converted:" + id, RustSessions.hash(other.getValue()), Duration.ofMinutes(5));
         mvc.perform(get("/api/me").cookie(java, rust)).andExpect(status().isOk());
         assertThat(redis.hasKey("vclubroom:session:sessions:expires:" + id)).as("not this browser's Rust session: kept").isTrue();
         Integer before = signedOuts(ana.id());
@@ -251,6 +254,66 @@ class RustSessionsIntegrationTests {
         assertThat(signedOuts(ana.id())).as("no signed-out cleanup: its pushes live on").isEqualTo(before);
         mvc.perform(get("/api/me").cookie(java)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/me").cookie(rust)).andExpect(status().isOk());
+    }
+
+    /**
+     * #1793 B: a login is converted once. Once the Rust session it became has ended (here: its record is gone, as after a
+     * logout or an end from Settings), the Java login ends too, alone or with a Rust cookie, and never signs anyone in
+     * again.
+     */
+    @Test
+    void aJavaLoginWhoseRustSessionEndedNeverComesBack() throws Exception {
+        User ana = person("Ana", PlatformRole.USER);
+        Cookie java = login(ana);
+        Cookie rust = record(ana.id(), Map.of());
+        String id = javaId(java);
+        redis.opsForValue().set("vclubroom:rs:converted:" + id, RustSessions.hash(rust.getValue()), Duration.ofMinutes(5));
+        redis.delete("vclubroom:rs:session:" + RustSessions.hash(rust.getValue()));
+        Integer before = signedOuts(ana.id());
+        mvc.perform(get("/api/me").cookie(java)).andExpect(status().isUnauthorized());
+        assertThat(redis.hasKey("vclubroom:session:sessions:expires:" + id)).as("the Java session went").isFalse();
+        assertThat(signedOuts(ana.id())).as("no signed-out cleanup: the Rust session's end did it").isEqualTo(before);
+        mvc.perform(get("/api/me").cookie(java, rust)).andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * #1793 A: Settings › Security lists the person's Rust sessions next to the Java ones (the record's hash as the id,
+     * the current one marked), and ends one: its record and index entry go, and its pushes stop. Someone else's, or an
+     * id that isn't a hash, is not found.
+     */
+    @Test
+    void settingsListsAndEndsRustSessions() throws Exception {
+        User ana = person("Ana", PlatformRole.USER);
+        Cookie java = login(ana);
+        Cookie phone = record(ana.id(), Map.of("userAgent",
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1"));
+        Cookie laptop = record(ana.id(), Map.of());
+        Cookie ended = record(ana.id(), Map.of("lastActive", at(Instant.now().minus(Duration.ofDays(30)))));
+        String phoneHash = RustSessions.hash(phone.getValue());
+        String laptopHash = RustSessions.hash(laptop.getValue());
+
+        mvc.perform(get("/api/me/sessions").cookie(laptop)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(3))
+            .andExpect(jsonPath("$[0].id").value(laptopHash)).andExpect(jsonPath("$[0].current").value(true))
+            .andExpect(jsonPath("$[?(@.id == '%s')].current", phoneHash).value(false))
+            .andExpect(jsonPath("$[?(@.id == '%s')]", RustSessions.hash(ended.getValue())).isEmpty());
+        mvc.perform(get("/api/me/sessions").cookie(java)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].current").value(true)).andExpect(jsonPath("$[0].id").value(org.hamcrest.Matchers.not(laptopHash)));
+
+        User bea = person("Bea", PlatformRole.USER);
+        Cookie beas = record(bea.id(), Map.of());
+        mvc.perform(delete("/api/me/sessions/" + RustSessions.hash(beas.getValue())).cookie(laptop).with(xsrf(mvc)))
+            .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/me/sessions/*").cookie(laptop).with(xsrf(mvc))).andExpect(status().isNotFound());
+
+        Integer before = signedOuts(ana.id());
+        mvc.perform(delete("/api/me/sessions/" + phoneHash).cookie(laptop).with(xsrf(mvc))).andExpect(status().isNoContent());
+        assertThat(redis.hasKey("vclubroom:rs:session:" + phoneHash)).isFalse();
+        assertThat(redis.opsForSet().isMember("vclubroom:rs:user:" + ana.id(), phoneHash)).isFalse();
+        assertThat(signedOuts(ana.id())).as("its pushes stop").isEqualTo(before + 1);
+        mvc.perform(get("/api/me").cookie(phone)).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/me/sessions/" + phoneHash).cookie(laptop).with(xsrf(mvc))).andExpect(status().isNotFound());
+        assertThat(redis.hasKey("vclubroom:rs:session:" + RustSessions.hash(beas.getValue()))).as("Bea's stays").isTrue();
     }
 
     /** #597 C1: a browser with both cookies, signed in by its Java one, logs out of both: no Rust session stays. */
