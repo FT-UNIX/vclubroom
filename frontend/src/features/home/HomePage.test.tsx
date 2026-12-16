@@ -43,5 +43,8 @@ describe("HomePage › My clubs", () => {
     requests.data = [];
     home();
     expect(screen.getByText("No clubs yet")).toBeTruthy();
+    // #1817 (WCAG 1.4.1): a link in running text is told apart by more than colour
+    const start = screen.queryByRole("link", { name: "start a club" });
+    if (start) expect(start.className.split(" ")).toContain("underline");
   });
 });

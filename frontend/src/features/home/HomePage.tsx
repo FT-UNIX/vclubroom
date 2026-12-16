@@ -117,7 +117,7 @@ function MyClubs() {
               Find your first club <ArrowRightIcon aria-hidden="true" className="size-4" />
             </Link>
             <p className="text-sm text-muted-foreground">
-              Or <Link to="/clubs/new" className="text-link hover:underline">start a club</Link> of your own.
+              Or <Link to="/clubs/new" className="text-link underline underline-offset-4">start a club</Link> of your own.
             </p>
           </div>
         </div>
