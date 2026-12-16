@@ -366,8 +366,8 @@ jobs:
       # #1778: the frontend's e2e suite (frontend/e2e: axe on the first screens, a keyboard journey, join and post)
       # against this pass's running stack, signed in as the harness's admin (its two-factor secret is in .env). One
       # browser and one worker: a TOTP code is good once, and only one process can track which it sent. Retries as
-      # playwright.config.ts sets them for CI. The layout gates (#1371) run their public pages here (#1812); their member
-      # pages and the forced-colors gate (#1813) join once their own set-up passes on this stack.
+      # playwright.config.ts sets them for CI. The layout gates (#1371, the release check) run whole: public and member
+      # pages (#1812, #1818). The forced-colors gate (#1813) joins once it passes on this stack.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.pass == 'routed'
         with:
@@ -389,7 +389,10 @@ jobs:
           E2E_ADMIN_TOTP_SECRET="$(env_value HARNESS_ADMIN_TOTP_SECRET)" \
             npx playwright test --project chromium --workers 1 e2e/a11y.e2e.ts e2e/join-and-post.e2e.ts e2e/focus-ring.e2e.ts || failed=1
           E2E_BASE_URL="http://127.0.0.1:$(env_value HTTP_PORT)" \
-            npx playwright test --project chromium --workers 1 e2e/layout-gates.e2e.ts --grep "public pages" || failed=1
+          E2E_ADMIN_USERNAME="$(env_value APP_BOOTSTRAP_ADMIN_USERNAME)" \
+          E2E_ADMIN_PASSWORD="$(env_value APP_BOOTSTRAP_ADMIN_PASSWORD)" \
+          E2E_ADMIN_TOTP_SECRET="$(env_value HARNESS_ADMIN_TOTP_SECRET)" \
+            npx playwright test --project chromium --workers 1 e2e/layout-gates.e2e.ts || failed=1
           echo "| The e2e suite | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
           exit "$failed"
       - name: The stack's logs, when something failed

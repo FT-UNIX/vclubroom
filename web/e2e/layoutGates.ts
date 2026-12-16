@@ -379,11 +379,15 @@ function longNames(baseURL: string): Promise<LongNames> {
     const admin = await adminSession(baseURL);
     const stamp = Date.now().toString(36);
     const PASSWORD = "Layout-gates-1-5-0!";
+    // #1818: an admin-made account answers 403 PASSWORD_CHANGE_REQUIRED until its temporary password is changed, so the
+    // founder changes it first, and that session (kept: only other devices are logged out) makes the club
+    const TEMPORARY = "Layout-gates-temporary-1!";
     const keep = { username: `ly9keep${stamp}`, displayName: "Maria Constança Albuquerque de Vasconcelos Sampaio" };
     const twin = { username: `ly9twin${stamp}`, displayName: "Maria Constança Albuquerque de Vasconcelos (old account)" };
-    const keepId: string = (await admin.send("POST", "/api/admin/users", { ...keep, temporaryPassword: PASSWORD })).id;
-    await admin.send("POST", "/api/admin/users", { ...twin, temporaryPassword: PASSWORD });
-    const founder = await sessionAs(baseURL, keep.username, PASSWORD);
+    const keepId: string = (await admin.send("POST", "/api/admin/users", { ...keep, temporaryPassword: TEMPORARY })).id;
+    await admin.send("POST", "/api/admin/users", { ...twin, temporaryPassword: TEMPORARY });   // never logs in: Merge's other side
+    const founder = await sessionAs(baseURL, keep.username, TEMPORARY);
+    await founder.send("PUT", "/api/me/password", { currentPassword: TEMPORARY, newPassword: PASSWORD });
     const requested = await founder.send("POST", "/api/clubs", { name: "Associação de Robótica e Eletrónica de Lisboa", category: "Tech" });
     const slug: string = (await admin.send("POST", `/api/admin/clubs/${requested.id}/approve`, {})).slug;
     await expect.poll(async () => ((await (await founder.api.get(`/api/clubs/${requested.id}/spaces`)).json()) as unknown[]).length,
