@@ -353,10 +353,10 @@ describe("ConversationPage (E27-S02)", () => {
     const theirs = within(list).getAllByRole("toolbar", { name: /^Actions for message from Bob/ });
     expect(theirs).toHaveLength(2);                                                                // Bob's two
     fireEvent.click(within(within(list).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Report" })).toBeNull();                         // not mine
+    expect(screen.queryByRole("menuitem", { name: "Report…" })).toBeNull();                         // not mine
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     fireEvent.click(within(theirs[0]!).getByRole("button", { name: "More actions" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Report" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Report…" }));
     expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
   });
 
