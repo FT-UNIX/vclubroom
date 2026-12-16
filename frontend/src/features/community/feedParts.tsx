@@ -18,7 +18,7 @@ export function NewPostsButton({ count, onShow }: { count: number; onShow: () =>
           lighter still on hover (secondary, accent and muted are one colour in dark) */}
       {count > 0 && (
         <Button variant="outline" size="sm" onClick={onShow}
-                className="rounded-full bg-background shadow-md dark:border-foreground/60 dark:bg-secondary dark:shadow-none dark:hover:bg-input/30">
+                className="rounded-full bg-background shadow-md dark:border-foreground/60 dark:bg-secondary dark:shadow-none dark:hover:bg-input/50">
           {count === 1 ? "1 new post" : `${count} new posts`}
         </Button>
       )}
