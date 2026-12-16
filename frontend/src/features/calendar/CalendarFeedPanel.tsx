@@ -93,7 +93,8 @@ export function CalendarFeedPanel() {
 export function CalendarFeedButton() {
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="outline" />}>
+      {/* GP2-3 (#1810): its words wrap at 200% on a phone instead of widening the page */}
+      <DialogTrigger render={<Button variant="outline" className="h-auto min-h-9 max-w-full shrink py-1.5 text-left whitespace-normal" />}>
         <CalendarPlusIcon aria-hidden="true" /> Add to my calendar app
       </DialogTrigger>
       <DialogContent>
