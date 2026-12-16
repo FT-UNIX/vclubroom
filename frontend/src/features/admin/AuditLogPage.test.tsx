@@ -86,21 +86,22 @@ describe("AuditLogPage admin words (AC-12, #1251)", () => {
     expect(within(log).getAllByText(/Admin rights removed/)).toHaveLength(2);
   });
 
-  it("says who deleted whose account on request, with the Help request when it's known (#1226, AL-1)", async () => {
+  it("says an admin deleted an account on request, with the Help request when it's known (#1226, AL-1)", async () => {
     const deleted = (id: string, targetLabel: string | undefined, details: object) => ({ id, at: "2026-12-03T10:00:00Z", actorId: "a1",
       action: "USER_DELETED", targetType: "USER", targetId: "u9", targetLabel, details });
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
       path === "/api/admin/audit/actions" ? ["USER_DELETED"] : path === "/api/admin/audit/actors" ? ["a1"]
       : path === "/api/users/{userId}" ? { id: "a1", login: "ana", displayName: "Ana Faria" }
-      : { items: [deleted("x", undefined, { ticketNumber: 142 }), deleted("y", "Rui Costa", {})], nextBefore: null } })) as never);
+      : { items: [deleted("x", "Deleted account", { reason: "Asked through Help", ticketNumber: 142 }),
+          deleted("y", "Deleted account", { reason: "Asked by email" })], nextBefore: null } })) as never);
     render(<QueryClientProvider client={new QueryClient()}><TestRouter><AuditLogPage /></TestRouter></QueryClientProvider>);
     const log = await screen.findByRole("list", { name: "Audit log" });
     const rows = await waitFor(() => {
       const texts = within(log).getAllByRole("listitem").map((li) => li.querySelector("span")?.textContent?.replace(/[\u2066-\u2069]/g, ""));
-      expect(texts[0]).toBe("Ana Faria deleted Deleted account's account on request (Help request #142)");
+      expect(texts[0]).toBe("Ana Faria deleted an account on request (Help request #142) · Deleted account");   // never the old name
       return texts;
     });
-    expect(rows[1]).toBe("Ana Faria deleted Rui Costa's account on request");          // no reference: no parenthesis
+    expect(rows[1]).toBe("Ana Faria deleted an account on request · Deleted account");   // no reference: no parenthesis
     await choose(screen.getByRole("combobox", { name: "Action" }), "Account deleted");    // the filter's own label
   });
 

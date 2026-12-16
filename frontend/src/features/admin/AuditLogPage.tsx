@@ -99,15 +99,16 @@ function describe(action?: string, details?: Record<string, unknown>) {
 }
 
 /**
- * #1226 (AL-1): "Ana Faria deleted Rui Costa's account on request (Help request #142)". The person reads "Deleted
- * account" once it's done (their name is gone); the reference shows when the entry carries one (details.ticketNumber).
+ * #1226 (AL-1): "Ana Faria deleted an account on request (Help request #142) · Deleted account". The entry never
+ * carries the old name (targetLabel is always "Deleted account"); the reference shows only when details carry a
+ * ticketNumber (a positive integer).
  */
-function DeletedRow({ actor, target, details }: { actor: string; target?: string; details?: Record<string, unknown> }) {
+function DeletedRow({ actor, details }: { actor: string; details?: Record<string, unknown> }) {
   const reference = details?.ticketNumber;
-  const shown = typeof reference === "number" || (typeof reference === "string" && reference.trim()) ? ` (Help request #${String(reference).trim()})` : "";
+  const shown = typeof reference === "number" && Number.isInteger(reference) && reference > 0 ? ` (Help request #${reference})` : "";
   return (
     <span>
-      <span className="font-medium">{actor}</span> deleted {isolate(target || "Deleted account")}'s account on request{shown}
+      <span className="font-medium">{actor}</span> deleted an account on request{shown}{" · "}<span>Deleted account</span>
     </span>
   );
 }
@@ -214,7 +215,7 @@ export function AuditLogPage() {
               return (
                 <li key={entry.id} className="p-3 text-sm">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    {entry.action === "USER_DELETED" ? <DeletedRow actor={actor} target={entry.targetLabel} details={entry.details as Record<string, unknown> | undefined} /> : (
+                    {entry.action === "USER_DELETED" ? <DeletedRow actor={actor} details={entry.details as Record<string, unknown> | undefined} /> : (
                     <span>
                       <span className="font-medium">{actor}</span>
                       {" · "}{describe(entry.action, entry.details as Record<string, unknown> | undefined)}{" · "}
