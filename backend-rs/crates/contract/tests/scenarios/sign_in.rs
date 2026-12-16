@@ -35,7 +35,11 @@ fn a_login_answers_as_java_s() {
         let signed = login(&browser, json!({ "username": sam.username.to_uppercase(), "password": PASSWORD })).await;
         signed.status(200).matches_schema("/api/auth/login"); // Java documents login's 200 as MeResponse
         assert_eq!(signed.body["id"], sam.id.as_str());
-        assert_ne!(browser.cookie("XSRF-TOKEN"), before, "a sign-in gets a new CSRF token");
+        // A deliberate difference (#597 C2): Rust gives a sign-in a new CSRF token; Java's login (AuthController, only
+        // ChangeSessionIdAuthenticationStrategy) keeps the one the browser had. Asked only where Rust signs in.
+        if std::env::var("HARNESS_MODE").as_deref() == Ok("login") {
+            assert_ne!(browser.cookie("XSRF-TOKEN"), before, "a sign-in gets a new CSRF token");
+        }
         browser.get("/api/me").await.status(200);
         // nothing waits for a second factor here
         assert_eq!(browser.get("/api/auth/two-factor").await.status(200).body["waiting"], false);
