@@ -11,7 +11,7 @@ import { ForYou } from "@/features/feed";
 import { HomeCards } from "./HomeCards";
 import { TodayStrip } from "@/features/goals";
 import { useForumUnread } from "@/features/forum";
-import { formatDayLabel, formatTime } from "@/shared/lib/dates";
+import { formatDate, formatDayLabel, formatDayOfMonth, formatTime, formatWeekday } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -47,7 +47,9 @@ export function HomePage() {
 
   // One copy of each section: phones read them in DOM order; laptops put My clubs and Next up in a side column.
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+    // #1848 (CLS 0.130 at 360 on slow 3G): at least a screen tall, so the footer starts below the fold and doesn't move in
+    // view as the sections load (most of the shift)
+    <div className="grid min-h-dvh items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-10">
       <div className="flex min-w-0 flex-col gap-8">
         <h1 className="font-display text-5xl leading-[0.95] font-normal sm:text-6xl">
           Hey{firstName ? `, ${firstName}` : ""}
@@ -93,7 +95,7 @@ function SectionHead({ title, more }: { title: string; more?: { to: string; labe
   return (
     <div className="mb-3 flex items-baseline justify-between gap-3">
       <h2 className="font-display text-[1.75rem] leading-none font-normal">{title}</h2>
-      {more && <Link to={more.to} className="text-sm font-semibold text-link hover:underline">{more.label}</Link>}
+      {more && <Link to={more.to} className="inline-flex items-center text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11">{more.label}</Link>}
     </div>
   );
 }
@@ -113,11 +115,11 @@ function MyClubs() {
           <Duck pose="clipboard" size={60} />
           <div>
             <p className="font-semibold">No clubs yet</p>
-            <Link to="/clubs" className="inline-flex items-center gap-1 text-sm font-semibold text-link hover:underline">
+            <Link to="/clubs" className="inline-flex items-center gap-1 text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11">
               Find your first club <ArrowRightIcon aria-hidden="true" className="size-4" />
             </Link>
             <p className="text-sm text-muted-foreground">
-              Or <Link to="/clubs/new" className="text-link hover:underline">start a club</Link> of your own.
+              Or <Link to="/clubs/new" className="text-link underline underline-offset-4">start a club</Link> of your own.
             </p>
           </div>
         </div>
@@ -152,7 +154,7 @@ function ClubTile({ club }: { club: MyClub }) {
     <li className="w-20 shrink-0">
       <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name}>
-        <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
+        <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" decorativeInitials /></span>{/* 16-1 */}
         <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
         {archived && <span aria-hidden="true" className="font-mono text-xs leading-3 text-muted-foreground lowercase">Archived</span>}
         <CountBadge count={unread} className="absolute top-0 right-1" />
@@ -167,7 +169,7 @@ function WaitingTile({ name, slug, avatarUrl }: { name: string; slug: string; av
     <li className="w-20 shrink-0">
       <Link to={`/c/${slug}`} className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={`${isolate(name)}, waiting for review`}>
-        <span /* opacity-ok: a club picture, not text */ className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
+        <span /* opacity-ok: a club picture, not text */ className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" decorativeInitials /></span>
         <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
         <span className="text-xs leading-3 text-muted-foreground">Waiting for review</span>
       </Link>
@@ -191,8 +193,8 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
               <li key={event.id}>
                 <Link to={`/events/${event.id}`} aria-label={nextUpLabel(event)} className="group flex items-center gap-3 rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">
                   <span className="grid w-12 shrink-0 justify-items-center rounded-md bg-duck py-1 text-on-duck">
-                    <span className="font-mono text-xs leading-3 lowercase">{weekday.format(start)}</span>
-                    <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
+                    <span className="font-mono text-xs leading-3 lowercase">{formatWeekday(start)}</span>
+                    <span className="font-display text-2xl leading-6">{formatDayOfMonth(start)}</span>
                   </span>
                   <span className="min-w-0">
                     <span className="line-clamp-2 break-words font-semibold group-hover:underline">{event.title}</span>
@@ -219,10 +221,8 @@ export function nextUpLabel(event: { start?: string; title?: string; clubName?: 
     : formatDayLabel(start, new Date(now.getTime() + 86_400_000)) === "Today" ? "Tomorrow" : formatDayLabel(start, now);
   return `${day}, ${timeOf(start)}, ${event.title}${event.clubName ? `, ${event.clubName}` : ""}${event.going ? `, ${event.going} going` : ""}`;   // rtl-ok: nextUpLabel, an accessible name
 }
-const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short" });
-const dayOfMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", day: "numeric" });
 
-const nextDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
+
 
 /**
  * QS-2 (#1181): Next up with nothing in two weeks says what comes after: "Nothing in the next two weeks. Next: Robot
@@ -233,12 +233,12 @@ function NothingSoon({ after }: { after: string }) {
   const all = useNextEvents({ scope: "all" }, { limit: 1, enabled: mine.isSuccess && mine.data.length === 0 });
   const next = mine.data?.[0];
   const elsewhere = (all.data?.length ?? 0) > 0;
-  const link = "text-sm font-semibold text-link hover:underline";
+  const link = "inline-flex items-center text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11";   // RG-1 (#1852)
   return (
     <div className="space-y-1">
       <p className="text-sm text-muted-foreground">
         Nothing in the next two weeks.
-        {next?.start && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start))}.</>}
+        {next?.start && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {formatDate(next.start)}.</>}
       </p>
       {next || elsewhere
         ? <Link to="/calendar" className={link}>See campus events</Link>

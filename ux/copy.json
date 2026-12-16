@@ -810,6 +810,10 @@
    "text": "Join the club first.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "NOT_CLUB_FOUNDER": {
+   "text": "Only the person who asked for this club can edit it until it's approved.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "NOT_LOCAL_ACCOUNT": {
    "text": "This account logs in with 42 and has no password here.",
    "spec": "failure-copy.md#FC2-3"

@@ -4,7 +4,13 @@
  * Not yet: "Running a club" for owners (OW-5) and "More in the guide", both linking to /help pages that don't exist yet
  * (HS-11). Brackets in the source that wait on other work are resolved to their "until" text.
  */
-export const COMMON_QUESTIONS: { question: string; answer: string[] }[] = [
+/**
+ * HP-2 (#1694): a line that's only true once something ships carries `needs`, keys from What's new's GUARDS, and shows
+ * once all are in its SHIPPED (kept from main by scripts/check-shipped.mjs), as What's new's lines do.
+ */
+export type AnswerLine = string | { text: string; needs: readonly string[] };
+
+export const COMMON_QUESTIONS: { question: string; answer: AnswerLine[] }[] = [
   {
     question: "How do I start a group conversation?",
     answer: [
@@ -23,6 +29,7 @@ export const COMMON_QUESTIONS: { question: string; answer: string[] }[] = [
     question: "How do I change which notifications I get?",
     answer: [
       "Go to Settings › Notifications. Each kind of news has its own switches. Changes save as you go.",
+      { text: "To pause phone notifications at night, turn on Quiet hours on the same page.", needs: ["#1315"] },   // HP-2
       "To quiet everything for a while, use Busy instead.",
     ],
   },
@@ -43,3 +50,8 @@ export const COMMON_QUESTIONS: { question: string; answer: string[] }[] = [
     ],
   },
 ];
+
+/** The answer's lines that are true with what has shipped. */
+export function linesFor(answer: readonly AnswerLine[], shipped: readonly string[]): string[] {
+  return answer.flatMap((line) => typeof line === "string" ? [line] : line.needs.every((key) => shipped.includes(key)) ? [line.text] : []);
+}

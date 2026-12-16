@@ -1,5 +1,6 @@
 import { BanIcon, CrownIcon, FlagIcon, ImageIcon, MoreHorizontalIcon, UserRoundXIcon } from "lucide-react";
-import { useState } from "react";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
@@ -28,7 +29,7 @@ import { profileTitle } from "./profileTitle";
 import { BackTo } from "@/shared/ui/BackLink";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { BLOCK_CONSEQUENCE } from "./blockWords";
+import { blockConsequence } from "./blockWords";
 import { isolate } from "@/shared/lib/bidi";
 import { ErrorState } from "@/shared/ui/ErrorState";
 
@@ -55,11 +56,26 @@ export function ProfilePage() {
   const { data: presenceMap } = usePresence([profile?.person?.id]);       // E32-S06
   const { data: look } = useProfileLook(profile?.person?.id);              // E32-S09
   const { data: pinned } = usePinnedPost(profile?.person?.id);
+  // GP2-4 (#1810): Block swaps the actions for "You blocked …" with Unblock, and Unblock swaps them back: focus goes to
+  // what took the pressed control's place, never to the page
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const unblockRef = useRef<HTMLButtonElement>(null);
+  const blockedNow = !!profile?.person?.id && blocked.has(profile.person.id);   // before the early returns (hooks)
+  const wasBlocked = useRef(blockedNow);
+  useEffect(() => {
+    if (wasBlocked.current === blockedNow) return;
+    wasBlocked.current = blockedNow;
+    const id = window.setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      (blockedNow ? unblockRef.current : actionsRef.current?.querySelector<HTMLElement>("button:not([disabled]), a[href]"))?.focus();   // a loading Follow is disabled
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [blockedNow]);
 
   if (isPending) return <Skeleton className="h-48" />;
   // PF-1 (NX-3): unknown, deleted, merged away or not mine to see all read the same, never confirming a login exists
   if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
-    return <NotFoundState pageTitle="Profile isn't available" icon={UserRoundXIcon} title="This profile isn't available."
+    return <NotFoundState pageTitle={PAGE_TITLES.profileUnavailable} icon={UserRoundXIcon} title="This profile isn't available."
                           action={<Link to="/people" className="text-link text-sm underline underline-offset-4">← People</Link>} />;
   }
   // EO-24, IV2-2: a failure that isn't a 404 says so with Try again, never "not found"
@@ -115,7 +131,7 @@ export function ProfilePage() {
           {shown && person.id && person.login && <FollowCounts userId={person.id} login={person.login} />}
         </div>
         {/* Actions get their own line on phones, so the name keeps its width. */}
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <div ref={actionsRef} className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {isMe && <Link to="/settings/profile" className={buttonVariants({ variant: "outline", size: "sm" })}>Edit profile</Link>}
           {!isMe && person.id && person.active && connect && <FollowButton userId={person.id} name={name} />}
           {!isMe && person.id && person.active && connect && <FriendButton userId={person.id} name={name} />}
@@ -140,13 +156,14 @@ export function ProfilePage() {
         <ReportDialog targetType={reporting} targetId={person.id} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
       )}
       <ConfirmDialog action="block them" open={confirming} title={`Block ${isolate(name)}?`} tone="danger"
-                     description={BLOCK_CONSEQUENCE}
+                     finalFocus={() => unblockRef.current}                  // GP2-4: to Unblock, which took the menu's place
+                     description={blockConsequence(name)}
                      confirmLabel="Block" onClose={() => setConfirming(false)}
                      onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${isolate(name)} is blocked.`); })} />
       {!isMe && isBlocked ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/40 p-4 text-sm">
           <p className="flex-1">You blocked {isolate(name)}.</p>
-          <Button variant="outline" size="sm" busy={block.isPending} onClick={unblock}>Unblock</Button>
+          <Button ref={unblockRef} variant="outline" size="sm" busy={block.isPending} onClick={unblock}>Unblock</Button>
         </div>
       ) : !person.active ? (
         <p className="text-sm text-muted-foreground">This account isn't active.</p>
@@ -159,7 +176,7 @@ export function ProfilePage() {
               <h2 id="profile-pinned" className="text-lg font-bold">Pinned</h2>
               <Link to={`/community/posts/${pinned.id}`} className="block rounded-xl border bg-card p-4 text-sm hover:bg-muted/50">
                 {pinned.body?.trim()
-                  ? <span className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
+                  ? <span dir="auto" className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
                   // PR-c: a pictures-only post shows its first picture, or says what it is, never an empty card
                   : pinned.media?.find((m) => m.kind === "IMAGE" && m.url)
                     ? <img src={pinned.media.find((m) => m.kind === "IMAGE" && m.url)!.url} alt={`Picture from ${isolate(name)}`} className="max-h-40 rounded-lg object-cover" />
@@ -174,9 +191,10 @@ export function ProfilePage() {
             {profile.clubs?.length ? (
               <ul className="grid gap-2 sm:grid-cols-2">
                 {profile.clubs.map((club) => (
-                  <li key={club.id}>
+                  // GP2-3 (#1810): a card shrinks to the screen (a grid item doesn't, by default), its badges wrap under
+                  <li key={club.id} className="min-w-0">
                     <Link to={club.shared ? `/c/${club.slug}` : `/clubs/${club.slug}/about`}
-                          className="flex min-h-11 items-center gap-3 rounded-xl border bg-card p-3 hover:bg-muted/50">
+                          className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-card p-3 hover:bg-muted/50">
                       <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="sm" shape="square" />
                       <span className="min-w-0 flex-1 line-clamp-2 break-words font-medium">{club.name}</span>
                       {club.owner && <Badge variant="secondary"><CrownIcon aria-hidden="true" /> Owner</Badge>}

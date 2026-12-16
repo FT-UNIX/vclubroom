@@ -77,7 +77,7 @@ export function ChannelPage() {
           </Link>
         )}
         <ChannelIcon type={channel.type} className="size-5 shrink-0 text-muted-foreground" />
-        <h2 title={channel.type === "CHAT" ? channel.name : undefined}
+        <h2 translate="no" title={channel.type === "CHAT" ? channel.name : undefined}
             className={cn("text-lg font-semibold wrap-anywhere max-lg:large-text:min-w-0 max-lg:large-text:flex-1 max-lg:large-text:wrap-break-word",
                           channel.type === "CHAT" && "min-w-0 line-clamp-2 max-lg:large-text:line-clamp-3")}>{channel.name}</h2>
         <span className={cn("text-sm text-muted-foreground max-lg:large-text:basis-full", channel.type === "CHAT" && "min-w-0 truncate")}>in {isolate(channel.spaceName)}</span>

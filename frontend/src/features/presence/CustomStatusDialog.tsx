@@ -8,6 +8,7 @@ import { QUICK_REACTIONS } from "@/shared/ui/ReactionBar";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { type MyStatus, useMyStatus, useSaveStatus } from "./api";
 import { toastError } from "@/shared/ui/toastError";
+import { campusDayEnd } from "@/shared/lib/dates";
 import { useDiscardGuard } from "@/shared/ui/discardGuard";
 
 const CLEAR_AFTER = [
@@ -21,11 +22,7 @@ const CLEAR_AFTER = [
 function expiry(choice: (typeof CLEAR_AFTER)[number]["id"]): string | undefined {
   const option = CLEAR_AFTER.find((c) => c.id === choice)!;
   if (option.ms === 0) return undefined;
-  if (option.ms === -1) {
-    const end = new Date();
-    end.setHours(23, 59, 59, 0);
-    return end.toISOString();
-  }
+  if (option.ms === -1) return campusDayEnd();               // PT-28: "Today" ends at 04:00 Lisbon time (CA)
   return new Date(Date.now() + option.ms).toISOString();
 }
 

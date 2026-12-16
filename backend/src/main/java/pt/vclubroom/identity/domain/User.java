@@ -427,6 +427,15 @@ public class User {
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
+    /**
+     * #1194 (U-191 A, FD-13b G-1): a guest from another campus: an account whose 42 primary campus, as last seen, isn't
+     * the home one, staff and alumni included. It keys on the stored campus alone, so setting a password and unlinking
+     * 42 doesn't end it. Local accounts and prepared students never linked have no campus.
+     */
+    public boolean guestFrom(long homeCampusId) {
+        return ftCampusId != null && ftCampusId != homeCampusId;
+    }
+
     /** E37-S02: the first Login with 42 with the expected login: linked, and a welcome to show once. */
     public void linkPrepared(FortyTwoProfile p, Instant now) {
         linkFortyTwo(p, now);
@@ -542,15 +551,18 @@ public class User {
         this.adminSetup = "ACCOUNT";
     }
 
-    /** #1338 (FR-E1 step 1): name, address (unconfirmed until its link) and own password, then two-factor. */
-    public void finishAccountStep(String displayName, String email, String passwordHash, Instant now) {
+    /**
+     * #1338 (FR-E1 step 1): name, address (unconfirmed until its link) and own password, then two-factor; or done, when
+     * two-factor is already on (#1841: turned on from Settings during the account step, nothing would end it).
+     */
+    public void finishAccountStep(String displayName, String email, String passwordHash, boolean twoFactorOn, Instant now) {
         this.displayName = displayName;
         if (email != null && !email.equalsIgnoreCase(this.email)) {
             this.email = email;
             this.emailConfirmedAt = null;
         }
         changePasswordHash(passwordHash, now);
-        this.adminSetup = "TWO_FACTOR";
+        this.adminSetup = twoFactorOn ? null : "TWO_FACTOR";
     }
 
     /** #1338: the second factor is set up, so the first admin's setup is done. */

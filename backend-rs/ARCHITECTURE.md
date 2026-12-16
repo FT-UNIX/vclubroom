@@ -54,7 +54,7 @@ Each crate is one cohesive part of the product:
 | `history` | the timeline | history |
 | `media` | uploads (slots and completion), object storage (`platform::objects`: rusty-s3 signs, reqwest sends), the orphan cleanup, attaching an upload and public files' addresses. Private files' signed download addresses go with their callers: the forum's attachments since S09 (`media::views`) | media |
 | `notify` | notifications and email | notification |
-| `realtime` | the WebSocket gateway | realtime |
+| `gateway` | the WebSocket gateway (`/ws`): STOMP, the subscribe checks and the fan-out of Redis's realtime channel to sockets (#598 F5) | realtime |
 | `ops` | the public status page, the changelog, the operators' report | ops |
 | `admin` | the admin console, support tickets, the audit log, account merging (from S06: writing audit entries) | admin parts of several, support, audit |
 
@@ -76,8 +76,9 @@ Rules for the graph:
   | `moderation` | `posts`, `messages` | removing reported content |
   | `admin` | any area | it administers them, and runs account merging by calling each area's `merge_accounts(tx, from, into)` |
 
-  `notify`, `realtime`, `history` and `discovery`'s club cards are fed **through the outbox (§8), not through crate
-  edges**: an area writes a typed outbox row, and the consumer crate reads it. Nothing depends on `realtime`, and an
+  `notify`, `history` and `discovery`'s club cards are fed **through the outbox (§8), not through crate
+  edges**: an area writes a typed outbox row, and the consumer crate reads it. Pushes go the same way to Redis's
+  realtime channel, which the `gateway` reads: no area depends on `gateway`, and an
   area depends on `notify` only for its request type and `notify::request`, which writes the `notify.requested` row
   (S08), or `notify::request_rewrite` (`notify.rewrite`: a notice said again under its key, #1125). One exception:
   `notify::settle::settle` marks notices whose matter is settled read and says so, in the caller's transaction (#1125;
@@ -310,6 +311,13 @@ wire format, so Java delivers them to browsers until the gateway moves (S10):
 - typing indicators and presence pings use `realtime::publish_ephemeral`: straight to Redis, may be lost, never rolled
   back. Never for a state change.
 
+**The gateway** (`gateway`, #598 F5) reads a socket's messages up to 16,640 UTF-16 units, whatever their bytes, and
+closes a longer one with 1009 and Tomcat's words, as Java does. Java sets no limit: 16,640 is what its /ws reads,
+measured with 1-, 2-, 3- and 4-byte characters (Spring's STOMP handler takes no partial messages, so Spring's 64 KiB
+`messageSizeLimit` is never reached). The gateway's transport reads 64 KiB, more than any message Java reads; past it,
+the same 1009. Pinned on both sides: `RealtimeIntegrationTests` (16,640 read, 16,641 closed) and the gateway's
+`a_message_past_16640_units_closes_the_socket_with_1009`.
+
 **The probe** (until S12): `POST /api/v2-probe/events` (administrators) raises `probe.ping` for Java; Java's
 `BridgeProbe` pushes it to `/topic/probe` and answers `probe.pong`; Rust pushes that. The harness watches the topic
 over STOMP, which proves both directions and both realtime paths.
@@ -324,7 +332,7 @@ listener moves.
 
 Goals' events (S06): `goals.milestone_reached` (forum's marker in the goal's thread), `goals.finished` (chat's
 announcement); taken: `membership.member_left`. The reminder of an item due today (#617) goes to `notify` since S08. Moderation's
-(S06): `moderation.community_rules_published` (notification's notice to everyone, when the admin asks for one).
+(S06): none since #1825 (the rules' notice to everyone is `moderation::rules`' own, in the publishing transaction).
 Calendar's (S07): `calendar.event_scheduled`, `calendar.event_updated`, `calendar.event_cancelled`,
 `calendar.event_reminder_due` (notification's, and the activity feed's for a scheduled event); taken:
 `membership.member_left` (the same row goals takes: one consumer runs both) and `club.archived`. An archival cancels
@@ -466,9 +474,15 @@ use a `Secret<String>` type whose `Debug` prints `<redacted>`.
 ## 12. OpenAPI
 
 The OpenAPI document is generated from the Rust types with `utoipa`. Wire types derive `ToSchema`, and handlers are
-annotated through `ApiRoutes`, which also feeds the scope test (§7). While both backends run, the published
-`/v3/api-docs` is Java's with the Rust paths merged in. Once an area moves, the frontend's `schema.d.ts` is generated
-from the Rust document, and a CI diff against the committed file catches an accidental contract change.
+annotated through `ApiRoutes`, which also feeds the scope test (§7). Once an area moves, the frontend's `schema.d.ts`
+is generated from the Rust document, and a CI diff against the committed file catches an accidental contract change.
+
+The published `/v3/api-docs` and `/v3/api-docs.yaml` (#1766, U-328 B) are served by Rust (`ops::api_docs`, public
+role) from the saved description, `routes/java-openapi.json`: without `/api/admin/**`, as Java's production profile
+published it, with OpenApiConfig's introduction and the rate limits Rust applies. While Java runs, its snapshot test
+keeps the file equal to its live document; after Java is off, the contract scenarios' schema checks and the route
+inventory (§13) keep it true to what's served. Swagger UI is removed (owner, 2026-12-16): nginx sends
+`/swagger-ui.html` and `/swagger-ui/…` to `/developers/api` (301), and Java's production profile no longer serves it.
 
 ## 13. Nothing gets lost: the route inventory
 
@@ -744,13 +758,16 @@ Rust (a rollback usually means Rust is broken).
   else of Java's) becomes a Rust session through `contracts/rust-session-convert.lua`, one atomic script:
   `KEYS = [mapping, record, index, javaExpires, converted]`, `ARGV = [cookie, hash, recordTtlMillis, mappingTtlMillis,
   field, value, …]`. If `vclubroom:rs:handoff:<java id>` exists it returns that cookie (the rest of a page's burst gets
-  the same session); if Spring has let the Java session go (`vclubroom:session:sessions:expires:<id>` gone) it returns
-  nothing; otherwise it writes the record (its `started` is the Java login's, so the carry still counts from it), indexes
+  the same session); if Spring has let the Java session go (`vclubroom:session:sessions:expires:<id>` gone), or the
+  login was converted before (the mark below exists: #1793 B, **once**), it returns nothing; otherwise it writes the record (its `started` is the Java login's, so the carry still counts from it), indexes
   it, and sets the mapping, which **holds the raw new cookie for 120 s**, and the mark Java reads,
   `vclubroom:rs:converted:<java id>` = the record's hash, for as long as the Java session could live. The caller never
   converts a login past idle, absolute or its carry. nginx gives the browser the cookie (`X-Vc-Set-Cookie`). Java,
   seeing both cookies with the mark naming that browser's good Rust session, drops its own session without the
-  signed-out cleanup; the browser's push devices move to the Rust session's hash (`identity.session_converted`).
+  signed-out cleanup; the browser's push devices move to the Rust session's hash (`identity.session_converted`). A
+  converted login lives on only as its Rust session (#1793 B): once the record the mark names has ended or gone, Java
+  drops the Java session too, whatever cookies come with it, Rust's whoami answers `anonymous` for it, and
+  `session_alive` calls it dead.
 
 ## Appendix A. Coverage map: every Java entry point and its Rust home
 
@@ -775,7 +792,7 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | Java | Rust home | Note |
 |---|---|---|
 | shared/config: ClockConfig | `platform` `Clock` seam (§3) | |
-| shared/config: OpenApiConfig | `platform` OpenAPI (§12) | utoipa document, merged with Java's while both run |
+| shared/config: OpenApiConfig | `ops::api_docs` (§12) | the saved description, published with its introduction (#1766) |
 | shared/config: EventPublicationMaintenance | dropped | Spring Modulith's registry; the outbox retries (§8) |
 | shared/error: GlobalExceptionHandler and the exception types | `platform::http` `ApiError`, plus per-area error enums (§6) | W1, W2, W4 |
 | shared/merge: AccountMergeStep, MergeSql, MergeCount, and the 18 `*MergeStep`s | each area's `merge_accounts(tx, from, into) -> MergeCount`; SQL helpers in `platform::merge`; orchestration in `admin` | one transaction for the whole merge |
@@ -847,8 +864,8 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | identity/WhoAmIController | `identity` | api | nginx's sign-in check |
 | media/MediaController | `media` | api |  |
 | membership/AdminOwnershipController | `clubs` | api |  |
-| membership/InviteLinkController | `clubs` | api |  |
-| membership/InvitePreviewController | `clubs` | api | the invite link preview (F4) |
+| membership/InviteLinkController | `clubs` | api, public | ported (#598 F4): the logged-out page `/api/public/invites/{token}` in `public` |
+| membership/InvitePreviewController | `clubs` | public | ported (#598 F4): the head link-preview bots read |
 | membership/JoinRequestController | `clubs` | api |  |
 | membership/MemberController | `clubs` | api |  |
 | membership/MembershipController | `clubs` | api |  |
@@ -982,7 +999,7 @@ as a `notify.requested` row, and `notify::dispatch` stores, emails and pushes it
 | notification/MembershipNotificationListener.on | OwnershipInvitationSent (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
 | notification/MembershipNotificationListener.on | OwnerAdded (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
 | notification/MembershipNotificationListener.on | OwnerRemoved (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
-| notification/ReportNotificationListener.on | CommunityRulesPublished (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | fed by Rust's `moderation.community_rules_published` (A.4) |
+| notification/ReportNotificationListener.on | CommunityRulesPublished (`moderation`) | `moderation::rules::publish` requests the notice in its transaction | same tx | api | Rust since #1825 | Java's is no longer fed |
 | notification/ReportNotificationListener.on | ReportFiled (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | F3 (reports) may take it with the area: unverified |
 | notification/ReportNotificationListener.on | ReportSentToAdmins (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | same |
 | notification/ReportNotificationListener.on | ReportHandled (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | same |
@@ -990,10 +1007,10 @@ as a `notify.requested` row, and `notify::dispatch` stores, emails and pushes it
 | notification/SupportNotificationListener.on | TicketReplied (`support`) | none yet (F2): the tracker sync requests the notice in its transaction | same tx | worker | Java only: port in F2 | same |
 | notification/SupportNotificationListener.on | TicketStatusChanged (`support`) | none yet (F2): the tracker sync requests the notice in its transaction | same tx | worker | Java only: port in F2 | same |
 | realtime/BridgeProbe.on | BridgeEvent `probe.ping` (A.4) | dropped with the probe: `POST /api/v2-probe/events` and `server::events`' `probe.pong` arm go too | bridge | — | dropped at F7 | |
-| realtime/LiveAccessInterceptor.connected | SessionConnectEvent (STOMP) | none yet (planned: F5, the gateway) | gateway | gateway | Java only: port in F5 | |
-| realtime/LiveAccessInterceptor.disconnected | SessionDisconnectEvent (STOMP) | none yet (planned: F5, the gateway) | gateway | gateway | Java only: port in F5 | |
-| realtime/LiveConnectionLog.opened | SessionConnectedEvent (STOMP) | none yet (planned: F5, the gateway) | gateway | gateway | Java only: port in F5 | |
-| realtime/LiveConnectionLog.closed | SessionDisconnectEvent (STOMP) | none yet (planned: F5, the gateway) | gateway | gateway | Java only: port in F5 | |
+| realtime/LiveAccessInterceptor.connected | SessionConnectEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
+| realtime/LiveAccessInterceptor.disconnected | SessionDisconnectEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
+| realtime/LiveConnectionLog.opened | SessionConnectedEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
+| realtime/LiveConnectionLog.closed | SessionDisconnectEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
 | report/bridge/CommunityRulesBridge.on | BridgeEvent `moderation.community_rules_published` (A.4) | dropped (glue: its listener moves in F6) | bridge | — | dropped at F7 | |
 | social/ActivityRecorder.on | MemberJoined (`clubs`) | none yet (F6), for `social` | outbox | worker | Java only: port in F6 | |
 | social/ActivityRecorder.on | PostPublished (`posts`) | none yet (F6), for `social` | outbox | worker | Java only: port in F6 | fed by Rust's `forum.post_published` (A.4) |
@@ -1058,7 +1075,6 @@ Java listener moves (F6). Its writer then calls `notify::request`, or the moved 
 | `goals.finished` | `goals::achievements` | GoalsBridge | GoalChatAnnouncements | the system message in club chat |
 | `forum.post_published` | `posts::posts`, through `posts::bridge::raise` | ForumBridge | ForumNotificationListener, ActivityRecorder, ClubCardProjector, DiscoveryBridge | notices, the activity, Java's club card. DiscoveryBridge writes it back for Rust (target rust, same kind) for `discovery::cards::post_published` |
 | `forum.comment_added` | `posts::comments` | ForumBridge | ForumNotificationListener | notices |
-| `moderation.community_rules_published` | `moderation::rules` (publishing a version) | CommunityRulesBridge | ReportNotificationListener | the notice to everyone, when the admin asks for it |
 | `probe.ping` | `server::routes` (`POST /api/v2-probe/events`, administrators) | BridgeProbe (no Spring event) | — | pushes to `/topic/probe` and answers `probe.pong` for Rust |
 
 The other direction, rows Java writes for Rust (`OutboxWriter.Target.RUST`): `club.profile_updated`,

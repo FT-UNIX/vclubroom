@@ -137,6 +137,15 @@ pub async fn decide(
             .arg(crate::revocation::keys::java_expires(&java))
             .query_async::<bool>(&mut redis.clone())
             .await?;
+        // #1839: which branch said anonymous to a Java login (never its cookie, id or handoff)
+        let branch = if gone {
+            "java-session-gone"
+        } else if sessions::handoff_stored(redis, &java).await? {
+            "handoff-unreadable"
+        } else {
+            "no-handoff"
+        };
+        tracing::info!(branch, "the sign-in check answered a Java login without converting it");
         return Ok(Answer::of(if gone && sessions::telling(cutover, now) { "ended-update" } else { "anonymous" }));
     };
     if sessions::ended_by_update(cutover, handoff.started, now) {
@@ -144,18 +153,28 @@ pub async fn decide(
     }
     let agent = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok());
     let Some(made) = sessions::convert(redis, &java, &handoff, now, cutover, agent).await? else {
+        tracing::info!(branch = "convert-refused", user = %handoff.user, "the sign-in check answered a Java login without converting it");
         return Ok(Answer::of("anonymous"));
     };
-    let Some(record) = sessions::read(redis, &made.cookie).await? else { return Ok(Answer::of("anonymous")) };
+    let Some(record) = sessions::read(redis, &made.cookie).await? else {
+        tracing::info!(branch = "converted-record-missing", user = %handoff.user, "the sign-in check answered a Java login without converting it");
+        return Ok(Answer::of("anonymous"));
+    };
     if made.made_here {
         let moved = json!({ "userId": handoff.user, "from": token_hash(&java), "to": record.hash });
         outbox::append(&mut *pool.acquire().await?, Target::Rust, SESSION_CONVERTED, &moved).await?;
     }
-    if sessions::judge(&record, now, cutover) != Verdict::Accepted {
+    let verdict = sessions::judge(&record, now, cutover);
+    if verdict != Verdict::Accepted {
+        tracing::info!(branch = "converted-record-refused", ?verdict, user = %handoff.user, "the sign-in check answered a Java login without converting it");
         return Ok(Answer::of("anonymous"));
     }
     let set_cookie = format!("{}={}; Path=/; Secure; HttpOnly; SameSite=Lax", sessions::COOKIE, made.cookie);
-    Ok(signed_in(pool, redis, &record, now, person, Some(set_cookie)).await?.unwrap_or_else(|| Answer::of("anonymous")))
+    let answer = signed_in(pool, redis, &record, now, person, Some(set_cookie)).await?;
+    if answer.is_none() {
+        tracing::info!(branch = "account-refused", user = %handoff.user, "the sign-in check answered a Java login without converting it");
+    }
+    Ok(answer.unwrap_or_else(|| Answer::of("anonymous")))
 }
 
 fn pending(user: Uuid) -> Answer {

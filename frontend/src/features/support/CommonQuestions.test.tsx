@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommonQuestions } from "./CommonQuestions";
 
 const window14 = vi.hoisted(() => ({ on: false }));
-vi.mock("@/features/platform", () => ({ useJustAfterTheSwitch: () => window14.on }));
+vi.mock("@/features/platform", () => ({ useJustAfterTheSwitch: () => window14.on, shippedKeys: [] }));
 
 afterEach(() => { cleanup(); window14.on = false; });
 

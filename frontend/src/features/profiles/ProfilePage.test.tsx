@@ -6,7 +6,7 @@ import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { ProfilePage } from "./ProfilePage";
 
-vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 function renderAt(login: string, answer: object | Error) {
@@ -56,6 +56,10 @@ describe("ProfilePage", () => {
     expect(screen.queryByText(/ghost/)).toBeNull();
     expect(screen.getByRole("link", { name: "← People" }).getAttribute("href")).toBe("/people");
     cleanup();
+    renderAt("merged", new ApiError(403, { status: 403, code: "PROFILE_HIDDEN" }));     // PF-1: merged away reads the same
+    expect(await screen.findByText("This profile isn't available.")).toBeTruthy();
+    expect(screen.queryByText(/merged|blocked|hidden/i)).toBeNull();
+    cleanup();
     renderAt("ada", {});                                                                // PF-2: no person in the answer
     expect(await screen.findByText(/Couldn't load this profile/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
@@ -70,6 +74,8 @@ describe("ProfilePage", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Block Ada Lopes" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/You'll stop being friends and stop following each other\./)).toBeTruthy();   // PB-1
+    // #1809 (GP2-1): it ends as v1.4.3's did, with their name
+    expect(within(dialog).getByText(/collapsed for you\. .*Ada Lopes.* isn't told\. You can unblock them any time\.$/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/blocks/{userId}", { params: { path: { userId: "u1" } } }));
   });
@@ -107,6 +113,24 @@ describe("ProfilePage", () => {
     expect(screen.queryByText(/Here since/)).toBeNull();
     expect(screen.queryByRole("region", { name: "Clubs" })).toBeNull();
     expect(screen.queryByText("My best game")).toBeNull();
+  });
+
+  it("puts focus on Unblock after a block, and back on the profile's actions after Unblock (GP2-4, #1810)", async () => {
+    const blocked: string[] = [];
+    vi.mocked(api.PUT).mockResolvedValue({} as never);
+    vi.mocked(api.DELETE).mockResolvedValue({} as never);
+    renderWith({ blocked });
+    fireEvent.click(await screen.findByRole("button", { name: "More for Ada Lopes" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Block Ada Lopes" }));
+    const dialog = await screen.findByRole("dialog");
+    blocked.push("u1");                                                           // the server's next answer
+    fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
+    const unblock = await screen.findByRole("button", { name: "Unblock" });
+    await waitFor(() => expect(document.activeElement).toBe(unblock));
+    blocked.length = 0;
+    fireEvent.click(unblock);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Unblock" })).toBeNull());
+    await waitFor(() => expect(document.activeElement?.closest("header")).toBeTruthy());   // the actions that came back
   });
 
   it("counts a pinned post's replies in words, and a pictures-only post isn't an empty card (PR-b, PR-c)", async () => {

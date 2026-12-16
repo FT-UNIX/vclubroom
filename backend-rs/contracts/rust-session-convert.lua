@@ -9,10 +9,15 @@
 --   converted   vclubroom:rs:converted:<java id>   the mark Java reads: this login now lives on as <hash>
 -- ARGV = { cookie, hash, recordTtlMillis, mappingTtlMillis, field, value, field, value, ... }
 -- Returns the cookie to give the browser (this call's, or the one an earlier call of the burst made), or false when
--- the Java session has already expired for Spring (its hash lingers a few minutes after): never converted then.
+-- the Java session has already expired for Spring (its hash lingers a few minutes after): never converted then. Also
+-- false once the burst's 120 s are over for a login converted before (#1793 B: once): it lives on as that Rust session
+-- or not at all, and an ended one never comes back as a new one.
 local existing = redis.call('GET', KEYS[1])
 if existing then
   return existing
+end
+if redis.call('EXISTS', KEYS[5]) == 1 then
+  return false
 end
 local javaTtl = redis.call('PTTL', KEYS[4])
 if javaTtl == -2 then

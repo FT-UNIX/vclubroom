@@ -53,6 +53,7 @@ pub enum Refusal {
     Locked(&'static str),
     NotLinked,
     InvalidMode,
+    InvalidVisibility,
 }
 
 impl Refusal {
@@ -79,6 +80,11 @@ impl Refusal {
             ),
             Self::NotLinked => (422, "FORTY_TWO_NOT_LINKED", "Your account isn't linked to 42.".into()),
             Self::InvalidMode => (400, "INVALID_MODE", "Choose whether the 42 login shows: SHOWN or HIDDEN.".into()),
+            Self::InvalidVisibility => (
+                400,
+                "INVALID_VISIBILITY",
+                "Choose whether their 42 login shows: SHOWN or HIDDEN, or null to follow Clubroom's setting.".into(),
+            ),
         };
         Problem::new(status, code, detail)
     }
@@ -435,6 +441,62 @@ async fn tell(
 
 fn millis(at: OffsetDateTime) -> i128 {
     at.unix_timestamp_nanos() / 1_000_000
+}
+
+/// #597 B1a (Java's `ClubroomNameService.overrideFortyTwoLogin`): an admin shows or hides one person's 42 login
+/// (blank: the platform's choice again). Hiding it hides it from the Clubroom name too: a name that is the 42 login
+/// is replaced by a made-up one. The person is told when what shows changes. The value set.
+///
+/// # Errors
+/// `INVALID_VISIBILITY`, `USER_NOT_FOUND`, `FORTY_TWO_NOT_LINKED`; the database's.
+pub async fn override_forty_two_login(
+    conn: &mut PgConnection,
+    user: Uuid,
+    raw: &str,
+    now: OffsetDateTime,
+) -> Result<Option<String>, Error> {
+    let value = Some(domain::text::java_strip(raw).to_uppercase()).filter(|v| !v.is_empty());
+    if value.as_deref().is_some_and(|v| v != SHOWN && v != HIDDEN) {
+        return Err(Refusal::InvalidVisibility.into());
+    }
+    let mut p = load(conn, user, true).await?;
+    let Some(login) = p.ft_login.clone() else { return Err(Refusal::NotLinked.into()) };
+    let platform_shows = mode(conn).await? == SHOWN;
+    let before = p.ft_login_visible(platform_shows);
+    let now = micros(now);
+    sqlx::query!(
+        "UPDATE identity.users SET ft_login_override = $2, updated_at = $3, version = version + 1 WHERE id = $1",
+        user,
+        value,
+        now
+    )
+    .execute(&mut *conn)
+    .await?;
+    p.ft_login_override.clone_from(&value);
+    let after = p.ft_login_visible(platform_shows);
+    if !after && p.handle.eq_ignore_ascii_case(&login) {
+        let handle = generate(conn, &p.display_name, p.id).await?;
+        change_handle(conn, p.id, &handle, true, now).await?;
+        p.handle = handle;
+    }
+    if before != after {
+        let millis = millis(now);
+        if after {
+            let key = format!("FT_LOGIN_SHOWN_BY_ADMIN:{user}:{millis}");
+            // the design lead (B1a)
+            let body = "A Clubroom admin made it visible again.".to_owned();
+            let link = format!("/u/id/{user}"); // #1641: a stored link names the person by id
+            let title = "Your 42 login shows on your profile again".to_owned();
+            tell(conn, "FT_LOGIN_SHOWN_BY_ADMIN", user, title, body, link, json!({}), key).await?;
+        } else {
+            let key = format!("FT_LOGIN_HIDDEN_BY_ADMIN:{user}:{millis}");
+            let body = format!("Your profile shows @{} instead.", p.handle);
+            let title = "A Clubroom admin hid your 42 login".to_owned();
+            tell(conn, "FT_LOGIN_HIDDEN_BY_ADMIN", user, title, body, "/settings/profile".into(), json!({}), key)
+                .await?;
+        }
+    }
+    Ok(value)
 }
 
 /// The admin switch. To HIDDEN: everyone whose Clubroom name is their 42 login gets one made from their display name,

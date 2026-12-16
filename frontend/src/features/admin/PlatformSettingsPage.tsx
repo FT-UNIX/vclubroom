@@ -21,14 +21,18 @@ export function PlatformSettingsPage() {
 
   const options: { mode: Mode; label: string; hint: string }[] = [
     { mode: "SHOWN", label: "Shown to everyone", hint: "People can't hide their 42 login." },
-    { mode: "HIDDEN", label: "Hidden unless the person shows it", hint: "Profiles show the Clubroom name. Each person can show their 42 login in Settings." },
+    { mode: "HIDDEN", label: "Hidden unless the person shows it", hint: "Profiles show the Clubroom name. Each person can show their 42 login in Settings › Profile." },
   ];
 
   return (
     <>
       {header}
+      {/* R7B-20 (#1465, account-labels.md AL-9): settings sit in groups (Clubs, People and labels, Calls, Community, Log in),
+          so later ones land in theirs; the one built today is Log in's */}
+      <section aria-labelledby="settings-log-in" className="max-w-xl">
+      <h3 id="settings-log-in" className="mb-3 text-lg font-bold">Log in</h3>
       {/* The choice asks first (SwitchDialog), so the group shows the saved mode until it's confirmed */}
-      <RadioFieldset legend="42 logins on profiles" legendClassName="mb-2 text-lg font-bold" className="max-w-xl" groupClassName="gap-3"
+      <RadioFieldset legend="42 logins on profiles" legendClassName="mb-2 font-semibold" groupClassName="gap-3"
                      value={data.mode} onValueChange={(mode) => { if (mode !== data.mode) setAsking(mode as typeof options[number]["mode"]); }}>
         {options.map((o) => (
           <label key={o.mode} className="flex min-h-11 items-start gap-3 rounded-xl border p-3 text-sm has-data-checked:border-primary">
@@ -37,6 +41,7 @@ export function PlatformSettingsPage() {
           </label>
         ))}
       </RadioFieldset>
+      </section>
       {asking && <SwitchDialog mode={asking} toRename={data.toRename} onClose={() => setAsking(null)}
         onConfirm={async (reason) => {
           await switchTo.mutateAsync({ mode: asking, reason });

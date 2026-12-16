@@ -12,11 +12,14 @@ import { useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
 import { useBlockedIds } from "@/features/profiles";
 import { isolate } from "@/shared/lib/bidi";
+import { readOnlyLine } from "@/shared/lib/readOnlyLine";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
 export interface ChatChannel {
   id?: string;
   canWrite?: boolean;
+  /** Archived, rather than only some roles may post (FM-1). */
+  archived?: boolean;
   canModerate?: boolean;
   currentEra?: number;
   /** For screen readers' "5 new messages in the lounge channel." (#1223, CY-1). */
@@ -109,8 +112,10 @@ export function ChatRoom({ channel, readFrom }: {
                     // errors: the thread shows "Not sent" with Retry
                     return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
                   },
-                } : undefined}
-                closed={!viewingHistory && !channel.canWrite ? "This channel was archived." : undefined}
+                // FM-1 (#1455): in place of the composer, why only some members may post here; an archived channel keeps
+                // its one banner (#1455 review)
+                } : !viewingHistory && !channel.archived ? { note: readOnlyLine(channel.archived) } : undefined}
+                closed={!viewingHistory && !channel.canWrite ? readOnlyLine(channel.archived) : undefined}
                 typing={{ names: typists.names }}
                 // errors: the thread toasts them and keeps the edit open
                 edit={{ can: (m) => current(m) && mine(m) && !!channel.canWrite, save: (m, body) => edit.mutateAsync({ messageId: m.id ?? 0, body }) }}

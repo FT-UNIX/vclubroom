@@ -134,3 +134,30 @@ fn a_link_icon_nobody_can_fetch_is_a_private_404() {
         b.get("/api/link-icons/example.invalid?size=big").await.status_and_code_if_any(400, "INVALID_PARAMETER");
     });
 }
+
+/// #1766 (U-328 B): the API's documentation, which /developers/api reads and offers as JSON and YAML, never lists an
+/// admin endpoint. Rust publishes the saved description; Java's harness profile may list them (only its production
+/// profile leaves them out), so the Java pass checks only that both answer.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn the_api_documentation_is_public_without_the_admin_endpoints() {
+    run(async {
+        let docs = Client::anonymous().get("/v3/api-docs").await;
+        docs.status(200);
+        let yaml = Client::anonymous().get("/v3/api-docs.yaml").await;
+        yaml.status(200);
+        let paths = docs.body["paths"].as_object().expect("paths");
+        assert!(paths.contains_key("/api/public/changelog"), "the API is there");
+        if SETTINGS.mode == Mode::Routed {
+            let admin: Vec<&String> = paths.keys().filter(|p| p.starts_with("/api/admin")).collect();
+            assert!(admin.is_empty(), "never an admin endpoint: {admin:?}");
+            assert_eq!(docs.body["info"]["title"], "Clubroom App API");
+            assert_eq!(docs.header("content-type"), Some("application/json"));
+            let text = String::from_utf8_lossy(&yaml.bytes);
+            assert!(
+                text.contains("\"/api/public/changelog\":") && !text.contains("\"/api/admin/"),
+                "the same, as YAML"
+            );
+        }
+    });
+}

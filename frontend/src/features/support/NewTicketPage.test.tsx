@@ -169,6 +169,40 @@ describe("NewTicketPage", () => {
     }
   });
 
+  it("switching the type keeps each type's own draft, never one written over by the other (HW-4, #1842)", async () => {
+    setSignedInAs("ana");
+    try {
+      renderPage("/support/new?type=BUG");
+      await new Promise((done) => setTimeout(done, 20));
+      fill("Title", "Join does nothing");
+      fireEvent.click(screen.getByRole("radio", { name: /An idea/ }));            // the bug's text stays with the bug
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(""));
+      fill("Title", "Dark mode for the calendar");
+      fireEvent.click(screen.getByRole("radio", { name: /Something doesn't work/ }));
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Join does nothing"));
+      fireEvent.click(screen.getByRole("radio", { name: /An idea/ }));
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Dark mode for the calendar"));
+    } finally {
+      sessionStorage.clear();
+      setSignedInAs(undefined);
+    }
+  });
+
+  it("text written before a type is chosen goes with the first type picked (HW-4)", async () => {
+    setSignedInAs("ana");
+    try {
+      renderPage("/support/new");
+      await new Promise((done) => setTimeout(done, 20));
+      fill("Title", "Not sure where this goes");
+      fireEvent.click(screen.getByRole("radio", { name: /A question/ }));
+      await new Promise((done) => setTimeout(done, 20));
+      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Not sure where this goes");
+    } finally {
+      sessionStorage.clear();
+      setSignedInAs(undefined);
+    }
+  });
+
   it("keeps what's written on this device, and leaving asks Discard this request?, which drops it (RQ-4, #1464, HR-3)", async () => {
     setSignedInAs("ana");
     try {

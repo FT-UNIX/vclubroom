@@ -1,7 +1,7 @@
 import { ArrowLeftIcon, CheckIcon } from "lucide-react";
 import { toast } from "sonner";
 import { BackLink } from "@/shared/ui/BackLink";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useOutletContext, useParams } from "@/shared/navigation";
 import { formatDate, formatDateTime } from "@/shared/lib/dates";
@@ -28,16 +28,22 @@ import { failedLoad } from "@/shared/ui/failedLoad";
 import { ApiError } from "@/shared/api/errors";
 import { toastError } from "@/shared/ui/toastError";
 import { isolate, personName } from "@/shared/lib/bidi";
+import { JoinButton, membershipKeys } from "@/features/membership";
+import { clubKeys } from "@/features/clubs";
+import { membersOnlyLine } from "./goalFailures";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
   const { goalId = "" } = useParams();
-  const club = useOutletContext<{ slug?: string; name?: string; status?: string }>();
+  const club = useOutletContext<{ id?: string; slug?: string; name?: string; status?: string; joinPolicy?: string }>();
   // GA-1 (R6D-6): an archived club's goals can be read, not ticked, checked in to or changed
   const clubOpen = !club.status || club.status === "ACTIVE";
   const goalQuery = useGoal(goalId);
   const { data: goal, isPending, error } = goalQuery;
-  const gone = error instanceof ApiError && (error.status === 404 || error.status === 403);
+  // M-1 (#1829 review): no longer in the club is its own state (as ClubGoalsPage's), never "isn't available"
+  const membersOnly = error instanceof ApiError && error.code === "GOALS_MEMBERS_ONLY";
+  const gone = !membersOnly && error instanceof ApiError && (error.status === 404 || error.status === 403);
+  const membersOnlyId = useId();
   const [view, setView] = useState<"mine" | "everyone">("mine");
   const [deleting, setDeleting] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -49,14 +55,48 @@ export function GoalPage() {
   const undo = useUndoable();
   const change = useChangeGoal(goalId);
   const remove = useDeleteGoal(goalId);
-  const tick = useTickWithUndo();
+  const tick = useTickWithUndo({ goal: goal?.title, club: club.name });
   const navigate = useNavigate();
-  usePageTitle(gone ? "Goal isn't available" : goal?.title ?? "Goal");
+  usePageTitle(gone ? "Goal isn't available" : membersOnly ? "Goals" : goal?.title ?? "Goal");
 
+  // M-1: the club's header still said Member; the club and the membership are read again, and focus goes to the line
+  useEffect(() => {
+    if (!membersOnly) return;
+    // M-1b (#1852): only when what we hold still says member (it changed); a fresh visit by someone outside the club
+    // reads nothing again, so the page doesn't restart with a skeleton and a second heading
+    const held = queryClient.getQueryData<{ member?: boolean }>(membershipKeys.me(club.id ?? ""));
+    if (held?.member) {
+      void queryClient.invalidateQueries({ queryKey: membershipKeys.me(club.id ?? "") });
+      void queryClient.invalidateQueries({ queryKey: clubKeys.detail(club.slug ?? "") });
+    }
+    const id = window.setTimeout(() => document.getElementById(membersOnlyId)?.focus(), 0);
+    return () => window.clearTimeout(id);
+  }, [membersOnly, queryClient, club.id, club.slug, membersOnlyId]);
+
+  // EG-3 (#1829): a goal that ends while it's open (a Check in answered GOAL_ENDED) loses its Check in button; focus goes
+  // to the line that takes its place, never to the page
+  const endedLine = useRef<HTMLParagraphElement>(null);
+  const ended = !!goal?.ended;
+  const wasEnded = useRef(ended);
+  useEffect(() => {
+    if (wasEnded.current === ended) return;
+    wasEnded.current = ended;
+    if (!ended) return;
+    const id = window.setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      endedLine.current?.focus();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [ended]);
   if (isPending) return <Skeleton className="h-48" />;
   // EO-26 (S-3): missing or not mine read "isn't available", never the server's words; any other failure, Try again
-  const failed = gone ? null : failedLoad(goalQuery, "this goal");
+  const failed = gone || membersOnly ? null : failedLoad(goalQuery, "this goal");
   if (failed) return failed;
+  // failure-copy.md:209: the screen's own words with Join club
+  if (membersOnly) {
+    return <EmptyState title={membersOnlyLine(club.name)} titleId={membersOnlyId}
+                       action={club.id && club.name ? <JoinButton club={{ id: club.id, name: club.name, status: club.status ?? "", joinPolicy: club.joinPolicy ?? "", slug: club.slug }} /> : undefined} />;
+  }
   if (gone || !goal) return <EmptyState title="This goal isn't available." />;
   const personal = goal.progress === "PERSONAL";
   const total = goal.itemCount ?? 0;
@@ -116,13 +156,14 @@ export function GoalPage() {
         </p>
         {/* GL-1: managers see how long Reopen lasts; after that, neither the line nor Reopen */}
         {goal.canManage && goal.archived && reopenUntil && <p className="text-sm text-muted-foreground">{reopenLine(reopenUntil)}</p>}
-        {goal.description && <p className="text-sm whitespace-pre-wrap">{goal.description}</p>}
+        {goal.description && <p dir="auto" className="text-sm whitespace-pre-wrap">{goal.description}</p>}
         {!clubOpen && <p className="text-sm text-muted-foreground">{readOnlyLine(club.name, club.status)}</p>}
         {goal.challenge ? (
           <div className="space-y-2">
-            <StreakRow challenge={goal.challenge} />
+            <StreakRow challenge={goal.challenge} cadence={goal.cadence} />
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              {writable && <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} />}
+              {writable ? <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} club={club.name} />
+                : goal.ended && <p ref={endedLine} tabIndex={-1} className="font-medium outline-hidden">This goal has ended.</p>}
               <span className="text-muted-foreground">{goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in {goal.cadence === "WEEKLY" ? "this week" : "today"} · days end at 04:00</span>
             </div>
           </div>
@@ -148,6 +189,10 @@ export function GoalPage() {
           )}
         </div>
       </header>
+      {/* GM-1 (#1459): a shared goal I haven't joined says why its boxes don't tick (until U-129, v1.7.0) */}
+      {!goal.challenge && writable && !personal && !goal.joined && !goal.canManage && (
+        <p className="text-sm text-muted-foreground">Join this goal to tick its items.</p>
+      )}
       {!goal.challenge && <ol aria-label="Items" className="divide-y rounded-xl border">
         {goal.items?.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">
@@ -184,7 +229,7 @@ export function GoalPage() {
                      known: { GOAL_NOT_JOINED: goal.challenge ? "Join this challenge first." : "Join this goal first." } }) })} />
       )}
       {personal && !goal.challenge && joined && total > 0 && done >= total && <FinishedCard goal={goal} clubName={club.name} />}
-      {goal.challenge && <LeaderboardPanel goal={goal} />}
+      {goal.challenge && <LeaderboardPanel goal={goal} club={club.name} />}
       {goal.canManage && clubOpen && (
         <section aria-label="Manage this goal" className="flex flex-wrap gap-2 border-t pt-4">
           {/* F457-2: switches with a fixed label, not pressed buttons whose words change */}

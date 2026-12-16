@@ -114,7 +114,16 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
       setUnseen(0);
       atBottom.current = true;
       setBottom(true);
-      el?.scrollTo?.({ top: el.scrollHeight, behavior: "smooth" });
+      // FV-7 (#1742): under reduced motion it jumps, as jumpTo does
+      const smooth = typeof window.matchMedia === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el?.scrollTo?.({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+      // A2-23 (#1778): the pill goes once used, so focus goes on to the newest message, not to the top of the page
+      const rows = el?.querySelectorAll<HTMLElement>("[id^='message-']");
+      const newest = rows?.[rows.length - 1];
+      if (newest) {
+        if (!newest.hasAttribute("tabindex")) newest.setAttribute("tabindex", "-1");
+        newest.focus({ preventScroll: true });
+      }
     },
     /** I'm sending: whatever I was reading, my message comes into view. */
     stickToBottom: () => { stick.current = true; },

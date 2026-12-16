@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { ClubGoalsPage } from "./ClubGoalsPage";
 import { FeaturedGoalStrip } from "./FeaturedGoalStrip";
 import { GoalPage } from "./GoalPage";
+import { membershipKeys } from "@/features/membership";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 const toastSuccess = vi.fn();
@@ -38,13 +39,130 @@ afterEach(() => {
 
 describe("Club goals (E36-S01)", () => {
   it("lists goals with a text equivalent of the segmented bar", async () => {
-    vi.mocked(api.GET).mockResolvedValue({ data: [dune] } as never);
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/clubs/{clubId}/membership/me"
+      ? { member: true, owner: false, permissions: ["GOALS_MANAGE"] } : [dune] })) as never);   // GO-1: the club says who starts goals
     inClub("/c/chess/goals", "/c/:slug/goals", <ClubGoalsPage />);
     const list = await screen.findByRole("list", { name: "Goals" });
     expect(within(list).getByRole("link", { name: /Read Dune/ }).getAttribute("href")).toBe("/c/chess/goals/g1");
     expect(within(list).getByText("You: 1 of 3")).toBeTruthy();
     expect(within(list).getByText("4 joined")).toBeTruthy();
     expect(screen.getByRole("button", { name: "New goal" })).toBeTruthy();
+  });
+
+  it("offers New goal only to who may start one, with no goals yet too, and says what's next (GO-1, #1677)", async () => {
+    const as = (permissions: string[]) => vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/clubs/{clubId}/membership/me" ? { member: true, owner: false, permissions } : [] })) as never);
+    as([]);
+    inClub("/c/chess/goals", "/c/:slug/goals", <ClubGoalsPage />);
+    expect(await screen.findByText("When the club starts one, it shows here.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New goal" })).toBeNull();
+    cleanup();
+    as(["GOALS_MANAGE"]);
+    inClub("/c/chess/goals", "/c/:slug/goals", <ClubGoalsPage />);
+    expect(await screen.findByText("Set one the club can work on together.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New goal" })).toBeTruthy();
+  });
+
+  it("says why a shared goal I haven't joined won't tick (GM-1, #1459)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, progress: "SHARED", joined: false, canManage: false } } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    expect(await screen.findByText("Join this goal to tick its items.")).toBeTruthy();
+  });
+
+  it("says an ended goal has ended (failure-copy.md:56), and reads it again (GM-3, #1459)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: dune } as never);
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(422, { status: 422, code: "GOAL_ENDED" } as never));
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    fireEvent.click(await screen.findByRole("button", { name: 'Mark "Chapters 6-10" done' }));
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("This goal has ended."));
+  });
+
+  it("asks someone no longer in the club to join it on a goal's page too, with focus on the line (M-1, #1829)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path.includes("goals")
+      ? Promise.reject(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never))
+      : Promise.resolve(path.includes("membership") ? { data: { member: false } } : { data: { id: "u1", login: "ana" } })) as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(membershipKeys.me("c1"), { member: true });              // what the page held: still a member
+    const invalidated = vi.spyOn(client, "invalidateQueries");
+    render(<QueryClientProvider client={client}>
+      <TestRouter url="/c/chess/goals/g1" path="/c/:slug/goals/:goalId"
+                  outletContext={{ id: "c1", slug: "chess", name: "Chess Club", status: "ACTIVE", joinPolicy: "OPEN" }}><GoalPage /></TestRouter>
+    </QueryClientProvider>);
+    const line = await screen.findByRole("heading", { name: "Join Chess Club to see its goals." });
+    expect(screen.queryByText("This goal isn't available.")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Join club" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    // the club's header still said Member: the club and the membership are read again
+    const keys = invalidated.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
+    expect(keys).toContain(JSON.stringify(membershipKeys.me("c1")));
+    expect(keys).toContain(JSON.stringify(["club", "chess"]));
+  });
+
+  it("on a fresh visit from outside the club, reads nothing again, so the page doesn't restart (M-1b, #1852)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path.includes("goals")
+      ? Promise.reject(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never))
+      : Promise.resolve(path.includes("membership") ? { data: { member: false } } : { data: { id: "u1", login: "ana" } })) as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidated = vi.spyOn(client, "invalidateQueries");
+    render(<QueryClientProvider client={client}>
+      <TestRouter url="/c/chess/goals/g1" path="/c/:slug/goals/:goalId"
+                  outletContext={{ id: "c1", slug: "chess", name: "Chess Club", status: "ACTIVE", joinPolicy: "OPEN" }}><GoalPage /></TestRouter>
+    </QueryClientProvider>);
+    const line = await screen.findByRole("heading", { name: "Join Chess Club to see its goals." });
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    expect(invalidated).not.toHaveBeenCalled();
+  });
+
+  it("puts focus on This goal has ended. when a check-in finds it ended (EG-3, #1829)", async () => {
+    const kata = { id: "g2", clubId: "c1", title: "Daily kata", kind: "CHALLENGE", cadence: "DAILY", progress: "PERSONAL", archived: false,
+      ended: false, joiners: 3, joined: true, canManage: false, challenge: { checkedIn: false, currentStreak: 2, longestStreak: 4, checkedInCount: 1, recent: [] } };
+    let current: object = kata;
+    vi.mocked(api.GET).mockImplementation((() => Promise.resolve({ data: current })) as never);
+    vi.mocked(api.PUT).mockImplementation((() => {
+      current = { ...kata, ended: true, archived: true };                       // it ended meanwhile
+      return Promise.reject(new ApiError(422, { status: 422, code: "GOAL_ENDED" } as never));
+    }) as never);
+    inClub("/c/chess/goals/g2", "/c/:slug/goals/:goalId", <GoalPage />);
+    const checkIn = await screen.findByRole("button", { name: /^Check in/ });
+    checkIn.focus();
+    fireEvent.click(checkIn);
+    const line = await screen.findByText("This goal has ended.");
+    await waitFor(() => expect(document.activeElement).toBe(line));
+  });
+
+  it("asks someone no longer in the club to join it (GM-3, GOALS_MEMBERS_ONLY)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: dune } as never);
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never));
+    render(<QueryClientProvider client={new QueryClient()}>
+      <TestRouter url="/c/chess/goals/g1" path="/c/:slug/goals/:goalId" outletContext={{ id: "c1", slug: "chess", name: "Chess Club", status: "ACTIVE" }}><GoalPage /></TestRouter>
+    </QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: 'Mark "Chapters 6-10" done' }));
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("Join Chess Club to see its goals."));
+  });
+
+  it("asks someone outside the club to join it to see its goals, with Join club (failure-copy.md:213)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path.includes("goals")       // the client throws a refusal
+      ? Promise.reject(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never))
+      : Promise.resolve(path.includes("membership") ? { data: { member: false } } : { data: { id: "u1", login: "ana" } })) as never);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TestRouter url="/c/chess/goals" path="/c/:slug/goals"
+                  outletContext={{ id: "c1", slug: "chess", name: "Chess Club", status: "ACTIVE", joinPolicy: "OPEN" }}><ClubGoalsPage /></TestRouter>
+    </QueryClientProvider>);
+    expect(await screen.findByText("Join Chess Club to see its goals.")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Join club" })).toBeTruthy();
+    expect(screen.queryByText(/Couldn't load/)).toBeNull();
+  });
+
+  it("waits for the membership before saying whose empty line it is (#1459 review)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path.includes("membership")
+      ? new Promise(() => {}) : Promise.resolve({ data: [] })) as never);
+    render(<QueryClientProvider client={new QueryClient()}>
+      <TestRouter url="/c/chess/goals" path="/c/:slug/goals" outletContext={{ id: "c1", slug: "chess", status: "ACTIVE" }}><ClubGoalsPage /></TestRouter>
+    </QueryClientProvider>);
+    await waitFor(() => expect(vi.mocked(api.GET).mock.calls.some((call) => String((call as unknown[])[0]).includes("goals"))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText("When the club starts one, it shows here.")).toBeNull();
+    expect(screen.queryByText("Set one the club can work on together.")).toBeNull();
   });
 
   it("says the goals couldn't load, with Try again, never the error's own text (RE-2, #1586)", async () => {
@@ -156,7 +274,7 @@ describe("Club goals (E36-S01)", () => {
   it("says until when an ended goal can be reopened, then offers no Reopen, and a stale Reopen says why (GL-1)", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, archived: true, ended: true, reopenUntil: "2099-12-10" } } as never);
     inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
-    expect(await screen.findByText("You can reopen it until 10 Dec.")).toBeTruthy();
+    expect(await screen.findByText("You can reopen it until 10 Dec 2099.")).toBeTruthy();
     vi.mocked(api.PATCH).mockRejectedValue(new ApiError(409, { status: 409, code: "GOAL_REOPEN_EXPIRED", detail: "Too late." }));
     fireEvent.click(screen.getByRole("button", { name: "Reopen goal" }));
     await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Read Dune ended more than 7 days ago, so it can't be reopened.", expect.anything()));

@@ -9,6 +9,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { limitsLine } from "./limits";
+import { byName as byNameCollated } from "@/shared/lib/collate";
 
 /** The parts of an OpenAPI 3 document this page reads. */
 type Parameter = { name?: string; in?: string; required?: boolean; description?: string; schema?: { type?: string; $ref?: string; format?: string } };
@@ -97,7 +98,7 @@ export function areasOf(doc: OpenApi) {
   const described = new Map((doc.tags ?? []).map((t) => [t.name, t.description]));
   return [...rows].filter(([, list]) => list.length > 0)
     .map(([tag, list]) => ({ tag, name: areaName(tag), description: described.get(tag), rows: list }))
-    .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));            // F1368-1: A to Z by the name shown
+    .sort((a, b) => byNameCollated(a.name, b.name));            // F1368-1: A to Z by the name shown
 }
 
 /**

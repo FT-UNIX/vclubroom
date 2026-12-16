@@ -169,4 +169,33 @@ async fn session_alive_answers_for_each_handle_as_whoami_names_it() {
 
     assert_eq!(sessions::Handle::parse("rs:not-a-hash"), None);
     assert_eq!(sessions::Handle::parse("not-a-session-id"), None);
+
+    // #1793 B: the converted Java login lives on only as its Rust session: once that has ended, so has the Java one
+    redis::cmd("DEL").arg(keys::rust_session(&rust_hash)).query_async::<()>(&mut redis.clone()).await.unwrap();
+    assert_eq!(sessions::session_alive(&redis, &handles[..1], now, None).await.unwrap(), [false]);
+}
+
+/// #1793 B: a Java login is converted once. After the burst's 120 s, the same Java cookie gets nothing: the Rust
+/// session it became is the login, and once that has ended (here: its record gone, as after a logout), no new one is made.
+#[tokio::test]
+async fn a_java_login_is_converted_once() {
+    let Some(redis) = platform::testing::redis().await else { return };
+    let user = Uuid::new_v4();
+    let now = OffsetDateTime::now_utc();
+    let java = java_login(&redis, user, now - Duration::hours(1), true).await;
+    let h = sessions::read_handoff(&redis, &java).await.unwrap().expect("handed off");
+    let made = sessions::convert(&redis, &java, &h, now, None, None).await.unwrap().expect("converted");
+    let again = sessions::convert(&redis, &java, &h, now, None, None).await.unwrap().expect("the burst's");
+    assert_eq!((again.cookie.as_str(), again.made_here), (made.cookie.as_str(), false));
+
+    redis::pipe()
+        .del(more_keys::mapping(&java))
+        .del(keys::rust_session(&sessions::hash(&made.cookie)))
+        .query_async::<()>(&mut redis.clone())
+        .await
+        .unwrap();
+    assert!(sessions::convert(&redis, &java, &h, now, None, None).await.unwrap().is_none(), "never a second session");
+    let index: Vec<String> =
+        redis::cmd("SMEMBERS").arg(keys::rust_index(user)).query_async(&mut redis.clone()).await.unwrap();
+    assert_eq!(index, [sessions::hash(&made.cookie)], "nothing new in the person's sessions");
 }

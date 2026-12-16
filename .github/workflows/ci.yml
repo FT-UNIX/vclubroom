@@ -363,6 +363,9 @@ jobs:
         run: |
           s=$SECONDS; scripts/contract-harness.sh run "$PASS"
           echo "| The harness, $PASS | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
+      - name: When the harness fails, the backends' and the proxy's last lines (#1839)
+        if: failure()
+        run: scripts/contract-harness.sh logs 300
       - name: A login from before the cut-over says when it ends, the same from both backends (#1732)
         if: matrix.pass == 'login'
         run: |

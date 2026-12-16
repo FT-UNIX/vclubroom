@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDateClock } from "@/shared/lib/dates";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { ClubAboutPage } from "./ClubAboutPage";
@@ -8,6 +9,9 @@ import { ClubChannelsPage } from "./ClubChannelsPage";
 import { ClubHome } from "./ClubHome";
 import { ClubLayout } from "./ClubLayout";
 import { TestRouter } from "@/shared/navigation/testing";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));   // PT-28: "this year" is 2026 here
+afterEach(() => setDateClock(null));
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
@@ -160,7 +164,7 @@ describe("club page", () => {
     }, owner);
     renderClubPage();
 
-    expect(await screen.findByText("This club is archived since 19 Oct 2026")).toBeTruthy();
+    expect(await screen.findByText("This club is archived since Mon 19 Oct")).toBeTruthy();
     expect(screen.getByText("Inactive for a year.")).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Ask to revive…" })).toBeTruthy();   // P648-1: loads into the notice
     expect(screen.getByText("Archived")).toBeTruthy();

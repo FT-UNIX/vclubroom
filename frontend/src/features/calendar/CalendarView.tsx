@@ -6,7 +6,7 @@ import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/classic/theme.css";
 import { useEffect, useRef } from "react";
 import { clubHue } from "@/shared/lib/clubHue";
-import { formatTime, lisbonDay } from "@/shared/lib/dates";
+import { formatTime, formatWeekday, lisbonDay } from "@/shared/lib/dates";
 import { useThemeStore } from "@/shared/lib/theme";
 import { useNavigate } from "@/shared/navigation";
 import type { CalendarItem, CalendarRange } from "./api";
@@ -41,7 +41,8 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
   const events: EventInput[] = items.map((item): EventInput => ({
     id: item.id,
     // Events you are going to carry a check (v7's generated class names leave no stable hook for CSS).
-    title: `${item.myRsvp === "GOING" ? "✓ " : ""}${showClub ? `${isolate(item.clubName)} · ${isolate(item.title)}` : isolate(item.title)}`,
+    // GP2-5 (#1810): the event's own title leads, its club after it, so a narrow Month chip shows what it is
+    title: `${item.myRsvp === "GOING" ? "✓ " : ""}${showClub ? `${isolate(item.title)} · ${isolate(item.clubName)}` : isolate(item.title)}`,
     start: item.start,
     end: item.end,
     extendedProps: { at: { start: item.start, end: item.end } },      // the times as sent, for Week's block (CA-1)
@@ -77,13 +78,14 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
       eventContent={(arg) => (week && !arg.event.allDay ? (
         <span className="week-block">
           {/* CA-1: from the ISO times, not FullCalendar's Dates, which a named zone may shift */}
-          <span className="week-time">{weekTime(arg.event.extendedProps?.at as { start?: string; end?: string } | undefined)}</span>
+          <WeekTime at={arg.event.extendedProps?.at as { start?: string; end?: string } | undefined} />
           <span className="week-title">{arg.event.title}</span>
         </span>
       ) : true)}
       eventDidMount={({ el, event }) => {
         const span = event.extendedProps?.span as string | undefined;
         if (span) { el.title = `${isolate(event.title)}, ${span}`; el.setAttribute("aria-label", `${isolate(event.title)}, ${span}`); }
+        else el.title = event.title;                                  // GP2-5: a cut chip's whole text on hover
       }}
       dayHeaderContent={(info) => (info.view.type === "timeGridWeek" ? (
         <><span className={info.isToday ? "today-weekday" : undefined}>{info.weekdayText}</span>{" "}
@@ -103,11 +105,17 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
   );
 }
 
-const weekTime = (at?: { start?: string; end?: string }) =>
-  `${at?.start ? formatTime(at.start) : ""}${at?.end ? `–${formatTime(at.end)}` : ""}`;
+/** "09:00–10:00"; GP2-5a (#1810): a narrow column (calendar.css) keeps the start, "09:00", rather than "09:00–10:0". */
+function WeekTime({ at }: { at?: { start?: string; end?: string } }) {
+  return (
+    <span className="week-time">
+      {at?.start ? formatTime(at.start) : ""}
+      {at?.end && <span className="week-end">–{formatTime(at.end)}</span>}
+    </span>
+  );
+}
 
 const DAY = 86_400_000;
-const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Lisbon" });
 
 /**
  * #726: an event of 24 hours or more sits in Week's all-day row (a bar in Month) instead of painting whole columns,
@@ -117,6 +125,6 @@ function allDayIfLong(start?: string, end?: string): Partial<EventInput> {
   if (!start || !end || Date.parse(end) - Date.parse(start) < DAY) return {};
   const lastDay = lisbonDay(new Date(Date.parse(end) - 1));
   const after = new Date(Date.parse(`${lastDay}T12:00:00Z`) + DAY).toISOString().slice(0, 10);
-  const at = (iso: string) => `${weekday.format(new Date(iso))} ${formatTime(iso)}`;
+  const at = (iso: string) => `${formatWeekday(iso)} ${formatTime(iso)}`;
   return { allDay: true, start: lisbonDay(start), end: after, extendedProps: { span: `from ${at(start)} until ${at(end)}` } };
 }

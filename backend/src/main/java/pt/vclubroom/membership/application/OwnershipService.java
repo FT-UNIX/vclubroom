@@ -71,10 +71,12 @@ public class OwnershipService {
         if (invitee.holds(owner.id())) {
             throw new ConflictException("ALREADY_OWNER", "This member is already an owner.");
         }
-        if (blocks.eitherBlocked(actor.userId(), inviteeId)) {                              // #1212: never says who blocked whom
+        // #1212: never says who blocked whom; #1194: nor that they're a guest (failure-copy's one line for both)
+        if (blocks.eitherBlocked(actor.userId(), inviteeId) || users.isGuest(inviteeId)) {
             String name = users.findById(inviteeId)
                 .map(u -> u.displayName() != null && !u.displayName().isBlank() ? u.displayName() : u.login()).orElse("This person");
-            throw new pt.vclubroom.shared.error.ForbiddenException("OWNERSHIP_INVITE_NOT_ALLOWED", name + " can't be invited.");
+            throw new pt.vclubroom.shared.error.ForbiddenException("OWNERSHIP_INVITE_NOT_ALLOWED",
+                name + " can't be invited to own " + clubs.require(clubId).name() + ".");
         }
         if (invitations.findPending(clubId, inviteeId).isPresent()) {                       // BR-06
             throw new ConflictException("INVITATION_PENDING", "An invitation is already pending.");
@@ -107,6 +109,7 @@ public class OwnershipService {
         if (invitee.holds(owner.id())) {
             throw new ConflictException("ALREADY_OWNER", "You're already an owner of " + clubs.require(clubId).name() + ".");
         }
+        requireNotGuest(actor.userId());                                                 // #1808: invited before, or moved campus since
         invitation.accept(now);                                                          // PENDING + 7-day expiry (R-11)
         invitee.grantRole(owner.id());
         boolean handedOver = false;
@@ -163,6 +166,7 @@ public class OwnershipService {
             throw new ForbiddenException("CLUB_BLOCKED", "A moderator blocked them from " + clubs.findById(clubId)
                 .map(ClubSnapshot::name).orElse("this club") + ". Unblock them in the club's Settings › Blocked first, or pick someone else.");
         }
+        requireNotGuest(userId);                                                         // #1194
         Membership membership = memberships.findActive(clubId, userId)
             .orElseGet(() -> admission.admit(clubId, userId, "ADMIN", now));
         if (!membership.holds(owner.id())) {
@@ -206,14 +210,22 @@ public class OwnershipService {
     }
 
     private void requireActiveClub(UUID clubId) {
-        if (!clubs.require(clubId).isActive()) {
-            throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is read-only.");
+        ClubSnapshot club = clubs.require(clubId);
+        if (!club.isActive()) {
+            throw new BusinessRuleException("CLUB_NOT_ACTIVE", club.status().readOnly());
         }
     }
 
     private static void requireAdmin(Actor actor) {
         if (!actor.admin()) {
             throw new ForbiddenException("ADMIN_ONLY", "Only admins can do this.");
+        }
+    }
+
+    /** #1194 (U-191 A, FD-13b G-4): guests from other campuses can't become owners; clubs they already own stay theirs. */
+    private void requireNotGuest(UUID userId) {
+        if (users.isGuest(userId)) {
+            throw new ForbiddenException("GUEST_CANNOT_OWN_CLUB", "Guests can't own a club.");
         }
     }
 }

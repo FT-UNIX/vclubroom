@@ -1,12 +1,12 @@
 import { FlagIcon } from "lucide-react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatListTime, formatRelative } from "@/shared/lib/dates";
+import { formatListTime } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { jumpTo } from "@/shared/lib/jumpTo";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { type Report, useDecideReport, useRemoveReported, useRemoveReportedPicture, useSendToAdmins } from "./api";
@@ -16,6 +16,7 @@ import { failedLoad, type LoadedQuery } from "@/shared/ui/failedLoad";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
 import { isolate, personName } from "@/shared/lib/bidi";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /**
  * RQ-1 (#1448): it's about me, in the screen's words. RQ-1 (#1673): someone else decided it first, or already sent it to
@@ -67,24 +68,42 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
     const card = found ? document.querySelector<HTMLElement>(`[data-report-ids~="${CSS.escape(found)}"]`) : null;
     if (card) jumpTo(card);
   }, [found]);
+  // AD-4 (#1803): a decided report leaves the list, its buttons with it, so focus goes to the report now in its place
+  // (or the one before it, when it was the last), and to "No open reports" when none is left
+  const box = useRef<HTMLDivElement>(null);
+  const focusAt = useRef<number | null>(null);
+  const count = reports?.length ?? 0;
+  useEffect(() => {
+    const at = focusAt.current;
+    if (at === null || !box.current) return;
+    const rows = [...box.current.querySelectorAll<HTMLElement>("[data-report-ids]")];
+    const target = rows[Math.min(at, rows.length - 1)] ?? box.current.querySelector<HTMLElement>("#no-open-reports");
+    if (!target) return;
+    focusAt.current = null;
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus();
+  }, [count]);
   if (query.isPending) return <Skeleton className="h-32" />;
   const failed = failedLoad(query, "the reports");            // IV2-1: never "No open reports" after a failed load
   if (failed) return failed;
   // decided by someone else, or not one this person sees (a report already found and then decided here isn't missing)
   const missing = !!wanted && found !== wanted && !reports?.some((r) => reportIdsOf(r).includes(wanted))
     && <p role="status" className="rounded-xl bg-muted px-4 py-3 text-sm">This report isn't available.</p>;
-  if (!reports?.length) return <div className="space-y-3">{missing}<EmptyState icon={FlagIcon} title="No open reports" description="When someone reports something, it shows up here." /></div>;
+  if (!reports?.length) return <div ref={box} className="space-y-3">{missing}<EmptyState icon={FlagIcon} title="No open reports" titleId="no-open-reports" description="When someone reports something, it shows up here." /></div>;
   // AC-9 (#1185): a dismissal tells the reporter no rule was broken, not that it was "dealt with"
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
     // AC-9 (#1185), F426: either way everyone who reported it is told, with no count to get singular or plural
-    onSuccess: () => toast.success(handled ? "Marked handled. Everyone who reported it is told." : "Dismissed. Everyone who reported it is told no rule was broken."),
+    onSuccess: () => {
+      focusAt.current = reports.findIndex((r) => r.id === reportId);
+      toast.success(handled ? "Marked handled. Everyone who reported it is told." : "Dismissed. Everyone who reported it is told no rule was broken.");
+    },
     onError: (error) => {
       toastError(error, "update the report", { known: DECIDED_ELSEWHERE, retry: () => act(reportId, handled) });
       if (error instanceof ApiError && error.code && READ_AGAIN.has(error.code)) void queryClient.invalidateQueries({ queryKey: ["reports"] });
     },
   });
   return (
-    <div className="space-y-3">
+    <div ref={box} className="space-y-3">
       {missing}
       <ul aria-label="Reports" className="space-y-3">
         {reports.map((r) => {
@@ -98,9 +117,13 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
               {group ? <span className="font-semibold">{groupLine(group)}</span>
                 : <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>}
               <span className="text-muted-foreground">
-                by <bdi>{personName(r.targetAuthor)}</bdi>
+                {/* AD-5 (#1803): the report notice's own nouns (admin-phone.md:13): a person report is about their profile,
+                    not by them; a picture is their profile picture */}
+                {r.targetType === "USER" ? <><bdi translate="no">{personName(r.targetAuthor)}</bdi>'s profile</>
+                  : r.targetType === "PROFILE_PICTURE" ? <><bdi translate="no">{personName(r.targetAuthor)}</bdi>'s profile picture</>
+                  : <>by <bdi translate="no">{personName(r.targetAuthor)}</bdi></>}
                 {group ? <> · reported first <span suppressHydrationWarning>{firstAt(group.firstReportedAt)}</span></>
-                  : r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
+                  : r.createdAt && <> · reported <RelativeTime value={r.createdAt} /></>}
               </span>
             </p>
             {r.pictureUrl && (                                                   // E42-S02: the picture as it was reported
@@ -112,7 +135,7 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
               : r.deleted ? <p className="italic text-muted-foreground">Already deleted.</p>
               : r.excerpt && <blockquote dir="auto" className="border-l-2 pl-3 break-words">{r.excerpt}</blockquote>}
             {/* MO-13: every reporter's note, newest first, never who wrote it */}
-            {notes.map((note, i) => <p key={i} className="text-muted-foreground">“<bdi>{note}</bdi>”</p>)}
+            {notes.map((note, i) => <p key={i} className="text-muted-foreground">“<bdi translate="no">{note}</bdi>”</p>)}
             {r.sentToAdmins && <p className="text-xs text-muted-foreground">Sent to Clubroom admins.</p>}
             <div className="flex flex-wrap gap-2">
               {r.link && <Link to={r.link} className="text-link self-center underline underline-offset-4">Open</Link>}

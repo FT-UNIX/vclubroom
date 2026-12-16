@@ -5,6 +5,8 @@
 pub mod admission;
 pub mod groups;
 pub mod http;
+pub mod invite_links;
+pub mod invite_links_http;
 pub mod manage;
 pub mod ownership;
 pub mod ownership_http;
@@ -15,7 +17,12 @@ pub mod spaces_http;
 
 /// The clubs area's routes: spaces and channels (#596 slice A), roles and groups (slice C), ownership (slice D).
 pub fn routes() -> platform::http::ApiRoutes<platform::AppState> {
-    spaces_http::routes().merge(http::routes()).merge(ownership_http::routes())
+    spaces_http::routes().merge(http::routes()).merge(ownership_http::routes()).merge(invite_links_http::routes())
+}
+
+/// The public role's: the logged-out invite page and its link-preview head (#598 F4).
+pub fn public_routes() -> platform::http::ApiRoutes<platform::AppState> {
+    invite_links_http::public_routes()
 }
 
 use std::collections::{HashMap, HashSet};
@@ -151,6 +158,56 @@ pub async fn active_member_ids(db: impl PgExecutor<'_>, club: Uuid) -> Result<Ha
     .fetch_all(db)
     .await?;
     Ok(ids.into_iter().collect())
+}
+
+/// `CLUB_NOT_ACTIVE`'s words on joining a club that isn't active (Join, Ask to join, an invite link; #598 F4,
+/// failure-copy): archived says so; never the raw status. Java's `ClubStatus.notTakingMembers`.
+#[must_use]
+pub fn not_taking_members(status: &str) -> &'static str {
+    if status == "ARCHIVED" {
+        "This club is archived, so it isn't taking members."
+    } else {
+        "This club isn't taking members right now."
+    }
+}
+
+/// #376, #1519 (CF-2): whether their latest membership of the club ended in a removal for moderation. That bars the
+/// way back through an invite link (a plain removal doesn't); blocks (#1142) are checked separately. Java's
+/// `MembershipRepository.removedLast`.
+///
+/// # Errors
+/// The database's.
+pub async fn removed_for_moderation_last(db: impl PgExecutor<'_>, club: Uuid, user: Uuid) -> Result<bool, sqlx::Error> {
+    let removed = sqlx::query_scalar!(
+        r#"SELECT status = 'REMOVED' AND end_for_moderation IS DISTINCT FROM false AS "removed!"
+           FROM membership.memberships WHERE club_id = $1 AND user_id = $2 ORDER BY joined_at DESC LIMIT 1"#,
+        club,
+        user
+    )
+    .fetch_optional(db)
+    .await?;
+    Ok(removed.unwrap_or(false))
+}
+
+/// `CLUB_NOT_ACTIVE`'s words for a change to a club that isn't active (#1768, failure-copy): archived says so, any
+/// other status is read-only for now; never the raw status. Java's `ClubStatus.readOnly`.
+#[must_use]
+pub fn read_only(status: &str) -> &'static str {
+    if status == "ARCHIVED" { "This club is archived." } else { "This club is read-only for now." }
+}
+
+/// 403 `PERMISSION_DENIED` for a club permission, in the person's words (#1768, failure-copy): "You need the “Approve
+/// members” permission in Robot Lab for this.", the role editor's label, with the code in `permission`. Java's
+/// `PermissionCatalog.denied`.
+#[must_use]
+pub fn denied(code: &str, club: &str) -> domain::problem::Problem {
+    let label = roles::catalog().into_iter().find(|p| p.code == code).map_or(code, |p| p.label);
+    domain::problem::Problem::new(
+        403,
+        "PERMISSION_DENIED",
+        format!("You need the “{label}” permission in {club} for this."),
+    )
+    .with("permission", code)
 }
 
 /// The club permissions other areas check (Java's `ClubPermission`; the stored names).
@@ -360,5 +417,21 @@ pub mod testing {
         .execute(pool)
         .await
         .expect("leaving");
+    }
+}
+
+#[cfg(test)]
+mod words {
+    /// #1768: failure-copy's `CLUB_NOT_ACTIVE` and `PERMISSION_DENIED`, as Java says them.
+    #[test]
+    fn the_status_is_never_said_and_the_permission_is_the_editors() {
+        assert_eq!(super::read_only("ARCHIVED"), "This club is archived.");
+        for status in ["PENDING_APPROVAL", "REJECTED"] {
+            assert_eq!(super::read_only(status), "This club is read-only for now.");
+        }
+        let p = super::denied("MEMBER_APPROVE", "Robot Lab");
+        assert_eq!((p.status, p.code.as_str()), (403, "PERMISSION_DENIED"));
+        assert_eq!(p.detail.as_deref(), Some("You need the “Approve members” permission in Robot Lab for this."));
+        assert_eq!(p.extensions.get("permission").map(String::as_str), Some("MEMBER_APPROVE"));
     }
 }

@@ -48,7 +48,7 @@ export function CommunityTopicsPage() {
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
               <div className="min-w-0">
                 <p className="font-medium">{t.name} {t.archived && <span className="text-xs text-muted-foreground">(archived)</span>}</p>
-                {t.description && <p className="text-muted-foreground">{t.description}</p>}
+                {t.description && <p dir="auto" className="text-muted-foreground">{t.description}</p>}
               </div>
               {/* P1702-5a (as RM-1): only the pressed row is busy; the others wait (aria-disabled) */}
               <Button variant="outline" size="sm" busy={save.isPending && (save.variables as { id?: string } | undefined)?.id === t.id}

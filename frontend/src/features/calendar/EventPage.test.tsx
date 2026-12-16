@@ -1,10 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDateClock } from "@/shared/lib/dates";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { EventPage, isStreetAddress, startsWithinADay } from "./EventPage";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));   // PT-28: "this year" is 2026 here
+afterEach(() => setDateClock(null));
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -38,7 +42,7 @@ describe("EventPage", () => {
     renderPage({ ...blitz, canManage: false });
 
     expect(await screen.findByRole("heading", { name: "Blitz night" })).toBeTruthy();
-    expect(screen.getByText("23 Oct 2026, 18:00 – 21:00")).toBeTruthy();
+    expect(screen.getByText("Fri 23 Oct, 18:00 – 21:00")).toBeTruthy();
     expect(screen.getByText("Cluster 2")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /in Maps/ })).toBeNull();          // a campus room, not an address (design QA)
     const writeText = vi.fn(() => Promise.resolve());

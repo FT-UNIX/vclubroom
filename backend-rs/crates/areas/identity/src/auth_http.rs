@@ -1,6 +1,8 @@
 //! Signing in's own routes (#597 C2; Java's `AuthController`), served here only with `BACKEND_RS_WHOAMI=rust-login`
 //! (nginx: snippets/backend-rs-login.conf). Each answer that signs someone in carries a new session cookie and a new
-//! `XSRF-TOKEN` (Spring's `CsrfAuthenticationStrategy`), and ends any session the browser sent, Rust's or Java's.
+//! `XSRF-TOKEN`, and ends any session the browser sent, Rust's or Java's. The new token is a deliberate difference:
+//! Java's login (`AuthController`) only changes the session id and keeps the browser's token; a token planted before
+//! the sign-in shouldn't outlive it.
 //! #597 C3 adds the emailed links' routes ([`crate::links`]): "Forgot password?" and the login link an admin sends.
 
 use std::fmt::Write as _;

@@ -57,7 +57,9 @@ describe("GroupsSettings", () => {
     renderPage();
 
     const card = (await screen.findByText("Board", {}, { timeout: 3000 })).closest('[data-slot="card"]') as HTMLElement;
-    expect(within(card).getByText("1 member · Runs the club")).toBeTruthy();
+    // #1836: the description keeps its own direction, in its own span
+    expect(within(card).getByText((_, el) => el?.getAttribute("data-slot") === "card-description" && el.textContent === "1 member · Runs the club")).toBeTruthy();
+    expect(within(card).getByText("Runs the club").getAttribute("dir")).toBe("auto");
     fireEvent.click(within(card).getByRole("button", { name: "Members" }));
     expect(await within(card).findByText("Ada Lopes")).toBeTruthy();
 

@@ -6263,6 +6263,8 @@ export interface components {
         };
         MayMessage: {
             allowed?: boolean;
+            /** @description FD-5 (#1833; hand-written until the backend's snapshot): why not; null across a block or to oneself */
+            reason?: ("FRIENDS_ONLY" | "NO_SHARED_CLUB") | null;
         };
         Profile: {
             person?: components["schemas"]["UserProfile"];
@@ -6296,8 +6298,6 @@ export interface components {
             active?: boolean;
         };
         LinkedWorkView: {
-            ref?: string;
-            title?: string;
             /** @enum {string} */
             state?: "PLANNED" | "IN_PROGRESS" | "DONE";
             milestone?: string;

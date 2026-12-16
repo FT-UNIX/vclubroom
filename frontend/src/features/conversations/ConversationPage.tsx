@@ -101,6 +101,8 @@ export function ConversationPage() {
   const group = conversation.kind === "GROUP";
   // DP-1 (#1739): a 1:1 with someone I blocked says so, with Unblock; archived or left ones keep the general note
   const blockedPerson = !group && !conversation.canWrite ? others.find((p) => blocked.has(p.id ?? "")) : undefined;
+  // DM-2 (#1455, DB-10): the other person's account was deleted, as their summary says (deleted: true, #1226)
+  const deletedAccount = !group && others.some((p) => (p as { deleted?: boolean }).deleted === true);
   // one h1 per screen (design review): beside the list, "Messages" is the h1 and this an h2; on its own, this is the h1
   const level = besideList ? 2 : 1;
   const Heading = level === 1 ? "h1" : "h2";
@@ -120,7 +122,7 @@ export function ConversationPage() {
               <span title={name} className="line-clamp-2 break-words text-base leading-tight font-semibold max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{name}</span>
               <span id="group-head-people" className="block truncate text-xs font-normal text-muted-foreground" title={conversation.description}>
                 {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${isolate(conversationName({ ...conversation, title: undefined }, me?.id))}` : ""}
-                {conversation.description ? ` · ${conversation.description}` : ""}
+                {conversation.description ? <> · <span dir="auto">{conversation.description}</span></> : ""}
               </span>
             </span>
             <span id="group-head-hint" className="sr-only">Opens the group's people.</span>
@@ -179,7 +181,8 @@ export function ConversationPage() {
                   },
                 } : { note: (
                   <span ref={note} tabIndex={-1} className="outline-hidden">
-                    {blockedPerson ? <BlockedNote person={blockedPerson} conversationId={id} onUnblocked={() => setUnblocked(true)} />
+                    {deletedAccount ? "This account was deleted."
+                      : blockedPerson ? <BlockedNote person={blockedPerson} conversationId={id} onUnblocked={() => setUnblocked(true)} />
                       : other?.id && whyNot(access.data?.reason, personName(other))
                         ? <>{whyNot(access.data?.reason, personName(other))}{" "}<FriendButton userId={other.id} name={personName(other)} inList /></>
                         : "You can't send messages here any more. You can still read the conversation and remove your own messages."}

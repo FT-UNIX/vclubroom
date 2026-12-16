@@ -84,12 +84,13 @@ export function ProfileLinks({ links, style = "ICON_AND_LABEL" }: { links: Profi
             <a href={link.url} target="_blank" rel="me nofollow noopener noreferrer"
                aria-label={style === "ICONS" ? label : undefined} title={`${label} · ${host}`}
                className={cn("inline-flex items-center gap-1.5 rounded-md outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring",
-                 style === "ICONS" ? "size-9 justify-center hover:bg-muted pointer-coarse:size-11" : "pointer-coarse:min-h-11")}>
+                 // GP2-3a (#1810): a label and its domain wrap at 200% on a phone instead of widening the page
+                 style === "ICONS" ? "size-9 justify-center hover:bg-muted pointer-coarse:size-11" : "max-w-full min-w-0 flex-wrap pointer-coarse:min-h-11")}>
               {style !== "LABELS" && <LinkIcon url={link.url} large={style === "ICONS"} />}
               {style !== "ICONS" && (
                 <>
                   <span className="underline underline-offset-4">{label}</span>
-                  {link.label && <span className="font-mono text-xs text-muted-foreground">{host}</span>}
+                  {link.label && <span className="min-w-0 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{host}</span>}
                 </>
               )}
             </a>
