@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PROJECT=${CONTRACT_PROJECT:-vclubroom-contract}
 MARK="# Written by scripts/contract-harness.sh: throwaway values for a test stack."
-SERVICES=(postgres redis seaweedfs mailpit backend backend-rs-api backend-rs-public backend-rs-worker backend-rs-media proxy)
+SERVICES=(postgres redis seaweedfs mailpit backend backend-rs-api backend-rs-public backend-rs-worker backend-rs-media backend-rs-gateway proxy)
 
 # The harness's own override last: its object store's volume size (scripts/contract-harness.compose.yaml)
 compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml -f scripts/contract-harness.compose.yaml "$@"; }
@@ -109,7 +109,7 @@ run_harness() {
 # container shares the namespace): refused from api, public and worker, working from media.
 egress() {
   local service id wanted got failed=0
-  for service in backend-rs-api backend-rs-public backend-rs-worker backend-rs-media; do
+  for service in backend-rs-api backend-rs-public backend-rs-worker backend-rs-media backend-rs-gateway; do
     id=$(compose ps -q "$service")
     [ "$service" = backend-rs-media ] && wanted=out || wanted=refused
     if docker run --rm --network "container:$id" "${EGRESS_PROBE_IMAGE:-redis:8.8-alpine}" \

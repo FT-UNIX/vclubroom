@@ -55,8 +55,10 @@ pub async fn may_read(conn: &mut PgConnection, person: Person, destination: &Des
     if let Some(known) = known_without_asking(person, destination) {
         return Ok(known);
     }
+    let person = current(conn, person).await?;
     Ok(match destination {
-        Destination::Own(_) | Destination::Room(_) | Destination::Probe => unreachable!("known without asking"),
+        Destination::Own(_) | Destination::Room(_) => unreachable!("known without asking"),
+        Destination::Probe => person.admin,
         Destination::Chat(channel) => readable(conn, *channel, person, ChannelKind::Chat).await?,
         Destination::Forum(channel) => readable(conn, *channel, person, ChannelKind::Forum).await?,
         Destination::Post(post) => {
@@ -72,14 +74,34 @@ pub async fn may_read(conn: &mut PgConnection, person: Person, destination: &Des
     })
 }
 
-/// The verdicts that need no database: one's own queue and a Community room (anyone signed in), the probe (admins).
+/// The verdicts that need no database: one's own queue and a Community room (anyone signed in), the probe for
+/// someone who wasn't an administrator when they connected (a promotion counts from the next socket).
 #[must_use]
 pub fn known_without_asking(person: Person, destination: &Destination) -> Option<bool> {
     match destination {
         Destination::Own(_) | Destination::Room(_) => Some(true),
-        Destination::Probe => Some(person.admin),
+        Destination::Probe => (!person.admin).then_some(false),
         Destination::Chat(_) | Destination::Forum(_) | Destination::Post(_) => None,
     }
+}
+
+/// The person as their account is now (#598 F5b): an administrator's rights are what the handshake said, so one
+/// who's no longer an administrator, or whose account was disabled, loses them at the next check (a SUBSCRIBE, or a
+/// push once the recheck interval has passed), not at their next socket. Only ever takes rights away.
+///
+/// # Errors
+/// The database's.
+pub async fn current(conn: &mut PgConnection, person: Person) -> Result<Person, sqlx::Error> {
+    if !person.admin {
+        return Ok(person);
+    }
+    let still = sqlx::query_scalar!(
+        r#"SELECT platform_role = 'ADMIN' AND status = 'ACTIVE' AS "admin!" FROM identity.users WHERE id = $1"#,
+        person.user
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(Person { admin: still.unwrap_or(false), ..person })
 }
 
 async fn readable(

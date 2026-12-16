@@ -316,7 +316,18 @@ closes a longer one with 1009 and Tomcat's words, as Java does. Java sets no lim
 measured with 1-, 2-, 3- and 4-byte characters (Spring's STOMP handler takes no partial messages, so Spring's 64 KiB
 `messageSizeLimit` is never reached). The gateway's transport reads 64 KiB, more than any message Java reads; past it,
 the same 1009. Pinned on both sides: `RealtimeIntegrationTests` (16,640 read, 16,641 closed) and the gateway's
-`a_message_past_16640_units_closes_the_socket_with_1009`.
+`a_message_past_16640_units_closes_the_socket_with_1009`. A frame before CONNECT gets Spring's ERROR ("Unknown
+session: …") and a close with 1002, pinned the same way (`aFrameBeforeConnectGetsAnErrorAndCloses`,
+`a_frame_before_connect_gets_an_error_and_closes`).
+
+Additions to Java (#598 F5b): at most 20 sockets per person and 100 subscriptions per socket; SUBSCRIBEs at 100 at
+once, then 5 a second, past which the socket gets an ERROR and is closed (each asks the database); and an
+administrator's rights are checked again with every access check (a SUBSCRIBE, or a push past the 10 s recheck), so a
+demoted administrator loses the probe and the channels only administrators read on the same socket.
+
+nginx sends `/ws` to the gateway (`backend-rs-gateway`), or to Java with `BACKEND_RS_WS=java` (the rollback:
+`docker compose up -d proxy`, no rebuild; the contract harness's Java-only run too). Pushes reach the sockets of
+either, since both read the realtime channel.
 
 **The probe** (until S12): `POST /api/v2-probe/events` (administrators) raises `probe.ping` for Java; Java's
 `BridgeProbe` pushes it to `/topic/probe` and answers `probe.pong`; Rust pushes that. The harness watches the topic
@@ -552,7 +563,7 @@ compose service per role (`backend-rs-<role>`), each with its own memory limit, 
 | `api` | every request/response route (`server::api()`), and the same-transaction calls inside them; the public routes too, as their fallback | the modular core | `backend-rs-api` (S13) |
 | `public` | reads that need no session and are the same for everyone (`server::public()`, `Access::Public` only): the changelog now; the iCal feeds, the public status page, the public directory and landing as they move | calendar polling and scrapers can't starve signed-in people | `backend-rs-public` (S13) |
 | `worker` | the outbox consumers (§8) and the periodic tasks | background work never competes with requests | `backend-rs-worker` (S13) |
-| `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections | from S10 |
+| `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections | `backend-rs-gateway` (#598 F5b) |
 | `media` | the link-icon fetch, orphan media cleanup, measuring uploads (the `rust_media` outbox consumer, E62-S03), and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) | from S07 |
 | `mail` | the email outbox (`notify::email`), over SMTP to the configured server only (`platform::mail`) | it needs a way out, and keeps the worker without one | in `backend-rs-media` (S08) |
 | `push` | the push outbox (`notify::push`), posted to browsers' push services only (`platform::egress::PushClient`) | the same as mail | in `backend-rs-media` (E46-S01) |
