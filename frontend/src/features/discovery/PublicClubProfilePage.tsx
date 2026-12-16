@@ -52,7 +52,7 @@ export function PublicClubProfilePage() {
               <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{club.name}</h1>
               {club.status === "ARCHIVED" && <StatusBadge status={club.status as ClubStatus} />}
             </div>
-            {club.tagline && <p className="text-muted-foreground">{club.tagline}</p>}
+            {club.tagline && <p dir="auto" className="text-muted-foreground">{club.tagline}</p>}
           </div>
           <div className="flex flex-col gap-2 *:w-full sm:shrink-0 sm:flex-row sm:*:w-auto">
             <JoinCta club={club} />

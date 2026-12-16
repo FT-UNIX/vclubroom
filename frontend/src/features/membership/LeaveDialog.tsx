@@ -59,7 +59,8 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   const lines = (() => {
     if (rsvps.isPending || goals.isPending) return <Skeleton className="h-10" aria-label="Checking what leaving removes" />;
     if (rsvps.isError || goals.isError) {
-      return <li>Your upcoming RSVPs are removed. Your messages, posts and badges stay.</li>;   // LD-5, LM-1: only what's true
+      // LD-5, LM-1: only what's true; #1838: goal progress goes too, counted or not
+      return <li>Your upcoming RSVPs and goal progress are removed. Your messages, posts and badges stay.</li>;
     }
     const r = rsvps.data;
     const g = goals.data;
@@ -72,9 +73,9 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
     const firstHosted = hosted[0];
     return (
       <>
-        {firstHosted && hostedCount === 1 && <li>You host <bdi>{firstHosted.title}</bdi> ({formatDate(firstHosted.startsAt)}). It passes to one of the club's owners.</li>}
+        {firstHosted && hostedCount === 1 && <li>You host <bdi translate="no">{firstHosted.title}</bdi> ({formatDate(firstHosted.startsAt)}). It passes to one of the club's owners.</li>}
         {firstHosted && hostedCount > 1 && (
-          <li>You host <bdi>{firstHosted.title}</bdi> ({formatDate(firstHosted.startsAt)}) and {hostedCount - 1} more {hostedCount === 2 ? "event" : "events"}. They pass to one of the club's owners.</li>
+          <li>You host <bdi translate="no">{firstHosted.title}</bdi> ({formatDate(firstHosted.startsAt)}) and {hostedCount - 1} more {hostedCount === 2 ? "event" : "events"}. They pass to one of the club's owners.</li>
         )}
         {answeredCount === 1 && <li>Your RSVP to {listed(answered, 1)} is removed (the host sees you're not going).</li>}
         {answeredCount > 1 && <li>Your {answeredCount} upcoming RSVPs are removed (the hosts see you're not going): {listed(answered, answeredCount)}.</li>}
@@ -88,7 +89,7 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   return (
     <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${isolate(club.name)}?`}
                    description={owner && coOwners.length > 0 ? `You'll stop being an owner. ${staysAsOwner(coOwners)}` : owner ? (
-                     <>You own <bdi>{club.name}</bdi>. If you're its only owner, invite a co-owner or transfer ownership in{" "}
+                     <>You own <bdi translate="no">{club.name}</bdi>. If you're its only owner, invite a co-owner or transfer ownership in{" "}
                        {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Settings › Ownership</Link> : "Settings › Ownership"} first.</>
                    ) : comeBack}
                    tone="danger" cancelLabel="Stay" confirmLabel="Leave club" busyLabel="Leaving…"      // LD-4

@@ -11,7 +11,9 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import pt.vclubroom.identity.domain.TwoFactor;
 import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.TwoFactorRepository;
 import pt.vclubroom.identity.persistence.UserRepository;
 import pt.vclubroom.shared.error.ConflictException;
 import pt.vclubroom.shared.error.FieldsInvalidException;
@@ -32,14 +34,16 @@ public class AdminSetupService {
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     private final UserRepository users;
+    private final TwoFactorRepository twoFactors;
     private final LocalAccountService accounts;
     private final EmailConfirmationService confirmations;
     private final pt.vclubroom.audit.api.AuditTrail audit;
     private final Clock clock;
 
-    AdminSetupService(UserRepository users, LocalAccountService accounts, EmailConfirmationService confirmations,
-                      pt.vclubroom.audit.api.AuditTrail audit, Clock clock) {
+    AdminSetupService(UserRepository users, TwoFactorRepository twoFactors, LocalAccountService accounts,
+                      EmailConfirmationService confirmations, pt.vclubroom.audit.api.AuditTrail audit, Clock clock) {
         this.users = users;
+        this.twoFactors = twoFactors;
         this.accounts = accounts;
         this.confirmations = confirmations;
         this.audit = audit;
@@ -74,7 +78,9 @@ public class AdminSetupService {
         if (!errors.isEmpty()) {
             throw new FieldsInvalidException(errors);
         }
-        user.finishAccountStep(name, address, accounts.encodeForSignInMethods(newPassword), clock.instant());
+        // #1841: two-factor turned on from Settings meanwhile ends the setup here (the Rust port of this step must too)
+        boolean twoFactorOn = twoFactors.findById(userId).map(TwoFactor::isOn).orElse(false);
+        user.finishAccountStep(name, address, accounts.encodeForSignInMethods(newPassword), twoFactorOn, clock.instant());
         audit.record(userId, "ADMIN_SETUP_ACCOUNT", "USER", userId.toString(), user.login(),
             Map.of("step", "ACCOUNT", "by", "own setup"));
         return confirmations.send(userId, address);

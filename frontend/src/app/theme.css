@@ -254,6 +254,12 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* 17-1 (#1814, with #1002): an inline text link reached by keyboard gets the app's 2 px ring, not the faint 1 px
+     default (2.1:1 on light); in the base layer, so a link with its own focus classes keeps them */
+  :is(a, button).text-link:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   /* TW-2 (#1354): Tailwind 4 dropped preflight's pointer on buttons. One rule for what can be pressed, instead of
      one-off cursor-pointer classes: buttons, button roles and options, summaries, and labels around a live checkbox or radio (not the search boxes' wrappers) */
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), summary,
@@ -604,4 +610,10 @@ html[data-short] [data-app-frame]:has([data-chat-frame]) [data-chat-sr] {
   flex: 1 1 0%;
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
+}
+
+/* #1816 (WCAG 2.5.3): initials drawn as decoration, with an empty alternative (the "/" part), so a control's
+   accessible name, "Account menu, Online", isn't contradicted by text it shows (ClubAvatar's decorativeInitials) */
+[data-initials]::before {
+  content: attr(data-initials) / "";
 }

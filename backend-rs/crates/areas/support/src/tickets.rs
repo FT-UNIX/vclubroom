@@ -64,51 +64,14 @@ pub struct MessageView {
     pub created_at: OffsetDateTime,
 }
 
-/// Linked work as the reporter sees it: "E09-S04", "Edit, delete, pin and moderate", in progress, for v1.2.0.
+/// Linked work as the reporter sees it: where it stands and the release it's in ("in progress, for v1.2.0"). Never the
+/// tracker's issue number or title (#1823, HS-5): the tracker is private, and the page shows neither.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkedWorkView {
-    #[serde(rename = "ref")]
-    pub reference: String,
-    pub title: String,
     pub state: WorkState,
     pub milestone: Option<String>,
     pub released: bool,
-}
-
-impl LinkedWorkView {
-    /// A backlog title ("E09-S04 · Edit…") shows its reference; any other, the issue's number.
-    #[must_use]
-    pub fn of(issue: i32, title: &str, state: WorkState, milestone: Option<String>, released: bool) -> Self {
-        let (reference, title) = match backlog_title(title) {
-            Some((r, t)) => (r.to_owned(), t.to_owned()),
-            None => (format!("#{issue}"), title.to_owned()),
-        };
-        Self { reference, title, state, milestone, released }
-    }
-}
-
-/// Java's `^(E\d{2}(?:-S\d{2}(?:-T\d+)?)?) · (.+)$`.
-fn backlog_title(title: &str) -> Option<(&str, &str)> {
-    let (reference, rest) = title.split_once(" · ")?;
-    let digits = |s: &str, n: Option<usize>| {
-        !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && n.is_none_or(|n| s.len() == n)
-    };
-    let mut parts = reference.split('-');
-    let epic = parts.next()?.strip_prefix('E')?;
-    let story = parts.next().map(|s| s.strip_prefix('S'));
-    let task = parts.next().map(|t| t.strip_prefix('T'));
-    let ok = digits(epic, Some(2))
-        && match (story, task) {
-            (None, None) => true,
-            (Some(Some(s)), None) => digits(s, Some(2)),
-            (Some(Some(s)), Some(Some(t))) => digits(s, Some(2)) && digits(t, None),
-            _ => false,
-        }
-        && parts.next().is_none();
-    // `.+` takes no line terminator, and Java's `matches` needs the whole title
-    (ok && !rest.is_empty() && !rest.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}']))
-        .then_some((reference, rest))
 }
 
 /// What the form sends (Java's `CreateTicketRequest`). `pageUrl` and `userAgent` are optional context; only some
@@ -361,13 +324,15 @@ pub async fn details(conn: &mut PgConnection, me: Uuid, number: i64) -> Result<T
     })
     .collect();
     let linked_work = sqlx::query!(
-        "SELECT issue, title, state, milestone, released FROM support.ticket_links WHERE ticket_id = $1 ORDER BY issue",
+        "SELECT state, milestone, released FROM support.ticket_links WHERE ticket_id = $1 ORDER BY issue",
         id
     )
     .fetch_all(&mut *conn)
     .await?
     .into_iter()
-    .filter_map(|w| Some(LinkedWorkView::of(w.issue, &w.title, WorkState::parse(&w.state)?, w.milestone, w.released)))
+    .filter_map(|w| {
+        Some(LinkedWorkView { state: WorkState::parse(&w.state)?, milestone: w.milestone, released: w.released })
+    })
     .collect();
     let can_reply = !ticket.status.closed();
     Ok(TicketDetails { ticket, messages, can_reply, linked_work })
@@ -465,21 +430,6 @@ pub(crate) async fn post_reply(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn backlog_titles_show_their_reference() {
-        let w = |t: &str| LinkedWorkView::of(12, t, WorkState::Planned, None, false);
-        assert_eq!(
-            (w("E09-S04 · Edit it").reference, w("E09-S04 · Edit it").title),
-            ("E09-S04".into(), "Edit it".into())
-        );
-        assert_eq!(w("E09 · An epic").reference, "E09");
-        assert_eq!(w("E09-S04-T12 · A task").reference, "E09-S04-T12");
-        for other in ["E9-S04 · x", "E09-S4 · x", "E09-X04 · x", "Fix the thing", "E09-S04 · ", "E09-S04-T · x"] {
-            assert_eq!(w(other).reference, "#12", "{other}");
-            assert_eq!(w(other).title, other);
-        }
-    }
 
     #[test]
     fn trimming_counts_as_java_does() {

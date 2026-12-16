@@ -116,6 +116,15 @@ export function NewTicketPage() {
     } catch { /* an unreadable draft is none */ }
   }, [hydrated, me?.id, prefilled, typeRead, initialType, readFor, draftKey, title, description]);
   const written = !!(title.trim() || description.trim());
+  // HW-4 (#1842, #1385's per-type drafts): the text stayed in the fields on a switch and was then saved as the new type's
+  // draft. Now what's written stays with its type (already saved), and the other type's draft, or nothing, comes up; text
+  // written before any type was chosen goes with the first one
+  const switchType = (next: TicketType | null) => {
+    if (next === type) return;
+    if (!prefilled && type) { setTitle(""); setDescription(""); }
+    else if (!prefilled) writePerson("session", `${DRAFT}.none`, null);
+    setType(next);
+  };
   useEffect(() => {
     if (prefilled || readFor !== draftKey) return;
     writePerson("session", draftKey, written ? JSON.stringify({ title, description }) : null);
@@ -173,7 +182,7 @@ export function NewTicketPage() {
         {FOLLOWS_KEPT && follows && <p className="text-sm text-muted-foreground">Follows <Link to={`/support/${follows}`} className="text-link underline underline-offset-4">{requestRef(follows)}</Link></p>}
         <RadioFieldset id="ticket-type" legend="What is it about?" legendClassName="mb-3" groupClassName="grid gap-2 sm:grid-cols-2"
                        aria-invalid={(tried && !type) || undefined} aria-describedby={tried && !type ? "ticket-type-error" : undefined}
-                       value={type} onValueChange={(next) => setType(next as typeof type)}>
+                       value={type} onValueChange={(next) => switchType(next as typeof type)}>
             {TICKET_TYPES.map(({ type: value, label, description: hint, icon: Icon }) => (
               <label key={value} className={cn("flex gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50",
                 "has-data-checked:border-primary has-data-checked:bg-muted/50")}>

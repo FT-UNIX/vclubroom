@@ -3,6 +3,10 @@ import { defineConfig } from "vitest/config";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
+// The shared tests run on Lisbon's clock, as the frontend's do (frontend/vite.config.ts), wherever the machine is (CI
+// runs UTC): PT-28's "(Lisbon time)" note shows only off it. Set before the test workers start, so they inherit it.
+process.env.TZ = "Europe/Lisbon";
+
 // The same aliases as next.config.ts (navigation is this app's, everything else under @/ is frontend/src), plus
 // next/link swapped for a link the test router understands (navigation/test-link.tsx).
 export default defineConfig({

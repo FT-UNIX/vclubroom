@@ -1,3 +1,4 @@
+import { CheckIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useUnsaved } from "@/shared/lib/unsaved";
 import { toast } from "sonner";
@@ -46,9 +47,14 @@ export function ProfileLookForm({ userId }: { userId: string }) {
         <legend className="text-sm font-medium">Accent colour</legend>
         <div className="flex flex-wrap gap-2">
           {(Object.keys(ACCENTS) as AccentName[]).map((name) => (
+            // #1814 (FC-3): the chosen one says so without colour too, a check and a border, which forced colours keep
+            // (the ring is a box-shadow, which they drop); every fill holds white at 4.5:1 or more
             <button key={name} type="button" aria-pressed={accent === name} aria-label={ACCENTS[name].label} title={ACCENTS[name].label}
                     onClick={() => setAccent(name)} style={{ backgroundColor: ACCENTS[name].fill }}
-                    className={cn("size-8 rounded-full ring-offset-2 ring-offset-background", accent === name && "ring-2 ring-foreground")} />
+                    className={cn("inline-flex size-8 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-background",
+                      accent === name && "border-2 border-foreground ring-2 ring-foreground")}>
+              {accent === name && <CheckIcon aria-hidden="true" className="size-4" />}
+            </button>
           ))}
         </div>
       </fieldset>

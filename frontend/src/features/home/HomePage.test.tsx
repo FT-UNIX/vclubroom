@@ -33,7 +33,10 @@ describe("HomePage › My clubs", () => {
       { id: "c2", name: "Old Idea", slug: "old-idea", status: "REJECTED" },
     ];
     home();
-    expect(screen.getByRole("link", { name: "Robot Lab, waiting for review" }).getAttribute("href")).toBe("/c/robot-lab");
+    const tile = screen.getByRole("link", { name: "Robot Lab, waiting for review" });
+    expect(tile.getAttribute("href")).toBe("/c/robot-lab");
+    // 16-1 (#1814): the initials are drawn, not text, so the tile's name is all it says (WCAG 2.5.3)
+    expect(tile.textContent).not.toContain("RL");
     expect(screen.queryByText("Old Idea")).toBeNull();                 // a rejected request isn't a club of mine
     expect(screen.queryByText("No clubs yet")).toBeNull();
   });
@@ -43,5 +46,8 @@ describe("HomePage › My clubs", () => {
     requests.data = [];
     home();
     expect(screen.getByText("No clubs yet")).toBeTruthy();
+    // #1817 (WCAG 1.4.1): a link in running text is told apart by more than colour
+    const start = screen.queryByRole("link", { name: "start a club" });
+    if (start) expect(start.className.split(" ")).toContain("underline");
   });
 });

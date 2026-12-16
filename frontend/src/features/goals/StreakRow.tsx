@@ -18,12 +18,14 @@ function Footprint() {
  * checked in, a blue "z" for a duck nap (the forgiven day), a hollow square for a miss, a dashed one for today while
  * it's still open. Shape tells them apart, not colour alone; the text equivalent is beside it.
  */
-export function StreakRow({ challenge }: { challenge: NonNullable<Goal["challenge"]> }) {
+export function StreakRow({ challenge, cadence }: { challenge: NonNullable<Goal["challenge"]>; cadence?: Goal["cadence"] }) {
   const recent = challenge.recent ?? [];
-  const summary = `${challenge.currentStreak ?? 0}-period streak, longest ${challenge.longestStreak ?? 0}`;
+  // EG-2 (#1829, polish-epics.md:95): "3-day streak" / "3-week streak", never "period"
+  const unit = cadence === "WEEKLY" ? "week" : "day";
+  const summary = `${challenge.currentStreak ?? 0}-${unit} streak, longest ${challenge.longestStreak ?? 0}`;
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <ol aria-label={`Recent: ${recent.map((d) => `${d.period} ${TEXT[d.mark ?? "MISSED"]}`).join(", ")}`} className="flex gap-1">
+      <ol aria-label={`Recent: ${recent.map((d) => `${d.period} ${TEXT[d.mark ?? "MISSED"]}`).join(", ")}`} className="flex flex-wrap gap-1">   {/* EG-1: wraps at 200% on a phone */}
         {recent.map((d) => (
           <li key={d.period} data-mark={d.mark} title={`${d.period}: ${TEXT[d.mark ?? "MISSED"]}`}
               className={cn("flex size-4 items-center justify-center rounded-[3px] font-mono text-xs leading-none",

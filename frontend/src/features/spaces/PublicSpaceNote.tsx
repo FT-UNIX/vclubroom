@@ -43,7 +43,7 @@ export function PublicSpaceNote({ club, spaceId, readLevel, channelName }: {
         </>
       ) : (
         <>
-          <span>You're reading as a visitor. Join <bdi>{club.name}</bdi> to write here.</span>
+          <span>You're reading as a visitor. Join <bdi translate="no">{club.name}</bdi> to write here.</span>
           <JoinButton club={{ id: club.id ?? "", name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "", slug: club.slug, hidden: club.hidden }} />
         </>
       )}

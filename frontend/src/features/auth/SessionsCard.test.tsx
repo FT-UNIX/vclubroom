@@ -50,7 +50,7 @@ describe("Your sessions (SD-1, #1188)", () => {
     render(<QueryClientProvider client={new QueryClient()}><TestRouter><SessionsCard /></TestRouter></QueryClientProvider>);
 
     expect(await screen.findByText("This device")).toBeTruthy();
-    expect(screen.getByText(/Chrome on a Mac · Lisbon · active 2 hours ago/)).toBeTruthy();
+    expect(screen.getByText(/Chrome on a Mac · Lisbon · active 2 h ago/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Log out Chrome on a Mac" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/sessions/{sessionId}", { params: { path: { sessionId: "s2" } } }));
     fireEvent.click(screen.getByRole("button", { name: "Log out other devices" }));

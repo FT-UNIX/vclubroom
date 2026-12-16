@@ -5,7 +5,6 @@ import { Link } from "@/shared/navigation";
 import { formatDateTime, formatWeekdayDay, fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useSearchParams } from "@/shared/navigation";
@@ -13,6 +12,7 @@ import { type AuditEntry, type AuditFilters, useAuditActions, useAuditActors, us
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { Loading } from "@/shared/ui/Loading";
+import { DateField } from "@/shared/ui/DateField";
 
 /**
  * AL-1 (#1679, admin-console.md:122): every action the backends record has its label, in the rows and the Action filter
@@ -186,15 +186,13 @@ export function AuditLogPage() {
                       options={[{ value: "", label: "Every action" }, ...actions.map((a) => ({ value: a, label: describe(a) }))]} />
         <ChoiceSelect aria-label="Admin" value={filters.actor ?? ""} onValueChange={(actor) => set({ actor: actor || undefined })}
                       options={[{ value: "", label: "Every admin" }, ...actors.map((id) => ({ value: id, label: id === SETUP_ACTOR ? SETUP_LABEL : nameOf(names, id) }))]} />
-        {/* AD-6 (#1803): label and field wrap, never wider than the screen at 200%. AD-4 (#1430): days in Lisbon, as the log's times are, not the device's; the fields show what's applied */}
-        <label className="flex max-w-full flex-wrap items-center gap-1">From
-          <Input type="date" aria-label="From" className="h-11 w-36 max-w-full min-w-0 sm:h-8" value={filters.from ? lisbonDay(filters.from) : ""}
-                 onChange={(e) => set({ from: e.target.value ? dayStart(e.target.value) : undefined })} />
-        </label>
-        <label className="flex max-w-full flex-wrap items-center gap-1">To
-          <Input type="date" aria-label="To" className="h-11 w-36 max-w-full min-w-0 sm:h-8" value={filters.to ? lisbonDay(filters.to) : ""}
-                 onChange={(e) => set({ to: e.target.value ? dayEnd(e.target.value) : undefined })} />
-        </label>
+        {/* AD-6 (#1803): the fields fit the screen at 200% (w-full, a max, min-w-0). AD-4 (#1430): days in Lisbon, as the log's
+            times are, not the device's; the fields show what's applied */}
+        {/* R8C-7: day first and Lisbon's, whatever the browser's locale */}
+        <DateField aria-label="From" words={false} calendarLabel="Choose the first day on a calendar" className="w-full max-w-48 min-w-0" value={filters.from ? lisbonDay(filters.from) : ""}
+                   onChange={(day) => set({ from: day ? dayStart(day) : undefined })} />
+        <DateField aria-label="To" words={false} calendarLabel="Choose the last day on a calendar" className="w-full max-w-48 min-w-0" value={filters.to ? lisbonDay(filters.to) : ""}
+                   onChange={(day) => set({ to: day ? dayEnd(day) : undefined })} />
       </div>
       {isPending ? <Loading label="Loading the audit log…"><Skeleton className="h-40" /></Loading> : isError && !data ? (
         <ErrorState what="the audit log" onRetry={refetch} retrying={isRefetching} />

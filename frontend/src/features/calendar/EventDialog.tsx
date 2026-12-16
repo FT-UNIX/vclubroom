@@ -18,6 +18,7 @@ import { type ClubEvent, useEditEvent, useScheduleEvent } from "./api";
 import { emptyEventForm, eventFormSchema, eventToForm, toEditRequest, toEventRequest, type EventFormValues } from "./eventForm";
 import { showServerErrors } from "@/shared/api/formErrors";
 import { ApiError } from "@/shared/api/errors";
+import { DateTimeField } from "@/shared/ui/DateField";
 import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 
 /** R-06: an event is seen by whoever can read its space. The hint says who that is before publishing. */
@@ -160,13 +161,18 @@ function EventForm({ clubId, event, onDone, onCancel, onChanged }: {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field data-invalid={!!errors.startsAt}>
             <FieldLabel htmlFor="event-starts">Starts</FieldLabel>
-            <Input id="event-starts" type="datetime-local" {...form.register("startsAt")} />
-            <FieldError errors={[errors.startsAt]} />
+            {/* EO-3 (#1233): one line under the field (the field's own or the form's), and focus can reach it (field.ref) */}
+            <Controller control={form.control} name="startsAt" render={({ field }) => (
+              <DateTimeField id="event-starts" timeLabel="Starts, time" calendarLabel="Choose the start date on a calendar" invalid={!!errors.startsAt}
+                             error={errors.startsAt} focusRef={field.ref} value={field.value ?? ""} onChange={field.onChange} />
+            )} />
           </Field>
           <Field data-invalid={!!errors.endsAt}>
             <FieldLabel htmlFor="event-ends">Ends</FieldLabel>
-            <Input id="event-ends" type="datetime-local" {...form.register("endsAt")} />
-            <FieldError errors={[errors.endsAt]} />
+            <Controller control={form.control} name="endsAt" render={({ field }) => (
+              <DateTimeField id="event-ends" timeLabel="Ends, time" calendarLabel="Choose the end date on a calendar" invalid={!!errors.endsAt}
+                             error={errors.endsAt} focusRef={field.ref} value={field.value ?? ""} onChange={field.onChange} />
+            )} />
           </Field>
         </div>
         {/* EV-1, GC-1 (#1197): said beside the change, before saving; one sentence until single-event Add to calendar */}

@@ -601,6 +601,24 @@ describe("MessageButton and Settings › Messaging (E27-S02)", () => {
     expect(screen.queryByRole("button", { name: "Message" })).toBeNull();
   });
 
+  it("on a profile, names the setting that stops my message, and says nothing across a block (FD-5, #1833)", async () => {
+    const at = (answer: object) => {
+      cleanup();
+      backend({ "/api/users/{userId}/can-message": answer });
+      renderAt("/u/bob", [{ path: "/u/:login", element: <MessageButton userId="u-bob" name="Bob" explain /> }]);
+    };
+    at({ allowed: false, reason: "FRIENDS_ONLY" });
+    expect(await screen.findByText("Bob only gets messages from friends.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Message/ }).getAttribute("aria-disabled")).toBe("true");
+    at({ allowed: false, reason: "NO_SHARED_CLUB" });
+    expect(await screen.findByText("Bob only gets messages from friends and people in their clubs.")).toBeTruthy();
+    at({ allowed: false, reason: null });                                   // they blocked me: no button, no line
+    await waitFor(() => expect(api.GET).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("button", { name: /Message/ })).toBeNull();
+    expect(screen.queryByText(/gets messages|can't get messages/)).toBeNull();
+  });
+
   it("turns on messages from club members", async () => {
     backend({ "/api/me/messaging": { fromClubMembers: false } });
     vi.mocked(api.PUT).mockResolvedValue({ data: { fromClubMembers: true } } as never);
