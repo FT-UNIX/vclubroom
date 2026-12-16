@@ -20,6 +20,8 @@ export function registerDirtyCheck(check: () => boolean): () => void {
 
 /** Whether any form on the page has changes. */
 export const hasUnsaved = () => [...entries].some((entry) => entry.dirty());
+/** Whether any named form (useUnsaved) has changes, leaving out leave guards' own checks: a page's guard asks this. */
+export const hasUnsavedForm = () => [...entries].some((entry) => entry.key !== "" && entry.dirty());
 
 const STORE = "clubroom:kept-forms";
 type Kept = { who: string; path: string; at: number; forms: Record<string, unknown> };

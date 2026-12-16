@@ -1,4 +1,5 @@
 import { ImageIcon } from "lucide-react";
+import { useLeaveConfirm } from "@/shared/ui/LeaveConfirm";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { fileProblem, IMAGE_ACCEPT, type MediaPurpose, PICTURE_HINT, tooBig, uploadMedia, UploadTooLarge } from "@/features/media";
@@ -53,6 +54,11 @@ export function ClubSettingsProfile() {
   const [banner, setBanner] = useState<Picked | null>(null);
   const uploading = avatar?.uploading || banner?.uploading;
   const { errors } = form;
+  // IV17-3 (#1385, PT-33): leaving the profile with unsaved changes asks first (a likely lost description)
+  // #1385: changed as Save sees it (trimmed, tags parsed), so spaces alone never ask
+  const leave = useLeaveConfirm(() => Object.keys(changes(club, form.values)).length > 0 || !!avatar || !!banner
+    || open !== (club.joinPolicy === "OPEN"),
+    "Your changes to the club's profile won't be saved.");
 
   const save = form.handleSubmit(async (values) => {
     const body = changes(club, values);
@@ -154,6 +160,7 @@ export function ClubSettingsProfile() {
       </Button>
     </form>
     {club.status === "ACTIVE" && <ClubAddressForm club={club} />}
+    {leave.confirm}
     </>
   );
 }
