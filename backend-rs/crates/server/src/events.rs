@@ -70,6 +70,18 @@ impl Handlers {
             .map_err(retry)
     }
 
+    /// Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes, and their sockets
+    /// close (#598 F5): each gateway asks that person's sessions at once. A lost notice only waits for the gateways'
+    /// 10 s sweep.
+    async fn signed_out(&self, redis: &mut ConnectionManager, delivery: &Delivery) -> Result<(), Failure> {
+        notify::push::signed_out(&self.pool, &payload(delivery)?).await.map_err(retry)?;
+        let SignedOut { user_id } = payload(delivery)?;
+        if let Err(e) = gateway::server::tell_signed_out(redis, user_id).await {
+            tracing::warn!(error = %e, "couldn't tell the gateways who signed out; their sweep will find it");
+        }
+        Ok(())
+    }
+
     pub async fn dispatch(&self, delivery: Delivery) -> Result<(), Failure> {
         let mut redis = self.redis.clone();
         match delivery.kind.as_str() {
@@ -174,21 +186,8 @@ impl Handlers {
                     .map(|_| ())
                     .map_err(retry)
             }
-            // Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes.
-            // ... and their sockets close (#598 F5): each gateway asks that person's sessions at once. A lost notice
-            // only waits for the gateways' 10 s sweep.
-            notify::push::SIGNED_OUT => {
-                notify::push::signed_out(&self.pool, &payload(&delivery)?).await.map_err(retry)?;
-                let SignedOut { user_id } = payload(&delivery)?;
-                if let Err(e) = gateway::server::tell_signed_out(&mut redis, user_id).await {
-                    tracing::warn!(error = %e, "couldn't tell the gateways who signed out; their sweep will find it");
-                }
-                Ok(())
-            }
-            // #597 C1: a login Rust turned over keeps its pushes, under the Rust session's name
-            notify::push::SESSION_CONVERTED => {
-                notify::push::session_converted(&self.pool, &payload(&delivery)?).await.map(|_| ()).map_err(retry)
-            }
+            // Java's logout and session revocations (E46-S01): no more pushes, and the sockets close (#598 F5).
+            notify::push::SIGNED_OUT => self.signed_out(&mut redis, &delivery).await,
             // #597 C1: a login Rust turned over keeps its pushes, under the Rust session's name
             notify::push::SESSION_CONVERTED => {
                 notify::push::session_converted(&self.pool, &payload(&delivery)?).await.map(|_| ()).map_err(retry)
