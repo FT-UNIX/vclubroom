@@ -428,9 +428,11 @@ function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMes
   // motion), and a screen reader hears where it went
   const jump = () => {
     const target = document.getElementById(`message-${reply.id}`);
-    if (!target) return;
+    // shared-patterns.md (the jump-target rule): gone since the quote was drawn, focus stays on the quote
+    if (!target) { say("That message isn't available."); return; }
     jumpTo(target);
-    say(you ? "Jumped to your message." : `Jumped to ${personName(reply.author)}'s message.`);
+    const named = !!(reply.author?.displayName || reply.author?.login);      // a deleted account has neither
+    say(you ? "Jumped to your message." : named ? `Jumped to ${personName(reply.author)}'s message.` : "Jumped to the message.");
   };
   return <button type="button" onClick={jump} className={`${look} hover:bg-muted`}>{text}</button>;
 }
