@@ -6868,6 +6868,11 @@ export interface components {
             items?: components["schemas"]["ChatMessageView"][];
             /** Format: int64 */
             nextBefore?: number;
+            /**
+             * Format: int64
+             * @description #1125 (hand-written until the backend's snapshot): with `after`, the id to ask after for the next newer page; null when none is newer
+             */
+            nextAfter?: number | null;
         };
         SecondFactorState: {
             waiting?: boolean;
@@ -11409,6 +11414,8 @@ export interface operations {
         parameters: {
             query?: {
                 before?: number;
+                /** @description #1125 (hand-written until the backend's snapshot): messages after this id, oldest first, paged by nextAfter (with before: the ones between) */
+                after?: number;
                 era?: number;
                 limit?: number;
             };
