@@ -119,7 +119,9 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
                   className={cn(HIT_AREA_44, "inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}>
             <SmilePlusIcon aria-hidden="true" className="size-4" />
           </button>
-          <LazyPicker open={open} quick={quick} float={addRef} align="start" anchor={addRef} onClose={() => setOpen(false)}
+          {/* CE-1 (#1868): the picker floats in a portal (#658), so focus goes into it, and Esc brings it back to Add a reaction */}
+          <LazyPicker open={open} quick={quick} float={addRef} align="start" anchor={addRef} autoFocus
+                      onClose={(how) => { setOpen(false); if (how === "escape") addRef.current?.focus(); }}
                       onPick={(emoji) => { toggle(emoji, !myEmoji.has(emoji)); setOpen(false); }} />
         </div>
       )}
