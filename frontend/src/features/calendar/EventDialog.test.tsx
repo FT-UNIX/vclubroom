@@ -86,6 +86,26 @@ describe("EventDialog", () => {
     expect(api.POST).not.toHaveBeenCalled();
   }, SLOW);
 
+  it("puts focus and the invalid mark on the part an early end is about: its day, or its time (D-2, D-3, #1815)", async () => {
+    renderDialog();
+    await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
+    type("Title", "Blitz night");
+    const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    set("Starts", "20/12/2026"); set("Starts, time", "18:00");
+    set("Ends", "19/12/2026"); set("Ends, time", "20:00");                  // an earlier day: the date's fault
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Ends")));
+    expect(screen.getByText("The event must end after it starts.")).toBeTruthy();
+    expect(screen.getByLabelText("Ends").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Ends, time").getAttribute("aria-invalid")).not.toBe("true");
+    set("Ends", "20/12/2026"); set("Ends, time", "17:00");                  // the same day, an earlier time: the time's
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Ends, time")));
+    expect(screen.getByLabelText("Ends, time").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Ends").getAttribute("aria-invalid")).not.toBe("true");
+    expect(api.POST).not.toHaveBeenCalled();
+  }, SLOW);
+
   it("says a failed save in its own words, never the error's message (FC2-7)", async () => {
     renderDialog();
     vi.mocked(api.POST).mockRejectedValue(new Error("e.map is not a function"));    // not a TypeError: that reads as offline

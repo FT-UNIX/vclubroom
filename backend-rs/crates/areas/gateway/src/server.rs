@@ -53,6 +53,13 @@ const CHECKS_AT_ONCE: usize = 16;
 const CHECK_WAIT: Duration = Duration::from_secs(2);
 /// A socket that hasn't sent CONNECT by then is closed (Spring's `timeToFirstMessage`).
 const FIRST_FRAME: Duration = Duration::from_secs(60);
+/// SUBSCRIBEs a socket may send at once ([`crate::registry::MAX_SUBSCRIPTIONS`]: a page opening every screen it can
+/// hold), then [`SUBSCRIBES_PER_SECOND`] (#598 F5b, an addition to Java: each asks the database). Past them the
+/// socket gets an ERROR and is closed, as for a refused one.
+const SUBSCRIBE_BURST: f64 = 100.0;
+const SUBSCRIBES_PER_SECOND: f64 = 5.0;
+const TOO_MANY_SUBSCRIBES: &str = "Too many subscriptions at once";
+
 /// How often sessions are asked again (Java's #1522: at most every 10 s).
 pub const SESSION_CHECK: Duration = Duration::from_secs(10);
 /// Envelope ids remembered against repeats.
@@ -196,6 +203,11 @@ async fn send_or_stop(sink: &mut Sink, close: &Notify, message: Message) -> bool
     }
 }
 
+/// The STOMP versions as WebSocket subprotocols (#1881), best first: axum answers the first of these the client offers,
+/// as Spring's `SubProtocolWebSocketHandler` does for stompjs's offer (`v12.stomp, v11.stomp, v10.stomp`). A browser
+/// that offers some and gets none back in the 101 drops the socket (RFC 6455 4.1), so it must be echoed.
+pub const SUBPROTOCOLS: [&str; 3] = ["v12.stomp", "v11.stomp", "v10.stomp"];
+
 async fn upgrade(
     Extension(gateway): Extension<Gateway>,
     Extension(context): Extension<RequestContext>,
@@ -217,15 +229,24 @@ async fn upgrade(
     let Some(handle) = context.session.id.clone().filter(|h| gateway.0.sessions.knows(h)) else {
         return EdgeError::Unauthenticated.into_response();
     };
-    ws.max_message_size(TRANSPORT_LIMIT)
+    ws.protocols(SUBPROTOCOLS)
+        .max_message_size(TRANSPORT_LIMIT)
         .max_frame_size(TRANSPORT_LIMIT)
         .on_upgrade(move |socket| gateway.run(socket, person, handle))
 }
 
-/// What a socket's frames ask for: frames to send back, and whether to close after them.
+/// What a socket's frames ask for: frames to send back, and whether to close after them (with 1002, a protocol error,
+/// for a frame before CONNECT, as Spring closes it).
 struct Answer {
     frames: Vec<Frame>,
     close: bool,
+    protocol_error: bool,
+}
+
+impl Answer {
+    fn then_close(frames: Vec<Frame>) -> Self {
+        Self { frames, close: true, protocol_error: false }
+    }
 }
 
 /// Tomcat's close for a message past [`MAX_MESSAGE`]: 1009, with its words.
@@ -249,6 +270,33 @@ fn error(message: &str) -> Frame {
 struct Conn {
     connected: bool,
     beat: HeartBeat,
+    subscribes: Bucket,
+}
+
+/// A token bucket: `burst` at once, refilled at `rate` a second.
+struct Bucket {
+    tokens: f64,
+    burst: f64,
+    rate: f64,
+    at: Instant,
+}
+
+impl Bucket {
+    fn new(burst: f64, rate: f64) -> Self {
+        Self { tokens: burst, burst, rate, at: Instant::now() }
+    }
+
+    fn take(&mut self) -> bool {
+        let now = Instant::now();
+        self.tokens = (self.tokens + now.duration_since(self.at).as_secs_f64() * self.rate).min(self.burst);
+        self.at = now;
+        if self.tokens >= 1.0 {
+            self.tokens -= 1.0;
+            true
+        } else {
+            false
+        }
+    }
 }
 
 impl Gateway {
@@ -267,7 +315,11 @@ impl Gateway {
         };
         let instance = &self.0.config.instance;
         tracing::info!(%instance, user = %person.user, socket = id, "live connection opened");
-        let mut conn = Conn { connected: false, beat: HeartBeat { write_every: 0, silent_after: 0 } };
+        let mut conn = Conn {
+            connected: false,
+            beat: HeartBeat { write_every: 0, silent_after: 0 },
+            subscribes: Bucket::new(SUBSCRIBE_BURST, SUBSCRIBES_PER_SECOND),
+        };
         let (opened, mut last_in, mut last_out) = (Instant::now(), Instant::now(), Instant::now());
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         loop {
@@ -300,6 +352,10 @@ impl Gateway {
                         failed = failed || !send_or_stop(&mut sink, &close, text(frame.encode())).await;
                     }
                     last_out = Instant::now();
+                    if answer.protocol_error && !failed {
+                        let closing = Message::Close(Some(CloseFrame { code: 1002, reason: "".into() }));
+                        send_or_stop(&mut sink, &close, closing).await;
+                    }
                     if answer.close || failed {
                         break;
                     }
@@ -343,10 +399,16 @@ impl Gateway {
     async fn on_frames(&self, id: SocketId, person: Person, conn: &mut Conn, data: &[u8]) -> Answer {
         let frames = match stomp::decode(data) {
             Ok(frames) => frames,
-            Err(e) => return Answer { frames: vec![error(&e.to_string())], close: true },
+            Err(e) => return Answer::then_close(vec![error(&e.to_string())]),
         };
         let mut out = Vec::new();
         for frame in frames {
+            if !conn.connected && !matches!(frame.command.as_str(), "CONNECT" | "STOMP") {
+                // Spring's answer to any frame before CONNECT (pinned in `RealtimeIntegrationTests`): it names the
+                // socket's own session id, a random one here, and closes with 1002
+                out.push(error(&format!("Unknown session: {}", Uuid::new_v4())));
+                return Answer { frames: out, close: true, protocol_error: true };
+            }
             match frame.command.as_str() {
                 "CONNECT" | "STOMP" => {
                     let accepted: Vec<&str> =
@@ -356,7 +418,7 @@ impl Gateway {
                             "Unsupported STOMP version '{}'",
                             frame.get("accept-version").unwrap_or("")
                         )));
-                        return Answer { frames: out, close: true };
+                        return Answer::then_close(out);
                     };
                     conn.beat = HeartBeat::negotiate(frame.get("heart-beat"), SERVER_HEART_BEAT);
                     conn.connected = true;
@@ -368,9 +430,13 @@ impl Gateway {
                     );
                 }
                 "SUBSCRIBE" => {
+                    if !conn.subscribes.take() {
+                        out.push(error(TOO_MANY_SUBSCRIBES));
+                        return Answer::then_close(out);
+                    }
                     if !self.subscribe(id, person, &frame).await {
                         out.push(error(FORBIDDEN));
-                        return Answer { frames: out, close: true };
+                        return Answer::then_close(out);
                     }
                     out.extend(receipt(&frame));
                 }
@@ -382,17 +448,17 @@ impl Gateway {
                 }
                 "DISCONNECT" => {
                     out.extend(receipt(&frame));
-                    return Answer { frames: out, close: true };
+                    return Answer::then_close(out);
                 }
                 "SEND" => {
                     out.push(error(SEND_REFUSED));
-                    return Answer { frames: out, close: true };
+                    return Answer::then_close(out);
                 }
                 // ACK, NACK and transactions: the simple broker ignores them, and so does this one
                 _ => {}
             }
         }
-        Answer { frames: out, close: false }
+        Answer { frames: out, close: false, protocol_error: false }
     }
 
     /// Java's `SubscriptionAuthorizationInterceptor`: a known destination the person may read, within the cap.

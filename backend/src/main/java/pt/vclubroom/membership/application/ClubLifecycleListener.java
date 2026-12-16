@@ -24,8 +24,9 @@ import pt.vclubroom.membership.persistence.MembershipRepository;
 import pt.vclubroom.membership.persistence.OwnershipInvitationRepository;
 
 /**
- * Reacts to the club lifecycle. Each handler runs asynchronously after the club transaction committed,
- * in its own transaction, and is IDEMPOTENT (events are delivered at least once).
+ * Reacts to the club lifecycle. Each handler is IDEMPOTENT. The founder's ownership is made inside the approval's own
+ * transaction (#1857), so whoever is told the club is approved finds its owner in place; the others run
+ * asynchronously after the club transaction committed, in their own transaction (events are delivered at least once).
  */
 @Component
 class ClubLifecycleListener {
@@ -61,7 +62,13 @@ class ClubLifecycleListener {
         this.clock = clock;
     }
 
-    @ApplicationModuleListener
+    /**
+     * #1857: in the approval's transaction, not after it. Asynchronously, the approval answered before the founder was
+     * an owner, and an owner's first request right after (an invite link) was refused for a moment.
+     */
+    @org.springframework.context.event.EventListener
+    @org.springframework.transaction.annotation.Transactional(
+        propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     void on(ClubApproved event) {
         Instant now = clock.instant();
         ClubRole owner = roles.findSystemRole(event.clubId(), SystemRole.OWNER)

@@ -245,7 +245,13 @@ export function useMemberSearch(clubId: string, query: string, includeOwners = f
  * the join requests, the member list, later the spaces.
  */
 function refreshClub(queryClient: QueryClient, clubId: string) {
-  return queryClient.invalidateQueries({ queryKey: ["club", clubId] });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["club", clubId] }),
+    // M-1c (#1852): the club cards' member counts too (the directory and the landing page: discoveryKeys' "public"
+    // clubs and landing, written out here since discovery imports this feature)
+    queryClient.invalidateQueries({ queryKey: ["public", "clubs"] }),
+    queryClient.invalidateQueries({ queryKey: ["public", "landing"] }),
+  ]);
 }
 
 export function useJoinClub(clubId: string) {

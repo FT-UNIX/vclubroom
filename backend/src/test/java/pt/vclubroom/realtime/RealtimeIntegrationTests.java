@@ -566,6 +566,23 @@ class RealtimeIntegrationTests {
         }
     }
 
+    /**
+     * A frame before CONNECT (a SUBSCRIBE, or a SEND): Spring answers ERROR "Unknown session: {its session id}" and
+     * closes with 1002. The Rust gateway does the same (#598 F5b).
+     */
+    @Test
+    void aFrameBeforeConnectGetsAnErrorAndCloses() throws Exception {
+        for (String frame : new String[] {
+            "SUBSCRIBE\nid:p\ndestination:/user/queue/notifications\nreceipt:r1\n\n\0",
+            "SEND\ndestination:/app/x\n\nhi\0",
+        }) {
+            Raw raw = raw(sessionOf(founder), ORIGIN);
+            raw.send(frame);
+            assertThat(raw.next()).startsWith("ERROR\n").contains("\nmessage:Unknown session\\c ");
+            assertThat(raw.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(CloseStatus.PROTOCOL_ERROR.getCode());
+        }
+    }
+
     /** One unit more and Tomcat closes the socket with 1009: Spring's STOMP handler takes no partial messages. */
     @Test
     void aMessageOf16641UnitsClosesTheSocket() throws Exception {

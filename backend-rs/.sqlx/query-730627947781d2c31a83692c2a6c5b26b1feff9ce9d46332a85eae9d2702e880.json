@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT EXISTS (SELECT 1 FROM identity.users\n                                   WHERE platform_role = 'ADMIN' AND status = 'ACTIVE' AND id <> $1) AS \"alone!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "alone!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "730627947781d2c31a83692c2a6c5b26b1feff9ce9d46332a85eae9d2702e880"
+}

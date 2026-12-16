@@ -1,7 +1,7 @@
-//! Goals' events (ARCHITECTURE.md §8). Raised for the Java backend while its listeners stay there: chat's announcement
-//! of a finished goal and forum's marker in the goal's thread. The reminder of an item due tomorrow goes to notify
-//! (E61-S08). Java's `GoalsBridge` turns each
-//! row back into the Spring event those listeners take, so the payloads are those records' JSON.
+//! Goals' events (ARCHITECTURE.md §8). A finished goal's line in the club's chat goes through the outbox to this
+//! backend's worker, which has what a chat message's view needs (#1825; Java's `GoalChatAnnouncements` said it from a
+//! row for Java before, and its words and nonce are kept: [`Finished::announcement`]). The reminder of an item due
+//! today goes to notify (E61-S08).
 //!
 //! Taken from Java: `membership.member_left` (someone left a club, or was removed), which ends their part in its goals.
 
@@ -11,28 +11,12 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// Java's `GoalMilestoneReached`.
-pub const MILESTONE_REACHED: &str = "goals.milestone_reached";
-/// Java's `GoalFinished`.
+/// Java's `GoalFinished`, now for this backend's worker.
 pub const FINISHED: &str = "goals.finished";
+/// A finished goal's chat line's `systemKind` (Java's `GoalChatAnnouncements.GOAL_FINISHED`).
+pub const GOAL_FINISHED: &str = "GOAL_FINISHED";
 /// Java's `MemberLeft`, raised by Java for this service.
 pub const MEMBER_LEFT: &str = "membership.member_left";
-
-/// Someone finished a milestone (personal goals), or the club did (shared goals; `by` ticked it).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MilestoneReached {
-    pub club_id: Uuid,
-    pub goal_id: Uuid,
-    pub goal_title: String,
-    pub thread_post_id: Option<Uuid>,
-    pub item_id: Uuid,
-    pub item_title: String,
-    pub by: Uuid,
-    pub shared: bool,
-    #[serde(with = "platform::instant")]
-    pub at: OffsetDateTime,
-}
 
 /// Someone finished a goal (personal), or the club finished a shared goal (`by` ticked the last item).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,9 +31,23 @@ pub struct Finished {
     pub at: OffsetDateTime,
 }
 
+impl Finished {
+    /// The chat line's words and its nonce's name, Java's: "finished Robot arm", or for a shared goal "ticked the last
+    /// item: Robot arm is done"; once per goal and person.
+    #[must_use]
+    pub fn announcement(&self) -> (String, String) {
+        let body = if self.shared {
+            format!("ticked the last item: {} is done", self.goal_title)
+        } else {
+            format!("finished {}", self.goal_title)
+        };
+        (body, format!("goal-finished:{}:{}", self.goal_id, self.by))
+    }
+}
+
 pub(crate) async fn raise<T: Serialize>(conn: &mut PgConnection, kind: &str, event: &T) -> Result<(), sqlx::Error> {
     let payload = serde_json::to_value(event).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
-    outbox::append(conn, Target::Java, kind, &payload).await?;
+    outbox::append(conn, Target::Rust, kind, &payload).await?;
     Ok(())
 }
 
@@ -131,4 +129,25 @@ pub async fn progress_in_club(
     let count = rows.first().map_or(0, |r| r.total);
     let first = rows.into_iter().map(|r| crate::http::GoalRef { goal_id: r.id, title: r.title }).collect();
     Ok(crate::http::MyGoalProgress { count, first })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_chat_line_is_java_s() {
+        let mut f = Finished {
+            club_id: Uuid::nil(),
+            goal_id: Uuid::from_u128(1),
+            goal_title: "Robot arm".into(),
+            by: Uuid::from_u128(2),
+            shared: false,
+            at: time::macros::datetime!(2026-12-16 10:00 UTC),
+        };
+        let name = "goal-finished:00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000002";
+        assert_eq!(f.announcement(), ("finished Robot arm".to_owned(), name.to_owned()));
+        f.shared = true;
+        assert_eq!(f.announcement().0, "ticked the last item: Robot arm is done");
+    }
 }

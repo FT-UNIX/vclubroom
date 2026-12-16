@@ -242,11 +242,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45  # setup and image builds take ~16 min before the harness step's own 20
     strategy:
       fail-fast: false
       matrix:
-        pass: [java, routed]
+        # java: every API path on Java; routed: as in production; whoami and login: routed with the sign-in switch at
+        # rust (the Rust sign-in check, #597 C1) and rust-login (signing in itself too, C2), so the switched paths stay
+        # green before and after the owner flips it
+        pass: [java, routed, whoami, login]
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: always
@@ -293,7 +296,7 @@ jobs:
           PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
         run: |
           docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e PROXY_SECRET \
-            --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
+            --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 --add-host backend-rs-gateway:127.0.0.1 \
             --add-host seaweedfs:127.0.0.1 \
             vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -t 2>&1 && grep -qF "$PROXY_SECRET" /etc/nginx/conf.d/backend-rs.conf'
       - name: The proxy's nginx config is valid with pages from the Next.js app (E43-S02, NEXT_PAGES=1)
@@ -302,7 +305,7 @@ jobs:
           PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
         run: |
           docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e NEXT_PAGES=1 \
-            --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
+            --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 --add-host backend-rs-gateway:127.0.0.1 \
             --add-host seaweedfs:127.0.0.1 --add-host frontend:127.0.0.1 \
             vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -t 2>&1 && grep -q "proxy_pass http://frontend" /etc/nginx/snippets/pages.conf'
       - name: The proxy gives up connecting to a stopped backend within 2 s, everywhere (E66, #842)
@@ -312,7 +315,7 @@ jobs:
         run: |
           for pages in "" 1; do
             docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e NEXT_PAGES="$pages" \
-              --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
+              --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 --add-host backend-rs-gateway:127.0.0.1 \
               --add-host seaweedfs:127.0.0.1 --add-host frontend:127.0.0.1 \
               vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -T 2>/dev/null' \
               | awk -f frontend/nginx/check-connect-timeouts.awk
@@ -324,7 +327,7 @@ jobs:
         run: |
           for pages in "" 1; do
             docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e NEXT_PAGES="$pages" \
-              --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
+              --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 --add-host backend-rs-gateway:127.0.0.1 \
               --add-host seaweedfs:127.0.0.1 --add-host frontend:127.0.0.1 \
               --mount type=bind,src="$PWD/frontend/nginx/check-proxy.sh",dst=/check.sh,readonly \
               vclubroom-proxy:ci sh /check.sh
@@ -354,17 +357,27 @@ jobs:
           IMAGE_REPO=vclubroom APP_VERSION=ci scripts/contract-harness.sh up
           printf '### Contract harness\n\n| Step | Time |\n|---|---|\n| The stack up | %s s |\n' "$((SECONDS - s))" >> "$GITHUB_STEP_SUMMARY"
           wait $build
-      - name: The contract harness (java = every API path on Java; routed = as in production)
+      - name: The contract harness (java = every API path on Java; routed = as in production; whoami, login = routed with the sign-in switch on)
+        # A hang fails this step with the job's time left for the logs below (a leg takes about 13-15 minutes)
+        timeout-minutes: 20
         env:
           PASS: ${{ matrix.pass }}
         run: |
           s=$SECONDS; scripts/contract-harness.sh run "$PASS"
           echo "| The harness, $PASS | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
+      - name: When the harness fails, the backends' and the proxy's last lines (#1839)
+        if: failure() || cancelled()
+        run: scripts/contract-harness.sh logs 300
+      - name: A login from before the cut-over says when it ends, the same from both backends (#1732)
+        if: matrix.pass == 'login'
+        run: |
+          s=$SECONDS; scripts/contract-harness.sh carried
+          echo "| The carried login | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
       - name: Only the media role gets out to the internet
         if: matrix.pass == 'routed'
         run: scripts/contract-harness.sh egress
       - name: The stack's logs, when something failed
-        if: failure()
+        if: failure() || cancelled()
         run: docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300
 
   conventions:

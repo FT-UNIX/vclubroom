@@ -83,6 +83,8 @@ pub enum Refusal {
     ProofRequired {
         has_password: bool,
     },
+    /// #597 C2: confirm-identity's own `PROOF_REQUIRED` words (Java's `IdentityConfirmation`).
+    Proof(&'static str),
     Unavailable,
     AlreadyOn,
     NotStarted,
@@ -108,6 +110,7 @@ impl Refusal {
             Self::ProofRequired { has_password: true } => {
                 Problem::new(400, "PROOF_REQUIRED", "Enter your password and a two-factor code.")
             }
+            Self::Proof(words) => Problem::new(400, "PROOF_REQUIRED", *words),
             Self::ProofRequired { has_password: false } => {
                 Problem::new(400, "PROOF_REQUIRED", "Log in with 42 again, then enter a two-factor code.")
             }
@@ -361,6 +364,52 @@ pub async fn prove_first(
     Ok(())
 }
 
+/// #597 C2: POST /api/me/confirm-identity's check (Java's `IdentityConfirmation.confirm`): the first factor (the
+/// password, or for an account without one a Login with 42 from the last 10 minutes), then, with two-factor on, a code
+/// or a recovery code (used up). The caller marks the session's proof fresh.
+///
+/// # Errors
+/// `USER_NOT_FOUND`, `PROOF_REQUIRED`, `PASSWORD_PAUSED`, `PASSWORD_WRONG`, `TWO_FACTOR_NOT_ON`, `TWO_FACTOR_LOCKED`, a
+/// wrong code (kept: the caller commits); the database's, Redis's.
+#[allow(clippy::too_many_arguments)] // Java's inputs, one by one
+pub async fn confirm_identity(
+    conn: &mut PgConnection,
+    redis: &ConnectionManager,
+    key: Option<&TwoFactorKey>,
+    user: Uuid,
+    password: Option<&str>,
+    code: Option<&str>,
+    forty_two_at: Option<OffsetDateTime>,
+    now: OffsetDateTime,
+) -> Result<(), Error> {
+    let on = locked_row(conn, user).await?.is_some_and(|r| r.confirmed_at.is_some());
+    let me = account(conn, user).await?;
+    let has_password = me.password_hash.is_some();
+    if has_password {
+        if password.is_none_or(str::is_empty) {
+            let words = if on { "Enter your password and a two-factor code." } else { "Enter your password." };
+            return Err(Refusal::Proof(words).into());
+        }
+        password_check::check(redis, user, me.password_hash.as_deref(), password).await?;
+    } else if forty_two_at.is_none_or(|at| at < now - FRESH) {
+        let words = if on {
+            "Log in with 42 again, then enter a two-factor code."
+        } else {
+            "Log in with 42 again to confirm it's you."
+        };
+        return Err(Refusal::Proof(words).into());
+    }
+    if !on {
+        return Ok(());
+    }
+    let Some(code) = code.filter(|c| !c.trim().is_empty()) else {
+        let words = if has_password { "Enter a two-factor code too." } else { "Enter a two-factor code." };
+        return Err(Refusal::Proof(words).into());
+    };
+    let row = locked_row(conn, user).await?.filter(|r| r.confirmed_at.is_some()).ok_or(Refusal::NotOn)?;
+    app_or_recovery_code(conn, key, user, &row, code, now).await
+}
+
 struct Row {
     secret: Vec<u8>,
     confirmed_at: Option<OffsetDateTime>,
@@ -480,6 +529,37 @@ async fn app_or_recovery_code(
     if bare.len() == 6 && bare.bytes().all(|b| b.is_ascii_digit()) {
         return app_code(conn, key, user, row, code, now).await;
     }
+    use_recovery_code(conn, user, row, code, now).await
+}
+
+/// #597 C2: the code at sign-in (Java's `TwoFactorService.verify`): a recovery code when one is given, else the app's
+/// code. Its wrong-code count and lock are Settings' own.
+///
+/// # Errors
+/// `TWO_FACTOR_NOT_ON`, `TWO_FACTOR_LOCKED`, a wrong code or recovery code (kept: the caller commits); the database's.
+pub async fn verify_sign_in(
+    conn: &mut PgConnection,
+    key: Option<&TwoFactorKey>,
+    user: Uuid,
+    code: Option<&str>,
+    recovery: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<(), Error> {
+    let row = locked_row(conn, user).await?.filter(|r| r.confirmed_at.is_some()).ok_or(Refusal::NotOn)?;
+    if let Some(recovery) = recovery.filter(|r| !r.trim().is_empty()) {
+        return use_recovery_code(conn, user, &row, recovery, now).await;
+    }
+    app_code(conn, key, user, &row, code.unwrap_or_default(), now).await
+}
+
+/// Java's `useRecoveryCode`: an unused one, used up by this; a wrong one counts as a wrong code.
+async fn use_recovery_code(
+    conn: &mut PgConnection,
+    user: Uuid,
+    row: &Row,
+    code: &str,
+    now: OffsetDateTime,
+) -> Result<(), Error> {
     locked(row, now)?;
     let spent = sqlx::query!(
         "UPDATE identity.two_factor_recovery_codes SET used_at = $3

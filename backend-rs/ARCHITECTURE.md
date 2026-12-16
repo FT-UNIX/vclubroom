@@ -316,7 +316,18 @@ closes a longer one with 1009 and Tomcat's words, as Java does. Java sets no lim
 measured with 1-, 2-, 3- and 4-byte characters (Spring's STOMP handler takes no partial messages, so Spring's 64 KiB
 `messageSizeLimit` is never reached). The gateway's transport reads 64 KiB, more than any message Java reads; past it,
 the same 1009. Pinned on both sides: `RealtimeIntegrationTests` (16,640 read, 16,641 closed) and the gateway's
-`a_message_past_16640_units_closes_the_socket_with_1009`.
+`a_message_past_16640_units_closes_the_socket_with_1009`. A frame before CONNECT gets Spring's ERROR ("Unknown
+session: …") and a close with 1002, pinned the same way (`aFrameBeforeConnectGetsAnErrorAndCloses`,
+`a_frame_before_connect_gets_an_error_and_closes`).
+
+Additions to Java (#598 F5b): at most 20 sockets per person and 100 subscriptions per socket; SUBSCRIBEs at 100 at
+once, then 5 a second, past which the socket gets an ERROR and is closed (each asks the database); and an
+administrator's rights are checked again with every access check (a SUBSCRIBE, or a push past the 10 s recheck), so a
+demoted administrator loses the probe and the channels only administrators read on the same socket.
+
+nginx sends `/ws` to the gateway (`backend-rs-gateway`), or to Java with `BACKEND_RS_WS=java` (the rollback:
+`docker compose up -d proxy`, no rebuild; the contract harness's Java-only run too). Pushes reach the sockets of
+either, since both read the realtime channel.
 
 **The probe** (until S12): `POST /api/v2-probe/events` (administrators) raises `probe.ping` for Java; Java's
 `BridgeProbe` pushes it to `/topic/probe` and answers `probe.pong`; Rust pushes that. The harness watches the topic
@@ -330,7 +341,7 @@ event the moved area needs (`MemberLeft`) and writes a row for Rust (`membership
 `server::events`. The event records and the bridge stay when the rest of the area's Java code goes, until the last
 listener moves.
 
-Goals' events (S06): `goals.milestone_reached` (forum's marker in the goal's thread), `goals.finished` (chat's
+Goals' events (S06): `goals.finished`, for this backend's worker since #1825 (`messages::chat` says the chat's
 announcement); taken: `membership.member_left`. The reminder of an item due today (#617) goes to `notify` since S08. Moderation's
 (S06): none since #1825 (the rules' notice to everyone is `moderation::rules`' own, in the publishing transaction).
 Calendar's (S07): `calendar.event_scheduled`, `calendar.event_updated`, `calendar.event_cancelled`,
@@ -344,8 +355,8 @@ are built from, each row the whole Java record: `club.profile_updated`, `club.ap
 `HistoryBridge`); and the rows above, `membership.member_left` (discovery recounts) and `club.archived` (now the whole
 record, for the timeline; an older `{clubId}` row is left to Java's projector). Forum's (S09): `forum.post_published` and `forum.comment_added` (notification's, the activity feed's and the
 operators' counters; Java's `ForumBridge`), for Java only: discovery still gets `forum.post_published` from Java's
-`DiscoveryBridge`, so a post reaches Rust's club cards once. A goal's milestone marker in its thread is still written
-by Java (`GoalThreadMarkers`), in the same tables. Java's projectors write the same
+`DiscoveryBridge`, so a post reaches Rust's club cards once. A goal's milestone marker in its thread is not written
+since #1825 (Java's `GoalThreadMarkers` did; no screen links a thread yet, #1103). Java's projectors write the same
 tables during the overlap: profiles are guarded by `updated_at`, counts recounted, activity only moves forward, and
 timeline rows keep Java's dedup keys, whose instants `platform::instant::format` writes as `Instant.toString` does.
 
@@ -552,7 +563,7 @@ compose service per role (`backend-rs-<role>`), each with its own memory limit, 
 | `api` | every request/response route (`server::api()`), and the same-transaction calls inside them; the public routes too, as their fallback | the modular core | `backend-rs-api` (S13) |
 | `public` | reads that need no session and are the same for everyone (`server::public()`, `Access::Public` only): the changelog now; the iCal feeds, the public status page, the public directory and landing as they move | calendar polling and scrapers can't starve signed-in people | `backend-rs-public` (S13) |
 | `worker` | the outbox consumers (§8) and the periodic tasks | background work never competes with requests | `backend-rs-worker` (S13) |
-| `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections | from S10 |
+| `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections | `backend-rs-gateway` (#598 F5b) |
 | `media` | the link-icon fetch, orphan media cleanup, measuring uploads (the `rust_media` outbox consumer, E62-S03), and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) | from S07 |
 | `mail` | the email outbox (`notify::email`), over SMTP to the configured server only (`platform::mail`) | it needs a way out, and keeps the worker without one | in `backend-rs-media` (S08) |
 | `push` | the push outbox (`notify::push`), posted to browsers' push services only (`platform::egress::PushClient`) | the same as mail | in `backend-rs-media` (E46-S01) |
@@ -914,7 +925,7 @@ as a `notify.requested` row, and `notify::dispatch` stores, emails and pushes it
 | calendar/bridge/CalendarBridge.on | BridgeEvent `calendar.*` (A.4) | dropped (glue: its listeners move in F6) | bridge | — | dropped at F7 | |
 | calendar/bridge/CalendarBridge.on | ClubArchived (`clubs`) | writes `club.archived`: `calendar::bridge::club_archived` cancels the future events, `history::timeline::archived` adds the line (Rust since S07) | bridge | — | dropped at F7 | replaced calendar/ClubArchivedListener, which is gone. The bridge stays until clubs raise the event in Rust |
 | chat/ChatDisabledAccountListener.on | AccountDisabled (`identity`) | none yet (F6). `server::events`' `identity.account_disabled` arm covers forum posts and hosted events only | outbox | worker | Java only: port in F6 | removes the account's chat messages since a date, when asked. Chat is Rust's since S09b |
-| chat/GoalChatAnnouncements.on | GoalFinished (`goals`) | none yet (F6), for `messages` | outbox | worker | Java only: port in F6 | the system message in club chat. Rust sends `goals.finished` (A.4) |
+| chat/GoalChatAnnouncements.on | GoalFinished (`goals`) | `messages::chat::messages::announce`, on the `goals.finished` row (`server::events`) | outbox | worker | Rust since #1825 | Java's words and nonce (`UUID.nameUUIDFromBytes`), so either backend's line is found again |
 | community/CommunityDisabledAccountListener.on | AccountDisabled (`identity`) | `moderation::removals::account_disabled` | outbox | worker | ported (#1773): Java's listener deleted | community posts and messages since a date, their open reports decided |
 | discovery/ClubCardProjector.on | ClubProfileUpdated (`clubs`) | `discovery::cards::profile_updated` (`club.profile_updated`) | outbox | worker | both run (F6 deletes Java's) | Java's projector writes the same tables |
 | discovery/ClubCardProjector.on | ClubApproved (`clubs`) | `discovery::cards::approved` (`club.approved`) | outbox | worker | both run (F6 deletes Java's) | |
@@ -925,7 +936,7 @@ as a `notify.requested` row, and `notify::dispatch` stores, emails and pushes it
 | discovery/bridge/DiscoveryBridge.on | ClubApproved (`clubs`) | writes `club.approved` for `discovery::cards` and `history::timeline` | bridge | — | dropped at F7 | |
 | discovery/bridge/DiscoveryBridge.on | MemberJoined (`clubs`) | writes `membership.member_joined` for `discovery::cards` | bridge | — | dropped at F7 | |
 | discovery/bridge/DiscoveryBridge.on | PostPublished (`posts`) | writes `forum.post_published` (target rust) for `discovery::cards` | bridge | — | dropped at F7 | the event started as Rust's own row (A.4) and comes back, so a post reaches the cards once |
-| forum/GoalThreadMarkers.on | GoalMilestoneReached (`goals`) | none yet (F6), for `posts` | outbox | worker | Java only: port in F6 | the system comment in the goal's thread, in tables `posts` owns since S09. Rust sends `goals.milestone_reached` (A.4) |
+| forum/GoalThreadMarkers.on | GoalMilestoneReached (`goals`) | dropped at #1825: built with "Link a thread" (#1103) | — | — | not fed since #1825 | no screen links a goal's thread, so it never ran |
 | forum/bridge/ForumBridge.on | BridgeEvent `forum.*` (A.4) | dropped (glue: its listeners move in F6) | bridge | — | dropped at F7 | |
 | goals/GoalsMemberLeftListener.on | MemberLeft (`clubs`) | `goals::events::member_left` (`membership.member_left`) | outbox | worker | both run (F6 deletes Java's) | |
 | goals/bridge/GoalsBridge.on | BridgeEvent `goals.*` (A.4) | dropped (glue: its listeners move in F6) | bridge | — | dropped at F7 | |
@@ -1071,8 +1082,6 @@ Java listener moves (F6). Its writer then calls `notify::request`, or the moved 
 | `calendar.event_updated` | `calendar::events` | CalendarBridge | CalendarNotificationListener | the notice |
 | `calendar.event_cancelled` | `calendar::events` (by hand) and `calendar::bridge::club_archived` (an archived club) | CalendarBridge | CalendarNotificationListener | the notice |
 | `calendar.event_reminder_due` | `calendar::reminders` | CalendarBridge | CalendarNotificationListener | the reminder |
-| `goals.milestone_reached` | `goals::achievements`, through `goals::events::raise` | GoalsBridge | GoalThreadMarkers | the system comment in the goal's thread |
-| `goals.finished` | `goals::achievements` | GoalsBridge | GoalChatAnnouncements | the system message in club chat |
 | `forum.post_published` | `posts::posts`, through `posts::bridge::raise` | ForumBridge | ForumNotificationListener, ActivityRecorder, ClubCardProjector, DiscoveryBridge | notices, the activity, Java's club card. DiscoveryBridge writes it back for Rust (target rust, same kind) for `discovery::cards::post_published` |
 | `forum.comment_added` | `posts::comments` | ForumBridge | ForumNotificationListener | notices |
 | `probe.ping` | `server::routes` (`POST /api/v2-probe/events`, administrators) | BridgeProbe (no Spring event) | — | pushes to `/topic/probe` and answers `probe.pong` for Rust |

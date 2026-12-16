@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { rememberExistedBefore } from "@/shared/lib/switchNote";
 import { appUpdateState, subscribeAppUpdate } from "@/shared/lib/appUpdate";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMe } from "@/features/auth";
@@ -23,6 +24,9 @@ export function useUpdateCardDue(): boolean {
   // FUB-2 (#1359): never with the update bar: while this tab is behind (a newer release, or a rollback) the bar's Reload
   // comes first, and the card waits for the reloaded tab
   const behind = useSyncExternalStore(subscribeAppUpdate, () => appUpdateState().behind, () => false);
+  // WN-2a (#1861): people land on Home first, and may dismiss this card before opening What's new or Help; what makes
+  // "Logged out once?" theirs is remembered here too, while the card is due
+  useEffect(() => { rememberExistedBefore(me); }, [me]);
   return !!me?.updateCardDue && !behind;
 }
 
@@ -42,6 +46,7 @@ export function UpdatedHomeCard() {
       const list = card.current?.parentElement ?? null;
       const index = list ? [...list.children].indexOf(card.current!) : -1;
       const before = queryClient.getQueryData(["me"]);
+      rememberExistedBefore(before as { id?: string; updateCardDue?: boolean } | undefined);   // WN-2a: at the latest, here
       queryClient.setQueryData(["me"], (me: object | null | undefined) => (me ? { ...me, updateCardDue: false } : me));
       afterPaint(() => focusAfterDismiss(list, index));
       try { localStorage.setItem(DISMISSED_KEY, String(Date.now())); } catch { /* the other tabs learn it from /api/me */ }

@@ -62,8 +62,13 @@ export function GoalPage() {
   // M-1: the club's header still said Member; the club and the membership are read again, and focus goes to the line
   useEffect(() => {
     if (!membersOnly) return;
-    void queryClient.invalidateQueries({ queryKey: membershipKeys.me(club.id ?? "") });
-    void queryClient.invalidateQueries({ queryKey: clubKeys.detail(club.slug ?? "") });
+    // M-1b (#1852): only when what we hold still says member (it changed); a fresh visit by someone outside the club
+    // reads nothing again, so the page doesn't restart with a skeleton and a second heading
+    const held = queryClient.getQueryData<{ member?: boolean }>(membershipKeys.me(club.id ?? ""));
+    if (held?.member) {
+      void queryClient.invalidateQueries({ queryKey: membershipKeys.me(club.id ?? "") });
+      void queryClient.invalidateQueries({ queryKey: clubKeys.detail(club.slug ?? "") });
+    }
     const id = window.setTimeout(() => document.getElementById(membersOnlyId)?.focus(), 0);
     return () => window.clearTimeout(id);
   }, [membersOnly, queryClient, club.id, club.slug, membersOnlyId]);

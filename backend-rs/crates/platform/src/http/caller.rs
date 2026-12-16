@@ -104,6 +104,22 @@ impl<S: Send + Sync> FromRequestParts<S> for Me {
     }
 }
 
+/// The person, also while they must still change a temporary password (for [`super::Access::ScopeWhileChangingPassword`]
+/// routes, #597 C2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MeChangingPassword(pub UserId);
+
+impl<S: Send + Sync> FromRequestParts<S> for MeChangingPassword {
+    type Rejection = EdgeError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        match Caller::from_request_parts(parts, state).await? {
+            Caller::PasswordChangeRequired { user } => Ok(Self(user)),
+            caller => caller.user().map(Self).ok_or(EdgeError::Unauthenticated),
+        }
+    }
+}
+
 /// #1188 (SD-2, DE-1): for a handler of something sensitive (showing or resetting the calendar feed link): a session
 /// whose last sign-in or confirmation is under 10 minutes old. Otherwise a 403 `SIGN_IN_AGAIN`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

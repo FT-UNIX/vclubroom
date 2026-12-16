@@ -14,7 +14,7 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
       data-slot="checkbox"
       className={cn(
         "peer relative inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input bg-background shadow-xs transition-colors outline-hidden dark:bg-input/30",
-        "after:absolute after:-inset-2 pointer-coarse:after:-inset-[14px]",
+        "after:absolute after:-inset-2 any-pointer-coarse:after:-inset-[14px]",   // #1814: any touch screen
         "focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
         "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
         "data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground",

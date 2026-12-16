@@ -304,14 +304,14 @@ public class ClubService {
     /**
      * #1194 (FD-13b G-4): an admin's approval makes the founder (a club request) or the requester (a revival) an owner,
      * so it's refused when they've become a guest since they asked: requested before the rule, or their campus changed.
-     * The admin rejects the request instead. The name is isolated (U+2068 … U+2069), so a right-to-left one can't reorder
+     * The admin turns the request down instead (the queue's button says Turn down). The name is isolated (U+2068 … U+2069), so a right-to-left one can't reorder
      * the sentence around it.
      */
     static void requireCanOwn(pt.vclubroom.identity.api.UserDirectory users, UUID userId) {
         if (users.isGuest(userId)) {
             String name = users.findById(userId).map(pt.vclubroom.identity.api.UserSummary::displayName).orElse("This person");
             throw new pt.vclubroom.shared.error.ForbiddenException("GUEST_CANNOT_OWN_CLUB",
-                "\u2068" + name + "\u2069 is a guest from another campus, so they can't own a club. Reject the request instead.");
+                "\u2068" + name + "\u2069 is a guest from another campus, so they can't own a club. Turn down the request instead.");
         }
     }
 }

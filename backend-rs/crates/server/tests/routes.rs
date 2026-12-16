@@ -523,6 +523,17 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/me/sessions", Access::SessionOnly),
             ("DELETE", "/api/me/sessions/{id}", Access::SessionOnly),
             ("POST", "/api/me/sessions/log-out-others", Access::SessionOnly),
+            // #597 C2: sign-in's own routes (behind BACKEND_RS_WHOAMI=rust-login)
+            ("GET", "/api/me", Access::ScopeWhileChangingPassword(Scope::ProfileRead)),
+            ("POST", "/api/me/update-card/dismiss", Access::SessionOnly), // #1236 RD-5, with C2's review
+            ("POST", "/api/auth/login", Access::Public),
+            ("GET", "/api/auth/two-factor", Access::Public),
+            ("POST", "/api/auth/two-factor", Access::Public),
+            ("GET", "/api/auth/csrf", Access::Public),
+            ("POST", "/api/auth/logout", Access::Public),
+            ("POST", "/api/me/confirm-identity", Access::SessionOnly),
+            ("PUT", "/api/me/password", Access::SessionWhileChangingPassword),
+            ("PUT", "/api/me/sign-in-methods/temporary-password", Access::SessionWhileChangingPassword),
             // #596 slice A: spaces and channels, the clubs area for tokens
             ("GET", "/api/clubs/{clubId}/spaces", read),
             ("POST", "/api/clubs/{clubId}/spaces", write),
@@ -581,6 +592,14 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/support/tickets/{number}", Access::Scope(Scope::SupportRead)),
             ("POST", "/api/support/tickets/{number}/messages", Access::Scope(Scope::SupportWrite)),
             ("POST", "/api/public/support/cant-log-in", Access::Public),
+            // #597 B1a: people, for administrators
+            ("GET", "/api/admin/users", Access::Admin),
+            ("POST", "/api/admin/users", Access::Admin),
+            ("PATCH", "/api/admin/users/{userId}", Access::Admin),
+            ("POST", "/api/admin/users/{userId}/restore-access", Access::Admin),
+            ("POST", "/api/admin/users/{userId}/password", Access::Admin),
+            ("DELETE", "/api/admin/users/{userId}/tokens", Access::Admin),
+            ("DELETE", "/api/admin/users/{userId}/two-factor", Access::Admin),
         ]
     );
 }

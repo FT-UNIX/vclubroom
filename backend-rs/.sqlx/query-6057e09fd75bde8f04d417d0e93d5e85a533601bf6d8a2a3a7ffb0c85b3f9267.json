@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM identity.users\n                           WHERE lower(expected_ft_login) = $1 AND ft_id IS NULL AND ($2::uuid IS NULL OR id <> $2))\n             AS \"expected!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "expected!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6057e09fd75bde8f04d417d0e93d5e85a533601bf6d8a2a3a7ffb0c85b3f9267"
+}

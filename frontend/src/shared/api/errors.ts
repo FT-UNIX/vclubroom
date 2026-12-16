@@ -204,7 +204,10 @@ export const APPROVED_CODES: Record<string, string | null> = {
   WRONG_PASSWORD: "That's not your current password.",
   GROUP_JOIN_NOT_ALLOWED: "You can't join this group.",
   GROUP_INVITE_NOT_FOUND: "This invitation has been answered or withdrawn.",
-  GUEST_CANNOT_OWN_CLUB: "Guests can't own a club.",
+  // #1877 (CL-3): the server's own line, which names the person when an admin approves a guest's club or revival
+  // ("Rui Costa is a guest from another campus, so they can't own a club. Turn down the request instead.");
+  // everywhere else it says "Guests can't own a club."
+  GUEST_CANNOT_OWN_CLUB: null,
   GUEST_CANNOT_START_CLUB: "Starting a club is for 42 Lisboa students and staff.",
   PUSH_UNAVAILABLE: "Phone notifications aren't available on Clubroom yet.",
   PUSH_ENDPOINT_NOT_ALLOWED: "This browser can't get Clubroom notifications. Try Chrome, Firefox, Edge or Safari.",

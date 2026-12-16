@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -121,6 +121,25 @@ describe("reports (E25-S02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This report is about you, so someone else will decide it.", expect.anything()));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["reports"] });
+  });
+
+  it("dismissing the last report puts focus on No open reports, though the list is read again first (AE-2, #1864)", async () => {
+    let open: Report[] = [{ id: "r9", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } }];
+    const client = new QueryClient();
+    let answer: (value: unknown) => void = () => {};
+    vi.mocked(api.POST).mockImplementation((() => new Promise((done) => { answer = done; })) as never);
+    function Queue() {
+      const query = useQuery({ queryKey: ["reports", "admin"], queryFn: async () => open });
+      return <ReportQueue query={query} />;
+    }
+    render(<QueryClientProvider client={client}><TestRouter><Queue /></TestRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    // the report's own closing reaches the list first (a push reads it again) while the decision's answer is on its way
+    open = [];
+    await act(async () => { await client.invalidateQueries({ queryKey: ["reports"] }); });
+    expect(await screen.findByText("No open reports")).toBeTruthy();
+    await act(async () => { answer({ data: {} }); });
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("No open reports"));
   });
 
   it("opens at a notice's report: in view, marked and focused; one it can't show says so (NM-3, #1673)", async () => {

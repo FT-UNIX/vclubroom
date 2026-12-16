@@ -122,7 +122,11 @@ pub async fn revoke_all_except(
     kept: Option<&Kept>,
 ) -> Result<Ended, String> {
     let ended = end_sessions(redis, user, kept).await.map_err(|e| format!("Redis: {e}"))?;
-    let payload = json!({ "userId": user, "keptSessionHash": kept.map(Kept::hash) });
+    // #1839: a kept Java login that became a Rust session keeps its push devices under that record's hash (where the
+    // conversion moved them)
+    let became = became(redis, kept).await.map_err(|e| format!("Redis: {e}"))?;
+    let kept_hash = became.or_else(|| kept.map(Kept::hash));
+    let payload = json!({ "userId": user, "keptSessionHash": kept_hash });
     outbox::append(conn, Target::Rust, SIGNED_OUT, &payload).await.map_err(|e| format!("database: {e}"))?;
     Ok(ended)
 }
@@ -133,6 +137,12 @@ pub async fn revoke_all_except(
 /// As [`revoke_all_except`].
 pub async fn revoke_all(redis: &ConnectionManager, conn: &mut PgConnection, user: Uuid) -> Result<Ended, String> {
     revoke_all_except(redis, conn, user, None).await
+}
+
+/// The Rust record a kept Java login became, if Rust converted it (its mark, `vclubroom:rs:converted:<id>`).
+async fn became(redis: &ConnectionManager, kept: Option<&Kept>) -> redis::RedisResult<Option<String>> {
+    let Some(Kept::Java(id)) = kept else { return Ok(None) };
+    redis::cmd("GET").arg(crate::sessions::more_keys::converted(id)).query_async(&mut redis.clone()).await
 }
 
 /// #1827: every session of `user` in both stores, for the server's break-glass reset, and how many of Java's index
@@ -152,7 +162,9 @@ pub async fn revoke_all_break_glass(
     Ok(done)
 }
 
-/// The Redis half: both indexes read, each session but the kept one deleted with its marker and index entry.
+/// The Redis half: both indexes read, each session but the kept one deleted with its marker and index entry. #1839:
+/// a kept Java login keeps the Rust record it became too (the same browser): ending it left that browser's Rust
+/// sign-in check looking at a cookie with nothing behind it.
 ///
 /// # Errors
 /// Redis's; and, failing closed (#1799), a member of Java's index that isn't a serialized session id: every member is
@@ -188,6 +200,7 @@ async fn end_these(
     kept: Option<&Kept>,
     java: &[(String, Vec<u8>)],
 ) -> redis::RedisResult<Ended> {
+    let also_kept = became(redis, kept).await?;
     let mut redis = redis.clone();
     let rust_hashes: Vec<String> = redis::cmd("SMEMBERS").arg(keys::rust_index(user)).query_async(&mut redis).await?;
     let mut ended = Ended::default();
@@ -202,7 +215,10 @@ async fn end_these(
             .await?;
         ended.java += 1;
     }
-    for hash in rust_hashes.iter().filter(|h| kept != Some(&Kept::Rust((*h).clone()))) {
+    for hash in rust_hashes
+        .iter()
+        .filter(|h| kept != Some(&Kept::Rust((*h).clone())) && also_kept.as_deref() != Some(h.as_str()))
+    {
         redis::pipe()
             .atomic()
             .del(keys::rust_session(hash))
