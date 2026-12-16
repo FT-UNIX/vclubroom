@@ -55,7 +55,8 @@ export function ClubSettingsProfile() {
   const uploading = avatar?.uploading || banner?.uploading;
   const { errors } = form;
   // IV17-3 (#1385, PT-33): leaving the profile with unsaved changes asks first (a likely lost description)
-  const leave = useLeaveConfirm(() => JSON.stringify(form.values) !== JSON.stringify(formValues(club)) || !!avatar || !!banner
+  // #1385: changed as Save sees it (trimmed, tags parsed), so spaces alone never ask
+  const leave = useLeaveConfirm(() => Object.keys(changes(club, form.values)).length > 0 || !!avatar || !!banner
     || open !== (club.joinPolicy === "OPEN"),
     "Your changes to the club's profile won't be saved.");
 

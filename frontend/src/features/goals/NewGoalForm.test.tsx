@@ -60,7 +60,7 @@ describe("New goal form (OJ-2, #1392)", () => {
     wrap(<NewGoalForm clubId="c1" onDone={onDone} />);
     fireEvent.change(screen.getAllByRole("textbox")[0]!, { target: { value: "Run 100 km" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByRole("heading", { name: "Discard changes?" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Discard this goal?" })).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(onDone).toHaveBeenCalledTimes(1);

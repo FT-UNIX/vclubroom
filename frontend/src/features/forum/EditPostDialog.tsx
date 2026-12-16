@@ -23,6 +23,7 @@ export function EditPostDialog({ post, open, onClose }: { post: Post; open: bool
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // #488: as in the composer
 
   function onSave() {
+    if (empty || edit.isPending) return;                    // #1385 (PT-30): pressable, says nothing new while it works
     edit.mutate({ postId: post.id ?? "", title: title.trim() || undefined, body: body.trim() }, {
       onSuccess: onClose,
       onError: (error) => toastError(error, "edit the post"),
@@ -51,7 +52,7 @@ export function EditPostDialog({ post, open, onClose }: { post: Post; open: bool
         </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={guard.requestClose}>Cancel</Button>
-          <Button disabled={empty || edit.isPending} onClick={onSave}>Save</Button>
+          <Button busy={edit.isPending} aria-disabled={empty || undefined} onClick={onSave}>Save</Button>
         </DialogFooter>
       </DialogContent>
       {guard.confirm}

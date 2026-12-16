@@ -10,6 +10,8 @@ import { NewTicketPage } from "./NewTicketPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+// #1385: the request's draft is read once the person is known
+vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "ana" } }) }));
 
 let router: import("@/shared/navigation/testing").TestRouterHandle | undefined;
 function renderPage(url = "/support/new?from=%2Fc%2Fchess%3Ftab%3Devents") {
@@ -143,6 +145,28 @@ describe("NewTicketPage", () => {
       type: "BUG", pageUrl: undefined, userAgent: navigator.userAgent,
       description: "I click it.\n\nTime: 2026-12-13T10:00:00.000Z\nError ID: 7f3a91",
     }) }));
+  });
+
+  it("keeps one draft per type, and never puts one into a request that came filled in (#1385)", async () => {
+    setSignedInAs("ana");
+    try {
+      renderPage("/support/new?type=BUG");
+      fill("Title", "Join does nothing");
+      cleanup();
+      renderPage("/support/new?type=SUGGESTION");                        // an idea: the bug's draft isn't here
+      await new Promise((done) => setTimeout(done, 20));
+      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+      cleanup();
+      renderPage("/support/new?type=BUG&errorId=7f3a91&at=2026-12-13T10%3A00%3A00Z");   // "Tell us about it": filled in
+      await new Promise((done) => setTimeout(done, 20));
+      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+      cleanup();
+      renderPage("/support/new?type=BUG");                                // the bug's own draft is still there
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Join does nothing"));
+    } finally {
+      sessionStorage.clear();
+      setSignedInAs(undefined);
+    }
   });
 
   it("keeps what's written on this device, and leaving asks Discard this request?, which drops it (RQ-4, #1464, HR-3)", async () => {

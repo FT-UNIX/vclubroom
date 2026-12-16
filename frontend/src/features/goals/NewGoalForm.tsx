@@ -37,10 +37,13 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
   const today = clubToday();
   const itemWord = kind === "MILESTONES" ? "milestone" : "item";
   // IV17-2/3 (#1385, PT-33): a goal half written isn't dropped by Cancel or by leaving the page without asking
-  const changed = differs({ title, description, kind, items: items.map((i) => [i.title, i.dueOn]) },
-    { title: "", description: "", kind: "MILESTONES", items: [["", ""]] });
-  const guard = useDiscardGuard({ changed, line: "The goal won't be started.", close: onDone });
-  const leave = useLeaveConfirm(() => changed && !create.isPending, "The goal won't be started.");
+  // #1385: Progress and How often count too
+  const changed = differs({ title, description, kind, cadence, progress, items: items.map((i) => [i.title, i.dueOn]) },
+    { title: "", description: "", kind: "MILESTONES", cadence: "DAILY", progress: "PERSONAL", items: [["", ""]] });
+  // GO-7 (PT-33's words for a goal): "Discard this goal?" with Keep editing and Discard
+  const guard = useDiscardGuard({ changed, title: "Discard this goal?", line: "The goal won't be started.", close: onDone });
+  const leave = useLeaveConfirm(() => changed && !create.isPending, "The goal won't be started.",
+    { title: "Discard this goal?", leave: "Discard" });
 
   // AX-2: after adding or removing an item, focus goes to the item meant (or to Add when none is left to go to)
   useEffect(() => {
