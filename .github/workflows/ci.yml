@@ -297,9 +297,10 @@ jobs:
       - name: Build the migrate image (not pushed; #1604, the stack below migrates with it before the backends start)
         run: docker build -t vclubroom-migrate:ci -f deploy/migrate/Dockerfile .
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # No mirror for buildx's own BuildKit: it doesn't fall back to Docker Hub when the mirror answers 429 (cargo-chef
-      # isn't a mirrored library image). It resolves its bases with a HEAD, which Docker Hub's limit doesn't count, as
-      # the login above, and its layers come from the GitHub Actions cache.
+        with:                                   # its own BuildKit: the same mirror as the daemon (no fallback on a
+          buildkitd-config-inline: |              # 429, so every base it pulls must be on the mirror; cargo-chef is
+            [registry."docker.io"]                # built from rust:alpine in backend-rs/Dockerfile for that reason)
+              mirrors = ["mirror.gcr.io"]
       # Cached across runs, so a run downloads the Maven dependencies only when pom.xml changes: Maven Central answers
       # 429 to repeated full downloads (#848). Goes away with the Java backend (E61-S12).
       - name: Build the Java backend image (not pushed; its dependency layer cached across runs)
