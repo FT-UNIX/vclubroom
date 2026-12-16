@@ -6,7 +6,7 @@
 //! Every list is built set-based: one query per kind of thing shown (topics, people, media, reactions, reposts and the
 //! posts reposts and quotes point at), whatever the number of posts.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axum::Json;
 use axum::extract::State;
@@ -169,6 +169,9 @@ pub struct PostView {
     /// Everything and on its own topic, and its thread); else null (Following, quote and repost cards).
     #[serde(with = "platform::instant::option")]
     pub team_pinned_until: Option<OffsetDateTime>,
+    /// #1764: its author is a Clubroom admin now, so the team may pin it ("Pin to top" on any admin's post); false
+    /// for a deleted one (no author shown).
+    pub author_is_admin: bool,
 }
 
 /// #1080 (MO-14): "Removed by Marta Costa on Mon 14 Dec at 15:30." / "Reason: …" / "Note: …", for moderators. `purged`:
@@ -920,6 +923,12 @@ async fn build(
     authors.sort_unstable();
     authors.dedup();
     let people = identity::summaries(&mut *conn, &authors).await?;
+    let admins: HashSet<Uuid> =
+        sqlx::query_scalar!("SELECT id FROM identity.users WHERE id = ANY($1) AND platform_role = 'ADMIN'", &authors)
+            .fetch_all(&mut *conn)
+            .await?
+            .into_iter()
+            .collect();
     let media_ids: Vec<Uuid> = shown.iter().flat_map(|r| r.media_ids.iter().copied()).collect();
     let files = media::views(&mut *conn, files.public, files.objects, &media_ids, OffsetDateTime::now_utc()).await?;
     let mut counts: HashMap<Uuid, domain::counts::OrderedCounts> = HashMap::new();
@@ -982,6 +991,7 @@ async fn build(
                         purged,
                     }),
                     team_pinned_until: None, // a removal ends the pin (TP-3)
+                    author_is_admin: admins.contains(&r.author_id),
                 };
             }
             if r.gone() {
@@ -1006,6 +1016,7 @@ async fn build(
                     reposted_by_me: false,
                     removal: None,
                     team_pinned_until: None,
+                    author_is_admin: false,
                 };
             }
             let (repost_count, reposted_by_me) = reposts.get(&r.id).copied().unwrap_or((0, false));
@@ -1030,6 +1041,7 @@ async fn build(
                 reposted_by_me,
                 removal: None,
                 team_pinned_until: None, // set by page() and thread() where the pin shows
+                author_is_admin: admins.contains(&r.author_id),
             }
         })
         .collect())
