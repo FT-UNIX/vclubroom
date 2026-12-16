@@ -221,6 +221,16 @@ export function useCanMessage(userId: string | undefined) {
   });
 }
 
+/** MD-3 (#1761): whether I may message this person, and why not (FRIENDS_ONLY, NO_SHARED_CLUB), when asked for. */
+export function useMessageAccess(userId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [...conversationKeys.canMessage(userId ?? ""), "why"],
+    queryFn: async () => (await api.GET("/api/users/{userId}/can-message", { params: { path: { userId: userId ?? "" } } })).data as
+      { allowed?: boolean; reason?: string | null } | undefined ?? null,
+    enabled: enabled && !!userId,
+  });
+}
+
 export function useMessagingSettings() {
   return useQuery({
     queryKey: conversationKeys.settings,
