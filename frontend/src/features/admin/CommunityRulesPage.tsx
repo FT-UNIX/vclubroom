@@ -199,7 +199,7 @@ export function CommunityRulesPage() {
                 <p><span className="font-medium">{formatDateTime(v.publishedAt)}</span>
                   <span className="text-muted-foreground"> · {v.publishedBy ? v.publishedBy.displayName ?? v.publishedBy.login : "The approved text"}</span>
                   {v.version === current.version && <span className="text-muted-foreground"> · current</span>}</p>
-                {v.note && <p className="text-muted-foreground">{v.note}</p>}
+                {v.note && <p dir="auto" className="text-muted-foreground">{v.note}</p>}
               </div>
               <Button size="sm" variant="ghost" onClick={() => void fetchRulesVersion(v.version).then(setViewing, () => toast.error(`Couldn't open version ${v.version}. Try again.`))}>View</Button>
               <Button size="sm" variant="ghost" onClick={() => copyToEditor(v.version)}>Copy to editor</Button>
@@ -218,7 +218,7 @@ export function CommunityRulesPage() {
             <>
               <DialogHeader>
                 <DialogTitle>Version {viewing.version} · {formatDateTime(viewing.publishedAt)}</DialogTitle>
-                <DialogDescription>{viewing.note ?? (viewing.publishedBy ? "No note." : "The approved text.")}</DialogDescription>
+                <DialogDescription dir="auto">{viewing.note ?? (viewing.publishedBy ? "No note." : "The approved text.")}</DialogDescription>
               </DialogHeader>
               <Markdown className={RULES_STYLE}>{viewing.body}</Markdown>
               <DialogFooter>

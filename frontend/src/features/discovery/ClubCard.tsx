@@ -26,7 +26,7 @@ export function ClubCard({ club }: { club: ClubCardData }) {
         </div>
         {club.status === "ARCHIVED" && <StatusBadge status="ARCHIVED" />}
       </div>
-      {club.tagline && <p id={`${id}-tagline`} className="line-clamp-2 text-sm text-muted-foreground">{club.tagline}</p>}
+      {club.tagline && <p id={`${id}-tagline`} dir="auto" className="line-clamp-2 text-sm text-muted-foreground">{club.tagline}</p>}
       <p id={`${id}-members`} className="mt-auto flex items-center gap-1.5 text-xs text-muted-foreground">
         <UsersIcon className="size-3.5" aria-hidden="true" />
         {members} {members === 1 ? "member" : "members"}

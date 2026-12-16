@@ -198,7 +198,7 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
             {/* Members don't need to read "Active": only a club that isn't open says so. */}
             {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           </div>
-          {club.tagline && <p className="text-muted-foreground">{club.tagline}</p>}
+          {club.tagline && <p dir="auto" className="text-muted-foreground">{club.tagline}</p>}
           <MemberLine club={club} />
         </div>
         {/* Its own row on phones, so the club's name keeps the width it needs. */}

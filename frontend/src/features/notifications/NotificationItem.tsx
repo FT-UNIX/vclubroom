@@ -16,7 +16,7 @@ export function NotificationItem({ notification, full = false }: {
           {!notification.read && <span className="sr-only">Unread: </span>}
           {notification.title}
         </span>
-        {notification.body && <span className={cn("block break-words text-muted-foreground", !full && "line-clamp-2")}>{notification.body}</span>}
+        {notification.body && <span dir="auto" className={cn("block break-words text-muted-foreground", !full && "line-clamp-2")}>{notification.body}</span>}
         {notification.createdAt && (
           <RelativeTime standalone value={notification.createdAt} className="block text-xs text-muted-foreground" />
         )}

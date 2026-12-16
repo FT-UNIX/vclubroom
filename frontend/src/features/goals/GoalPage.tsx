@@ -151,7 +151,7 @@ export function GoalPage() {
         </p>
         {/* GL-1: managers see how long Reopen lasts; after that, neither the line nor Reopen */}
         {goal.canManage && goal.archived && reopenUntil && <p className="text-sm text-muted-foreground">{reopenLine(reopenUntil)}</p>}
-        {goal.description && <p className="text-sm whitespace-pre-wrap">{goal.description}</p>}
+        {goal.description && <p dir="auto" className="text-sm whitespace-pre-wrap">{goal.description}</p>}
         {!clubOpen && <p className="text-sm text-muted-foreground">{readOnlyLine(club.name, club.status)}</p>}
         {goal.challenge ? (
           <div className="space-y-2">
