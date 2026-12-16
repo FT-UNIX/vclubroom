@@ -61,7 +61,7 @@ export function EventPage() {
   return (
     <article className="mx-auto max-w-2xl space-y-6">
       <BackTo to="/calendar" label="Calendar" className="-mb-4" />
-      {event.cover && <MediaView media={event.cover} />}
+      {event.cover && <MediaView media={event.cover} alt={`Cover picture for ${isolate(event.title ?? "the event")}`} />}   {/* #1678 */}
       <header className="space-y-2">
         <Link to={`/c/${event.clubSlug}`} className="text-sm font-medium text-link hover:underline">{event.clubName}</Link>
         <div className="flex flex-wrap items-center gap-2">

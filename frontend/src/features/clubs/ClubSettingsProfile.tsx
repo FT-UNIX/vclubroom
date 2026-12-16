@@ -141,8 +141,9 @@ export function ClubSettingsProfile() {
       <section aria-labelledby="joining-heading" className="space-y-2">
         <h2 id="joining-heading" className="text-base font-semibold">Joining</h2>
         <label className="flex items-center gap-3 text-sm">
-          <Switch checked={open} onCheckedChange={setOpen} />
-          Anyone can join, without approval
+          {/* R7B-10 (#1465): the switch's own name, not the section's */}
+          <Switch checked={open} onCheckedChange={setOpen} aria-labelledby="join-open-label" />
+          <span id="join-open-label">Anyone can join, without approval</span>
         </label>
         <p className="text-sm text-muted-foreground">
           {open

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM public.oauth2_authorization WHERE principal_name = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f0d8ecece9d8ac3bee83bff5f81506d97195e7d88e05638eba2ca142777a930b"
+}

@@ -1,12 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { Outlet } from "@/shared/navigation";
 import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ApiError } from "@/shared/api/errors";
 import { ClubSettingsIndex, ClubSettingsLayout } from "./ClubSettingsLayout";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { info: vi.fn(), success: vi.fn(), error: vi.fn() }) }));
 
 function backend(membership: object, pendingRequests = 0) {
   vi.mocked(api.GET).mockImplementation(((path: string) => {
@@ -82,5 +86,36 @@ describe("club settings", () => {
     renderSettings();
 
     expect(await screen.findByText("Nothing to manage here")).toBeTruthy();
+  });
+
+  it("moves on to the first tab left, saying so, when a role is taken away while its tab is open (CS-1, #1456)", async () => {
+    let held = ["ROLE_MANAGE", "MEMBER_APPROVE"];
+    vi.mocked(api.GET).mockImplementation(((path: string) => {
+      if (path === "/api/clubs/{clubId}/membership/me") return Promise.resolve({ data: { member: true, owner: false, permissions: held } });
+      if (path === "/api/clubs/{clubId}/join-requests") return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`unexpected GET ${path}`));
+    }) as never);
+    function Roles() {                                          // the tab's own data: refused once the role is gone
+      const { refetch } = useQuery({ queryKey: ["roles-tab"], retry: false,
+        queryFn: () => (held.includes("ROLE_MANAGE") ? Promise.resolve([]) : Promise.reject(new ApiError(403, { status: 403, code: "FORBIDDEN" } as never))) });
+      return <><h2>Roles tab</h2><button type="button" onClick={() => void refetch()}>Refresh</button></>;
+    }
+    let router: TestRouterHandle | undefined;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/c/debate/settings/requests" path="/c/:slug/settings/requests"
+                    layouts={[<Outlet key="frame" context={{ id: "c1", name: "Debate Club" }} />, <ClubSettingsLayout key="settings" />]}
+                    routes={{ "/c/:slug/settings/roles": <Roles /> }} onReady={(handle) => { router = handle; }}>
+          <h2>Join requests tab</h2>
+        </TestRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Join requests tab" })).toBeTruthy();
+    await act(async () => { await router!.navigate("/c/debate/settings/roles"); });
+    expect(await screen.findByRole("heading", { name: "Roles tab" })).toBeTruthy();
+    held = ["MEMBER_APPROVE"];                                  // taken away meanwhile; the page's next ask is refused
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(router!.location().pathname).toBe("/c/debate/settings/requests"));
+    expect(toast.info).toHaveBeenCalledWith("You don't manage Roles in Debate Club any more.");
   });
 });

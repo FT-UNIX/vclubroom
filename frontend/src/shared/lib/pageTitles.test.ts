@@ -6,7 +6,7 @@ describe("one titles map for both apps (PW-1, #1613)", () => {
   it("names settings sections from SECTIONS, never apart from them", () => {
     expect(docTitle(sectionTitle("security"))).toBe("Settings › Account and security · Clubroom");   // never "Security"
     expect(docTitle(sectionTitle("privacy"))).toBe("Settings › Privacy · Clubroom");                 // not /privacy's
-    expect(docTitle(sectionTitle("notifications"))).toBe("Settings › Notifications · Clubroom");     // not /notifications'
+    expect(docTitle(sectionTitle("notifications"))).toBe("Settings › Notification settings · Clubroom");   // #1390: its heading; not /notifications'
     expect(sectionTitle("nope")).toBe("Settings");
   });
 

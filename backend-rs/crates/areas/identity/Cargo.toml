@@ -9,16 +9,22 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true, features = ["json"] }
+base64.workspace = true
+bcrypt.workspace = true
 domain = { workspace = true, features = ["serde"] }   # picture_removal (#598 F3)
 jiff.workspace = true
 media.workspace = true
 platform.workspace = true
+redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
+ring.workspace = true
 serde.workspace = true
+sha2.workspace = true
+subtle.workspace = true
 serde_json.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
 time = { workspace = true, features = ["macros"] }   # picture_removal (#598 F3) too
 unicode-normalization.workspace = true
-uuid = { workspace = true, features = ["serde", "v7"] }
+uuid = { workspace = true, features = ["serde", "v4", "v7"] }
 
 [features]
 # test_person, for other areas' tests.

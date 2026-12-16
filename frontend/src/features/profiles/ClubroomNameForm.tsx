@@ -26,7 +26,7 @@ function nameFailure(error: Error): string | null {
     case "HANDLE_INVALID": return INVALID;
     case "HANDLE_TAKEN": return "That name is taken. Try another.";
     case "HANDLE_RESERVED": return "That name is reserved. Try another.";
-    case "HANDLE_IS_A_42_LOGIN": return "That name belongs to a 42 student. Try another.";          // U-166 A
+    case "HANDLE_IS_A_42_LOGIN": return "That name is someone's 42 login. Try another.";          // U-166 A
     case "HANDLE_COOLDOWN": {
       // the backend's copy branch (#1215) sends `until`; today's server has the instant only inside the detail
       const until = (error.problem as { until?: unknown } | null)?.until;

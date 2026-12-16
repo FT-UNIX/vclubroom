@@ -138,7 +138,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   GROUP_SYNCED: "This group comes from 42, so it can't be edited here.",
   HANDLE_COOLDOWN: null,
   HANDLE_INVALID: null,
-  HANDLE_IS_A_42_LOGIN: "That name belongs to a 42 student. Try another.",
+  HANDLE_IS_A_42_LOGIN: "That name is someone's 42 login. Try another.",
   NAME_RESERVED: "That name could be mistaken for staff. Try another.",
   HANDLE_RESERVED: "That name is reserved. Try another.",
   HANDLE_TAKEN: "That name is taken. Try another.",

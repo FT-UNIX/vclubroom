@@ -1,4 +1,5 @@
 import { TriangleAlertIcon } from "lucide-react";
+import { useJumpToHash } from "@/shared/lib/useJumpToHash";
 import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { ServiceStateLabel } from "@/features/platform";
@@ -21,6 +22,8 @@ import { isolate } from "@/shared/lib/bidi";
 export function HealthPage() {
   const [paused, setPaused] = useState(false);
   const { data, isPending, isError, refetch, isRefetching } = usePlatformHealth(paused);
+  // HO-1 (#1388, UXW-60): Overview's lines open their row (#health-{id}, #background), scrolled to and focused
+  useJumpToHash(!!data, "health-", (data?.services ?? []).map((service) => `health-${service.id}`));
   return (
     <>
       <PageHeader title="Health" description="Each service and the processes behind it, then background jobs, emails and the issue tracker." />
