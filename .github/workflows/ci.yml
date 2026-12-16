@@ -242,7 +242,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45  # setup and image builds take ~16 min before the harness step's own 20
     strategy:
       fail-fast: false
       matrix:
@@ -358,8 +358,8 @@ jobs:
           printf '### Contract harness\n\n| Step | Time |\n|---|---|\n| The stack up | %s s |\n' "$((SECONDS - s))" >> "$GITHUB_STEP_SUMMARY"
           wait $build
       - name: The contract harness (java = every API path on Java; routed = as in production; whoami, login = routed with the sign-in switch on)
-        # A hang fails this step with the job's time left for the logs below (a leg takes about 15 minutes)
-        timeout-minutes: 17
+        # A hang fails this step with the job's time left for the logs below (a leg takes about 13-15 minutes)
+        timeout-minutes: 20
         env:
           PASS: ${{ matrix.pass }}
         run: |

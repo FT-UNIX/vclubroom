@@ -15,7 +15,7 @@ export function PlatformSettingsPage() {
   const { data } = setting;
   const switchTo = useSwitchFortyTwoLogins();
   const [asking, setAsking] = useState<Mode | null>(null);
-  const header = <PageHeader title="Settings" level={2} description="Choices that apply to everyone." />;
+  const header = <PageHeader title="Settings" description="Choices that apply to everyone." />;
   // AD-2 (#1430): the heading always, then the choice once it's in, or why it isn't
   if (!data) return <>{header}{failedLoad(setting, "the settings") ?? <Skeleton className="h-40 max-w-xl" aria-hidden="true" />}</>;
 
