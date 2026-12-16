@@ -7,7 +7,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
-import org.springframework.modulith.events.CompletedEventPublications;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.Scenario;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -53,9 +52,6 @@ class ClubLifecycleModuleTests {
     @Autowired
     ClubRoleRepository roles;
 
-    @Autowired
-    CompletedEventPublications completed;
-
     private static ClubApproved approved(UUID clubId, UUID founderId) {
         return new ClubApproved(clubId, "chess-" + clubId, "Chess Club", founderId, UUID.randomUUID(), 1, Instant.now());
     }
@@ -100,20 +96,13 @@ class ClubLifecycleModuleTests {
         scenario.publish(event).andWaitForEventOfType(OwnerAdded.class)
             .matching(added -> added.clubId().equals(clubId)).toArrive();
 
-        // At-least-once delivery: the same event again. Nothing new is published, so wait until it was handled.
+        // The same event again (#1857: handled in the publisher's transaction, so it's done once publish returns).
         scenario.publish(event)
-            .andWaitForStateChange(() -> handled(clubId), times -> times == 2)
-            .andVerify(times -> {
+            .andWaitForStateChange(() -> roles.findHeldRoles(clubId, founderId).size())
+            .andVerify(held -> {
                 assertThat(roles.findByClubIdOrderByPositionAsc(clubId)).hasSize(2);
                 assertThat(memberships.findActiveUserIds(clubId)).containsExactly(founderId);
-                assertThat(roles.findHeldRoles(clubId, founderId)).hasSize(2);
+                assertThat(held).isEqualTo(2);
             });
-    }
-
-    /** How many deliveries of ClubApproved for this club the listener finished (the event publication registry). */
-    private long handled(UUID clubId) {
-        return completed.findAll().stream()
-            .filter(publication -> publication.getEvent() instanceof ClubApproved e && e.clubId().equals(clubId))
-            .count();
     }
 }
