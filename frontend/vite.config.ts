@@ -4,6 +4,11 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 
+// Tests run on a device on Lisbon's clock, as the site's people mostly are, wherever the machine is (CI runs UTC): PT-28's
+// "(Lisbon time)" note shows only off it, and has its own tests for that (useLisbonNote.test). Set here, before the
+// test workers start, so they inherit it.
+if (process.env.VITEST) process.env.TZ = "Europe/Lisbon";
+
 // Where the dev server sends API and media calls. Parallel local stacks set their own (e.g. VITE_STORAGE_PROXY=http://localhost:8433),
 // so one stack's uploads never land in another's storage.
 const backend = process.env.VITE_BACKEND_PROXY ?? "http://localhost:8080";

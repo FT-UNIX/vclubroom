@@ -10,6 +10,7 @@ import { Input } from "@/shared/ui/input";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { confirmed } from "@/shared/lib/confirmIdentity";
 import { toastError } from "@/shared/ui/toastError";
+import { errorsOnFields } from "@/shared/api/errors";
 import { ConfirmResumeNote } from "./confirmResume";
 import { MIN_PASSWORD, useNewPassword } from "./newPassword";
 import { aboutThePassword, PasswordLine } from "./PasswordPaused";
@@ -80,7 +81,13 @@ export function SignInMethodsCard() {
       toast.success({ unlink: "42 is unlinked.", remove: "Your password is removed.", set: "Your password is set.", link: "" }[action]);
     },
     // a cancelled confirm says nothing (FC2-7); a paused password shows under its field, not as a toast
-    onError: (error) => { if (!aboutThePassword(error)) toastError(error, "change how you log in"); },
+    onError: (error, { action }) => {
+      if (aboutThePassword(error)) return;
+      // SR-3 (#1800): a new password the server refuses ("Use a shorter password…") is said under it, as Change password does
+      const found = action === "set" ? errorsOnFields(error, "set your password", { PASSWORD_TOO_LONG: "newPassword" }) : {};
+      if (found.newPassword) pw.fail(found.newPassword);
+      else toastError(error, "change how you log in");
+    },
   });
 
   const shown = empty || aboutThePassword(run.error);
@@ -115,7 +122,8 @@ export function SignInMethodsCard() {
             <p className="text-sm text-muted-foreground">{methods.fortyTwoLinked ? `Linked as ${methods.fortyTwoLogin}` : "Not linked"}</p>
           </div>
           {methods.fortyTwoLinked ? (
-            <div className="text-right">
+            // SR-7 (#1800): wrapped under the name at 390, it keeps to the right edge, as at 1280
+            <div className="ml-auto text-right">
               {/* AS-4 (PT-30): focusable, with its reason; a press does nothing until it can */}
               <Button variant="outline" size="sm" busy={runningFor("unlink")} aria-disabled={!methods.canUnlinkFortyTwo || waiting("unlink")}
                       aria-describedby={!methods.canUnlinkFortyTwo ? "unlink-why" : undefined}

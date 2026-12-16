@@ -27,8 +27,10 @@ const SelectState = createContext<{ live: boolean; open: () => void; label?: Rea
 
 /** The label `items` gives a value: an array of { value, label }, or a record. */
 function labelOf(items: Items, value: unknown): ReactNode | undefined {
+  // #1802: an empty choice is an item too ("Every action", "Label: automatic": ChoiceSelect's "" is null), so its label
+  // shows before the select is used, as the native select's did
+  if (Array.isArray(items)) return (items as { value: unknown; label: ReactNode }[]).find((item) => item.value === (value ?? null))?.label
   if (value === null || value === undefined) return undefined
-  if (Array.isArray(items)) return (items as { value: unknown; label: ReactNode }[]).find((item) => item.value === value)?.label
   if (items && typeof items === "object") return (items as Record<string, ReactNode>)[String(value)]
   return undefined
 }

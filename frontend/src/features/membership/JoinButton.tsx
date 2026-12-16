@@ -68,6 +68,22 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   const askLoading = Confirm.useLoading(asking);
   // SG-5: the ask opened by itself (?intent=join), so closing it (Escape, Cancel) has no opener to go back to: Join
   const joinButton = useRef<HTMLButtonElement>(null);
+  // A2-25 (#1778): Join becomes "Member" or "Request sent", Cancel request becomes Join again: the pressed control is
+  // gone, so focus goes to the one that replaced it, not to the top of the page. Leaving has its own landing (#1288).
+  const state = membership?.member ? "member" : membership?.pendingRequest ? "pending" : "join";
+  const wrapper = useRef<HTMLSpanElement>(null);
+  const before = useRef(state);
+  useEffect(() => {
+    const was = before.current;
+    before.current = state;
+    if (was === state || was === "member") return;
+    const id = window.setTimeout(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body) return;                  // focus went somewhere on purpose
+      wrapper.current?.querySelector<HTMLElement>("button")?.focus();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [state]);
   const [refocus, setRefocus] = useState(false);
   const closeAsk = () => { setAsking(false); setRefocus(true); };
   useEffect(() => {
@@ -155,7 +171,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   );
   return (
     <>
-      {action}
+      <span ref={wrapper} className="contents">{action}</span>
       {tooSoon && !membership.member && <p role="status" className="text-xs text-muted-foreground">{tooSoon}</p>}
       {/* Outside the member branch: leaving switches the button to "Join club", and the dialog must stay mounted
           until the leave request has finished, or its success callback (toast, close) would never run. */}

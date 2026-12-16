@@ -6296,8 +6296,6 @@ export interface components {
             active?: boolean;
         };
         LinkedWorkView: {
-            ref?: string;
-            title?: string;
             /** @enum {string} */
             state?: "PLANNED" | "IN_PROGRESS" | "DONE";
             milestone?: string;

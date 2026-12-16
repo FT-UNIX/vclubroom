@@ -1,4 +1,4 @@
-import { type ComponentProps, cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode, useEffect, useState } from "react"
+import { type ComponentProps, cloneElement, isValidElement, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode, useEffect, useState } from "react"
 
 /**
  * A trigger before its component's code is here: a button with the given props, or the `render` element given them
@@ -9,7 +9,18 @@ export function lightTrigger(own: ComponentProps<"button"> & Record<`data-${stri
   const props = {
     type: "button" as const, ...own,
     onPointerEnter: chain(own.onPointerEnter, preload), onFocus: chain(own.onFocus, () => { if (!refocusing) preload() }),
-    onClick: (event: MouseEvent<HTMLButtonElement>) => { own.onClick?.(event); notePress(event.currentTarget); open() },
+    onClick: (event: MouseEvent<HTMLButtonElement>) => { own.onClick?.(event); notePress(event.currentTarget); noteOpen(event); open() },
+    // FV6-1 (#1742): Space opens on its keydown, as Base UI's own trigger does. A button's Space click comes only on
+    // keyup, on the same element, so a re-render in between (the code warming on focus) could lose it, leaving the
+    // menu shut; the keydown's default is stopped, so no second click follows
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      own.onKeyDown?.(event)
+      if (event.defaultPrevented || event.key !== " " || event.repeat) return
+      event.preventDefault()
+      notePress(event.currentTarget)
+      noteOpen({ detail: 0 })
+      open()
+    },
   }
   if (isValidElement(render)) {
     const element = render as ReactElement<ComponentProps<"button">>
@@ -45,6 +56,20 @@ export function askToOpen(onOpenChange: unknown) {
  * boundary puts focus on that place's new trigger, unless focus has gone somewhere on purpose meanwhile.
  */
 let pressed: { selector: string; index: number; at: number } | null = null
+let byKeyboard = false
+
+/**
+ * FV-6 (#1742): a menu opened with Enter starts on its first item, as Space does. Enter reaches a button as a click
+ * with no pointer (detail 0), which Base UI opens like a pointer's, highlighting nothing; the menu's content asks here.
+ */
+export function noteOpen(event: { detail: number }) {
+  byKeyboard = event.detail === 0
+}
+export function takeKeyboardOpen(): boolean {
+  const was = byKeyboard
+  byKeyboard = false
+  return was
+}
 let refocusing = false
 
 export function notePress(element: Element) {

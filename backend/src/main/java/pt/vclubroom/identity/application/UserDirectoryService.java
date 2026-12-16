@@ -43,6 +43,16 @@ public class UserDirectoryService implements UserDirectory {
     @org.springframework.beans.factory.annotation.Autowired
     private ReleaseStarts releases;
 
+    /** #1194: the home campus, as UserProvisioningService reads it (42 Lisboa unless set). */
+    @org.springframework.beans.factory.annotation.Value("${app.forty-two.home-campus-id:"
+        + pt.vclubroom.identity.domain.FortyTwoProfile.LISBOA_CAMPUS_ID + "}")
+    private long homeCampusId = pt.vclubroom.identity.domain.FortyTwoProfile.LISBOA_CAMPUS_ID;
+
+    @Override
+    public boolean isGuest(UUID userId) {
+        return users.findById(userId).map(u -> u.guestFrom(homeCampusId)).orElse(false);
+    }
+
     public UserDirectoryService(UserRepository users, TwoFactorService twoFactor, Clock clock, ClubroomNameService names) {
         this.users = users;
         this.twoFactor = twoFactor;

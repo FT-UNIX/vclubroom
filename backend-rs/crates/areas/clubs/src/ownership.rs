@@ -1,8 +1,8 @@
 //! Co-ownership and ownership transfer (#596 slice D; Java's `OwnershipService`, `OwnershipController`,
 //! `AdminOwnershipController`, `InvitationExpiryJob`). Everything that may remove an owner first locks the club's Owner
 //! role row, so ownership changes in one club happen one after the other: two owners stepping down at once can't leave
-//! it without an owner (BR-04). Java's codes, words and order, route by route (`CLUB_NOT_ACTIVE` says "This club is
-//! read-only." here). Notices go to notify and rows to history through the outbox (this crate can call neither).
+//! it without an owner (BR-04). Java's codes, words and order, route by route (`CLUB_NOT_ACTIVE` in failure-copy's words,
+//! `LAST_OWNER` 409, #1768). Notices go to notify and rows to history through the outbox (this crate can call neither).
 
 use std::collections::HashMap;
 
@@ -30,7 +30,8 @@ pub const OWNER_STEPPED_DOWN: &str = "membership.owner_stepped_down";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     ClubNotFound,
-    ClubNotActive,
+    /// The club's status (#1768: never said, only what it means).
+    ClubNotActive(String),
     NotOwner,
     NotOwnerToSee,
     YouAreNotOwner,
@@ -39,8 +40,8 @@ pub enum Refusal {
     AlreadyOwner,
     /// The club's name.
     AlreadyYourOwner(String),
-    /// Who can't be invited (#1212: never who blocked whom).
-    InviteNotAllowed(String),
+    /// Who can't be invited, and the club (#1212: never who blocked whom; #1194: nor that they're a guest).
+    InviteNotAllowed(String, String),
     InvitationPending,
     InvitationNotFound,
     InvitationNoLongerValid,
@@ -54,6 +55,9 @@ pub enum Refusal {
     JoinBlocked,
     /// The code review: an admin can't make a disabled or merged account an owner (their name, or @handle).
     AccountDisabled(String),
+    /// #1194 (U-191 A, FD-13b G-4): a guest from another campus can't become an owner (accepting, or an admin making
+    /// them one); clubs they already own stay theirs.
+    GuestCannotOwn,
 }
 
 impl Refusal {
@@ -61,7 +65,7 @@ impl Refusal {
     pub fn problem(&self) -> Problem {
         let (status, code, detail): (u16, &str, String) = match self {
             Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found".into()),
-            Self::ClubNotActive => (422, "CLUB_NOT_ACTIVE", "This club is read-only.".into()),
+            Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", crate::read_only(status).into()), // #1768
             Self::NotOwner => (403, "NOT_OWNER", "Only owners can do this.".into()),
             Self::NotOwnerToSee => (403, "NOT_OWNER", "Only owners can see the club's invitations.".into()),
             Self::YouAreNotOwner => (403, "NOT_OWNER", "You are not an owner of this club.".into()),
@@ -69,7 +73,10 @@ impl Refusal {
             Self::NoLongerMember => (422, "INVITEE_NOT_MEMBER", "You are no longer a member.".into()),
             Self::AlreadyOwner => (409, "ALREADY_OWNER", "This member is already an owner.".into()),
             Self::AlreadyYourOwner(club) => (409, "ALREADY_OWNER", format!("You're already an owner of {club}.")),
-            Self::InviteNotAllowed(who) => (403, "OWNERSHIP_INVITE_NOT_ALLOWED", format!("{who} can't be invited.")),
+            Self::InviteNotAllowed(who, club) => {
+                (403, "OWNERSHIP_INVITE_NOT_ALLOWED", format!("{who} can't be invited to own {club}."))
+            }
+            Self::GuestCannotOwn => (403, "GUEST_CANNOT_OWN_CLUB", "Guests can't own a club.".into()),
             Self::InvitationPending => (409, "INVITATION_PENDING", "An invitation is already pending.".into()),
             Self::InvitationNotFound => (404, "INVITATION_NOT_FOUND", "Invitation not found".into()),
             Self::InvitationNoLongerValid => {
@@ -80,7 +87,8 @@ impl Refusal {
                 (422, "INVITATION_NOT_PENDING", "This invitation was already answered.".into())
             }
             Self::LastOwner => {
-                (422, "LAST_OWNER", "A club must keep at least one owner. Invite a co-owner first.".into())
+                // #1768: 409, as failure-copy has it (and Java since)
+                (409, "LAST_OWNER", "A club must keep at least one owner. Invite a co-owner first.".into())
             }
             Self::AdminOnly => (403, "ADMIN_ONLY", "Only admins can do this.".into()),
             Self::OwnerNotFound => (404, "OWNER_NOT_FOUND", "This user is not an owner of the club.".into()),
@@ -151,7 +159,7 @@ fn micros(t: OffsetDateTime) -> OffsetDateTime {
 
 async fn require_active_club(conn: &mut PgConnection, club: Uuid) -> Result<crate::Club, Error> {
     let found = crate::find(&mut *conn, club).await?.ok_or(Refusal::ClubNotFound)?;
-    if found.is_active() { Ok(found) } else { Err(Refusal::ClubNotActive.into()) }
+    if found.is_active() { Ok(found) } else { Err(Refusal::ClubNotActive(found.status).into()) }
 }
 
 /// The club's Owner role, locked when it may lose an owner (BR-04).
@@ -405,9 +413,12 @@ pub async fn invite(
     if holds(conn, theirs, owner).await? {
         return Err(Refusal::AlreadyOwner.into());
     }
-    if identity::blocked_either_way(&mut *conn, actor.user).await?.contains(&invitee) {
+    // #1212: never says who blocked whom; #1194: nor that they're a guest (failure-copy's one line for both)
+    if identity::blocked_either_way(&mut *conn, actor.user).await?.contains(&invitee)
+        || identity::is_guest(&mut *conn, invitee).await?
+    {
         let who = name_of(conn, invitee).await?.unwrap_or_else(|| "This person".to_owned());
-        return Err(Refusal::InviteNotAllowed(who).into());
+        return Err(Refusal::InviteNotAllowed(who, found.name.clone()).into());
     }
     let pending = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM membership.ownership_invitations
@@ -521,6 +532,9 @@ pub async fn accept(conn: &mut PgConnection, actor: Actor, id: Uuid, now: Offset
     if holds(conn, mine, owner).await? {
         return Err(Refusal::AlreadyYourOwner(found.name.clone()).into());
     }
+    if identity::is_guest(&mut *conn, actor.user).await? {
+        return Err(Refusal::GuestCannotOwn.into()); // #1808: invited before, or their campus changed since
+    }
     if i.status == "PENDING" && now > i.expires_at {
         return Err(Refusal::InvitationExpired.into());
     }
@@ -624,6 +638,9 @@ pub async fn assign_owner(
     if let Some(a) = account.filter(|a| a.status != "ACTIVE") {
         let name = if a.display_name.trim().is_empty() { format!("@{}", a.handle) } else { a.display_name };
         return Err(Refusal::AccountDisabled(name).into());
+    }
+    if identity::is_guest(&mut *conn, user).await? {
+        return Err(Refusal::GuestCannotOwn.into()); // #1194
     }
     let theirs = match membership(conn, club, user).await? {
         Some(m) => m,

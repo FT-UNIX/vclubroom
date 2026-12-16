@@ -209,7 +209,8 @@ export function MessageRow({ id, author, createdAt, first, last = false, mine, a
   // HV-1 (#1389): no hover on a phone, so a group's last time shows, and a tap on any message shows its own
   const [tapped, setTapped] = useState(false);
   const tap = (event: ReactMouseEvent) => {
-    if (first || !window.matchMedia?.("(pointer: coarse)").matches) return;
+    // #1389 L: any touch screen, hybrid laptops too (tablet-landscape-zoom.md:45), not only a touch-first one
+    if (first || !window.matchMedia?.("(any-pointer: coarse)").matches) return;
     if ((event.target as Element).closest("a, button, input, textarea, video, audio, [role=button], [role=dialog]")) return;
     setTapped((on) => !on);
   };
@@ -233,7 +234,7 @@ export function MessageRow({ id, author, createdAt, first, last = false, mine, a
         </>
       ) : (
         <span data-time="" className={cn("pt-0.5 text-right leading-5", !sending && "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
-                                     !sending && last && "pointer-coarse:opacity-100", tapped && "opacity-100")}>
+                                     !sending && last && "any-pointer-coarse:opacity-100", tapped && "opacity-100")}>
           <span className="sr-only">{shown}, </span>
           {sending ? clock : createdAt && (
             // FV-8, NB-1 (#1758): a compact time never wraps ("22:5 / 5"), and the gutter (2.75rem) fits "22:55" with room

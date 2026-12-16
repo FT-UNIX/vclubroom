@@ -19,6 +19,7 @@ pub fn public() -> ApiRoutes<AppState> {
     ApiRoutes::new()
         .public_get("/api/v2-probe", probe)
         .merge(ops::public_routes())
+        .merge(ops::api_docs::routes()) // #1766 (U-328 B): the API's documentation, from the saved description
         .merge(moderation::public_routes())
         .merge(calendar::public_routes())
         .merge(discovery::public_routes())
@@ -57,8 +58,9 @@ pub fn api() -> ApiRoutes<AppState> {
 }
 
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or
-/// `public`'s routes.
-pub fn router(state: AppState, roles: &Roles) -> Router {
+/// `public`'s routes, and the gateway's `/ws` when this process runs it (#598 F5, under the same edge layer: it reads
+/// whoami's headers).
+pub fn router(state: AppState, roles: &Roles, gateway: Option<&gateway::server::Gateway>) -> Router {
     let mut health = Router::new().route("/health", get(live)).route("/health/ready", get(ready));
     if roles.has(Role::Api) {
         // #597 C1: the sign-in check nginx asks (BACKEND_RS_WHOAMI=rust); outside /api and its edge: it answers
@@ -79,6 +81,10 @@ pub fn router(state: AppState, roles: &Roles) -> Router {
                 .method_not_allowed_fallback(method_not_allowed)
                 .layer(from_fn_with_state(state.edge.clone(), edge::layer)),
         ),
+        None => health,
+    };
+    let health = match gateway {
+        Some(gateway) => health.merge(gateway.routes().layer(from_fn_with_state(state.edge.clone(), edge::layer))),
         None => health,
     };
     health.fallback(not_found).method_not_allowed_fallback(method_not_allowed).with_state(state)

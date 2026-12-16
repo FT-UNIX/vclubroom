@@ -31,6 +31,8 @@ describe("the grids are in Lisbon time, whatever the device's zone (CA-1)", () =
     grid("week");
     const event = await screen.findByText(/Night owls/);
     expect(event.closest("[data-date]")?.getAttribute("data-date")).toBe("2026-07-15");
-    expect(screen.getByText("00:30–01:30")).toBeTruthy();
+    const time = document.querySelector(".week-time");
+    expect(time?.textContent).toBe("00:30–01:30");
+    expect(time?.querySelector(".week-end")?.textContent).toBe("–01:30");          // GP2-5a: what a narrow column hides
   });
 });

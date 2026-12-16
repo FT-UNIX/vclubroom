@@ -18,6 +18,7 @@ configure({ asyncUtilTimeout: 3000 });
 // Someone is logged in unless a test says otherwise: person-scoped storage (#1188) works as in the app
 beforeEach(() => setPerson("u-test"));
 
+
 afterEach(() => {
   forgetOutboxes();
   sessionStorage.clear();

@@ -202,15 +202,17 @@ pub async fn file(conn: &mut PgConnection, actor: Actor, new: &New, now: OffsetD
     if inserted == 0 {
         return Err(Refusal::AlreadyReported.into());
     }
-    // #1333 (MOD-3): decided in the last 24 hours, it isn't asked again: closed on arrival with that decision, and the
-    // reporter told it was dealt with, while nobody is asked to look at it
+    // #1333 (MOD-3): decided in the last 24 hours for the same reason, it isn't asked again: closed on arrival with
+    // that decision, and the reporter told it was dealt with, while nobody is asked to look at it. #1811: a different
+    // reason (Harassment after a dismissed Spam) is something nobody has looked at yet, so it opens a new round
     let decided = sqlx::query!(
         "SELECT status, decided_by FROM report.reports
-         WHERE target_type = $1 AND target_id = $2 AND status <> 'OPEN' AND decided_at > $3
+         WHERE target_type = $1 AND target_id = $2 AND reason = $4 AND status <> 'OPEN' AND decided_at > $3
          ORDER BY decided_at DESC LIMIT 1",
         kind,
         target_id,
-        now - time::Duration::hours(24)
+        now - time::Duration::hours(24),
+        reason
     )
     .fetch_optional(&mut *conn)
     .await?;

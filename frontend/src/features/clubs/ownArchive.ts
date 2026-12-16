@@ -1,3 +1,4 @@
+import { formatDate } from "@/shared/lib/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
@@ -48,11 +49,9 @@ export function ownArchiveLines(preview: OwnArchivePreview | undefined): string[
   return lines;
 }
 
-const restoreDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Lisbon" });
-
-/** "Tue 12 Jan": the last day Restore works. */
+/** "Tue 12 Jan" (the year when it isn't this year's): the last day Restore works (PT-28's formatDate). */
 export function formatRestoreUntil(value: string): string {
-  return restoreDay.format(new Date(value)).replace(",", "");
+  return formatDate(value);
 }
 
 /** Until when the club can be restored: the server's restoreUntil, still in the future; else null (revival only). */

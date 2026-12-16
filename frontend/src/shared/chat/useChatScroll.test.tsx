@@ -16,7 +16,7 @@ function Chat({ items, loadOlder = () => {}, pendingKey = "", extra = 0 }: { ite
           Object.defineProperty(node, "clientHeight", { value: 200 });
         }
       }} onScroll={scroll.onScroll}>
-        <ul>{items.map((i) => <li key={i}>message {i}</li>)}</ul>
+        <ul>{items.map((i) => <li key={i} id={`message-${i}`}>message {i}</li>)}</ul>
       </div>
       <NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />
       <button onClick={scroll.stickToBottom}>I send</button>
@@ -46,7 +46,24 @@ describe("useChatScroll (E58-S02)", () => {
     view().scrollTo = vi.fn();
     fireEvent.click(pill);
     expect(view().scrollTo).toHaveBeenCalledWith({ top: 400, behavior: "smooth" });
+    expect(document.activeElement?.id).toBe("message-8");                     // A2-23: the pill is gone, focus isn't lost
     expect(screen.queryByRole("button", { name: /new message/ })).toBeNull();
+  });
+
+  it("jumps instead of gliding under reduced motion (FV-7, #1742)", () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)", media: query,
+      addEventListener() {}, removeEventListener() {} })) as never;
+    try {
+      const { rerender } = render(<Chat items={[1, 2, 3, 4, 5, 6]} />);
+      scrollTo(0);
+      rerender(<Chat items={[1, 2, 3, 4, 5, 6, 7]} />);
+      view().scrollTo = vi.fn();
+      fireEvent.click(screen.getByRole("button", { name: "1 new message" }));
+      expect(view().scrollTo).toHaveBeenCalledWith({ top: 350, behavior: "auto" });
+    } finally {
+      window.matchMedia = real;
+    }
   });
 
   it("my own message brings me down wherever I was", () => {

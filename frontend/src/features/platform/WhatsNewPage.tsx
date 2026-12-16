@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useMe } from "@/features/auth";
 import { api } from "@/shared/api/client";
-import { formatDate } from "@/shared/lib/dates";
+import { formatDayMonthYear } from "@/shared/lib/dates";
 import { useLocation, useNavigate } from "@/shared/navigation";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -82,7 +82,7 @@ function ReleaseSection({ release, current, audiences, endsAt }: { release: Rele
       {/* sticky under the top bar while its release scrolls */}
       <h2 id={anchorOf(release.version)} tabIndex={-1}
           className="sticky top-[var(--header-offset)] z-10 flex flex-wrap items-center gap-2 bg-background py-2 text-xl font-semibold outline-hidden">
-        {bare(release.version)}{release.date && <> · {formatDate(release.date)}</>}
+        {bare(release.version)}{release.date && <> · {formatDayMonthYear(release.date)}</>}
         {current && <Badge variant="secondary">Running now</Badge>}
       </h2>
       {notes?.loggedOutOnce && loggedOutOnceShows(Date.now(), endsAt) && <Markdown className="text-base">{notes.loggedOutOnce}</Markdown>}

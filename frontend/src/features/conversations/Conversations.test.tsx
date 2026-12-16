@@ -353,10 +353,10 @@ describe("ConversationPage (E27-S02)", () => {
     const theirs = within(list).getAllByRole("toolbar", { name: /^Actions for message from Bob/ });
     expect(theirs).toHaveLength(2);                                                                // Bob's two
     fireEvent.click(within(within(list).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Report" })).toBeNull();                         // not mine
+    expect(screen.queryByRole("menuitem", { name: "Report…" })).toBeNull();                         // not mine
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     fireEvent.click(within(theirs[0]!).getByRole("button", { name: "More actions" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Report" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Report…" }));
     expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
   });
 
@@ -560,6 +560,8 @@ describe("groups (E27-S03)", () => {
     expect(await screen.findByText(/Sunday walks/)).toBeTruthy();                                   // under the name, after "3 people"
     fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     const box = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(box, { target: { value: "Sundays\nat 10\nfrom the gate\nbring water" } });
+    expect(box.getAttribute("rows")).toBe("4");                  // #1389 L: the fallback height counts line breaks
     fireEvent.change(box, { target: { value: "Sunday hikes" } });
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/description",

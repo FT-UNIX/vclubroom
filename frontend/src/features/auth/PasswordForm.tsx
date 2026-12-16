@@ -67,7 +67,7 @@ export function PasswordForm() {
         <Input ref={currentRef} id="current-password" type="password" autoComplete="current-password" value={current}
                aria-invalid={shown || undefined} aria-describedby={shown ? "current-password-error" : undefined}
                onChange={(e) => { setCurrent(e.target.value); setEmpty(false); }} />
-        <PasswordLine id="current-password-error" empty={empty} error={change.error} />
+        <PasswordLine id="current-password-error" empty={empty} error={change.error} current />
       </Field>
       <Field data-invalid={!!newPasswordError}>
         <FieldLabel htmlFor="new-password">New password</FieldLabel>

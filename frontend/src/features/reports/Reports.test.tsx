@@ -85,6 +85,27 @@ describe("reports (E25-S02)", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. Everyone who reported it is told no rule was broken."));
   });
 
+  it("puts focus on the report that takes a decided one's place, then on No open reports (AD-4, #1803)", async () => {
+    vi.mocked(api.POST).mockResolvedValue({ data: { id: "r1" } } as never);
+    const r1: Report = { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } };
+    const r2: Report = { id: "r2", targetType: "USER", reason: "HARASSMENT", targetAuthor: { displayName: "Maria Costa" } };
+    const client = new QueryClient();
+    const view = (list: Report[]) => <QueryClientProvider client={client}><TestRouter><ReportQueue query={loaded(list)} /></TestRouter></QueryClientProvider>;
+    const { rerender } = render(view([r1, r2]));
+    // AD-5: a person report names the person, never "by" them
+    const person = within(screen.getByRole("list", { name: "Reports" })).getAllByRole("listitem")[1]!;
+    expect(person.textContent?.replace(/[\u2066-\u2069]/g, "")).toContain("Maria Costa's profile");   // the notice's noun
+    expect(person.textContent).not.toMatch(/by .*Maria/);
+    fireEvent.click(screen.getAllByRole("button", { name: "Mark handled" })[0]!);
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    rerender(view([r2]));                                                    // the queue read again, r1 gone
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-report-ids")).toBe("r2"));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
+    rerender(view([]));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("No open reports"));
+  });
+
   it("says when someone else already decided a report, or it's about me, and reads the queue again (RQ-1, #1448)", async () => {
     const client = new QueryClient();
     const invalidate = vi.spyOn(client, "invalidateQueries");

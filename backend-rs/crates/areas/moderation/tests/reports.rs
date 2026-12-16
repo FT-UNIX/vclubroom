@@ -485,6 +485,40 @@ async fn reports_of_one_thing_are_one_row_decided_together() {
     assert_eq!(notices(&w.pool, &format!("REPORT_RECEIVED:POST:{post}")).await.len(), 3, "no new staff notice");
 }
 
+/// Whether a report is still open.
+async fn status_of(pool: &PgPool, report: Uuid) -> String {
+    sqlx::query_scalar("SELECT status FROM report.reports WHERE id = $1").bind(report).fetch_one(pool).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_new_reason_after_a_decision_reaches_the_moderators() {
+    let Some(w) = world("rround").await else { return };
+    let post = post(&w, w.ana, "Deals", "buy now").await;
+    let id = post.to_string();
+    let first = file(&w, member(w.bob), &new("POST", &id, "SPAM")).await.unwrap();
+    decide(&w, member(w.owner), first, "DISMISSED").await.unwrap();
+    let staff = format!("REPORT_RECEIVED:POST:{post}");
+    assert_eq!(notices(&w.pool, &staff).await.len(), 1);
+
+    // #1333 (MOD-3): the same reason within 24 hours is closed on arrival with the earlier decision
+    let same = file(&w, member(w.carl), &new("POST", &id, "SPAM")).await.unwrap();
+    assert_eq!(status_of(&w.pool, same).await, "DISMISSED");
+    assert_eq!(notices(&w.pool, &format!("REPORT_DISMISSED:{same}")).await.len(), 1);
+    assert_eq!(notices(&w.pool, &staff).await.len(), 1, "nobody asked again");
+
+    // #1811: a different reason opens a new round, which the moderators hear of
+    let other = file(&w, member(w.dan), &new("POST", &id, "HARASSMENT")).await.unwrap();
+    assert_eq!(status_of(&w.pool, other).await, "OPEN");
+    assert_eq!(
+        notices(&w.pool, &format!("REPORT_DISMISSED:{other}")).await.len(),
+        0,
+        "the reporter isn't told it's done"
+    );
+    let told = notices(&w.pool, &staff).await;
+    assert_eq!(told.len(), 2, "the moderators are asked to look");
+    assert_eq!(told[1]["draft"]["type"], "REPORT_RECEIVED");
+}
+
 #[tokio::test]
 async fn a_report_nobody_acts_on_for_2_hours_goes_before_the_admins_once() {
     let Some(w) = world("rwait").await else { return };

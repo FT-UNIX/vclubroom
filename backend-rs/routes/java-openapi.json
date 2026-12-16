@@ -3059,17 +3059,11 @@
           "milestone" : {
             "type" : "string"
           },
-          "ref" : {
-            "type" : "string"
-          },
           "released" : {
             "type" : "boolean"
           },
           "state" : {
             "enum" : [ "PLANNED", "IN_PROGRESS", "DONE" ],
-            "type" : "string"
-          },
-          "title" : {
             "type" : "string"
           }
         },
