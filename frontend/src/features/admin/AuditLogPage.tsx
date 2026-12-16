@@ -186,13 +186,13 @@ export function AuditLogPage() {
                       options={[{ value: "", label: "Every action" }, ...actions.map((a) => ({ value: a, label: describe(a) }))]} />
         <ChoiceSelect aria-label="Admin" value={filters.actor ?? ""} onValueChange={(actor) => set({ actor: actor || undefined })}
                       options={[{ value: "", label: "Every admin" }, ...actors.map((id) => ({ value: id, label: id === SETUP_ACTOR ? SETUP_LABEL : nameOf(names, id) }))]} />
-        {/* AD-4 (#1430): days in Lisbon, as the log's times are, not the device's; the fields show what's applied */}
-        <label className="flex items-center gap-1">From
-          <Input type="date" aria-label="From" className="h-11 w-36 sm:h-8" value={filters.from ? lisbonDay(filters.from) : ""}
+        {/* AD-6 (#1803): label and field wrap, never wider than the screen at 200%. AD-4 (#1430): days in Lisbon, as the log's times are, not the device's; the fields show what's applied */}
+        <label className="flex max-w-full flex-wrap items-center gap-1">From
+          <Input type="date" aria-label="From" className="h-11 w-36 max-w-full min-w-0 sm:h-8" value={filters.from ? lisbonDay(filters.from) : ""}
                  onChange={(e) => set({ from: e.target.value ? dayStart(e.target.value) : undefined })} />
         </label>
-        <label className="flex items-center gap-1">To
-          <Input type="date" aria-label="To" className="h-11 w-36 sm:h-8" value={filters.to ? lisbonDay(filters.to) : ""}
+        <label className="flex max-w-full flex-wrap items-center gap-1">To
+          <Input type="date" aria-label="To" className="h-11 w-36 max-w-full min-w-0 sm:h-8" value={filters.to ? lisbonDay(filters.to) : ""}
                  onChange={(e) => set({ to: e.target.value ? dayEnd(e.target.value) : undefined })} />
         </label>
       </div>
