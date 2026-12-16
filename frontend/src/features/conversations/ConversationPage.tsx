@@ -44,7 +44,7 @@ export function ConversationPage() {
   const { data: conversation, error, isPending } = conversationQuery;
   const messages = useDirectMessages(id);
   const { data: me } = useMe();
-  const besideList = useMediaQuery("(min-width: 64rem)");                 // lg: the list is on screen too
+  const besideList = useMediaQuery("(min-width: 48rem)");                 // md (TW-1, NB-2): the list is on screen too
   const send = useSendDirectMessage(id);
   const typing = useConversationTyping(id, me?.id);
   const change = useChangeDirectMessage(id);
@@ -96,7 +96,7 @@ export function ConversationPage() {
   const others = othersIn(conversation, me?.id);
   const name = conversationName(conversation, me?.id);
   const back = (
-    <Link to="/messages" aria-label="All messages" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ml-2 shrink-0 lg:hidden")}><ArrowLeftIcon /></Link>
+    <Link to="/messages" aria-label="All messages" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ml-2 shrink-0 md:hidden")}><ArrowLeftIcon /></Link>
   );
   const group = conversation.kind === "GROUP";
   // DP-1 (#1739): a 1:1 with someone I blocked says so, with Unblock; archived or left ones keep the general note

@@ -74,9 +74,11 @@ export function EventsCalendar({ items, loading, failed = null, showClub, onRang
     <div className="space-y-4">
       {/* PT-15: below 640 px, previous, title and next on one row; Today and the views on the next, at the right */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
+        <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full large-text:flex-wrap">
           <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={`Previous ${unit}`} onClick={() => step(-1)}><ChevronLeftIcon /></Button>
-          <h2 className="min-w-0 flex-1 truncate text-center text-xl font-semibold sm:flex-none sm:text-left">{period.title}</h2>
+          {/* VS-2 (#1758, PT-8b): a heading is never cut, nor a word broken: at large text it takes its own line above the
+              arrows */}
+          <h2 className="min-w-0 flex-1 text-center text-xl font-semibold text-balance break-words sm:flex-none sm:text-left large-text:order-first large-text:basis-full large-text:text-left">{period.title}</h2>
           <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={`Next ${unit}`} onClick={() => step(1)}><ChevronRightIcon /></Button>
         </div>
         <div className="flex items-center gap-2 max-sm:ml-auto">

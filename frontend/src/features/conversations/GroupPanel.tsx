@@ -83,11 +83,13 @@ export function GroupPanel({ conversation, meId, trigger }: {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>About this group</DialogTitle>
+            {/* MD-4 (#1758): room for the close button beside it at large text */}
+            <DialogTitle className="pr-10">About this group</DialogTitle>
             <DialogDescription>Everyone in it sees changes here. New people see the conversation from when they're added.</DialogDescription>
           </DialogHeader>
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!act.isPending) run({ kind: "rename", title }, "Group renamed."); }}>
-            <Input id="group-title" aria-label="Group name" placeholder="Group name" maxLength={80} value={title}
+          {/* MD-4 (#1758): at large text every row wraps inside the panel, never past it */}
+          <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!act.isPending) run({ kind: "rename", title }, "Group renamed."); }}>
+            <Input id="group-title" aria-label="Group name" placeholder="Group name" maxLength={80} value={title} className="min-w-0 flex-1 basis-40"
                    onChange={(e) => { setTitle(e.target.value); failures.clear("title"); }}
                    aria-invalid={!!failures.errors.title || undefined} aria-describedby={failures.errors.title ? "group-title-error" : undefined} />
             <Button type="submit" variant="outline" disabled={title === (conversation.title ?? "")} busy={running("rename")}
@@ -107,16 +109,17 @@ export function GroupPanel({ conversation, meId, trigger }: {
                       aria-invalid={!!descriptionError || undefined}
                       aria-describedby={[counterShown(textLength(description), 200) && "group-description-count", descriptionError && "group-description-error"].filter(Boolean).join(" ") || undefined} />
             {descriptionError && <span id="group-description-error" className="text-xs font-medium text-destructive-ink">{descriptionError}</span>}
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <CharacterCount id="group-description-count" length={textLength(description)} limit={200} />
-              <Button type="submit" variant="outline" size="sm" className="ml-auto" disabled={description === (conversation.description ?? "")}
-                      busy={running("describe")} aria-disabled={(act.isPending && !running("describe")) || undefined}>Save description</Button>
+              <Button type="submit" variant="outline" size="sm" disabled={description === (conversation.description ?? "")}
+                      busy={running("describe")} aria-disabled={(act.isPending && !running("describe")) || undefined}
+                      className="ml-auto h-auto min-h-8 max-w-full whitespace-normal">Save description</Button>
             </div>
           </form>
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Picture</legend>
             {conversation.picture?.url && !undo.isHidden("picture") && (
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <img src={conversation.picture.url} alt="The group's current picture" className="size-12 rounded-lg object-cover" />
                 <Button type="button" variant="outline" size="sm" busy={running("picture")} aria-disabled={(act.isPending && !running("picture")) || undefined}
                         onClick={() => !act.isPending && undo.run("picture", { message: "Picture removed.", action: "remove the picture",
@@ -135,8 +138,8 @@ export function GroupPanel({ conversation, meId, trigger }: {
           <ul aria-label="People" className="divide-y rounded-lg border">
             <li className="p-3 text-sm">You{creator && " · started it"}</li>
             {people.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 p-3 text-sm">
-                <span>
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+                <span className="min-w-0 break-words">
                   <PersonLink login={p.login} name={p.displayName ?? p.login} /><AccountLabel label={p.label} />
                   {p.id === conversation.createdBy && <span className="text-muted-foreground"> · started it</span>}
                 </span>
@@ -160,8 +163,8 @@ export function GroupPanel({ conversation, meId, trigger }: {
               <p className="text-sm font-medium">Add a friend</p>
               <ul aria-label="Friends to add" className="divide-y rounded-lg border [@media(min-height:500px)]:max-h-40 [@media(min-height:500px)]:overflow-y-auto">
                 {addable.map((f) => (
-                  <li key={f.person?.id} className="flex items-center justify-between gap-3 p-2 pl-3 text-sm">
-                    <span>{f.person?.displayName ?? f.person?.login}<AccountLabel label={f.person?.label} /></span>
+                  <li key={f.person?.id} className="flex flex-wrap items-center justify-between gap-3 p-2 pl-3 text-sm">
+                    <span className="min-w-0 break-words">{f.person?.displayName ?? f.person?.login}<AccountLabel label={f.person?.label} /></span>
                     <Button variant="ghost" size="sm" busy={running("add", f.person?.id)} aria-disabled={(act.isPending && !running("add", f.person?.id)) || undefined}
                             onClick={() => { if (!act.isPending) add(f.person?.id ?? "", personName(f.person)); }}>Add</Button>
                   </li>
@@ -169,7 +172,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
               </ul>
             </div>
           )}
-          <Button variant="outline" className="text-destructive" onClick={() => setLeaving(true)}>Leave group</Button>
+          <Button variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal text-destructive" onClick={() => setLeaving(true)}>Leave group</Button>
         </DialogContent>
       </Dialog>
       <LeaveGroupDialog open={leaving} onClose={() => setLeaving(false)} conversationId={id} meId={meId} />

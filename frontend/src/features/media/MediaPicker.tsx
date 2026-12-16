@@ -167,7 +167,8 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
   }, [initialFiles, addFiles]);
 
   return (
-    <div className="space-y-2">
+    // VS-4 (#1758): never wider than its place, so its button and hint wrap there at large text
+    <div className="min-w-0 max-w-full space-y-2">
       <input
         ref={input}
         type="file"
@@ -181,7 +182,8 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
           event.target.value = "";                    // choosing the same file again fires onChange again
         }}
       />
-      <Button type="button" variant="outline" size="sm" disabled={items.length >= max} onClick={() => input.current?.click()}>
+      {/* MD-4, VS-4 (#1758): its words wrap at large text instead of running past the card */}
+      <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal text-left" disabled={items.length >= max} onClick={() => input.current?.click()}>
         <PaperclipIcon aria-hidden="true" />
         <span className={compact ? "max-sm:sr-only" : undefined}>{picturesOnly ? "Choose an image" : "Add photos, videos or audio"}</span>
       </Button>

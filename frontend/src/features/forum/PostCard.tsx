@@ -42,9 +42,10 @@ export function PostCard({ post, context, target }: { post: Post; context?: Reac
   return (
     <BlockedContent authorId={post.author?.id} kind="post">
     <Card id={cardId}>
-      <CardHeader className="flex flex-row items-center gap-3">
+      {/* VS-3 (#1758, PT-8b): at large text below lg the post's actions go under the name, which keeps the row */}
+      <CardHeader className="flex flex-row items-center gap-3 max-lg:large-text:flex-wrap">
         <ClubAvatar name={author} url={post.author?.avatarUrl} />
-        <div className="min-w-0 text-sm">
+        <div className="min-w-0 text-sm max-lg:large-text:flex-1">
           <p className="line-clamp-2 break-words font-medium"><PersonLink login={post.author?.login} name={author} /></p>
           {post.createdAt && (
             <time suppressHydrationWarning dateTime={post.createdAt} title={formatDateTime(post.createdAt)} className="text-muted-foreground">
@@ -53,7 +54,7 @@ export function PostCard({ post, context, target }: { post: Post; context?: Reac
           )}
           {context && <span className="text-muted-foreground"> · {context}</span>}
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1 max-lg:large-text:ml-0 max-lg:large-text:basis-full">
           {post.pinned && <Badge variant="secondary"><PinIcon aria-hidden="true" /> Pinned</Badge>}
           <PostActions post={post} onDeleteOwn={() => undo.run(post.id ?? "", { action: "delete the post",
             message: "Post deleted.", keepHidden: true, commit: () => remove.mutateAsync(post.id ?? ""),
