@@ -1,4 +1,5 @@
 import { FileTextIcon, HashIcon } from "lucide-react";
+import { useMe } from "@/features/auth";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { LazyEventDialog, UpcomingEvents, useEventDialogLoading } from "@/features/calendar";
@@ -31,6 +32,7 @@ export function ClubHome() {
 
   const { data: membership } = useMyMembership(club.id ?? "", !!club.id);
   const member = !!membership?.member;
+  const { data: me } = useMe();
   const [planning, setPlanning] = useState(false);
   const planLoading = useEventDialogLoading(planning);   // LD-1 (PT-30)
   const canPlan = club.status === "ACTIVE" && can(membership, "EVENT_MANAGE");
@@ -46,7 +48,8 @@ export function ClubHome() {
         <QuietClubNudge clubId={club.id} slug={club.slug} name={club.name ?? "This club"} writeTo={firstForum}
                         onPlan={canPlan ? () => setPlanning(true) : undefined} planBusy={planLoading} />
       )}
-      {open && club.id && club.slug && (
+      {/* #1848: goals are the members' (and admins'): someone outside the club isn't asked for them, which was refused */}
+      {open && (member || !!me?.admin) && club.id && club.slug && (
         <FeaturedGoalStrip clubId={club.id} slug={club.slug} readOnly={club.status === "ACTIVE" ? undefined : readOnlyLine(club.name, club.status)} />
       )}
       {/* Newcomers first meet what the club is about; members already know, and find it under About. */}

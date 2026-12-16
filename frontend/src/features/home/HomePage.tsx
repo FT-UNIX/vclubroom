@@ -47,7 +47,9 @@ export function HomePage() {
 
   // One copy of each section: phones read them in DOM order; laptops put My clubs and Next up in a side column.
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+    // #1848 (CLS 0.130 at 360 on slow 3G): at least a screen tall, so the footer starts below the fold and doesn't move in
+    // view as the sections load (most of the shift)
+    <div className="grid min-h-dvh items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-10">
       <div className="flex min-w-0 flex-col gap-8">
         <h1 className="font-display text-5xl leading-[0.95] font-normal sm:text-6xl">
           Hey{firstName ? `, ${firstName}` : ""}
