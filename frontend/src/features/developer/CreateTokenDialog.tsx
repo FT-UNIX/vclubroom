@@ -85,7 +85,8 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
           <DialogTitle>New token</DialogTitle>
           <DialogDescription>It acts as you, only within the scopes you tick, and never as an admin.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={(e) => void submit(e)} className="space-y-4">
+        {/* DF-1: our own words at the field ("Pick a date within a year."), never the browser's bubble on the hidden picker */}
+        <form noValidate onSubmit={(e) => void submit(e)} className="space-y-4">
           {resumed && <p role="status" className="text-sm">{resumed.note}</p>}
           <Field>
             <FieldLabel htmlFor="token-name">Name</FieldLabel>
@@ -130,7 +131,8 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
             {expiry === "date" && (
               <>
                 {/* R8C-7: day first and Lisbon's; what's wrong is said once pressed (#1702), below */}
-                <DateField id="token-date" aria-label="Expiry date" min={tomorrow} max={latest} value={date} className="w-56"
+                <DateField id="token-date" aria-label="Expiry date" calendarLabel="Choose the expiry date on a calendar" min={tomorrow} max={latest} value={date}
+                           className="w-full max-w-56 min-w-0"
                            invalid={(tried && !!problems.date) || undefined} aria-describedby={tried && problems.date ? "token-date-error" : undefined}
                            onChange={setDate} />
                 {tried && problems.date && <p id="token-date-error" className="text-xs font-medium text-destructive-ink">{problems.date}</p>}

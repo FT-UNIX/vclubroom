@@ -71,7 +71,9 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
   return (
     <div className={cn("space-y-1", shared.className)}>
       <div className="flex gap-2">
-        <Input ref={field} id={shared.id} inputMode="text" autoComplete="off" placeholder="dd/mm/yyyy" disabled={shared.disabled}
+        {/* PT-28 "Typed dates" (DF-5): letters welcome, never corrected, capitalised or spell-checked */}
+        <Input ref={field} id={shared.id} inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+               placeholder="dd/mm/yyyy" disabled={shared.disabled}
                aria-label={shared["aria-label"]} aria-invalid={shared.invalid || wrong || outside || undefined}
                aria-describedby={describedBy(shared["aria-describedby"], (words || problem !== null) && wordsId)}
                value={typed.text}
@@ -79,7 +81,8 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
                onBlur={() => { if (parsed) typed.setText(dayInputText(parsed)); }} />
         <span className="relative inline-flex shrink-0">
           <Button type="button" variant="outline" size="icon" disabled={shared.disabled}
-                  aria-label={calendarLabel ?? (shared["aria-label"] ? `Choose the ${shared["aria-label"].toLowerCase()} on a calendar` : "Choose a date on a calendar")}
+                  // DF-3: the caller names which date ("Choose the first day on a calendar"), never a lower-cased label
+                  aria-label={calendarLabel ?? "Choose a date on a calendar"}
                   onClick={() => {
                     // older Safari has no showPicker, and it can refuse (NotAllowedError, InvalidStateError): typing is the way then
                     try {
@@ -117,7 +120,8 @@ export function TimeField({ value, onChange, onTyped, words = true, ...shared }:
   const wrong = typed.text.trim() !== "" && !parsed;
   const errorId = shared.id ? `${shared.id}-wrong` : undefined;
   const input = (
-    <Input id={shared.id} inputMode="decimal" autoComplete="off" placeholder="18:00" disabled={shared.disabled}
+    <Input id={shared.id} inputMode="decimal" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+           placeholder="18:00" disabled={shared.disabled}
            aria-label={shared["aria-label"]} aria-describedby={describedBy(shared["aria-describedby"], words && wrong && errorId)}
            aria-invalid={shared.invalid || wrong || undefined} className={words ? undefined : shared.className} value={typed.text}
            onChange={(event) => {

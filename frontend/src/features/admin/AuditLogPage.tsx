@@ -188,9 +188,9 @@ export function AuditLogPage() {
                       options={[{ value: "", label: "Every admin" }, ...actors.map((id) => ({ value: id, label: id === SETUP_ACTOR ? SETUP_LABEL : nameOf(names, id) }))]} />
         {/* AD-4 (#1430): days in Lisbon, as the log's times are, not the device's; the fields show what's applied */}
         {/* R8C-7: day first and Lisbon's, whatever the browser's locale */}
-        <DateField aria-label="From" words={false} className="w-48" value={filters.from ? lisbonDay(filters.from) : ""}
+        <DateField aria-label="From" words={false} calendarLabel="Choose the first day on a calendar" className="w-full max-w-48 min-w-0" value={filters.from ? lisbonDay(filters.from) : ""}
                    onChange={(day) => set({ from: day ? dayStart(day) : undefined })} />
-        <DateField aria-label="To" words={false} className="w-48" value={filters.to ? lisbonDay(filters.to) : ""}
+        <DateField aria-label="To" words={false} calendarLabel="Choose the last day on a calendar" className="w-full max-w-48 min-w-0" value={filters.to ? lisbonDay(filters.to) : ""}
                    onChange={(day) => set({ to: day ? dayEnd(day) : undefined })} />
       </div>
       {isPending ? <Loading label="Loading the audit log…"><Skeleton className="h-40" /></Loading> : isError && !data ? (

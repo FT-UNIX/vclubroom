@@ -43,7 +43,11 @@ describe("DateField and DateTimeField (R8C-7)", () => {
 
   it("names its calendar button, and falls back to typing when the browser refuses its month grid", () => {
     render(<Day />);
-    const button = screen.getByRole("button", { name: "Choose the day on a calendar" });
+    // DF-3: never a name built from the field's lower-cased label; the caller names which date (calendarLabel)
+    const button = screen.getByRole("button", { name: "Choose a date on a calendar" });
+    // DF-5: letters are welcome, never corrected, capitalised or spell-checked
+    const field = screen.getByLabelText("Day");
+    expect([field.getAttribute("autocorrect"), field.getAttribute("autocapitalize"), field.getAttribute("spellcheck")]).toEqual(["off", "off", "false"]);
     const grid = document.querySelector<HTMLInputElement>("input[type=date]")!;
     grid.showPicker = () => { throw new DOMException("no", "NotAllowedError"); };
     fireEvent.click(button);

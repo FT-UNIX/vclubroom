@@ -147,7 +147,8 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
                     <span className="sr-only">{kind === "MILESTONES" ? "Milestone" : "Item"} {i + 1} </span>Due
                   </label>
                   {/* R8C-7: day first and Lisbon's, whatever the browser's locale */}
-                  <DateField id={`${id}-due-${item.key}`} className="w-48" value={item.dueOn}
+                  <DateField id={`${id}-due-${item.key}`} className="w-full max-w-48 min-w-0" value={item.dueOn}
+                             calendarLabel={`Choose ${itemWord} ${i + 1}'s due date on a calendar`}
                              aria-describedby={item.dueOn && item.dueOn < today ? `${id}-past-${item.key}` : undefined}
                              onChange={(day) => setItems((list) => list.map((x, j) => (j === i ? { ...x, dueOn: day } : x)))} />
                 </div>
