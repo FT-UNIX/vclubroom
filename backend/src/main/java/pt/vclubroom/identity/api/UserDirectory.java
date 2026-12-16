@@ -33,4 +33,7 @@ public interface UserDirectory {
 
     /** #1215 (MO-1): those of these people who can sign in, so disabled accounts are never asked to handle anything. */
     Set<UUID> activeAmong(java.util.Collection<UUID> userIds);
+
+    /** #1194 (U-191 A, FD-13b G-1): a 42 account from another campus; they can't start or own clubs. Unknown ids aren't. */
+    boolean isGuest(UUID userId);
 }
