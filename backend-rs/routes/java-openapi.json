@@ -14123,6 +14123,37 @@
         } ],
         "tags" : [ "chat-message-controller" ]
       },
+      "get" : {
+        "description" : "Token scope: `chat:read`.",
+        "operationId" : "one",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "messageId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChatMessageView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        }, {
+          "bearer" : [ "chat:read" ]
+        } ],
+        "tags" : [ "chat-message-controller" ]
+      },
       "patch" : {
         "description" : "Token scope: `chat:write`.",
         "operationId" : "edit_1",

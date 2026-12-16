@@ -284,7 +284,7 @@ class ChatIntegrationTests {
         // #1688: the channel hears ids only (each reader refetches), and its message copies carry no reactions
         org.mockito.Mockito.verify(realtime, org.mockito.Mockito.atLeastOnce()).toTopic(
             org.mockito.ArgumentMatchers.eq("/topic/channels/" + lounge + "/messages"), org.mockito.ArgumentMatchers.eq("message.reactions"),
-            org.mockito.ArgumentMatchers.eq(java.util.Map.of("id", message, "channelId", lounge)));
+            org.mockito.ArgumentMatchers.eq(java.util.Map.of("id", message, "channelId", UUID.fromString(String.valueOf(lounge)))));
         org.mockito.Mockito.verify(realtime, org.mockito.Mockito.never()).toTopic(
             org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.argThat(v -> v instanceof pt.vclubroom.chat.application.ChatMessageView));
