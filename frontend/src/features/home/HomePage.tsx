@@ -1,7 +1,8 @@
 import { cn } from "@/shared/lib/utils";
+import type * as TooltipModule from "@/shared/ui/tooltip";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { ArrowRightIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { homeRange, placeOf, useCampusCalendar, useNextEvents } from "@/features/calendar";
@@ -105,6 +106,7 @@ function MyClubs() {
   // R3E-1: a founder becomes a member only on approval, so a club waiting for review shows here too
   const { data: requests } = useMyClubRequests();
   const waiting = (requests ?? []).filter((club) => club.status === "PENDING_APPROVAL");
+  const tooltip = useTooltipOnDemand(!!clubs?.length);
   return (
     <section aria-label="My clubs">
       <SectionHead title="My clubs" more={{ to: "/clubs", label: "All clubs" }} />
@@ -128,7 +130,7 @@ function MyClubs() {
           {/* VS-13 (#1111): 4 px above and below inside the scroll, so a tile's focus ring isn't cut (-mt-1 keeps the place) */}
           <ul className="-mx-4 -mt-1 flex gap-3 overflow-x-auto px-4 pt-1 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
             {waiting.map((club) => <WaitingTile key={club.id} name={club.name ?? "Club"} slug={club.slug ?? ""} avatarUrl={club.avatarUrl} />)}
-            {clubs?.map((club) => <ClubTile key={club.clubId} club={club} />)}
+            {clubs?.map((club) => <ClubTile key={club.clubId} club={club} tooltip={tooltip} />)}
           </ul>
           {/* HO-4 (first-run.md): only archived clubs count as none for the first-run help, and say so */}
           {!!clubs?.length && waiting.length === 0 && clubs.every((club) => club.status === "ARCHIVED") && (
@@ -143,22 +145,55 @@ function MyClubs() {
   );
 }
 
-function ClubTile({ club }: { club: MyClub }) {
+/**
+ * #1855: the tooltip's code (PT-7) on demand, once the browser is idle after Home has drawn, so it isn't part of Home's
+ * first load (the Next app's 264 KB budget); until then a tile is the plain link, as it was.
+ */
+function useTooltipOnDemand(wanted: boolean): typeof TooltipModule | null {
+  const [module, setModule] = useState<typeof TooltipModule | null>(null);
+  useEffect(() => {
+    if (!wanted || module) return;
+    let cancelled = false;
+    const load = () => { void import("@/shared/ui/tooltip").then((m) => { if (!cancelled) setModule(m); }).catch(() => undefined); };
+    const idle = typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(load, { timeout: 3000 }) : window.setTimeout(load, 1500);
+    return () => {
+      cancelled = true;
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idle); else window.clearTimeout(idle);
+    };
+  }, [wanted, module]);
+  return module;
+}
+
+function ClubTile({ club, tooltip }: { club: MyClub; tooltip: typeof TooltipModule | null }) {
   const archived = club.status === "ARCHIVED";
   // an archived club gets no new messages: no unread to ask for
   const { data: chat } = useChatUnread(archived ? "" : club.clubId ?? "");
   const { data: forum } = useForumUnread(archived ? "" : club.clubId ?? "");
   const unread = [...(chat ?? []), ...(forum ?? [])].reduce((sum, c) => sum + (c.unread ?? 0), 0);
   const name = club.name ?? "Club";
+  const link = (
+    <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+          aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name} />
+  );
+  const inside = (
+    <>
+      <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" decorativeInitials /></span>{/* 16-1 */}
+      {/* data-clamp-tooltip: the layout gate's LY-9 lets this clamp be, since the whole name is in the link and its tooltip */}
+      <span data-clamp-tooltip="" className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline large-text:line-clamp-3">{name}</span>
+      {archived && <span aria-hidden="true" className="font-mono text-xs leading-3 text-muted-foreground lowercase">Archived</span>}
+      <CountBadge count={unread} className="absolute top-0 right-1" />
+    </>
+  );
   return (
     <li className="w-20 shrink-0">
-      <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
-            aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name}>
-        <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" decorativeInitials /></span>{/* 16-1 */}
-        <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
-        {archived && <span aria-hidden="true" className="font-mono text-xs leading-3 text-muted-foreground lowercase">Archived</span>}
-        <CountBadge count={unread} className="absolute top-0 right-1" />
-      </Link>
+      {/* #1855 (LY-9 vs PT-8, design call b): a long name keeps two lines (three at large text) under the picture; the
+          whole name is in the link's name and, on hover or keyboard focus, in a tooltip (PT-7) */}
+      {tooltip ? (
+        <tooltip.Tooltip>
+          <tooltip.TooltipTrigger render={link}>{inside}</tooltip.TooltipTrigger>
+          <tooltip.TooltipContent><bdi translate="no">{name}</bdi></tooltip.TooltipContent>
+        </tooltip.Tooltip>
+      ) : <Link {...link.props}>{inside}</Link>}
     </li>
   );
 }

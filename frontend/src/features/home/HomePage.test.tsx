@@ -41,6 +41,18 @@ describe("HomePage › My clubs", () => {
     expect(screen.queryByText("No clubs yet")).toBeNull();
   });
 
+  it("a long club name keeps two lines under its picture, the whole name in the link (LY-9 vs PT-8, #1855)", () => {
+    const name = "The Very Long Named Society of Competitive Programming and Algorithms";
+    memberships.data = [{ clubId: "c9", name, slug: "long", status: "ACTIVE" }];
+    requests.data = [];
+    home();
+    const tile = screen.getByRole("link", { name });
+    expect(tile.getAttribute("href")).toBe("/c/long");
+    const shown = tile.querySelector("[data-clamp-tooltip]");             // the layout gate lets this clamp be
+    expect(shown?.textContent).toBe(name);
+    expect(shown?.className).toContain("line-clamp-2");
+  });
+
   it("offers to find a club when there is nothing at all", () => {
     memberships.data = [];
     requests.data = [];
