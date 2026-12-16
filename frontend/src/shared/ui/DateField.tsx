@@ -205,7 +205,8 @@ export function DateTimeField({ value, onChange, timeLabel, calendarLabel, error
 
   return (
     <div className={cn("space-y-1", shared.className)}>
-      <div className="flex gap-2">
+      {/* D-1 (#1233): at 200% in a dialog the time goes under the date rather than past the dialog's edge */}
+      <div className="flex flex-wrap gap-2">
         <DateField {...shared} className="min-w-0 flex-1" words={false} quiet value={day} calendarLabel={calendarLabel}
                    invalid={shared.invalid || (!!error && !day) || undefined} inputRef={(element) => { dateInput.current = element; }}
                    aria-describedby={describedBy(shared["aria-describedby"], wordsId)} onTyped={setTypedDay}
