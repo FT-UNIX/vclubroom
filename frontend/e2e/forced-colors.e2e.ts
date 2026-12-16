@@ -66,6 +66,7 @@ test.describe("forced colors (#1111)", () => {
     expect(await current.evaluate((el) => getComputedStyle(el).textDecorationLine)).toContain("underline");
 
     await page.locator("button[data-account-menu]").click();
+    await expect(page.getByRole("menu")).toBeVisible();                         // #844's run: ArrowDown came before it
     await page.keyboard.press("ArrowDown");
     const item = page.locator("[role='menuitem']:focus");
     await expect(item).toHaveCount(1);

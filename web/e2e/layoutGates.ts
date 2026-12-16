@@ -72,9 +72,10 @@ async function unclipped(ctx: BrowserContext): Promise<BrowserContext> {
 const ALLOWED_CUTS = ["header [data-club-title]"];
 /**
  * Two-line clamps by design: the bell's notice bodies (NT-1:23; NM-8's security notice shows two lines there, and the
- * Notifications page shows every body in full). Only the bell's rows, nothing else.
+ * Notifications page shows every body in full), and a name marked data-clamp-tooltip: Home's club tiles (#1855, design
+ * call b), whose whole name is in the link's name and in a tooltip. Nothing else.
  */
-const ALLOWED_CLAMPS = [...ALLOWED_CUTS, "[data-bell] [role=menuitem] *"];
+const ALLOWED_CLAMPS = [...ALLOWED_CUTS, "[data-bell] [role=menuitem] *", "[data-clamp-tooltip]"];
 const CUT_PAGES_ALLOWED = ["/admin/people"];
 
 /**
