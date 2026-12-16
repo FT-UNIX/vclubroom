@@ -59,6 +59,81 @@ class AccountDeletionIntegrationTests {
         return as(ADMIN, true, post("/api/admin/users/{id}/delete", id), "{\"confirmName\":\"" + name + "\",\"reason\":\"asked by email\"}");
     }
 
+    @Autowired
+    pt.vclubroom.identity.application.UserProvisioningService provisioning;
+
+    private pt.vclubroom.identity.domain.FortyTwoProfile fortyTwo(long ftId, String login) {
+        return new pt.vclubroom.identity.domain.FortyTwoProfile(ftId, login, null, "Ana " + login, null, 2024, "march", false, false,
+            java.util.List.of("Lisboa"), java.util.List.of("42cursus"));
+    }
+
+    /** U-206 A: the same 42 person, back within 90 days, gets their Clubroom name again; anyone else can't take it. */
+    @Test
+    void theSamePersonGetsTheirNameBackAndIsShownAsDeletedMeanwhile() throws Exception {
+        long ftId = System.nanoTime();
+        UUID ana = provisioning.provisionFromFortyTwo(fortyTwo(ftId, "ana" + TestRequests.suffix())).id();
+        String handle = jdbc.queryForObject("select handle from identity.users where id = ?", String.class, ana);
+        delete(ana, handle).andExpect(status().isNoContent());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/users/{id}", ana)
+                .with(user(ADMIN, false)))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.deleted").value(true))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.displayName").value("Deleted account"));
+        assertThat(jdbc.queryForObject("select count(*) from identity.erased_accounts where handle = ?", Integer.class, handle))
+            .isOne();
+        assertThat(jdbc.queryForObject("select count(*) from identity.erased_accounts where fingerprint like ?", Integer.class,
+            "%" + ftId + "%")).as("one-way: never the 42 id").isZero();
+
+        UUID back = provisioning.provisionFromFortyTwo(fortyTwo(ftId, "ana2" + TestRequests.suffix())).id();
+        assertThat(back).isNotEqualTo(ana);
+        assertThat(jdbc.queryForObject("select handle from identity.users where id = ?", String.class, back)).isEqualTo(handle);
+    }
+
+    @Autowired
+    pt.vclubroom.identity.application.OAuthAppService apps;
+
+    @Autowired
+    pt.vclubroom.club.application.ClubService clubs;
+
+    /** The code review: their apps go, they leave their clubs, and they're nobody's friend; what they posted stays. */
+    @Test
+    void aDeletedAccountsAppsClubsAndFriendshipsGo() throws Exception {
+        User rita = local(PlatformRole.USER);
+        User eve = local(PlatformRole.USER);
+        var app = apps.register(rita.id(), new pt.vclubroom.identity.application.AppDetails("Rita's stats", null, null,
+            java.util.List.of("https://rita.example/back")), false);
+        UUID club = clubs.requestCreation(new pt.vclubroom.shared.security.Actor(rita.id(), false),
+            new pt.vclubroom.club.application.CreateClubCommand("Rita " + TestRequests.suffix(), null, null, "Games", java.util.List.of())).id();
+        clubs.approve(new pt.vclubroom.shared.security.Actor(ADMIN, true), club);
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+            "select count(*) from membership.memberships where club_id = ? and user_id = ? and status = 'ACTIVE'", Integer.class, club, rita.id()) == 1);
+        // PostgreSQL's order of uuids (user_a < user_b), not UUID.compareTo's signed one
+        jdbc.update("insert into social.friendships (user_a, user_b, since) values (least(?, ?), greatest(?, ?), now())",
+            rita.id(), eve.id(), rita.id(), eve.id());
+
+        delete(rita.id(), rita.handle()).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from public.oauth2_registered_client where client_id = ?", Integer.class,
+            app.app().clientId())).isZero();
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> {
+            assertThat(jdbc.queryForObject("select count(*) from membership.memberships where user_id = ? and status = 'ACTIVE'",
+                Integer.class, rita.id())).isZero();
+            assertThat(jdbc.queryForObject("select count(*) from social.friendships where user_a = ? or user_b = ?", Integer.class,
+                rita.id(), rita.id())).isZero();
+        });
+    }
+
+    /** U-205 A: deleted while disabled, the same 42 person can't come back within the year; nothing is stored. */
+    @Test
+    void someoneDeletedWhileDisabledCantComeBack() throws Exception {
+        long ftId = System.nanoTime();
+        UUID bo = provisioning.provisionFromFortyTwo(fortyTwo(ftId, "bo" + TestRequests.suffix())).id();
+        String handle = jdbc.queryForObject("select handle from identity.users where id = ?", String.class, bo);
+        jdbc.update("update identity.users set status = 'DISABLED' where id = ?", bo);
+        delete(bo, handle).andExpect(status().isNoContent());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> provisioning.provisionFromFortyTwo(fortyTwo(ftId, "bo2" + TestRequests.suffix())))
+            .isInstanceOf(pt.vclubroom.shared.error.ForbiddenException.class);
+        assertThat(users.findByFtId(ftId)).isEmpty();
+    }
+
     @Test
     void aDeletedAccountKeepsOnlyItsPlaceholderAndItsNameStaysReserved() throws Exception {
         User rita = local(PlatformRole.USER);
@@ -80,7 +155,8 @@ class AccountDeletionIntegrationTests {
         assertThat(row.get("password_hash")).isNull();
         assertThat(jdbc.queryForObject("select count(*) from identity.password_resets where user_id = ?", Integer.class, id)).isZero();
         assertThat(jdbc.queryForObject("""
-            select count(*) from audit.entries where action = 'USER_DELETED' and target_id = ? and target_label = 'Deleted account'""",
+            select count(*) from audit.entries where action = 'USER_DELETED' and target_id = ? and target_label = 'Deleted account'
+                and details ->> 'reason' = 'asked by email' and details -> 'ticketNumber' is null""",
             Integer.class, id.toString())).isEqualTo(1);
 
         Instant until = jdbc.queryForObject("select until from identity.retired_handles where handle = ?", java.sql.Timestamp.class,
@@ -91,8 +167,24 @@ class AccountDeletionIntegrationTests {
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("HANDLE_TAKEN"));
 
         delete(id, rita.handle()).andExpect(jsonPath("$.code").value("ACCOUNT_DELETED"));
-        as(ADMIN, true, patch("/api/admin/users/{id}", id), "{\"status\":\"ACTIVE\"}")
+        as(ADMIN, true, patch("/api/admin/users/{id}", id), "{\"status\":\"ACTIVE\",\"reason\":\"asked to come back\"}")
             .andExpect(jsonPath("$.code").value("ACCOUNT_DELETED"));
+    }
+
+    /** RB-2: the Help request a deletion answers goes in the audit line, so Admin › Audit log can name it. */
+    @Test
+    void theHelpRequestItAnswersGoesInTheAuditLine() throws Exception {
+        User bea = local(PlatformRole.USER);
+        String body = "{\"confirmName\":\"" + bea.handle() + "\",\"reason\":\"asked in Help\",\"ticketNumber\":";
+        for (String bad : new String[] {"0", "-3", "1.5", "\"x\"", "true", "\"T-\"", "\"#142\""}) {   // as Rust refuses them
+            as(ADMIN, true, post("/api/admin/users/{id}/delete", bea.id()), body + bad + "}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TICKET_NUMBER_INVALID"))
+                .andExpect(jsonPath("$.detail").value("Use the Help request's number, like T-142."));
+        }
+        as(ADMIN, true, post("/api/admin/users/{id}/delete", bea.id()), body + "\"T-142\"}").andExpect(status().isNoContent());   // WQ-7
+        assertThat(jdbc.queryForObject("""
+            select (details ->> 'ticketNumber')::int from audit.entries where action = 'USER_DELETED' and target_id = ?""",
+            Integer.class, bea.id().toString())).isEqualTo(142);
     }
 
     @Test

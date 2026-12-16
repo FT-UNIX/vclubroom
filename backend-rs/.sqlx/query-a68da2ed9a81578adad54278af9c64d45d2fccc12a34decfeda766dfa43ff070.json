@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE membership.join_requests SET status = 'CANCELLED', version = version + 1\n         WHERE user_id = $1 AND status = 'PENDING'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a68da2ed9a81578adad54278af9c64d45d2fccc12a34decfeda766dfa43ff070"
+}

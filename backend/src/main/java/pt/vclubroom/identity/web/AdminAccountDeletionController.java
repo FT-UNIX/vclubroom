@@ -18,7 +18,7 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 @RestController
 class AdminAccountDeletionController {
 
-    record DeleteAccountRequest(String confirmName, String reason) { }
+    record DeleteAccountRequest(String confirmName, String reason, tools.jackson.databind.JsonNode ticketNumber) { }   // the Help request, optional
 
     private final AccountDeletionService deletions;
 
@@ -30,6 +30,6 @@ class AdminAccountDeletionController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                 @RequestBody DeleteAccountRequest request) {
-        deletions.delete(me.actor(), userId, request.confirmName(), request.reason());
+        deletions.delete(me.actor(), userId, request.confirmName(), request.reason(), request.ticketNumber());
     }
 }

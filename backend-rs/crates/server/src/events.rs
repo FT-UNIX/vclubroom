@@ -63,6 +63,33 @@ impl Handlers {
             .map_err(retry)
     }
 
+    /// One row, read by every area that ends someone's part in a club: each handler is idempotent, so a retry after
+    /// one of them failed runs the others again harmlessly.
+    async fn member_left(&self, delivery: &Delivery) -> Result<(), Failure> {
+        let left: discovery::cards::MembersChanged = payload(delivery)?;
+        goals::events::member_left(&self.pool, payload(delivery)?).await.map_err(retry)?;
+        calendar::bridge::member_left(&self.pool, payload(delivery)?, OffsetDateTime::now_utc())
+            .await
+            .map_err(retry)?;
+        discovery::cards::recount(&self.pool, left.club_id).await.map_err(retry)
+    }
+
+    /// #1226: a deleted account's memberships, goals' joins and social records go, in one transaction (Java's
+    /// per-area `AccountDeletionListener`s); then the cards of the clubs it left count again. All idempotent.
+    async fn account_deleted(&self, delivery: &Delivery) -> Result<(), Failure> {
+        let deleted: identity::account_deletion::AccountDeleted = payload(delivery)?;
+        let mut tx = self.pool.begin().await.map_err(retry)?;
+        let left =
+            clubs::account_deletion::account_deleted(&mut tx, deleted.user_id, deleted.at).await.map_err(retry)?;
+        goals::events::account_deleted(&mut tx, deleted.user_id).await.map_err(retry)?;
+        social::account_deletion::account_deleted(&mut tx, deleted.user_id).await.map_err(retry)?;
+        tx.commit().await.map_err(retry)?;
+        for club in left {
+            discovery::cards::recount(&self.pool, club).await.map_err(retry)?;
+        }
+        Ok(())
+    }
+
     pub async fn dispatch(&self, delivery: Delivery) -> Result<(), Failure> {
         let mut redis = self.redis.clone();
         match delivery.kind.as_str() {
@@ -75,16 +102,9 @@ impl Handlers {
                     .await
                     .map_err(|e| Failure::Retry(format!("Redis: {e}")))
             }
-            // One row, read by every area that ends someone's part in a club: each handler is idempotent, so a retry
-            // after one of them failed runs the others again harmlessly.
-            goals::events::MEMBER_LEFT => {
-                let left: discovery::cards::MembersChanged = payload(&delivery)?;
-                goals::events::member_left(&self.pool, payload(&delivery)?).await.map_err(retry)?;
-                calendar::bridge::member_left(&self.pool, payload(&delivery)?, OffsetDateTime::now_utc())
-                    .await
-                    .map_err(retry)?;
-                discovery::cards::recount(&self.pool, left.club_id).await.map_err(retry)
-            }
+            // #1226: everything a deleted account leaves behind (Handlers::account_deleted)
+            identity::account_deletion::ACCOUNT_DELETED => self.account_deleted(&delivery).await,
+            goals::events::MEMBER_LEFT => self.member_left(&delivery).await,
             // #1215 (MO-4), #1773: everything a disabled account leaves behind (Handlers::account_disabled)
             posts::bridge::ACCOUNT_DISABLED => self.account_disabled(&delivery).await,
             // The calendar's cancellations and the timeline's line, both idempotent.

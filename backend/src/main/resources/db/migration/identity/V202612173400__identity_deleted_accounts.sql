@@ -1,6 +1,7 @@
 -- #1226 (U-93 A, DL-8): a deleted account stays as a "Deleted account" placeholder, so the messages and posts it
 -- leaves behind keep an author. The row keeps its id and loses every sign-in method and personal field; its
 -- Clubroom name is reserved in identity.retired_handles for 90 days (U-95 A).
+-- java-rollback-safe: drops only the status CHECK (created unnamed), which the next statement adds back wider
 do $$
 declare c text;
 begin
@@ -10,6 +11,7 @@ begin
         execute format('alter table identity.users drop constraint %I', c);
     end loop;
 end $$;
+-- java-rollback-safe: ck_users_status only widens (adds DELETED); the old Java writes ACTIVE/DISABLED
 alter table identity.users add constraint ck_users_status check (status in ('ACTIVE', 'DISABLED', 'DELETED'));
 alter table identity.users drop constraint ck_users_sign_in_method;
 alter table identity.users add constraint ck_users_sign_in_method

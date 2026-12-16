@@ -560,6 +560,7 @@ async fn every_api_route_declares_its_access() {
             // #596 slice D: its administrators' routes
             ("POST", "/api/admin/clubs/{clubId}/owners", Access::Admin),
             ("DELETE", "/api/admin/clubs/{clubId}/owners/{userId}", Access::Admin),
+            ("POST", "/api/admin/users/{userId}/delete", Access::Admin), // #1226
             // support (#598 F2): Java's /api/support/** scopes, and "Can't log in" with no session
             ("POST", "/api/support/tickets", Access::Scope(Scope::SupportWrite)),
             ("GET", "/api/support/tickets", Access::Scope(Scope::SupportRead)),
