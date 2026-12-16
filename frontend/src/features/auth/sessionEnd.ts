@@ -1,5 +1,6 @@
 import { LOG_OUT_CLEARS_DRAFTS, wipePeople } from "@/shared/lib/personStorage";
 import { dropKeptForms } from "@/shared/lib/unsaved";
+import { markLeavingHere } from "@/shared/lib/sessionTabs";
 
 /**
  * How a session ends in this browser (SD-3, SD-5, #1188). Whatever ended it (Log out here or in another tab, or a page
@@ -21,6 +22,7 @@ function leave(usedFortyTwo: boolean, loggedOut = true) {
 
 /** This tab logged out: tell the others, then leave. */
 export function endSessionHere(usedFortyTwo: boolean) {
+  markLeavingHere();                                            // #1897: this tab goes to Log in, never reloads instead
   dropKeptForms();                                              // EF-1c: a logout keeps no form for the next person
   try {
     const channel = new BroadcastChannel(CHANNEL);

@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { holdSend } from "./heldSends";
-import { followSessionAcrossTabs, tagOf } from "./sessionTabs";
+import { followSessionAcrossTabs, markLeavingHere, resetLeavingHereForTests, tagOf } from "./sessionTabs";
 import { clearSessionEnded, isSessionEnded, markSessionEnded } from "./sessionEnded";
 import { LOGGED_OUT_ELSEWHERE, signedInAs } from "./signedInAs";
 
@@ -23,11 +23,36 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 afterEach(() => {
   stops.splice(0).forEach((stop) => stop());
+  resetLeavingHereForTests();
   localStorage.clear();
   sessionStorage.clear();
 });
 
 describe("followSessionAcrossTabs (#1083)", () => {
+  it("never reloads a tab over a logout's own message on the channel, only on a person's (#1897)", async () => {
+    const a = tab("ada");
+    const b = tab("ada");
+    await settled();
+    const logout = new BroadcastChannel("clubroom-session");                     // sessionEnd.ts's endSessionHere
+    logout.postMessage({ type: "logged-out", usedFortyTwo: false });
+    logout.close();
+    await settled();
+    expect(a.reload).not.toHaveBeenCalled();                                     // it read as "someone else" before
+    expect(b.reload).not.toHaveBeenCalled();
+  });
+
+  it("a tab logging out by itself never reloads, whatever it hears, so Log in's \"You've logged out.\" shows (#1897)", async () => {
+    const a = tab("ada");
+    await settled();
+    markLeavingHere();                                                           // endSessionHere, first thing
+    a.client.setQueryData(["me"], null);
+    const other = new BroadcastChannel("clubroom-session");
+    other.postMessage(tagOf("bea"));                                             // even someone else, meanwhile
+    other.close();
+    await settled();
+    expect(a.reload).not.toHaveBeenCalled();
+  });
+
   it("reloads the other tabs, emptied, when one logs out, and leaves the one that did alone", async () => {
     const a = tab("ada");
     const b = tab("ada");
