@@ -136,4 +136,45 @@ class GuestIntegrationTests {
         jdbc.update("update identity.users set ft_id = null, ft_login = null where id = ?", gus);
         startClub(gus).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("GUEST_CANNOT_START_CLUB"));
     }
+
+    private static final String CANT_OWN = "\u2068Rui Moved\u2069 is a guest from another campus, so they can't own a club. "
+        + "Reject the request instead.";
+
+    /** The code review: a club asked for at home, approved after the founder became a guest, would make them its owner. */
+    @Test
+    void approvingAClubForSomeoneWhoBecameAGuestIsRefused() throws Exception {
+        UUID rui = person("Rui Moved", FortyTwoProfile.LISBOA_CAMPUS_ID);
+        String created = startClub(rui).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID club = UUID.fromString(com.jayway.jsonpath.JsonPath.read(created, "$.id"));
+        jdbc.update("update identity.users set ft_campus_id = ? where id = ?", PORTO, rui);
+
+        send(post("/api/admin/clubs/{id}/approve", club), UUID.randomUUID(), true, "{}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("GUEST_CANNOT_OWN_CLUB"))
+            .andExpect(jsonPath("$.detail").value(CANT_OWN));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select status from club.clubs where id = ?", String.class, club))
+            .isEqualTo("PENDING_APPROVAL");
+        org.assertj.core.api.Assertions.assertThat(authorization.isOwner(club, rui)).isFalse();
+    }
+
+    /** The same for a revival: asked at home, approved after they became a guest. */
+    @Test
+    void approvingARevivalForSomeoneWhoBecameAGuestIsRefused() throws Exception {
+        UUID lia = person("Lia Lisboa", FortyTwoProfile.LISBOA_CAMPUS_ID);
+        UUID rui = person("Rui Moved", FortyTwoProfile.LISBOA_CAMPUS_ID);
+        UUID club = club(lia, JoinPolicy.OPEN);
+        jdbc.update("update club.clubs set status = 'ARCHIVED' where id = ?", club);
+        send(post("/api/clubs/{id}/revival-requests", club), rui, false, "{\"motivation\":\"We'd like to run it\"}")
+            .andExpect(status().isCreated());
+        UUID request = jdbc.queryForObject("select id from club.revival_requests where club_id = ? and requester_id = ?",
+            UUID.class, club, rui);
+        jdbc.update("update identity.users set ft_campus_id = ? where id = ?", PORTO, rui);
+
+        send(post("/api/admin/revival-requests/{id}/approve", request), UUID.randomUUID(), true, "{}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("GUEST_CANNOT_OWN_CLUB"))
+            .andExpect(jsonPath("$.detail").value(CANT_OWN));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select status from club.clubs where id = ?", String.class, club))
+            .isEqualTo("ARCHIVED");
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select status from club.revival_requests where id = ?",
+            String.class, request)).isEqualTo("PENDING");
+    }
 }

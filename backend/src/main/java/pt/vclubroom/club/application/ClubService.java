@@ -81,6 +81,9 @@ public class ClubService {
     public ClubDetails approve(Actor actor, UUID clubId) {
         requireAdmin(actor);
         Club club = load(clubId);
+        if (club.status() == ClubStatus.PENDING_APPROVAL) {          // CLUB_NOT_PENDING first, as before
+            requireCanOwn(users, club.founderId());                  // approving names the founder owner
+        }
         Instant now = clock.instant();
         club.approve(actor.userId(), now);
         events.publishEvent(new ClubApproved(club.id(), club.slug(), club.name(), club.founderId(),
@@ -295,6 +298,20 @@ public class ClubService {
         if (users.isGuest(userId)) {
             throw new pt.vclubroom.shared.error.ForbiddenException(GUEST_CANNOT_START_CLUB,
                 "Starting a club is for 42 Lisboa students and staff.");
+        }
+    }
+
+    /**
+     * #1194 (FD-13b G-4): an admin's approval makes the founder (a club request) or the requester (a revival) an owner,
+     * so it's refused when they've become a guest since they asked: requested before the rule, or their campus changed.
+     * The admin rejects the request instead. The name is isolated (U+2068 … U+2069), so a right-to-left one can't reorder
+     * the sentence around it.
+     */
+    static void requireCanOwn(pt.vclubroom.identity.api.UserDirectory users, UUID userId) {
+        if (users.isGuest(userId)) {
+            String name = users.findById(userId).map(pt.vclubroom.identity.api.UserSummary::displayName).orElse("This person");
+            throw new pt.vclubroom.shared.error.ForbiddenException("GUEST_CANNOT_OWN_CLUB",
+                "\u2068" + name + "\u2069 is a guest from another campus, so they can't own a club. Reject the request instead.");
         }
     }
 }

@@ -96,7 +96,8 @@ public class RevivalService {
         }
         Instant now = clock.instant();
 
-        request.approve(actor.userId(), now);
+        request.approve(actor.userId(), now);                             // an already decided request first
+        ClubService.requireCanOwn(users, request.requesterId());           // #1194: reviving names them owner
         club.revive(now);                                                  // CLUB_NOT_ARCHIVED unless ARCHIVED
         requests.findByClubIdAndStatus(club.id(), RevivalStatus.PENDING).stream()       // BR-20
             .filter(other -> !other.id().equals(requestId))
