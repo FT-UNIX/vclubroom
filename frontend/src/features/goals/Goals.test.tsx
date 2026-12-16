@@ -76,6 +76,23 @@ describe("Club goals (E36-S01)", () => {
     await waitFor(() => expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("This goal has ended."));
   });
 
+  it("puts focus on This goal has ended. when a check-in finds it ended (EG-3, #1829)", async () => {
+    const kata = { id: "g2", clubId: "c1", title: "Daily kata", kind: "CHALLENGE", cadence: "DAILY", progress: "PERSONAL", archived: false,
+      ended: false, joiners: 3, joined: true, canManage: false, challenge: { checkedIn: false, currentStreak: 2, longestStreak: 4, checkedInCount: 1, recent: [] } };
+    let current: object = kata;
+    vi.mocked(api.GET).mockImplementation((() => Promise.resolve({ data: current })) as never);
+    vi.mocked(api.PUT).mockImplementation((() => {
+      current = { ...kata, ended: true, archived: true };                       // it ended meanwhile
+      return Promise.reject(new ApiError(422, { status: 422, code: "GOAL_ENDED" } as never));
+    }) as never);
+    inClub("/c/chess/goals/g2", "/c/:slug/goals/:goalId", <GoalPage />);
+    const checkIn = await screen.findByRole("button", { name: /^Check in/ });
+    checkIn.focus();
+    fireEvent.click(checkIn);
+    const line = await screen.findByText("This goal has ended.");
+    await waitFor(() => expect(document.activeElement).toBe(line));
+  });
+
   it("asks someone no longer in the club to join it (GM-3, GOALS_MEMBERS_ONLY)", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: dune } as never);
     vi.mocked(api.PUT).mockRejectedValue(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never));

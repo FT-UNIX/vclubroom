@@ -1,5 +1,5 @@
 import { CalendarPlusIcon, CopyIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
@@ -24,6 +24,13 @@ export function CalendarFeedPanel() {
   const create = useNewCalendarFeed();
   const turnOff = useTurnOffCalendarFeed();
   const [url, setUrl] = useState<string | null>(null);
+  // EG-5b (#1829): a new link takes focus (selected, ready to copy), after any dialog has given focus back, as a new
+  // token does (DT-2); never the dialog box or the page
+  useEffect(() => {
+    if (!url) return;
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => document.getElementById("calendar-feed-link")?.focus()); });
+    return () => cancelAnimationFrame(frame);
+  }, [url]);
   const [replacing, setReplacing] = useState(false);
   const [stopping, setStopping] = useState(false);
   const active = !!feed?.createdAt;

@@ -1,7 +1,7 @@
 import { ArrowLeftIcon, CheckIcon } from "lucide-react";
 import { toast } from "sonner";
 import { BackLink } from "@/shared/ui/BackLink";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useOutletContext, useParams } from "@/shared/navigation";
 import { formatDate, formatDateTime } from "@/shared/lib/dates";
@@ -53,6 +53,21 @@ export function GoalPage() {
   const navigate = useNavigate();
   usePageTitle(gone ? "Goal isn't available" : goal?.title ?? "Goal");
 
+  // EG-3 (#1829): a goal that ends while it's open (a Check in answered GOAL_ENDED) loses its Check in button; focus goes
+  // to the line that takes its place, never to the page
+  const endedLine = useRef<HTMLParagraphElement>(null);
+  const ended = !!goal?.ended;
+  const wasEnded = useRef(ended);
+  useEffect(() => {
+    if (wasEnded.current === ended) return;
+    wasEnded.current = ended;
+    if (!ended) return;
+    const id = window.setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      endedLine.current?.focus();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [ended]);
   if (isPending) return <Skeleton className="h-48" />;
   // EO-26 (S-3): missing or not mine read "isn't available", never the server's words; any other failure, Try again
   const failed = gone ? null : failedLoad(goalQuery, "this goal");
@@ -120,9 +135,10 @@ export function GoalPage() {
         {!clubOpen && <p className="text-sm text-muted-foreground">{readOnlyLine(club.name, club.status)}</p>}
         {goal.challenge ? (
           <div className="space-y-2">
-            <StreakRow challenge={goal.challenge} />
+            <StreakRow challenge={goal.challenge} cadence={goal.cadence} />
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              {writable && <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} club={club.name} />}
+              {writable ? <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} club={club.name} />
+                : goal.ended && <p ref={endedLine} tabIndex={-1} className="font-medium outline-hidden">This goal has ended.</p>}
               <span className="text-muted-foreground">{goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in {goal.cadence === "WEEKLY" ? "this week" : "today"} · days end at 04:00</span>
             </div>
           </div>
