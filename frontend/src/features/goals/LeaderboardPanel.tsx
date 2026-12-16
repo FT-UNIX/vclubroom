@@ -7,6 +7,9 @@ import { Skeleton } from "@/shared/ui/skeleton";
 
 type Entry = NonNullable<Leaderboard["top"]>[number];
 
+/** CG-7 (#1750): joiners at 0 left off the board (hand-typed until the API snapshot has it). */
+const notCheckedIn = (board: Leaderboard) => (board as Leaderboard & { notCheckedIn?: number }).notCheckedIn ?? 0;
+
 function Row({ entry, tied }: { entry: Entry; tied: boolean }) {
   // CG-7 (#1097): equal streaks share a rank, "2="; no rank for you at 0 or hidden
   const rank = entry.rank == null ? "–" : `${entry.rank}${tied ? "=" : ""}`;
@@ -64,6 +67,12 @@ export function LeaderboardPanel({ goal }: { goal: Goal }) {
           {(board.top ?? []).map((e) => <Row key={e.person?.id} entry={e} tied={tied(e)} />)}
           {board.me && <Row entry={board.me} tied={tied(board.me)} />}
         </ol>
+      )}
+      {/* CG-7 (#1750): people at 0 aren't ranked or named, only counted (me excluded); the server sends it */}
+      {notCheckedIn(board) > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {notCheckedIn(board) === 1 ? "1 person hasn't checked in yet." : `${notCheckedIn(board)} people haven't checked in yet.`}
+        </p>
       )}
       {board.hidden && <p className="text-xs text-muted-foreground">You're hidden: others don't see you here.</p>}
     </section>
