@@ -19,7 +19,7 @@ sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "u
 thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tracing.workspace = true
-uuid = { workspace = true, features = ["serde"] }
+uuid = { workspace = true, features = ["serde", "v4"] }   # v4: the session id an ERROR before CONNECT names
 
 [dev-dependencies]
 clubs = { workspace = true, features = ["testing"] }

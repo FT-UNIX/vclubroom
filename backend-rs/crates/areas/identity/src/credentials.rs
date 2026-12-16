@@ -65,7 +65,7 @@ pub async fn kept(conn: &mut PgConnection, user: Uuid, now: OffsetDateTime) -> R
     let row = sqlx::query!(
         r#"SELECT (SELECT count(*) FROM identity.personal_access_tokens
                     WHERE user_id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > $3)) AS "tokens!",
-                  (SELECT count(*) FROM public.oauth2_authorization_consent WHERE principal_name = $2) AS "apps!",
+                  (SELECT count(*) FROM identity.oauth_consents WHERE principal_name = $2) AS "apps!",
                   EXISTS (SELECT 1 FROM calendar.feed_tokens WHERE user_id = $1) AS "calendar!""#,
         user,
         user.to_string(),
@@ -97,9 +97,9 @@ pub async fn revoke_tokens_and_apps(
     .fetch_one(&mut *conn)
     .await?;
     let apps: Vec<String> = sqlx::query_scalar!(
-        "SELECT rc.client_name FROM public.oauth2_authorization_consent c
-           JOIN public.oauth2_registered_client rc ON rc.id = c.registered_client_id
-          WHERE c.principal_name = $1 ORDER BY rc.client_name",
+        r#"SELECT rc.client_name AS "client_name!" FROM identity.oauth_consents c
+           JOIN identity.oauth_clients rc ON rc.id = c.registered_client_id
+          WHERE c.principal_name = $1 ORDER BY rc.client_name"#,
         principal
     )
     .fetch_all(&mut *conn)
@@ -111,10 +111,10 @@ pub async fn revoke_tokens_and_apps(
     )
     .execute(&mut *conn)
     .await?;
-    sqlx::query!("DELETE FROM public.oauth2_authorization_consent WHERE principal_name = $1", principal)
+    sqlx::query!("DELETE FROM identity.oauth_consents WHERE principal_name = $1", principal)
         .execute(&mut *conn)
         .await?;
-    sqlx::query!("DELETE FROM public.oauth2_authorization WHERE principal_name = $1", principal)
+    sqlx::query!("DELETE FROM identity.oauth_authorizations WHERE principal_name = $1", principal)
         .execute(&mut *conn)
         .await?;
     let calendar = sqlx::query!("DELETE FROM calendar.feed_tokens WHERE user_id = $1", user)

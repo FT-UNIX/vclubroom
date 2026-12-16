@@ -32,3 +32,23 @@ esac
 if [ "${BACKEND_RS_ROUTE_ALL_TO_JAVA:-}" = 1 ]; then
   export BACKEND_RS_WHOAMI_UPSTREAM=backend BACKEND_RS_LOGIN_UPSTREAM=backend
 fi
+
+# Who serves /ws (#598 F5b): the Rust gateway ("rust", the default) or Java ("java": the rollback, no rebuild, then
+# `docker compose up -d proxy`). Pushes reach the sockets of either: both read the same Redis channel. The contract
+# harness's Java-only run keeps Java's.
+ws=${BACKEND_RS_WS:-rust}
+if [ "${BACKEND_RS_ROUTE_ALL_TO_JAVA:-}" = 1 ]; then
+  ws=java
+fi
+case "$ws" in
+  rust)
+    cp /etc/nginx/ws/rust.conf /etc/nginx/snippets/ws.conf
+    cp /etc/nginx/ws/upstream.conf /etc/nginx/conf.d/ws-upstream.conf
+    ;;
+  java)
+    cp /etc/nginx/ws/java.conf /etc/nginx/snippets/ws.conf
+    rm -f /etc/nginx/conf.d/ws-upstream.conf
+    echo "15-backend-rs.envsh: /ws goes to Java"
+    ;;
+  *) echo "15-backend-rs.envsh: BACKEND_RS_WS must be rust or java, not \"$BACKEND_RS_WS\"" >&2; exit 1 ;;
+esac

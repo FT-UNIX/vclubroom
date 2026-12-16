@@ -296,7 +296,7 @@ jobs:
           PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
         run: |
           docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e PROXY_SECRET \
-            --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
+            --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 --add-host backend-rs-gateway:127.0.0.1 \
             --add-host seaweedfs:127.0.0.1 \
             vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -t 2>&1 && grep -qF "$PROXY_SECRET" /etc/nginx/conf.d/backend-rs.conf'
       - name: The proxy's nginx config is valid with pages from the Next.js app (E43-S02, NEXT_PAGES=1)
@@ -305,7 +305,7 @@ jobs:
           PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
         run: |
           docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e NEXT_PAGES=1 \
-            --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
+            --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 --add-host backend-rs-gateway:127.0.0.1 \
             --add-host seaweedfs:127.0.0.1 --add-host frontend:127.0.0.1 \
             vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -t 2>&1 && grep -q "proxy_pass http://frontend" /etc/nginx/snippets/pages.conf'
       - name: The proxy gives up connecting to a stopped backend within 2 s, everywhere (E66, #842)
@@ -315,7 +315,7 @@ jobs:
         run: |
           for pages in "" 1; do
             docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e NEXT_PAGES="$pages" \
-              --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
+              --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 --add-host backend-rs-gateway:127.0.0.1 \
               --add-host seaweedfs:127.0.0.1 --add-host frontend:127.0.0.1 \
               vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -T 2>/dev/null' \
               | awk -f frontend/nginx/check-connect-timeouts.awk
@@ -327,7 +327,7 @@ jobs:
         run: |
           for pages in "" 1; do
             docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e NEXT_PAGES="$pages" \
-              --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
+              --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 --add-host backend-rs-gateway:127.0.0.1 \
               --add-host seaweedfs:127.0.0.1 --add-host frontend:127.0.0.1 \
               --mount type=bind,src="$PWD/frontend/nginx/check-proxy.sh",dst=/check.sh,readonly \
               vclubroom-proxy:ci sh /check.sh

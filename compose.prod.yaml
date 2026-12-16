@@ -7,7 +7,7 @@
 # writes rows (the schema itself: the migrate service below). One image in several processes, one service per role (backend-rs/ARCHITECTURE.md §15), each with its
 # own memory limit and restart; they talk only through PostgreSQL and Redis. Health: the binary's own check of
 # /health/ready (its Dockerfile), which every role answers. deploy/deploy.sh waits for and reports every backend-rs-*
-# service. The gateway role gets its service when it has work (E61-S10).
+# service. The gateway role (/ws) has its own since #598 F5b.
 #
 # Egress (E61-S07, ARCHITECTURE.md §15): the backend-rs services sit on `internal`, a network with no way out, and only
 # backend-rs-media, which fetches link icons from other sites, is on the default network too. PostgreSQL, Redis, the
@@ -253,6 +253,16 @@ services:
           # Icons are decoded under a 6 MiB allocation limit, a few at a time.
           memory: ${BACKEND_RS_MEDIA_MEMORY:-64m}
 
+  backend-rs-gateway:                        # /ws: the sockets, the realtime channel's pushes to them (#598 F5b)
+    <<: *backend-rs
+    command: ["serve", "--role", "gateway"]
+    environment:
+      <<: *backend-rs-env
+    deploy:
+      resources:
+        limits:
+          memory: ${BACKEND_RS_GATEWAY_MEMORY:-128m}
+
   proxy:
     logging: *logging
     image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-proxy:${APP_VERSION:-local}
@@ -267,6 +277,8 @@ services:
       BACKEND_RS_ROUTE_ALL_TO_JAVA: ${BACKEND_RS_ROUTE_ALL_TO_JAVA:-}
       # #597 C1/C2: java (empty: the default), rust (the sign-in check) or rust-login (also signing in itself)
       BACKEND_RS_WHOAMI: ${BACKEND_RS_WHOAMI:-}
+      # #598 F5b: who serves /ws, rust (empty: the default) or java (the rollback; docs/09-deployment.md)
+      BACKEND_RS_WS: ${BACKEND_RS_WS:-}
       # E43: 1 sends pages and /_next to the Next.js app (the frontend service, "next" profile) instead of the SPA
       # built into this image (frontend/nginx/entrypoint/16-pages.envsh). Empty in production until E43-S08.
       NEXT_PAGES: ${NEXT_PAGES:-}

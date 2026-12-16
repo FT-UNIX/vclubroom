@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ch.id AS channel, s.id AS space, c.current_era\n           FROM space.spaces s JOIN space.channels ch ON ch.space_id = s.id JOIN club.clubs c ON c.id = s.club_id\n           WHERE s.club_id = $1 AND s.archived_at IS NULL AND s.read_level <> 'GROUPS'\n             AND ch.type = 'CHAT' AND ch.archived_at IS NULL\n           ORDER BY s.position, s.id, ch.position, ch.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "space.channels",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "space",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "space.spaces",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "current_era",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "club.clubs",
+            "name": "current_era"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1e1926f9f863d48d3b52fba24c3fd49dfdbe3a50d2176a8338fcf1ab3549618f"
+}

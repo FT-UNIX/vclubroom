@@ -128,7 +128,7 @@ fn rust_entries_are_exactly_the_routes_rust_registers() {
         .iter()
         .chain(&inv.extra)
         .chain(&inv.rust_only)
-        .filter(|e| e.served == Served::Rust)
+        .filter(|e| e.served == Served::Rust && e.role != Role::Gateway) // the gateway's own router (F5b): /ws
         .map(|e| (e.method.clone(), unnamed(&e.path)))
         .collect();
     let unmarked: Vec<_> = registered.difference(&marked).collect();
@@ -170,6 +170,9 @@ enum Target {
     RustPublic,
     /// The Rust backend's `api` role, after the sign-in bridge (`backend-rs-auth.conf`).
     RustApi,
+    /// The Rust gateway (#598 F5b): `snippets/ws.conf`, which the entrypoint writes from `ws/rust.conf` unless
+    /// `BACKEND_RS_WS=java` (the rollback).
+    RustGateway,
 }
 
 /// nginx's locations in default.conf, and where each goes: exact (`=`), prefix (`^~` stops the regex search), and
@@ -214,6 +217,8 @@ impl Locations {
                 Target::Elsewhere // a subrequest of nginx's own (#597 C1: /_vc/whoami may ask Rust), never a route
             } else if body.contains("backend-rs-public.conf") {
                 Target::RustPublic
+            } else if body.contains("snippets/ws.conf") {
+                Target::RustGateway
             } else if body.contains("backend-rs-auth.conf")
                 || body.contains("backend-rs-login.conf")
                 || body.contains("backend-rs-login-open.conf")
@@ -339,7 +344,8 @@ fn ported_routes_land_in_their_role() {
         let fine = match e.role {
             Role::Public => in_public && target == Target::RustPublic,
             Role::Api => !in_public && target == Target::RustApi,
-            Role::Gateway | Role::Worker | Role::Media => false,
+            Role::Gateway => !in_public && target == Target::RustGateway,
+            Role::Worker | Role::Media => false,
         };
         if !fine {
             wrong.push(format!(
@@ -349,6 +355,9 @@ fn ported_routes_land_in_their_role() {
         }
     }
     assert!(wrong.is_empty(), "routes.toml's role, the routers and nginx disagree:\n{}", wrong.join("\n"));
+    // RustGateway's premise: ws.conf is the gateway's by default, and only the rollback's switch makes it Java's.
+    assert!(repo("frontend/nginx/ws/rust.conf").contains("proxy_pass http://backend_rs_gateway;"));
+    assert!(repo("frontend/nginx/entrypoint/15-backend-rs.envsh").contains("ws=${BACKEND_RS_WS:-rust}"));
 }
 
 #[test]

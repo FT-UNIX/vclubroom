@@ -49,11 +49,15 @@ function EveryChange({ release }: { release: Release }) {
   if (count === 0) return null;
   return (
     <div className="space-y-2">
-      <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+      {/* WN-1 (#1861): the toggle wraps at 200% rather than running past the page */}
+      <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
+              className="h-auto min-h-8 max-w-full whitespace-normal text-start pointer-coarse:min-h-11">
         Every change in {bare(release.version)} ({count})
       </Button>
-      {open && (
-        <div id={id} className="space-y-3 text-sm text-muted-foreground">
+      {/* WN-3 (#1861): the panel is always there, hidden while closed, so aria-controls names something; its rows mount
+          only when it opens */}
+      <div id={id} hidden={!open} className="space-y-3 text-sm text-muted-foreground">
+        {open && <>
           <p>For developers: the commits in this release.</p>
           {release.sections?.map((section) => (
             <section key={section.title} aria-label={isolate(section.title)}>
@@ -69,8 +73,8 @@ function EveryChange({ release }: { release: Release }) {
               </ul>
             </section>
           ))}
-        </div>
-      )}
+        </>}
+      </div>
     </div>
   );
 }
@@ -153,9 +157,10 @@ export function WhatsNewPage() {
       <div className="min-w-0 space-y-8">
         <PageHeader title="What's new" />
         {releases.length > 1 && (
-          <label className="flex items-center gap-2 text-sm lg:hidden">
+          // WN-1 (#1861): at 200% the select takes the line under its words, never wider than the page
+          <label className="flex flex-wrap items-center gap-2 text-sm lg:hidden">
             Earlier releases
-            <select className="min-h-11 rounded-md border bg-background px-2 py-1" value={location.hash.slice(1)}
+            <select className="min-h-11 w-full max-w-full rounded-md border bg-background px-2 py-1 sm:w-auto" value={location.hash.slice(1)}
                     onChange={(e) => navigate(`#${e.target.value}`)}>
               <option value="" disabled>Choose a release</option>
               {releases.map((r) => <option key={r.version} value={anchorOf(r.version)}>{bare(r.version)}</option>)}
