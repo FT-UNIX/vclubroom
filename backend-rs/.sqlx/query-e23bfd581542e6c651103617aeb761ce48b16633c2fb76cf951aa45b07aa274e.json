@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET email_confirmed_at = $3, version = version + 1 WHERE id = $1 AND lower(email) = lower($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e23bfd581542e6c651103617aeb761ce48b16633c2fb76cf951aa45b07aa274e"
+}

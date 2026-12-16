@@ -554,6 +554,11 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/public/sign-in-link", Access::Public),
             ("GET", "/api/public/sign-in-link/preview", Access::Public),
             ("POST", "/api/public/sign-in-link", Access::Public),
+            // #1806 (C4): confirming an email address, and the first admin's account step
+            ("POST", "/api/me/email/confirmation", session),
+            ("GET", "/api/public/email-confirmation", Access::Public),
+            ("POST", "/api/public/email-confirmation", Access::Public),
+            ("PUT", "/api/me/admin-setup", session),
             // #596 slice A: spaces and channels, the clubs area for tokens
             ("GET", "/api/clubs/{clubId}/spaces", read),
             ("POST", "/api/clubs/{clubId}/spaces", write),
