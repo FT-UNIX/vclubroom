@@ -233,7 +233,7 @@ function NothingSoon({ after }: { after: string }) {
   const all = useNextEvents({ scope: "all" }, { limit: 1, enabled: mine.isSuccess && mine.data.length === 0 });
   const next = mine.data?.[0];
   const elsewhere = (all.data?.length ?? 0) > 0;
-  const link = "text-sm font-semibold text-link hover:underline";
+  const link = "inline-flex items-center text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11";   // RG-1 (#1852)
   return (
     <div className="space-y-1">
       <p className="text-sm text-muted-foreground">
