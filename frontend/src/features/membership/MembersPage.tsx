@@ -44,11 +44,12 @@ const warm = (dialog: { preload: () => Promise<unknown> }) => ({
 export function MembersPage() {
   const club = useOutletContext<{ id?: string; name?: string; status?: string; joinPolicy?: string; slug?: string; hidden?: boolean }>();
   const clubId = club.id ?? "";
-  const [text, setText] = useState("");
-  const query = useDebounce(text, 300);
-  const { data: membership } = useMyMembership(clubId);
   // CM2-2 (#1079): the Role filter, by the role's name in the address (/members?role=moderator, from a settings row)
   const [params, setParams] = useSearchParams();
+  // AP2-20 (#1125): a report's author link opens the list searched for them (/members?q=login)
+  const [text, setText] = useState(() => params.get("q") ?? "");
+  const query = useDebounce(text, 300);
+  const { data: membership } = useMyMembership(clubId);
   const { data: clubRoles } = useRoles(clubId, !!membership?.member);
   const roleParam = (params.get("role") ?? "").toLowerCase();
   const role = roleParam ? clubRoles?.find((r) => (r.name ?? "").toLowerCase() === roleParam) : undefined;

@@ -47,7 +47,7 @@ export function AdminReportsPage() {
         <ClubContentQueue />
         <section aria-labelledby="people-reports" className="space-y-3">
           <h2 id="people-reports" className="text-lg font-bold">People and direct messages</h2>
-          <ReportQueue query={reports} deepLink={false} />
+          <ReportQueue query={reports} deepLink={false} record={(login) => `/admin/people?q=${encodeURIComponent(login)}`} />
         </section>
         <CommunityQueue />
       </div>
