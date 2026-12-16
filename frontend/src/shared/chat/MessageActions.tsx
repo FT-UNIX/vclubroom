@@ -237,7 +237,7 @@ function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; 
             <DropdownMenuTrigger {...tool()} aria-label="More actions" className={toolButton}><EllipsisIcon aria-hidden="true" /></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
               {spec.copyText && <DropdownMenuItem onClick={() => void copy(spec.copyText!)}><CopyIcon aria-hidden="true" /> Copy text</DropdownMenuItem>}
-              {spec.onReport && <DropdownMenuItem onClick={spec.onReport}><FlagIcon aria-hidden="true" /> Report</DropdownMenuItem>}
+              {spec.onReport && <DropdownMenuItem onClick={spec.onReport}><FlagIcon aria-hidden="true" /> Report…</DropdownMenuItem>}   {/* opens a dialog, like Remove… */}
               {spec.more?.map((item) => (
                 <DropdownMenuItem key={item.label} variant={item.destructive ? "destructive" : "default"} onClick={item.onSelect}>
                   <item.icon aria-hidden="true" /> {item.label}
@@ -320,7 +320,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
           {spec.copyText && <button type="button" onClick={then(() => void copy(spec.copyText!))} className={sheetRow}><CopyIcon aria-hidden="true" /> Copy text</button>}
           {link && <button type="button" onClick={then(() => void copy(link, "Link"))} className={sheetRow}><LinkIcon aria-hidden="true" /> Copy link</button>}
           {spec.onEdit && <button type="button" onClick={then(spec.onEdit)} className={sheetRow}><PencilIcon aria-hidden="true" /> Edit</button>}
-          {spec.onReport && <button type="button" onClick={then(spec.onReport)} className={sheetRow}><FlagIcon aria-hidden="true" /> Report</button>}
+          {spec.onReport && <button type="button" onClick={then(spec.onReport)} className={sheetRow}><FlagIcon aria-hidden="true" /> Report…</button>}
           {spec.more?.map((item) => (
             <button key={item.label} type="button" onClick={then(item.onSelect)}
                     className={cn(sheetRow, item.destructive && "text-destructive-ink [&_svg]:text-destructive-ink")}>

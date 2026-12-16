@@ -186,7 +186,8 @@ export function AuditLogPage() {
                       options={[{ value: "", label: "Every action" }, ...actions.map((a) => ({ value: a, label: describe(a) }))]} />
         <ChoiceSelect aria-label="Admin" value={filters.actor ?? ""} onValueChange={(actor) => set({ actor: actor || undefined })}
                       options={[{ value: "", label: "Every admin" }, ...actors.map((id) => ({ value: id, label: id === SETUP_ACTOR ? SETUP_LABEL : nameOf(names, id) }))]} />
-        {/* AD-4 (#1430): days in Lisbon, as the log's times are, not the device's; the fields show what's applied */}
+        {/* AD-6 (#1803): the fields fit the screen at 200% (w-full, a max, min-w-0). AD-4 (#1430): days in Lisbon, as the log's
+            times are, not the device's; the fields show what's applied */}
         {/* R8C-7: day first and Lisbon's, whatever the browser's locale */}
         <DateField aria-label="From" words={false} calendarLabel="Choose the first day on a calendar" className="w-full max-w-48 min-w-0" value={filters.from ? lisbonDay(filters.from) : ""}
                    onChange={(day) => set({ from: day ? dayStart(day) : undefined })} />

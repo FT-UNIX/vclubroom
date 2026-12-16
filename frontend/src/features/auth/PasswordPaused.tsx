@@ -27,10 +27,16 @@ export function aboutThePassword(error: unknown): boolean {
  * your password." for a wrong one, or how long a paused one waits. Nothing otherwise. Give the field
  * aria-describedby={id} while it shows.
  */
-export function PasswordLine({ id, empty, error }: { id: string; empty: boolean; error: unknown }) {
+export function PasswordLine({ id, empty, error, current = false }: {
+  id: string; empty: boolean; error: unknown;
+  /** SR-5 (#1800, failure-copy.md:167): Change password's field asks for the current one, and says so. */
+  current?: boolean;
+}) {
   const paused = passwordPausedMinutes(error);
   if (empty) return <p id={id} role="alert" className="text-sm text-destructive-ink">Enter your password.</p>;
   if (paused !== null) return <PasswordPaused id={id} minutes={paused} />;
-  if (aboutThePassword(error)) return <p id={id} role="alert" className="text-sm text-destructive-ink">That's not your password.</p>;
+  if (aboutThePassword(error)) {
+    return <p id={id} role="alert" className="text-sm text-destructive-ink">{current ? "That's not your current password." : "That's not your password."}</p>;
+  }
   return null;
 }

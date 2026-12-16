@@ -10,7 +10,7 @@ import { PeopleView } from "@/features/community";
 import { MessageButton } from "@/features/conversations";
 import { type Friend, type FriendRequests, RemoveFriendDialog, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
 import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
-import { BLOCK_CONSEQUENCE, FollowList, useBlock, useProfile } from "@/features/profiles";
+import { blockConsequence, FollowList, useBlock, useProfile } from "@/features/profiles";
 import { ReportDialog } from "@/features/reports";
 import { previousPath } from "@/shared/lib/previousPath";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -196,7 +196,7 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
       {/* PF-1 (#1671): the one shared confirm, as a profile's Friends button */}
       <RemoveFriendDialog userId={person.id!} name={name} open={asking === "unfriend"} onClose={() => setAsking(null)} />
       <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${isolate(name)}?`} tone="danger"
-                     description={BLOCK_CONSEQUENCE}
+                     description={blockConsequence(person.displayName ?? person.login)}
                      confirmLabel="Block" busyLabel="Blocking…" onClose={() => setAsking(null)}
                      onConfirm={() => block.mutateAsync({ userId: person.id!, block: true }).then(() => {
                        void queryClient.invalidateQueries({ queryKey: ["friends"] });
@@ -258,7 +258,7 @@ function RequestMenu({ person, name }: { person: Person; name: string }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <ConfirmDialog action="block them" open={asking === "block"} title={`Block ${isolate(name)}?`} tone="danger"
-                     description={BLOCK_CONSEQUENCE} confirmLabel="Block" busyLabel="Blocking…" onClose={() => setAsking(null)}
+                     description={blockConsequence(person.displayName ?? person.login)} confirmLabel="Block" busyLabel="Blocking…" onClose={() => setAsking(null)}
                      onConfirm={() => block.mutateAsync({ userId: person.id!, block: true }).then(() => {
                        void queryClient.invalidateQueries({ queryKey: ["friends"] });
                        toast.success(`${isolate(name)} is blocked.`);

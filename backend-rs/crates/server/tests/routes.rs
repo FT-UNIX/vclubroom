@@ -25,7 +25,7 @@ fn app() -> axum::Router {
         _ => None,
     })
     .unwrap();
-    router(state(platform::db::connect_lazy(&config)), &Roles::all())
+    router(state(platform::db::connect_lazy(&config)), &Roles::all(), None)
 }
 
 /// The state with this pool, no rate limits, and a Redis that isn't there.
@@ -596,7 +596,7 @@ async fn the_outbox_probe_is_for_administrators_and_checks_its_nonce() {
 #[tokio::test]
 async fn the_outbox_probe_writes_a_ping_for_java() {
     let Some(pool) = platform::testing::database().await else { return };
-    let app = router(state(pool.clone()), &Roles::all());
+    let app = router(state(pool.clone()), &Roles::all(), None);
     let response = app.oneshot(probe_event(true, r#"{"nonce":"n-42"}"#)).await.unwrap();
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     let mut rows =
@@ -630,7 +630,7 @@ async fn as_role(args: &[&str], method: &str, path: &str) -> StatusCode {
     })
     .unwrap();
     let roles = Roles::parse(args.iter().map(|a| (*a).to_owned())).unwrap();
-    let app = router(state(platform::db::connect_lazy(&config)), &roles);
+    let app = router(state(platform::db::connect_lazy(&config)), &roles, None);
     let request = via_nginx(method, path, &session(false)).body(Body::empty()).unwrap();
     app.oneshot(request).await.unwrap().status()
 }
@@ -647,6 +647,51 @@ async fn each_role_serves_only_its_own_routes_and_every_role_its_health() {
     assert_eq!(as_role(&["--role", "api"], "GET", "/api/v2-probe/caller").await, S::OK);
     assert_eq!(as_role(&["--role", "worker"], "GET", "/api/v2-probe").await, S::NOT_FOUND);
     assert_eq!(as_role(&["--role", "gateway", "--role", "media"], "GET", "/api/v2-probe").await, S::NOT_FOUND);
+}
+
+/// No session is alive (the gateway's sessions, for a process that won't open a socket here).
+struct NoSessions;
+
+impl gateway::server::Sessions for NoSessions {
+    fn knows(&self, _: &str) -> bool {
+        false
+    }
+
+    fn alive<'a>(
+        &'a self,
+        handles: &'a [String],
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<bool>, String>> + Send + 'a>> {
+        Box::pin(async move { Ok(vec![false; handles.len()]) })
+    }
+}
+
+#[tokio::test]
+async fn ws_is_served_only_where_the_gateway_runs() {
+    let config = platform::db::DbConfig::from_vars(|k| match k {
+        "DB_PASSWORD" => Some("x".into()),
+        "DB_PORT" => Some("1".into()),
+        "DB_ACQUIRE_TIMEOUT_MS" => Some("100".into()),
+        _ => None,
+    })
+    .unwrap();
+    let pool = platform::db::connect_lazy(&config);
+    let settings = gateway::server::Config {
+        public_url: "https://club.invalid".to_owned(),
+        recheck: Duration::ZERO,
+        instance: "test".to_owned(),
+        session_check: Duration::ZERO,
+    };
+    let live = gateway::server::Gateway::new(pool.clone(), settings, std::sync::Arc::new(NoSessions));
+    let roles = Roles::parse(["--role", "gateway"].map(str::to_owned)).unwrap();
+    let ws = |live: Option<&gateway::server::Gateway>| {
+        let app = router(state(pool.clone()), &roles, live);
+        let request = via_nginx("GET", "/ws", &session(false)).body(Body::empty()).unwrap();
+        async move { app.oneshot(request).await.unwrap().status() }
+    };
+    // a plain GET isn't an upgrade: axum's WebSocket extractor answers it, so /ws is there
+    let served = ws(Some(&live)).await;
+    assert!(served.is_client_error() && served != StatusCode::NOT_FOUND, "{served}");
+    assert_eq!(ws(None).await, StatusCode::NOT_FOUND, "no gateway, no /ws");
 }
 
 #[test]

@@ -14,6 +14,13 @@ describe("CountBadge (E57-S05)", () => {
     expect(screen.getByRole("img", { name: "99+ unread" }).textContent).toBe("99+");
   });
 
+  it("caps at 9+ below md where it's given a phone cap, and keeps 99+ wider (UXM-126, #1809)", () => {
+    render(<CountBadge count={87} phoneMax={9} label="87 unread" />);
+    const badge = screen.getByRole("img", { name: "87 unread" });
+    expect(badge.querySelector(".md\\:hidden")?.textContent).toBe("9+");
+    expect(badge.querySelector(".max-md\\:hidden")?.textContent).toBe("87");
+  });
+
   it("is hidden from screen readers when the control it sits on says the count", () => {
     const { container } = render(<CountBadge count={3} />);
     expect(container.querySelector("[data-slot=count-badge]")!.getAttribute("aria-hidden")).toBe("true");

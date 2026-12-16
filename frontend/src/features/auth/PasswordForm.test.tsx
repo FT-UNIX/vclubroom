@@ -54,7 +54,7 @@ describe("PasswordForm", () => {
     fill("New password", "my-own-secret");
     fill("New password, again", "my-own-secret");
     fireEvent.click(submit());
-    expect((await screen.findByRole("alert")).textContent).toBe("That's not your password.");
+    expect((await screen.findByRole("alert")).textContent).toBe("That's not your current password.");
     expect(document.activeElement).toBe(screen.getByLabelText("Current password"));   // #1146: focused
     expect(toast.error).not.toHaveBeenCalled();
   });

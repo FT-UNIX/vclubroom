@@ -54,7 +54,7 @@ Each crate is one cohesive part of the product:
 | `history` | the timeline | history |
 | `media` | uploads (slots and completion), object storage (`platform::objects`: rusty-s3 signs, reqwest sends), the orphan cleanup, attaching an upload and public files' addresses. Private files' signed download addresses go with their callers: the forum's attachments since S09 (`media::views`) | media |
 | `notify` | notifications and email | notification |
-| `realtime` | the WebSocket gateway | realtime |
+| `gateway` | the WebSocket gateway (`/ws`): STOMP, the subscribe checks and the fan-out of Redis's realtime channel to sockets (#598 F5) | realtime |
 | `ops` | the public status page, the changelog, the operators' report | ops |
 | `admin` | the admin console, support tickets, the audit log, account merging (from S06: writing audit entries) | admin parts of several, support, audit |
 
@@ -76,8 +76,9 @@ Rules for the graph:
   | `moderation` | `posts`, `messages` | removing reported content |
   | `admin` | any area | it administers them, and runs account merging by calling each area's `merge_accounts(tx, from, into)` |
 
-  `notify`, `realtime`, `history` and `discovery`'s club cards are fed **through the outbox (§8), not through crate
-  edges**: an area writes a typed outbox row, and the consumer crate reads it. Nothing depends on `realtime`, and an
+  `notify`, `history` and `discovery`'s club cards are fed **through the outbox (§8), not through crate
+  edges**: an area writes a typed outbox row, and the consumer crate reads it. Pushes go the same way to Redis's
+  realtime channel, which the `gateway` reads: no area depends on `gateway`, and an
   area depends on `notify` only for its request type and `notify::request`, which writes the `notify.requested` row
   (S08), or `notify::request_rewrite` (`notify.rewrite`: a notice said again under its key, #1125). One exception:
   `notify::settle::settle` marks notices whose matter is settled read and says so, in the caller's transaction (#1125;
@@ -309,6 +310,13 @@ wire format, so Java delivers them to browsers until the gateway moves (S10):
 - a handler that pushes as part of its work uses `realtime::publish(…, delivery.id)`;
 - typing indicators and presence pings use `realtime::publish_ephemeral`: straight to Redis, may be lost, never rolled
   back. Never for a state change.
+
+**The gateway** (`gateway`, #598 F5) reads a socket's messages up to 16,640 UTF-16 units, whatever their bytes, and
+closes a longer one with 1009 and Tomcat's words, as Java does. Java sets no limit: 16,640 is what its /ws reads,
+measured with 1-, 2-, 3- and 4-byte characters (Spring's STOMP handler takes no partial messages, so Spring's 64 KiB
+`messageSizeLimit` is never reached). The gateway's transport reads 64 KiB, more than any message Java reads; past it,
+the same 1009. Pinned on both sides: `RealtimeIntegrationTests` (16,640 read, 16,641 closed) and the gateway's
+`a_message_past_16640_units_closes_the_socket_with_1009`.
 
 **The probe** (until S12): `POST /api/v2-probe/events` (administrators) raises `probe.ping` for Java; Java's
 `BridgeProbe` pushes it to `/topic/probe` and answers `probe.pong`; Rust pushes that. The harness watches the topic
@@ -996,10 +1004,10 @@ as a `notify.requested` row, and `notify::dispatch` stores, emails and pushes it
 | notification/SupportNotificationListener.on | TicketReplied (`support`) | none yet (F2): the tracker sync requests the notice in its transaction | same tx | worker | Java only: port in F2 | same |
 | notification/SupportNotificationListener.on | TicketStatusChanged (`support`) | none yet (F2): the tracker sync requests the notice in its transaction | same tx | worker | Java only: port in F2 | same |
 | realtime/BridgeProbe.on | BridgeEvent `probe.ping` (A.4) | dropped with the probe: `POST /api/v2-probe/events` and `server::events`' `probe.pong` arm go too | bridge | — | dropped at F7 | |
-| realtime/LiveAccessInterceptor.connected | SessionConnectEvent (STOMP) | none yet (planned: F5, the gateway) | gateway | gateway | Java only: port in F5 | |
-| realtime/LiveAccessInterceptor.disconnected | SessionDisconnectEvent (STOMP) | none yet (planned: F5, the gateway) | gateway | gateway | Java only: port in F5 | |
-| realtime/LiveConnectionLog.opened | SessionConnectedEvent (STOMP) | none yet (planned: F5, the gateway) | gateway | gateway | Java only: port in F5 | |
-| realtime/LiveConnectionLog.closed | SessionDisconnectEvent (STOMP) | none yet (planned: F5, the gateway) | gateway | gateway | Java only: port in F5 | |
+| realtime/LiveAccessInterceptor.connected | SessionConnectEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
+| realtime/LiveAccessInterceptor.disconnected | SessionDisconnectEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
+| realtime/LiveConnectionLog.opened | SessionConnectedEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
+| realtime/LiveConnectionLog.closed | SessionDisconnectEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
 | report/bridge/CommunityRulesBridge.on | BridgeEvent `moderation.community_rules_published` (A.4) | dropped (glue: its listener moves in F6) | bridge | — | dropped at F7 | |
 | social/ActivityRecorder.on | MemberJoined (`clubs`) | none yet (F6), for `social` | outbox | worker | Java only: port in F6 | |
 | social/ActivityRecorder.on | PostPublished (`posts`) | none yet (F6), for `social` | outbox | worker | Java only: port in F6 | fed by Rust's `forum.post_published` (A.4) |
