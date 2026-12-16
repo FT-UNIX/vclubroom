@@ -2,6 +2,8 @@
   "id": "/",
   "name": "Clubroom App",
   "short_name": "Clubroom",
+  "lang": "en",
+  "dir": "ltr",
   "description": "Clubs, chat, events and people, in one place.",
   "start_url": "/?source=app",
   "scope": "/",

@@ -1,4 +1,5 @@
 import { Avatar, AvatarFallback, AvatarImage } from "./avatar";
+import { initialsOf } from "@/shared/lib/initials";
 
 /**
  * Club (or user) picture with initials as the fallback while loading or when there is none. alt stays empty where the
@@ -17,7 +18,7 @@ export function ClubAvatar({ name, url, size = "default", alt = "", shape = "cir
    */
   decorativeInitials?: boolean;
 }) {
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join("");
+  const initials = initialsOf(name);                                  // R8C-22: whole graphemes
   return (
     <Avatar size={size} data-shape={shape}
             className={shape === "square" ? "rounded-[22%] after:rounded-[22%] [&>*]:rounded-[22%]" : undefined}>

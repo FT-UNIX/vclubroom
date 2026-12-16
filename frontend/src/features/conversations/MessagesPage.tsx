@@ -1,4 +1,5 @@
 import { MessageCircleIcon, MessagesSquareIcon, SearchIcon } from "lucide-react";
+import { SEARCH_FIELD } from "@/shared/ui/input";
 import { CURRENT_ROW } from "@/shared/ui/currentMark";
 import { markOpened } from "./openedHere";
 import { useState } from "react";
@@ -104,7 +105,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
       {conversations.length >= SEARCH_FROM && (
         <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-sm text-muted-foreground focus-within:border-ring focus-within:outline-2 focus-within:outline-solid focus-within:outline-ring">
           <SearchIcon aria-hidden="true" className="size-4" />
-          <input type="search" aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={(e) => setQuery(e.target.value)}
+          <input type="search" {...SEARCH_FIELD} aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={(e) => setQuery(e.target.value)}
                  className="min-w-0 flex-1 bg-transparent text-foreground outline-hidden placeholder:text-muted-foreground" />
         </label>
       )}

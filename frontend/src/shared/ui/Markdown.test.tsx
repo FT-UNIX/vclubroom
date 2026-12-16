@@ -23,6 +23,14 @@ describe("Markdown", () => {
     expect(screen.getByText("اثنان").closest("li")?.getAttribute("dir")).toBe("auto");
   });
 
+  it("takes a search as typed: no autocorrect, no capital first letter (R8C-28, #1849)", () => {
+    render(<Input type="search" aria-label="Find" />);
+    const find = screen.getByLabelText("Find");
+    expect(find.getAttribute("autocorrect")).toBe("off");
+    expect(find.getAttribute("autocapitalize")).toBe("none");
+    expect(find.getAttribute("spellcheck")).toBe("false");
+  });
+
   it("lets what people write, and what they type, keep its own direction (PT-8, #1233)", () => {
     const { container } = render(<Markdown>{"مرحبا بالجميع"}</Markdown>);
     expect(container.firstElementChild?.getAttribute("dir")).toBe("auto");      // an Arabic post reads right to left
