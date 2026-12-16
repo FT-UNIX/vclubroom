@@ -1,4 +1,5 @@
 import { CrownIcon, LockIcon, PlusIcon } from "lucide-react";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { useState, useId, useEffect } from "react";
 import { useOutletContext } from "@/shared/navigation";
@@ -153,6 +154,10 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
   const [color, setColor] = useState(role?.color ?? COLORS[0]!);
   const [permissions, setPermissions] = useState<Set<ClubPermission>>(new Set(role?.permissions ?? []));
   const system = role?.system ?? false;
+  // IV17-2 (#1385, PT-33): typed or ticked changes aren't dropped by Esc, Back or Cancel without asking
+  const changed = !viewOnly && differs({ name, color, permissions: [...permissions].sort() },
+    { name: role?.name ?? "", color: role?.color ?? COLORS[0]!, permissions: [...(role?.permissions ?? [])].sort() });
+  const guard = useDiscardGuard({ changed, line: role ? `Your changes to ${isolate(role.name)} won't be saved.` : "The new role won't be created.", close: onClose });
 
   function toggle(code: ClubPermission, on: boolean) {
     const next = new Set(permissions);
@@ -213,7 +218,7 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={guard.onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{viewOnly ? isolate(role?.name) : role ? `Edit ${isolate(role.name)}` : "New role"}</DialogTitle>
@@ -258,11 +263,12 @@ function RoleDialog({ clubId, role, catalogue, held, mine = false, keptElsewhere
         {failed && <p id={failedId} tabIndex={-1} role="alert" className="text-sm text-destructive-ink">{failed}</p>}
         <DialogFooter>
           {viewOnly ? <Button onClick={onClose}>Close</Button> : <>
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button variant="ghost" onClick={guard.requestClose}>Cancel</Button>
             <Button busy={save.isPending} onClick={() => onSave()}>{role ? "Save" : "Create role"}</Button>
           </>}
         </DialogFooter>
       </DialogContent>
+      {guard.confirm}
       {asking && (
         <ConfirmDialog action="save the role" open onClose={() => setAsking(null)} title={asking.title} description={asking.line}
                        confirmLabel={asking.confirm} cancelLabel={asking.cancel}

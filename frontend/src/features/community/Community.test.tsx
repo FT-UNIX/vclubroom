@@ -86,6 +86,34 @@ describe("CommunityTab (E32-S01)", () => {
     expect(screen.getByText("Talk about anything")).toBeTruthy();
   });
 
+  it("shows my new post at once and keeps others' new posts behind \"N new posts\" (CH-1, #1505)", async () => {
+    const later = { ...post, id: "p9", body: "Anyone up for chess?", createdAt: "2026-12-02T12:00:00Z" };
+    let first = [post];
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/community/topics" ? topics
+      : { items: first, nextBefore: null } })) as never);
+    vi.mocked(api.POST).mockResolvedValue({ data: { ...post, id: "p2", body: "Hello everyone", topic: topics[0], mine: true,
+      createdAt: "2026-12-02T11:00:00Z" } } as never);
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}><TestRouter url="/feed"><CommunityTab /></TestRouter></QueryClientProvider>);
+    const list = await screen.findByRole("list", { name: "Community posts" });
+    expect(screen.getByText("You're all caught up.")).toBeTruthy();                   // CH-3: the last page is in
+    const lists = () => (vi.mocked(api.GET).mock.calls as unknown as [string][]).filter(([path]) => path === "/api/community/posts").length;
+    const asked = lists();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "Hello everyone" } });
+    await choose(screen.getByRole("combobox", { name: "Topic" }), "General");
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    expect(await within(list).findByText("Hello everyone")).toBeTruthy();             // mine: at once, on top
+    expect(lists()).toBe(asked);                                                      // without reading the list again
+
+    first = [later, post];                                                            // someone else posted meanwhile
+    await client.refetchQueries({ queryKey: ["community", "peek"] });
+    const shownNew = await screen.findByRole("button", { name: "1 new post" });
+    expect(within(list).queryByText("Anyone up for chess?")).toBeNull();               // it waits
+    fireEvent.click(shownNew);
+    expect(await screen.findByText("Anyone up for chess?")).toBeTruthy();
+  });
+
   it("gives a room on a phone one row: the topic opens a sheet of topics and People (E58-S05)", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) =>
       Promise.resolve({ data: path === "/api/community/topics" ? topics

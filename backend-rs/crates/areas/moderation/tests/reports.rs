@@ -819,3 +819,38 @@ async fn a_picture_removal_that_moves_the_round_settles_the_old_one() {
     assert_eq!(new_round.len(), 1, "Carl's report, said under its own round");
     assert!(recipients(&new_round[0]).contains(&w.admin));
 }
+
+/// #1773 (moderation-system.md:118): deleting a reported thing is no way out of its report. Its author's delete leaves
+/// the report open and the 2 h escalation still puts it before the admins; so does a club moderator's delete, which
+/// nothing closes. (A Community thing a moderator hid has its reports decided with it: moderation.rs.)
+#[tokio::test]
+async fn a_thing_deleted_after_its_report_still_goes_before_the_admins() {
+    let Some(w) = world("rdel").await else { return };
+    let mine = post(&w, w.ana, "Mine", "deleted by its author").await;
+    let theirs = post(&w, w.ana, "Theirs", "deleted by the owner").await;
+    let reported = [
+        (mine, w.ana, file(&w, member(w.bob), &new("POST", &mine.to_string(), "SPAM")).await.unwrap()),
+        (theirs, w.owner, file(&w, member(w.carl), &new("POST", &theirs.to_string(), "SPAM")).await.unwrap()),
+    ];
+    for (post, by, report) in reported {
+        sqlx::query("UPDATE forum.posts SET status = 'DELETED', deleted_by = $2, deleted_at = now() WHERE id = $1")
+            .bind(post)
+            .bind(by)
+            .execute(&w.pool)
+            .await
+            .unwrap();
+        backdate(&w, report, true, 3).await;
+    }
+    reports::escalation::escalate_due(&w.pool, OffsetDateTime::now_utc()).await.unwrap();
+    for (post, _, report) in reported {
+        let told = notices(&w.pool, &format!("REPORT_WAITING:POST:{post}")).await;
+        assert_eq!(told.len(), 1, "{post}: before the admins");
+        assert!(recipients(&told[0]).contains(&w.admin));
+        let status: String = sqlx::query_scalar("SELECT status FROM report.reports WHERE id = $1")
+            .bind(report)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+        assert_eq!(status, "OPEN", "{post}: still open");
+    }
+}

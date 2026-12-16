@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { toast } from "sonner";
 import { MediaPicker } from "@/features/media";
 import { cn } from "@/shared/lib/utils";
@@ -19,6 +20,8 @@ export function ProfileLookForm({ userId }: { userId: string }) {
   const undo = useUndoable();                                   // E57-S03: removing the banner offers Undo
   const removing = undo.isHidden("banner");
   const saved = useRef(look);                                   // what the delayed removal saves alongside
+  // IV17-3 (#1385): Settings › Profile asks before leaving with an unsaved accent or banner
+  useUnsaved("look", !!look && (accent !== (look.accent ?? DEFAULT_ACCENT) || (removing ? undefined : banner) !== look.bannerMediaId));
   useEffect(() => { saved.current = look; }, [look]);
 
   const filled = useRef(false);

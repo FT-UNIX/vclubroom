@@ -1,4 +1,5 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { isolate } from "@/shared/lib/bidi";
 import { useEffect, useRef, useState } from "react";
@@ -138,6 +139,8 @@ function LinkForm({ initial, saving, errors = {}, onEdited, onSave, onCancel }: 
   const [url, setUrl] = useState(initial?.url ?? "");
   // IV6-1 (#1384): Save stays pressable; without an address it says so at the field, which takes focus
   const [noUrl, setNoUrl] = useState(false);
+  // IV17-3 (#1385): Settings › Profile asks before leaving with a link half edited
+  useUnsaved("link", label !== (initial?.label ?? "") || url !== (initial?.url ?? ""));
   const urlError = noUrl ? "Enter an address, like github.com/you." : errors.url;
   return (
     <form noValidate className="flex flex-wrap items-center gap-2"
