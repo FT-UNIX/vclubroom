@@ -68,7 +68,9 @@ test.describe("forced colors (#1111)", () => {
     await page.locator("button[data-account-menu]").click();
     await expect(page.getByRole("menu")).toBeVisible();                         // #844's run: ArrowDown came before it
     await page.keyboard.press("ArrowDown");
-    const item = page.locator("[role='menuitem']:focus");
+    // the account menu opens with its status choices (menuitemradio), so the first item ArrowDown reaches is one of
+    // those: any menu item role counts (#844's runs looked for role=menuitem only and found none)
+    const item = page.locator("[role^='menuitem']:focus");
     await expect(item).toHaveCount(1);
     expect(await item.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
   });
