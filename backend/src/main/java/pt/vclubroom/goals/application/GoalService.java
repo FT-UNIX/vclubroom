@@ -319,7 +319,7 @@ public class GoalService {
             views.add(new GoalView(g.id(), g.clubId(), g.title(), g.description(), g.kind(), g.progress(), g.threadPostId(), g.featured(),
                 g.archived(), ended(g, items.getOrDefault(g.id(), List.of())), g.createdAt(), itemViews.size(), myDone, joiners.getOrDefault(g.id(), 0), joined.contains(g.id()), canManage, itemViews,
                 g.cadence(), "CHALLENGE".equals(g.kind()) ? challenge(g, myCheckins.getOrDefault(g.id(), Set.of()), checkedInNow.getOrDefault(g.id(), 0), clubDay) : null,
-                g.leaderboard(), g.announceFinish()));
+                g.leaderboard(), g.announceFinish(), false));
         }
         return views;
     }
@@ -377,7 +377,7 @@ public class GoalService {
             me = new GoalViews.LeaderboardEntry(mine.hidden() ? null : index + 1, people.get(mine.user()), mine.streaks().current(),
                 mine.streaks().longest(), true);
         }
-        return new GoalViews.Leaderboard(top, me, mine != null && mine.hidden());
+        return new GoalViews.Leaderboard(top, me, mine != null && mine.hidden(), 0);
     }
 
     /** Hide myself from (or show myself on) a challenge's leaderboard. */

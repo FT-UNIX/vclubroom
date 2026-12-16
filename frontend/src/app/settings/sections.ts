@@ -3,7 +3,9 @@ import {
 } from "lucide-react";
 
 /** The eight Settings pages (E34-S05, U-09), grouped as the index shows them. */
-export const SECTIONS: { group: string; items: { path: string; title: string; about: string; icon: LucideIcon }[] }[] = [
+export const SECTIONS: { group: string; items: { path: string; title: string; about: string; icon: LucideIcon;
+  /** The page's own heading and tab title, when the rail's short word isn't enough (R7B-4, #1465). */
+  heading?: string }[] }[] = [
   {
     group: "You",
     items: [
@@ -14,7 +16,7 @@ export const SECTIONS: { group: string; items: { path: string; title: string; ab
   {
     group: "App",
     items: [
-      { path: "notifications", title: "Notifications", about: "In app and email, by area", icon: BellIcon },
+      { path: "notifications", title: "Notifications", heading: "Notification settings", about: "In app and email, by area", icon: BellIcon },
       { path: "appearance", title: "Appearance", about: "Theme and emoji", icon: SunMoonIcon },
       { path: "security", title: "Account and security", about: "How you log in, two-factor login, password", icon: LockIcon },
     ],
@@ -32,7 +34,7 @@ export const SECTIONS: { group: string; items: { path: string; title: string; ab
 /** PW-1 (#1613): a section's title, "Settings › Account and security", the same in the SPA and the Next app. */
 export function sectionTitle(path: string): string {
   const item = SECTIONS.flatMap((group) => group.items).find((i) => i.path === path);
-  return item ? `Settings › ${item.title}` : "Settings";   // rtl-ok: our own section titles, not a name
+  return item ? `Settings › ${item.heading ?? item.title}` : "Settings";   // rtl-ok: our own section titles, not a name
 }
 
 /** Where the old one-page anchors (/settings#tokens, still in older notifications and emails) live now. */

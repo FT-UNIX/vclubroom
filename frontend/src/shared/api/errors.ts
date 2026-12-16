@@ -67,6 +67,14 @@ export function waitWords(seconds: number | undefined): string {
   return `That's a lot at once. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
 }
 
+/** TWO_FACTOR_LOCKED's wait in minutes: Retry-After (the port), else the number in Java's line. */
+function lockedMinutes(error: ApiError): number | null {
+  const after = error.problem?.retryAfter;
+  if (after && after > 0) return Math.max(1, Math.ceil(after / 60));
+  const n = Number(/(\d+)\s*minute/.exec(error.problem?.detail ?? "")?.[1]);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 /**
  * The limits pass (failure-copy.md, 2026-12-13): the client's words, with the number the server names. The pickers and
  * buttons stop at the limit first, so most of these are only fallbacks.
@@ -84,9 +92,22 @@ const LIMITS: Record<string, (error: ApiError) => Pick<Failure, "text" | "link">
   // #1468/#1512: a picture with more pixels than the server decodes; picking it again won't help, so never "Try again"
   MEDIA_TOO_MANY_PIXELS: (e) => { const n = limitIn(e); return { text: n === null
     ? "This picture is too big to use. Choose a smaller one." : `This picture is too big to use. Choose one under ${n} megapixels.` }; },
+  // #1771 (failure-copy :332): the wait the server names, in minutes ("Try again in 15 minutes." or Retry-After)
+  TWO_FACTOR_LOCKED: (e) => { const n = lockedMinutes(e); return { text: n === null
+    ? "Too many wrong codes. Wait a few minutes and try again." : `Too many wrong codes. Wait ${n === 1 ? "1 minute" : `${n} minutes`} and try again.` }; },
   TICKET_LIMIT_REACHED: () => ({ text: "You've sent as many help requests as you can for now. Try again tomorrow, or add to one you've already sent.",
     link: { label: "Your requests", to: "/support" } }),
 };
+
+/**
+ * #1675, #1769 (failure-copy CLUB_NOT_ACTIVE): never the raw status ("This club is ARCHIVED and is read-only."). The
+ * servers say whether it's archived only in their words, so those are read for it.
+ */
+const archivedIn = (error: ApiError) => /archived/i.test(error.problem?.detail ?? "");
+const clubNotActive = (error: ApiError) => archivedIn(error) ? "This club is archived." : APPROVED_CODES.CLUB_NOT_ACTIVE!;
+/** CLUB_NOT_ACTIVE on joining (Join, Ask to join, an invite link): a `known` entry for those places. */
+export const notTakingMembers = (error: ApiError) =>
+  archivedIn(error) ? "This club is archived, so it isn't taking members." : "This club isn't taking members right now.";
 
 // DL-2 (PT-9): an action that failed offline isn't replayed, so the person tries again; "We'll try again" belongs only
 // where a refetch really follows
@@ -101,9 +122,9 @@ export const APPROVED_CODES: Record<string, string | null> = {
   CANNOT_CHANGE_SELF: null,
   CANNOT_EDIT: "You can't edit this message any more.",
   CANNOT_EDIT_SYSTEM: "Clubroom wrote this one, so it can't be changed.",
-  CLUB_NOT_ACTIVE: null,
+  CLUB_NOT_ACTIVE: "This club is read-only for now.",                       // #1769: by context, see clubNotActive
   CLUB_NOT_PENDING: "Another admin already decided on this club.",              // AF-1 (#1736)
-  CLUB_NOT_ARCHIVED: null,
+  CLUB_NOT_ARCHIVED: "This club isn't archived any more.",                    // #1769 (#596's words, without the name yet)
   CLUB_NOT_EDITABLE: "This club can't be edited now.",
   COMMENT_DELETED: null,
   POST_DELETED: null,
@@ -117,7 +138,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   GROUP_SYNCED: "This group comes from 42, so it can't be edited here.",
   HANDLE_COOLDOWN: null,
   HANDLE_INVALID: null,
-  HANDLE_IS_A_42_LOGIN: "That name belongs to a 42 student. Try another.",
+  HANDLE_IS_A_42_LOGIN: "That name is someone's 42 login. Try another.",
   NAME_RESERVED: "That name could be mistaken for staff. Try another.",
   HANDLE_RESERVED: "That name is reserved. Try another.",
   HANDLE_TAKEN: "That name is taken. Try another.",
@@ -129,11 +150,12 @@ export const APPROVED_CODES: Record<string, string | null> = {
   INVITE_LINK_EXPIRED: null,
   INVITE_LINK_REVOKED: null,
   INVITE_LINK_USED_UP: null,
-  INVITE_LIMIT_REACHED: "This club has 20 working links. Turn one off to make another.",
+  INVITE_LINK_LIMIT_REACHED: "This club has 20 working links. Turn one off to make another.",   // #1769: the code sent
   JOIN_REQUEST_NOT_PENDING: "Another approver already answered this request.",   // AF-2 (#1736)
   LAST_OWNER: "A club always has an owner. Invite a co-owner in Settings › Ownership first.",
   LAST_SIGN_IN_METHOD: null,
-  LOGIN_RATE_LIMITED: "Too many tries. Wait a minute and try again.",       // DZ-6 (#1136): nginx's login limit, Retry-After 60
+  LOGIN_RATE_LIMITED: "Too many tries. Wait a minute and try again.",
+  SERVICE_UNAVAILABLE: "Clubroom is updating. Try again in a minute.",      // WG-3 (#1748): nginx's 503 mid-deploy       // DZ-6 (#1136): nginx's login limit, Retry-After 60
   MEDIA_TOO_LARGE: "This file is too big to upload. Try a smaller one: images up to 10 MB.",
   MEDIA_TYPE_NOT_ALLOWED: "This kind of file can't be uploaded. Use JPG, PNG, GIF or WebP.",
   MEMBER_ABOVE_YOU: null,                 // MB-1 (#1079): "You can only act on members whose permissions you also have."
@@ -155,7 +177,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   CONFIRMATION_MISMATCH: null,
   REASON_REQUIRED: "Add a reason. It goes in the audit log.",
   REVIVAL_NOT_PENDING: "Another admin already decided on this request.",       // AF-1 (#1736)
-  REASON_TOO_LONG: "Use 500 characters or fewer for the reason.",
+  REASON_TOO_LONG: null,          // #1769: the server's line names the field's own limit (500 to restore, 200 to remove)
   // #1519, U-299 A: the server's words name the role or person and match failure-copy.md's rows word for word
   ROLE_NOT_BELOW_YOU: null,
   ROLE_WOULD_EQUAL_YOU: null,
@@ -167,7 +189,12 @@ export const APPROVED_CODES: Record<string, string | null> = {
   SPACE_READ_DENIED: "You don't have access to this space. Ask an owner if you need it.",   // never the space's name
   JOIN_REQUEST_TOO_SOON: null,            // names the club and the date
   COMMUNITY_EVENT_LIMIT: "You have 2 upcoming Community events. One has to end or be cancelled first.",
-  ACCOUNT_DISABLED: "This account is disabled, so it can't own a club.",
+  // #1771: one code, three places (log in, make admin, owner): each server line says its own; never one global line
+  ACCOUNT_DISABLED: null,
+  SESSION_NOT_FOUND: null,                     // "That session already ended." (EF-7: the row leaves)
+  PASSWORD_TOO_LONG: "Use a shorter password: at most 72 letters, fewer with accents or emoji.",   // #1771: never "bytes"
+  TWO_FACTOR_CODE_WRONG: null,                 // the server counts the tries
+  TWO_FACTOR_RECOVERY_CODE_WRONG: null,
   STATUS_INVALID: null,
   WRONG_PASSWORD: "That's not your current password.",
   GROUP_JOIN_NOT_ALLOWED: "You can't join this group.",
@@ -213,6 +240,11 @@ export function failureText(error: unknown, { action, known = {} }: {
   const limit = code ? LIMITS[code] : undefined;
   if (limit) return { ...limit(error), retry: false, refresh: false };
   if (code === "RATE_LIMITED" || (status === 429 && !code)) return { text: waitWords(error.problem?.retryAfter), retry: true, refresh: false };
+  // WG-3 (#1748): mid-deploy, the same press works again in a minute
+  if (code === "SERVICE_UNAVAILABLE") return { text: APPROVED_CODES.SERVICE_UNAVAILABLE!, retry: true, refresh: false };
+  // #1769: refresh, so the page shows the club as it is now
+  if (code === "CLUB_NOT_ACTIVE") return { text: clubNotActive(error), retry: false, refresh: true };
+  if (code === "CLUB_NOT_ARCHIVED") return { text: APPROVED_CODES.CLUB_NOT_ARCHIVED!, retry: false, refresh: true };
   if (code && code in APPROVED_CODES) {
     const text = APPROVED_CODES[code] ?? error.problem?.detail ?? "";
     if (text) return { text, retry: false, refresh: status === 404 || status === 409 || status === 410 };

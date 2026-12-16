@@ -21,7 +21,12 @@ export function settingsTitle(rest: string): string {
   return SETTINGS_TABS.find((tab) => tab.path === path)?.label ?? "Club settings";
 }
 
-export function visibleSettingsTabs(membership: MembershipView | undefined) {
+/**
+ * OC-1 (#1475, MD-5): while a club waits for approval, its founder edits its profile (picture, banner, description);
+ * nothing else has a tab until it's approved.
+ */
+export function visibleSettingsTabs(membership: MembershipView | undefined, status?: string) {
+  if (status === "PENDING_APPROVAL") return membership?.owner ? SETTINGS_TABS.filter((tab) => tab.path === "profile") : [];
   return SETTINGS_TABS.filter((tab) => tab.visible(membership));
 }
 
@@ -29,8 +34,8 @@ export function visibleSettingsTabs(membership: MembershipView | undefined) {
  * CM2-4 (#1079): the tab an address opens, when the viewer may not use it: its page says "You can't manage invite
  * links in Robot Lab." instead of half working. null when the address isn't a settings tab or may be used.
  */
-export function deniedSettingsTab(pathname: string, membership: MembershipView | undefined) {
+export function deniedSettingsTab(pathname: string, membership: MembershipView | undefined, status?: string) {
   const path = pathname.split("/settings/")[1]?.split(/[/?#]/)[0] ?? "";
   const tab = SETTINGS_TABS.find((t) => t.path === path);
-  return tab && !tab.visible(membership) ? tab : null;
+  return tab && !visibleSettingsTabs(membership, status).includes(tab) ? tab : null;
 }

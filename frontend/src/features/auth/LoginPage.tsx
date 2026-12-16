@@ -13,13 +13,14 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Duck } from "@/shared/ui/Duck";
-import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
+import { FullPageSpinner, useSlow } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { Separator } from "@/shared/ui/separator";
 import { fortyTwoFailure } from "./fortyTwoErrors";
 import { peekReturnTo, rememberReturnTo, resumesOnServer } from "./returnTo";
 import { useSecondFactorWaiting } from "./SecondFactorPage";
-import { useMe } from "./useMe";
+import { useMe, useWhoAmI } from "./useMe";
+import { ServerAway } from "./ServerAway";
 import { LOGGED_OUT_ELSEWHERE } from "@/shared/lib/signedInAs";
 
 
@@ -27,6 +28,16 @@ const loginSchema = z.object({
   username: z.string().check(z.trim(), z.minLength(1, "Enter your Clubroom name.")),
   password: z.string().check(z.minLength(1, "Enter your password.")),
 });
+
+/**
+ * WR-6 (#1748, EF-4b): while it can't yet tell who's here. With the API down that never ends, so past 10 s it's the
+ * same away state members' pages show ("Clubroom is updating" for a 503, …), never "This is taking longer than usual."
+ */
+function LoginWaiting() {
+  const { state } = useWhoAmI();
+  const slow = useSlow();
+  return slow && state === "unknown" ? <ServerAway /> : <FullPageSpinner />;
+}
 
 /** Back to signing in to an app (E20-S05): the backend's page. */
 function ResumeOnServer({ to }: { to: string }) {
@@ -57,7 +68,7 @@ export function LoginPage() {
   const loggedOut = params.get("loggedOut");                      // SD-3: "1", or "42" after Log in with 42
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
 
-  if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
+  if (isPending || (!me && checkingWaiting)) return <LoginWaiting />;
   // The password or Login with 42 was right, and a code is still needed (E23-S02): a reload, or a page that needs sign-in.
   if (!me && waiting) return <Navigate to={`/login/two-factor?returnTo=${encodeURIComponent(returnTo)}`} replace />;
   // Logged in already, or just now through the form below (it puts the user in the ["me"] cache).
@@ -91,7 +102,7 @@ export function LoginPage() {
       )}
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Log in to Clubroom</CardTitle>
+          <CardTitle className="text-xl"><h1>Log in to Clubroom</h1></CardTitle>{/* FV-5 (#1741): the page's heading */}
           <CardDescription>
             42 students use their intra account. Staff and partners use the account an admin created for them.
           </CardDescription>
@@ -102,7 +113,9 @@ export function LoginPage() {
           <p role="status" className={notice ? "rounded-lg bg-muted px-3 py-2 text-sm" : "sr-only"}>{notice}</p>
           {!piscine && params.get("error") === "link" && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              This login link has expired or was already used. Ask an admin for a new one.
+              {/* SD-9 (#1771): the dead link's words, as on its own page */}
+              This login link doesn't work any more. It was already used, or it's too old. Ask for a new one, and say an
+              admin sent you a link. <Link to="/cant-log-in?what=OTHER" className="font-semibold text-link underline underline-offset-4">Can't log in?</Link>
             </p>
           )}
           {piscine && (
@@ -148,8 +161,10 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
   // LG-2: after app_rejected the password is the way in
   useEffect(() => { if (focusPassword) form.setFocus("password"); }, [focusPassword, form]);
   const { errors, isSubmitting } = form.formState;
+  const [disabled, setDisabled] = useState(false);              // #1771: a disabled account, told how to ask
 
   const onSubmit = form.handleSubmit(async (credentials) => {
+    setDisabled(false);
     try {
       const { data } = await api.POST("/api/auth/login", { body: credentials });
       queryClient.setQueryData(["me"], data ?? null);   // LoginPage re-renders and redirects to returnTo
@@ -161,8 +176,12 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
       }
       // FC2 (#1222): past a wrong password, the shared words: too many tries (the proxy's LOGIN_RATE_LIMITED, DZ-6),
       // offline, or our side (a 5xx)
+      // #1771 (FD-1): a disabled account in its own words, never the club-owner line
+      if (error instanceof ApiError && error.code === "ACCOUNT_DISABLED") setDisabled(true);
       form.setError("root", {
-        message: error instanceof ApiError && error.status === 401
+        message: error instanceof ApiError && error.code === "ACCOUNT_DISABLED"
+          ? "This account is disabled. If you think that's a mistake, tell us."
+          : error instanceof ApiError && error.status === 401
           ? "That Clubroom name or password isn't right."
           : failureText(error, { action: "log in" }).text,
       });
@@ -197,6 +216,7 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
           <FieldError errors={[errors.password]} />
         </Field>
         <FieldError errors={[errors.root]} />
+        {disabled && <Link to="/cant-log-in?what=OTHER" className="text-sm font-semibold text-link underline underline-offset-4">Can't log in?</Link>}
         {/* FR-1 (#1702, PT-30): busy, not disabled, so focus stays on it; Enter while it works does nothing */}
         <Button type="submit" variant="outline" busy={isSubmitting}>
           {isSubmitting ? "Logging in…" : "Log in with password"}

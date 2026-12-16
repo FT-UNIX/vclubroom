@@ -8,9 +8,12 @@
 # - login attempts are counted per IPv4 address and per IPv6 /64 (#1165);
 # - link-preview bots opening an invite get the backend's preview head, people get the page (#1128);
 # - the sign-in bridge (/_vc/whoami) is told the request it's about by nginx, never by the visitor (#1188): a stub on
-#   8080, where the Java and Rust upstreams point here, logs what reaches it;
+#   8080, where the Java and Rust upstreams point here, logs what reaches it; the bridge's answer headers reach the
+#   Rust service only from Java's answer: a visitor's own X-Vc-* (#597 B1: the session id and how it signed in too) are
+#   emptied on signed-in and public routes alike;
 # - with the backends away (EF-4, EO-14, #1136): a backend's own 503 passes unchanged, too many logins get a 429
-#   problem with Retry-After 60, and once the stub is stopped /api answers a 503 problem and pages the updating page.
+#   problem with Retry-After 60, and once the stub is stopped /api answers a 503 problem and pages the updating page,
+#   whose own files still come from this image (#1747).
 # - stored files stay inert (#1492): a public read reaches storage with no query (storage would honour
 #   response-content-type and response-content-disposition), uploads and presigned reads keep theirs, and both media
 #   locations answer with the sandbox CSP, Content-Disposition inline and nosniff.
@@ -30,10 +33,13 @@ server {
 # The backend, saying which address it was asked for (its own log off: only the proxy's masked one is read back).
 # Its /internal/whoami logs what the sign-in bridge hears (#1188); one server, as nginx serves only the first on a port.
 log_format vc_whoami '$http_x_vc_original_method $http_x_vc_original_uri';
+log_format vc_bridge '$http_x_vc_auth|$http_x_vc_user_id|$http_x_vc_admin|$http_x_vc_last_proof|$http_x_vc_auth_time|$http_x_vc_amr|$http_x_vc_session_id';
 server {
     listen 8080;
     access_log off;
     location = /internal/whoami { access_log /tmp/whoami.log vc_whoami; add_header X-Vc-Auth anonymous; return 200; }
+    location = /api/me/presence { access_log /tmp/bridge.log vc_bridge; return 200; }
+    location = /api/public/changelog { access_log /tmp/bridge.log vc_bridge; add_header Cache-Control no-store; return 200; }
     location = /api/own-503 { default_type text/plain; return 503 "the backend's own 503"; }
     location / { default_type text/plain; return 200 "backend $request_uri"; }
 }
@@ -114,6 +120,20 @@ heard=$(cat /tmp/whoami.log)
 if [ "$heard" = "PUT /api/me/presence?x=1" ]; then echo "ok   whoami hears: $heard"; else fail "whoami heard \"$heard\", expected \"PUT /api/me/presence?x=1\""; fi
 policy "/" "strict-origin-when-cross-origin"
 
+# A visitor's own bridge headers never reach the Rust service (#597 B1): Java's stub answers only "anonymous" (an
+# empty header logs as "-")
+forged() {   # forged <path> <expected X-Vc-* as the backend heard them>
+    : > /tmp/bridge.log
+    curl -s -o /dev/null -H "X-Vc-Auth: session" -H "X-Vc-User-Id: 0193d5a1-7f00-7a00-8000-000000000001" \
+        -H "X-Vc-Admin: true" -H "X-Vc-Last-Proof: 4102444800" -H "X-Vc-Auth-Time: 4102444800" \
+        -H "X-Vc-Amr: ext otp" -H "X-Vc-Session-Id: someone-elses" "http://127.0.0.1$1"
+    sleep 0.2
+    heard=$(cat /tmp/bridge.log)
+    if [ "$heard" = "$2" ]; then echo "ok   $1: forged X-Vc-* emptied"; else fail "$1: the backend heard \"$heard\", expected \"$2\""; fi
+}
+forged /api/me/presence "anonymous|-|-|-|-|-|-"
+forged "/api/public/changelog?forged=1" "-|-|-|-|-|-|-"
+
 # Every API answer says the release the stack runs, from nginx alone; pages don't
 version() {   # version <path> <expected X-Clubroom-Version, empty for none>
     got=$(curl -s -o /dev/null -D - "http://127.0.0.1$1" | tr -d '\r' | sed -n 's/^[Xx]-[Cc]lubroom-[Vv]ersion: //p')
@@ -192,6 +212,13 @@ else
     if echo "$headers" | head -1 | grep -q " 200" && [ "$csp" = 1 ]; then echo "ok   /, backend stopped: the SPA, 200, with its CSP"
     else fail "/, backend stopped: $(echo "$headers" | head -1), CSP headers $csp"; fi
 fi
+# WG-1 (#1747): the updating page's own files come from this image, never the pages upstream that's away (with
+# NEXT_PAGES=1 they came back as the updating page: no retry, always light, no logo)
+for file in /updating.js /theme-init.js /logo.svg /favicon.svg; do
+    got=$(curl -s -o /tmp/f -w '%{http_code}' "http://127.0.0.1$file")
+    if [ "$got" = 200 ] && cmp -s /tmp/f "/usr/share/nginx/html$file"; then echo "ok   $file, pages away: the file itself"
+    else fail "$file, pages away: $got, $(head -c 80 /tmp/f)"; fi
+done
 # The updating page and the API's problem keep the token pages' no-referrer (#1136): a token in the address must never
 # leave in a Referer, whichever location answered
 policy "/reset-password?token=x" "no-referrer"

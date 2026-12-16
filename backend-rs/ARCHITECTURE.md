@@ -703,6 +703,40 @@ No sixth role is proposed now.
 plan here before it (a table, a `stopping` flag, Updating guessed from restarts) gave way to Redis beats and deploy.sh's
 window: a beat expires by itself, and a stop by hand must show as Not working, not as an update.
 
+## 16. Sessions: the record both backends read (#597 §1, #1610 FP-2)
+
+Fixed in the bridge release, before Rust signs anyone in, so a rollback during the cut-over week (to the bridge
+release, whose Java reads these) never logs people out. Java reads the records straight from Redis, never by calling
+Rust (a rollback usually means Rust is broken).
+
+- **Cookie:** `__Host-vc_session` = base64url (no padding) of 32 random bytes. `Secure; HttpOnly; SameSite=Lax; Path=/`,
+  no Domain.
+- **Key:** `vclubroom:rs:session:<hash>`, where hash is the lowercase hex SHA-256 of the cookie's value as sent (its
+  ASCII characters, not the decoded bytes), as Java's `SessionRevocationService.hash` and push's `session_hash` do.
+- **Record:** a Redis HASH, one field per item, every value a string; a missing field means "none":
+  `v` (`1`), `userId` (lowercase UUID), `factor` (`done` | `pending`), `started`, `lastActive`, `authTime`, `amr`
+  (exactly `pwd`, `ext`, `pwd otp` or `ext otp`), `lastProof` (the instant `X-Vc-Last-Proof` gives), `userAgent` (up to
+  300 characters). Instants are RFC 3339 UTC with exactly three decimals and `Z` (`2026-12-20T10:00:00.000Z`), so they
+  compare as strings. Unknown fields are ignored; `v` other than `1` is refused. Nothing about the account is stored:
+  its status, a password it must change and an admin held back for the second factor come from the database on every
+  request.
+- **Index:** `vclubroom:rs:user:<userId>`, a SET of the user's session hashes.
+- **Create:** `MULTI; HSET record …; PEXPIRE record ttl; SADD index hash; EXEC`.
+- **Revoke:** `MULTI; DEL record; SREM index hash; EXEC`; revoking everyone's: `SMEMBERS index`, then each as above.
+- **Update:** only through `contracts/rust-session-touch.lua` (one script; Java keeps a byte-identical copy and a test
+  fails if they drift). `KEYS = [record, index]`, `ARGV = [nowMillis, idleMillis, absoluteMillis, field, value, …]`.
+  It returns 0 without writing when the record is gone (a revoke is never undone), sets only the fields given
+  (`lastActive` only moves forward), then sets the TTL to `min(lastActive + idle, started + absolute) − now`, or
+  deletes the record and its index entry when that's not positive.
+- **Accepted when:** the record exists, `v = 1`, `factor = done`, `now < lastActive + idle` and
+  `now < started + absolute` (`app.session.idle` / `absolute`, U-175), and the account is active. A `factor = pending`
+  record is whoami's `second-factor-pending` with its user id.
+- **CSRF (for the port):** the same double-submit as Java: an `XSRF-TOKEN` cookie with Java's attributes exactly
+  (`Path=/; SameSite=Strict; Secure`, readable by scripts, no Domain), compared raw and in constant time with
+  `X-XSRF-TOKEN`; requests with a bearer token are exempt.
+- **Test vector:** `contracts/rust-session-v1.json`: a cookie, its hash, a record and the verdicts each clock gives.
+  Both stacks' tests read it.
+
 ## Appendix A. Coverage map: every Java entry point and its Rust home
 
 Refreshed on 2026-12-15 from `origin/main` (fb9d4e64b); first generated on 2026-12-08 from 08a56bd1. It lists every
@@ -849,7 +883,7 @@ as a `notify.requested` row, and `notify::dispatch` stores, emails and pushes it
 | calendar/bridge/CalendarBridge.on | ClubArchived (`clubs`) | writes `club.archived`: `calendar::bridge::club_archived` cancels the future events, `history::timeline::archived` adds the line (Rust since S07) | bridge | — | dropped at F7 | replaced calendar/ClubArchivedListener, which is gone. The bridge stays until clubs raise the event in Rust |
 | chat/ChatDisabledAccountListener.on | AccountDisabled (`identity`) | none yet (F6). `server::events`' `identity.account_disabled` arm covers forum posts and hosted events only | outbox | worker | Java only: port in F6 | removes the account's chat messages since a date, when asked. Chat is Rust's since S09b |
 | chat/GoalChatAnnouncements.on | GoalFinished (`goals`) | none yet (F6), for `messages` | outbox | worker | Java only: port in F6 | the system message in club chat. Rust sends `goals.finished` (A.4) |
-| community/CommunityDisabledAccountListener.on | AccountDisabled (`identity`) | none yet (F6), for `messages`/`posts` | outbox | worker | Java only: port in F6 | community posts and messages since a date |
+| community/CommunityDisabledAccountListener.on | AccountDisabled (`identity`) | `moderation::removals::account_disabled` | outbox | worker | ported (#1773): Java's listener deleted | community posts and messages since a date, their open reports decided |
 | discovery/ClubCardProjector.on | ClubProfileUpdated (`clubs`) | `discovery::cards::profile_updated` (`club.profile_updated`) | outbox | worker | both run (F6 deletes Java's) | Java's projector writes the same tables |
 | discovery/ClubCardProjector.on | ClubApproved (`clubs`) | `discovery::cards::approved` (`club.approved`) | outbox | worker | both run (F6 deletes Java's) | |
 | discovery/ClubCardProjector.on | MemberJoined (`clubs`) | `discovery::cards::recount` (`membership.member_joined`) | outbox | worker | both run (F6 deletes Java's) | |

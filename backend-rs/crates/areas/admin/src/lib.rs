@@ -5,6 +5,7 @@ pub mod audit;
 pub mod audit_log;
 pub mod campus_groups;
 pub mod club_owners;
+pub mod forty_two_logins;
 pub mod leaked_invites;
 pub mod needs_you;
 

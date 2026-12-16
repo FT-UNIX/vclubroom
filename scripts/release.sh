@@ -31,7 +31,8 @@ if [ -n "$patch_only" ]; then
 fi
 
 echo "Next release: $next (after $last). What users will see:"
-git log --format='  %s' "$last..HEAD" | grep -E '^  (feat|fix|perf)(\(|!|:)' || true
+# --first-parent: one line per pull request, squashed or merged with a merge commit (whose own commits stay out)
+git log --first-parent --format='  %s' "$last..HEAD" | grep -E '^  (feat|fix|perf)(\(|!|:)' || true
 read -rp "Tag $next on $(git rev-parse --short HEAD) and push it? [y/N] " answer
 [ "$answer" = y ] || { echo "Nothing done."; exit 0; }
 git tag -a "$next" -m "Clubroom App $next"

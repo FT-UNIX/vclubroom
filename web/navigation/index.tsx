@@ -1,6 +1,8 @@
 "use client";
 import NextLink from "next/link";
 import { registerDirtyCheck } from "@/shared/lib/unsaved";
+import { OFFLINE_TEXT } from "@/shared/api/errors";
+import { toast } from "sonner";
 import { useParams as useNextParams, usePathname, useRouter, useSearchParams as useNextSearchParams } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, SetSearchParams } from "@/shared/navigation/contract";
@@ -70,10 +72,51 @@ export function useNavigationRetry(): (() => void) | undefined {
   }, [pending, target, go]);
 }
 
+// --- Offline (ON-1, #1779) ----------------------------------------------------------------------------------------
+// Offline, the App Router can't fetch the next page and falls back to a full browser navigation: the browser's own
+// offline page replaced the app, and anything typed in it. So offline, a navigation only changes the address (the
+// router follows history.pushState) and the page area says "You're offline." under the app's header and nav
+// (web/app/shell.tsx); back online, it goes there for real.
+let offlineTo: string | null = null;
+const offlineListeners = new Set<() => void>();
+function setOfflineTo(next: string | null) {
+  if (offlineTo === next) return;
+  offlineTo = next;
+  offlineListeners.forEach((listener) => listener());
+}
+const subscribeOffline = (listener: () => void) => {
+  offlineListeners.add(listener);
+  const back = () => setOfflineTo(null);                     // Back or Forward: the router takes it from there
+  window.addEventListener("popstate", back);
+  return () => { offlineListeners.delete(listener); window.removeEventListener("popstate", back); };
+};
+
+/** Where a navigation made offline is waiting to go, and the way to go there once the connection is back. */
+export function useOfflineNavigation(): { to: string | null; retry: () => void } {
+  const to = useSyncExternalStore(subscribeOffline, () => offlineTo, () => null);
+  const router = useRouter();
+  const { start } = useContext(Pending);
+  const retry = useCallback(() => {
+    if (!offlineTo || navigator.onLine === false) return;     // still offline: the page stays as it is
+    const next = offlineTo;
+    setOfflineTo(null);
+    start(() => router.replace(next), { to: next, replace: true });
+  }, [router, start]);
+  return { to, retry };
+}
+
 function useGo() {
   const router = useRouter();
   const { start } = useContext(Pending);
-  return useCallback((to: string, replace?: boolean) => start(() => { if (replace) router.replace(to); else router.push(to); }, { to, replace }), [router, start]);
+  return useCallback((to: string, replace?: boolean) => {
+    if (navigator.onLine === false) {                         // ON-1: the address changes, the page says offline
+      window.history[replace ? "replaceState" : "pushState"](null, "", to);
+      setOfflineTo(to);
+      return;
+    }
+    setOfflineTo(null);
+    start(() => { if (replace) router.replace(to); else router.push(to); }, { to, replace });
+  }, [router, start]);
 }
 
 // --- Links ---------------------------------------------------------------------------------------------------------
@@ -156,6 +199,8 @@ export function useSearchParams(): [URLSearchParams, SetSearchParams] {
     const value = typeof next === "function" ? next(new URLSearchParams(current)) : next;
     const query = new URLSearchParams(value).toString();
     const to = `${pathname}${query ? `?${query}` : ""}`;
+    // ON-1 (#1779): offline, a tab or filter would fall back to a full browser navigation; the view stays as it is
+    if (navigator.onLine === false) { toast.error(OFFLINE_TEXT); return; }
     // A filter or a tab: the page stays where it was scrolled, as with React Router
     guarded(locate(to, window.location.href), () => { if (options?.replace) router.replace(to, { scroll: false }); else router.push(to, { scroll: false }); });
   }, [current, pathname, router]);

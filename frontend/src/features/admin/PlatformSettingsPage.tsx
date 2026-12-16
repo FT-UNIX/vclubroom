@@ -59,7 +59,7 @@ function SwitchDialog({ mode, toRename, onConfirm, onClose }: {
                    tone={mode === "HIDDEN" ? "danger" : "default"}
                    title={mode === "HIDDEN" ? "Hide 42 logins for everyone?" : "Show 42 logins for everyone?"}
                    description={(mode === "HIDDEN"
-                     ? `${toRename === 1 ? "1 person whose Clubroom name is their 42 login gets" : `${toRename} people whose Clubroom name is their 42 login get`} one made from their display name, like ana.lopes. They can change it. Old profile links like /u/alopes stop working. You can switch back any time.`
+                     ? `${toRename === 1 ? "1 person whose Clubroom name is their 42 login gets" : `${toRename} people whose Clubroom name is their 42 login get`} one made from their name, like ana.lopes. They can change it. Old profile links like /u/alopes stop working. You can switch back any time.`
                      : "Every 42 login shows on profiles again, and people can't hide theirs. Clubroom names stay.") + reach}
                    confirmLabel={mode === "HIDDEN" ? "Hide 42 logins" : "Show 42 logins"} busyLabel="Switching…"
                    onConfirm={(reason) => onConfirm(reason ?? "")} />

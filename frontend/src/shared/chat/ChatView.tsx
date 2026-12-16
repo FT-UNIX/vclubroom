@@ -88,7 +88,7 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
         {overlay}
       </div>
       {/* SA-2: in a conversation that hides the tab bar, the composer sits above the home indicator */}
-      {footer && <div ref={composer} className={cn("shrink-0 space-y-1 pb-3 sm:px-4 short:sticky short:bottom-0 short:z-10 short:bg-card", INSET,
+      {footer && <div ref={composer} data-covers-bottom="" className={cn("shrink-0 space-y-1 pb-3 sm:px-4 short:sticky short:bottom-0 short:z-10 short:bg-card", INSET,
                                                    layout.hideTabsOnPhone && "max-lg:pb-[max(0.75rem,var(--sa-bottom))]",
                                                    // M-5: while the tab bar shows, it sticks above the bar, not under it
                                                    !layout.hideTabsOnPhone && "max-lg:short:bottom-[calc(var(--bottom-tabs-height)+var(--sa-bottom))]")}>{footer}</div>}
@@ -220,7 +220,7 @@ export function MessageRow({ id, author, createdAt, first, last = false, mine, a
   );
   return (
     <li id={id} data-first={first || undefined} {...rowProps} onClick={tap}
-        className={cn(actions && "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]","group/row relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
+        className={cn(actions && "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]","group/row relative grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
                       first ? "mt-2.5 pt-1.5" : "", sending && "opacity-60", lit && "z-[60] bg-card shadow-lg ring-1 ring-border", mine && "rounded-none bg-[color-mix(in_srgb,var(--duck)_5%,transparent)] dark:bg-[color-mix(in_srgb,var(--duck)_3%,transparent)]", className)}>
       {above && <div className="col-start-2 min-w-0">{above}</div>}
       {first ? (
@@ -236,7 +236,8 @@ export function MessageRow({ id, author, createdAt, first, last = false, mine, a
                                      !sending && last && "pointer-coarse:opacity-100", tapped && "opacity-100")}>
           <span className="sr-only">{shown}, </span>
           {sending ? clock : createdAt && (
-            <time dateTime={createdAt} title={full} className="font-mono text-xs tracking-tighter text-muted-foreground tabular-nums">
+            // FV-8, NB-1 (#1758): a compact time never wraps ("22:5 / 5"), and the gutter (2.75rem) fits "22:55" with room
+            <time dateTime={createdAt} title={full} className="inline-block min-w-[5ch] font-mono text-xs tracking-tighter whitespace-nowrap text-muted-foreground tabular-nums">
               {formatTime(createdAt)}
             </time>
           )}

@@ -22,7 +22,7 @@ export type ReleaseNotesText = {
 export const GUARDS: readonly string[] = [
   "#375", "#1128", "#1140", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1338",
   "#1358", "#1378", "#1393", "#1405", "#1436", "#1468", "#1512", "#1519", "#1541", "#1549", "#1556", "#1565", "#1582",
-  "#1591", "#1593", "#1614", "#1628", "#1630", "#1639", "#1646", "#1669", "#1684", "#1702", "#1722", "#1140-server",
+  "#1591", "#1593", "#1614", "#1628", "#1630", "#1639", "#1646", "#1669", "#1684", "#1702", "#1722", "#1743", "#1750", "#1752", "#1140-server",
   "#1405-server", "U-242", "U-243",
 ];
 
@@ -33,7 +33,7 @@ export const GUARDS: readonly string[] = [
 export const SHIPPED: readonly string[] = [
   "#375", "#1128", "#1140", "#1142", "#1190", "#1251", "#1338", "#1358", "#1378", "#1393", "#1405", "#1436", "#1468",
   "#1512", "#1519", "#1541", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628", "#1639", "#1646",
-  "#1669", "#1684", "#1702", "#1722", "#1405-server", "U-242", "U-243",
+  "#1669", "#1684", "#1702", "#1722", "#1743", "#1405-server", "U-242", "U-243",
 ];
 
 /** JS-3: the session end (cut + 7 days); "Logged out once?" shows from then for 14 days. Set at the tag. */
@@ -52,6 +52,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Invite links look right in Discord and WhatsApp.** A shared link shows the club's name and picture.", needs: ["#1128"] },
         { md: "**Clearer when things go wrong.** Messages say what happened and offer Try again, and your drafts survive a lost connection or an ended login. An event answer that fails says why, right under the buttons." },
         { md: "**Safer reports.** Moderators see what was reported even if it's edited later, and every report reaches someone." },
+        { md: "**Your finishes, your choice.** A goal finish goes to the club's chat only if you press Share or turn on Announce my finishes.", needs: ["#1750"] },
         { md: "**Online events: answer Going to see the link.** The meeting link shows to people going, the host and the club's event managers." },
         { md: "**Event places.** Copy a place with one tap, and open street addresses in Maps." },
         { md: "**Who sees you online.** Only your friends and people in your clubs see when you're online.", needs: ["#1246"] },
@@ -65,7 +66,8 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Going, Maybe, Can't go.** Event answers use plain words, and your answer says what it means." },
         { md: "**Busy for longer.** Busy can last until tomorrow at 18:00 or until a day you pick, up to 14 days. Home reminds you while it's on, and the Busy banner lists what still comes through." },
         { md: "**Home stays calm.** At most two cards at the top, in the order that matters." },
-        { md: "**When Clubroom updates,** a bar tells you, and reloading keeps the messages you hadn't sent." },
+        // RN-1 (#1760): the Next app shows no bar until its version constant parses (WR-1)
+        { md: "**When Clubroom updates,** a bar tells you, and reloading keeps the messages you hadn't sent.", needs: ["#1752"] },
         { md: "**Back where you were.** If your login ends, logging in again takes you back to the page you were on." },
         { md: "**Logging in with 42 says what went wrong.** Each failure says what happened and what to try, and Can't log in? sends your request to the team, who answer by email." },
         { md: "**Your sessions.** Settings › Account and security lists the devices you're logged in on, and you can log any of them out. Making a personal token or a calendar link, and logging out other devices, ask you to confirm it's you first." },
@@ -127,6 +129,9 @@ const NOTES_1_5_0: ReleaseNotesText = {
       audience: "admins", title: "For admins", lines: [
         { md: "**Pin an announcement.** Admins can pin one Community post to the top for 7 days, marked \"From the Clubroom team\".", needs: ["#1669"] },
         { md: "**Every report reaches someone.** Reports a club can't handle go to admins, and reports keep a copy of what was reported." },
+        // RN-3 (#1760): the 2-hour push to admins is #1743's
+        { md: "**Reports reach your phone.** Moderators get a notification for each new report.", unless: ["#1743"] },
+        { md: "**Reports reach your phone.** Moderators get a notification for each new report, and admins when one has waited 2 hours.", needs: ["#1743"] },
         { md: "**Needs you never guesses.** If counts can't load, Overview says so instead of “All caught up”." },
         { md: "**Disabling follows through.** A disabled account's invite links stop and its hosted events pass to an owner, and you can also remove their recent posts." },
         { md: "**Archived clubs show their restore deadline as a date.**" },

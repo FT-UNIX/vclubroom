@@ -22,6 +22,17 @@ async fn community_post(pool: &PgPool, author: Uuid, root: Option<Uuid>) -> Uuid
     id
 }
 
+/// A Clubroom admin, as the database knows one (#1764: only an admin's post is pinned).
+async fn team_admin(pool: &PgPool, name: &str) -> Actor {
+    let user = identity::test_person(pool, name, None).await;
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
+        .bind(user)
+        .execute(pool)
+        .await
+        .unwrap();
+    Actor { user, admin: true }
+}
+
 async fn pin(
     pool: &PgPool,
     by: Actor,
@@ -51,14 +62,23 @@ fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
 async fn one_post_is_pinned_at_a_time_and_unpins_itself() {
     let Some(pool) = platform::testing::database().await else { return };
     let _one = ONE_PIN.lock().await;
-    let admin = Actor { user: identity::test_person(&pool, "pinadm", None).await, admin: true };
-    let author = identity::test_person(&pool, "pinauth", None).await;
+    let admin = team_admin(&pool, "pinadm").await;
+    let author = team_admin(&pool, "pinauth").await.user; // #1764: any admin's post, not only mine
     let first = community_post(&pool, author, None).await;
     let second = community_post(&pool, author, None).await;
     let reply = community_post(&pool, author, Some(first)).await;
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap(); // as stored
 
     assert_eq!(refused(pin(&pool, admin, reply, None, now).await), Refusal::PostsOnly);
+    let member = identity::test_person(&pool, "pinother", None).await;
+    let theirs = community_post(&pool, member, None).await;
+    let refusal = refused(pin(&pool, admin, theirs, None, now).await);
+    assert_eq!(refusal, Refusal::AdminPostsOnly, "#1764: only a Clubroom admin's post");
+    let p = refusal.problem();
+    assert_eq!(
+        (p.status, p.code.as_str(), p.detail.as_deref()),
+        (400, "COMMUNITY_TEAM_PIN_ADMIN_POSTS_ONLY", Some("Only a Clubroom admin's post can be pinned for the team."))
+    );
     assert_eq!(refused(pin(&pool, admin, Uuid::now_v7(), None, now).await), Refusal::NotFound);
 
     assert_eq!(
@@ -117,8 +137,8 @@ async fn one_post_is_pinned_at_a_time_and_unpins_itself() {
 async fn a_pin_ends_with_its_post_and_names_it() {
     let Some(pool) = platform::testing::database().await else { return };
     let _one = ONE_PIN.lock().await;
-    let admin = Actor { user: identity::test_person(&pool, "pinadm2", None).await, admin: true };
-    let author = identity::test_person(&pool, "pinauth2", None).await;
+    let admin = team_admin(&pool, "pinadm2").await;
+    let author = team_admin(&pool, "pinauth2").await.user; // #1764: any admin's post, not only mine
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
     let mut conn = pool.acquire().await.unwrap();
 
@@ -159,8 +179,8 @@ async fn the_pin_goes_first_on_everything_and_its_topic() {
     let _one = ONE_PIN.lock().await;
     let public = PublicFiles::new("https://club.invalid");
     let files = || Files { public: &public, objects: None };
-    let admin = Actor { user: identity::test_person(&pool, "pinadm3", None).await, admin: true };
-    let author = identity::test_person(&pool, "pinauth3", None).await;
+    let admin = team_admin(&pool, "pinadm3").await;
+    let author = team_admin(&pool, "pinauth3").await.user; // #1764: any admin's post, not only mine
     let reader = identity::test_person(&pool, "pinread3", None).await;
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
 
@@ -202,6 +222,19 @@ async fn the_pin_goes_first_on_everything_and_its_topic() {
     assert_eq!(following.items[1].team_pinned_until, None);
     let thread = c::thread(files(), &mut conn, reader, pinned).await.unwrap();
     assert_eq!(thread.post.team_pinned_until, Some(until));
+    // #1764: the app offers Pin to top on an admin's post, and only admins learn whose posts those are
+    assert!(!thread.post.author_is_admin, "a member reading");
+    let first = c::page(files(), &mut conn, reader, None, None, false).await.unwrap();
+    assert!(first.items.iter().all(|v| !v.author_is_admin), "never to a member, on the feed either");
+    let moderating = c::thread_as(files(), &mut conn, reader, true, pinned).await.unwrap();
+    assert!(!moderating.post.author_is_admin, "nor to a moderator who isn't an admin");
+    let as_admin = c::thread(files(), &mut conn, &admin, pinned).await.unwrap();
+    assert!(as_admin.post.author_is_admin, "an admin reading");
+    let first = c::page(files(), &mut conn, &admin, None, None, false).await.unwrap();
+    assert!(first.items[0].author_is_admin, "the pinned post, first");
+    let theirs = community_post(&pool, reader, None).await;
+    let theirs = c::thread(files(), &mut conn, &admin, theirs).await.unwrap();
+    assert!(!theirs.post.author_is_admin, "a member's");
 
     // across a block, not at all
     sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
@@ -215,5 +248,59 @@ async fn the_pin_goes_first_on_everything_and_its_topic() {
 
     let mut tx = pool.begin().await.unwrap();
     assert!(team_pin::unpin(&mut tx, admin, pinned, now).await.unwrap());
+    tx.commit().await.unwrap();
+}
+
+/// #1764: only an admin's post is pinned anew, but the Undo after pinning over a member's (a pin from before the rule)
+/// puts theirs back, until it would have run out.
+#[tokio::test]
+async fn an_undo_puts_back_a_pin_of_someone_elses_post() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let _one = ONE_PIN.lock().await;
+    let admin = team_admin(&pool, "pinadm4").await;
+    let other = identity::test_person(&pool, "pinoth4", None).await; // a member
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let theirs = community_post(&pool, other, None).await;
+    let mine = community_post(&pool, admin.user, None).await;
+    // pinned before #1764 by another admin: the row and its audit entry, as `pin` wrote them
+    let until = now + Duration::days(5);
+    sqlx::query(
+        "INSERT INTO community.team_pin (singleton, post_id, pinned_by, pinned_at, expires_at)
+         VALUES (true, $1, $2, $3, $4)
+         ON CONFLICT (singleton) DO UPDATE SET post_id = $1, pinned_by = $2, pinned_at = $3, expires_at = $4",
+    )
+    .bind(theirs)
+    .bind(other)
+    .bind(now - Duration::days(2))
+    .bind(until)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit.entries (id, at, actor_id, action, target_type, target_id, target_label, details)
+         VALUES (gen_random_uuid(), $1, $2, 'COMMUNITY_POST_TEAM_PINNED', 'COMMUNITY_POST', $3, NULL,
+                 jsonb_build_object('until', $4::timestamptz))",
+    )
+    .bind(now - Duration::days(2))
+    .bind(other)
+    .bind(theirs.to_string())
+    .bind(until)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(refused(pin(&pool, admin, theirs, None, now).await), Refusal::AdminPostsOnly, "never pinned anew");
+    let replaced = pin(&pool, admin, mine, None, now).await.unwrap();
+    assert_eq!(replaced.replaced.map(|r| r.post_id), Some(theirs), "{replaced:?}");
+    let soon = now + Duration::seconds(5);
+    let back = pin(&pool, admin, theirs, Some(until), soon).await.expect("the Undo puts theirs back");
+    assert_eq!((back.pin.post_id, back.pin.pinned_until), (theirs, until));
+    assert_eq!(
+        refused(pin(&pool, admin, theirs, Some(until + Duration::seconds(1)), soon).await),
+        Refusal::CannotRestore,
+        "never longer than it ran"
+    );
+    let mut tx = pool.begin().await.unwrap();
+    assert!(team_pin::unpin(&mut tx, admin, theirs, soon).await.unwrap());
     tx.commit().await.unwrap();
 }

@@ -75,8 +75,10 @@ export function MarkdownWords({ children }: { children: string }) {
  * and strikethrough. Raw HTML is never rendered, and rehype-sanitize strips anything unsafe that Markdown itself can
  * express (e.g. javascript: links). Until the renderer arrives, the text shows as it was written.
  */
-export function Markdown({ children, className, onImage, headingsBelow }: {
+export function Markdown({ children, className, onImage, headingsBelow, pictureAlt }: {
   children: string; className?: string;
+  /** #1678 (MD-1): a picture in the text without its own alt says this ("Picture from Ana Silva"). */
+  pictureAlt?: string;
   /** E62-S01 (MV-4): this site's pictures become buttons that open the post's viewer at the src. */
   onImage?: (src: string) => void;
   /** The level of the heading the text sits under (2 under a card's h2): its # renders a level below that. */
@@ -92,5 +94,5 @@ export function Markdown({ children, className, onImage, headingsBelow }: {
       {children.trim().split(/\n\s*\n/).map((paragraph, i) => <p key={i} className="whitespace-pre-wrap">{paragraph}</p>)}
     </div>
   );
-  return <Renderer className={className} onImage={onImage} headingsBelow={headingsBelow} loading={fallback} failed={() => fallback}>{children}</Renderer>;
+  return <Renderer className={className} onImage={onImage} headingsBelow={headingsBelow} pictureAlt={pictureAlt} loading={fallback} failed={() => fallback}>{children}</Renderer>;
 }

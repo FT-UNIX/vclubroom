@@ -4,7 +4,7 @@ import { ArrowRightIcon } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
-import { placeOf, useCampusCalendar, useNextEvents } from "@/features/calendar";
+import { homeRange, placeOf, useCampusCalendar, useNextEvents } from "@/features/calendar";
 import { useChatUnread } from "@/features/chat";
 import { useMyClubRequests } from "@/features/clubs";
 import { ForYou } from "@/features/feed";
@@ -38,11 +38,8 @@ export function HomePage() {
   }, [hash]);
   const { data: me } = useMe();
   const firstName = (me?.displayName || me?.login || "").split(/\s+/)[0];
-  // Rounded to the hour, so the query key stays the same while the page is open.
-  const from = Math.floor(Date.now() / HOUR) * HOUR;
-  const { data: events, isPending: eventsPending, isError: eventsFailed, refetch: retryEvents } = useCampusCalendar("mine", {
-    from: new Date(from - 6 * HOUR).toISOString(), to: new Date(from + 14 * DAY).toISOString(),
-  });
+  // Rounded to the hour, so the query key stays the same while the page is open (and the server prefetched it, PF-1)
+  const { data: events, isPending: eventsPending, isError: eventsFailed, refetch: retryEvents } = useCampusCalendar("mine", homeRange());
   const now = useNow();                        // HO-1: a minute's tick, no refetch (the key is rounded to the hour)
   const scheduled = (events ?? []).filter((e) => e.status === "SCHEDULED" && e.start && e.end);
   const live = scheduled.filter((e) => Date.parse(e.start!) <= now && now < Date.parse(e.end!));
@@ -126,7 +123,8 @@ function MyClubs() {
         </div>
       ) : (
         <>
-          <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+          {/* VS-13 (#1111): 4 px above and below inside the scroll, so a tile's focus ring isn't cut (-mt-1 keeps the place) */}
+          <ul className="-mx-4 -mt-1 flex gap-3 overflow-x-auto px-4 pt-1 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
             {waiting.map((club) => <WaitingTile key={club.id} name={club.name ?? "Club"} slug={club.slug ?? ""} avatarUrl={club.avatarUrl} />)}
             {clubs?.map((club) => <ClubTile key={club.clubId} club={club} />)}
           </ul>

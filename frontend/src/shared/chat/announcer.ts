@@ -59,7 +59,9 @@ export type AnnouncedMessage = { id?: number; authorId?: string; line: string; s
  * (an earlier era). Returns the live region's text and a number that changes with each announcement, so a repeated
  * line is read again.
  */
-export function useChatAnnouncer(messages: AnnouncedMessage[], meId: string | undefined, resetKey: string, where: string | false) {
+export function useChatAnnouncer(messages: AnnouncedMessage[], meId: string | undefined, resetKey: string, where: string | false,
+                                 /** FV-2 (#1741): the history has loaded; until then nothing is the baseline. */
+                                 ready = true) {
   const [said, setSaid] = useState<{ text: string; seq: number }>({ text: "", seq: 0 });
   const announcer = useRef<ChatAnnouncer | null>(null);
   useEffect(() => {
@@ -71,6 +73,8 @@ export function useChatAnnouncer(messages: AnnouncedMessage[], meId: string | un
   const seen = useRef<{ key: string; newest: number } | undefined>(undefined);
   const newest = messages.reduce((top, m) => Math.max(top, m.id ?? 0), 0);
   useEffect(() => {
+    // FV-2 (#1741): the empty first render isn't what was there: opening a chat read its newest message out
+    if (!ready) return;
     const key = `${resetKey}:${where}`;
     const before = seen.current;
     if (!before || before.key !== key || messages.length === 0) {
@@ -82,6 +86,6 @@ export function useChatAnnouncer(messages: AnnouncedMessage[], meId: string | un
       .filter((m) => (m.id ?? 0) > before.newest && !m.skip && !(meId && m.authorId === meId))
       .forEach((m) => announcer.current?.heard(m.line));
     seen.current = { key, newest };
-  }, [newest, resetKey, where]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [newest, resetKey, where, ready]);   // eslint-disable-line react-hooks/exhaustive-deps
   return said;
 }

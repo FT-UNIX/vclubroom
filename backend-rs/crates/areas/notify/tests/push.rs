@@ -858,3 +858,50 @@ async fn a_waiting_report_pushes_to_admins_unless_they_are_busy() {
     assert_eq!(queued(&pool, phone).await[0]["title"], "A report in Chess Club is waiting");
     assert!(queued(&pool, laptop).await.is_empty(), "Busy holds it back");
 }
+
+/// #1730: a notice said again quietly never sounds, however long since the last push; and a push still waiting when
+/// a notice is said again goes with the newest words (retitled, not dropped: it's the one alert).
+#[tokio::test]
+async fn a_quiet_rewrite_never_sounds_and_a_waiting_push_takes_the_newest_words() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-quiet-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let said = |title: &str, key: &str| {
+        let mut r = tell(Type::ReportReceived, key, &[ana]);
+        r.draft.title = title.into();
+        r.draft.body = Some(format!("{title} body"));
+        r.draft.data = json!({});
+        r
+    };
+    let key = format!("REPORT_SENT_TO_ADMINS:POST:{}:{}", Uuid::now_v7(), Uuid::now_v7());
+    assert_eq!(
+        dispatch::handle(&pool, &said("Report from Chess Club needs an admin", &key), NOW).await.unwrap().device_pushes,
+        1
+    );
+    // still waiting (not sent): said again within the window, the waiting push takes the new words
+    let soon = NOW + time::Duration::minutes(5);
+    let again = dispatch::handle_rewrite(&pool, &said("2 reports in Chess Club", &key), soon).await.unwrap();
+    assert_eq!(again.device_pushes, 0);
+    let waiting = queued(&pool, phone).await;
+    assert_eq!(waiting.len(), 1, "one alert, not two");
+    assert_eq!(
+        (waiting[0]["title"].as_str(), waiting[0]["body"].as_str()),
+        (Some("2 reports in Chess Club"), Some("2 reports in Chess Club body"))
+    );
+    // past the window, quietly: no new push; the waiting one has the newest words
+    let later = NOW + time::Duration::minutes(30);
+    let quiet = dispatch::handle_rewrite_quietly(&pool, &said("3 reports in Chess Club", &key), later).await.unwrap();
+    assert_eq!((quiet.rewritten, quiet.device_pushes), (1, 0), "said again, no sound");
+    let waiting = queued(&pool, phone).await;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0]["title"], "3 reports in Chess Club");
+    // sent pushes keep what they said
+    sqlx::query("UPDATE notification.push_deliveries SET sent_at = $2 WHERE subscription_id = $1")
+        .bind(phone)
+        .bind(later)
+        .execute(&pool)
+        .await
+        .unwrap();
+    dispatch::handle_rewrite_quietly(&pool, &said("4 reports in Chess Club", &key), later).await.unwrap();
+    assert_eq!(queued(&pool, phone).await[0]["title"], "3 reports in Chess Club", "what went, went");
+}

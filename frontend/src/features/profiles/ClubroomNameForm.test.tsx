@@ -68,7 +68,7 @@ describe("ClubroomNameForm (U-15)", () => {
     renderForm();
     fireEvent.change(await screen.findByLabelText("Clubroom name"), { target: { value: "jsmith" } });
     await saveAndConfirm();
-    expect((await screen.findByRole("alert")).textContent).toBe("That name belongs to a 42 student. Try another.");
+    expect((await screen.findByRole("alert")).textContent).toBe("That name is someone's 42 login. Try another.");
   });
 
   it("says why a name isn't allowed under the field, keeping what was typed", async () => {

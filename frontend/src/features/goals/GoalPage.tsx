@@ -174,11 +174,14 @@ export function GoalPage() {
           </li>
         ))}
       </ol>}
-      {/* CG-6 (F457-1): mine to choose, only where the goal's managers allow sharing; off until I turn it on */}
-      {writable && joined && goal.announceFinish && (
+      {/* CG-6 (F457-1): mine to choose, only where the goal's managers allow sharing; off until I turn it on. #1750: on a
+          shared goal once I've joined; on my own one from the start (turning it on joins quietly) */}
+      {writable && goal.announceFinish && (personal || joined) && (
         <SwitchRow label="Announce my finishes" hint={`When you finish, a short message goes to ${isolate(club.name ?? "the club")}'s chat.`}
                    checked={!!goal.announceMyFinishes} busy={announceMine.isPending}
-                   onChange={(on) => announceMine.mutate(on, { onError })} />
+                   onChange={(on) => announceMine.mutate(on, { onError: (e) => toastError(e, "change the goal", {
+                     // #1750 (failure-copy GOAL_NOT_JOINED): a stale page, pressed after leaving
+                     known: { GOAL_NOT_JOINED: goal.challenge ? "Join this challenge first." : "Join this goal first." } }) })} />
       )}
       {personal && !goal.challenge && joined && total > 0 && done >= total && <FinishedCard goal={goal} clubName={club.name} />}
       {goal.challenge && <LeaderboardPanel goal={goal} />}

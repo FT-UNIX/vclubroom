@@ -70,6 +70,17 @@ pub async fn escalate_due(pool: &PgPool, now: OffsetDateTime) -> Result<usize, s
             continue;
         }
         notices::mark_escalated(&mut tx, item, now).await?;
+        // #1762, #1773: a Community thing a moderator hid had its reports decided with the removal (close_for_removal,
+        // Java's room removals through the outbox); one left open from before that is only marked, not put before the
+        // admins. Everything else escalates as usual: a thing its author deleted (deleting is no way out of a report,
+        // moderation-system.md:118), one gone with nobody known (an admin dismisses it), and a club's content a
+        // moderator deleted (nothing closes those reports).
+        let there = super::targets::resolve(&mut tx, &d.target_type, &d.target_id).await?;
+        let hidden = matches!(d.target_type.as_str(), "COMMUNITY_POST" | "ROOM_MESSAGE")
+            && there.as_ref().is_some_and(|t| t.removed);
+        if hidden {
+            continue;
+        }
         let club = match d.club_id {
             Some(c) => match notices::club(&mut tx, c).await? {
                 Some(club) => Some(club),
@@ -77,11 +88,7 @@ pub async fn escalate_due(pool: &PgPool, now: OffsetDateTime) -> Result<usize, s
             },
             None => None,
         };
-        let emoji = if d.target_type == "EMOJI" {
-            super::targets::resolve(&mut tx, "EMOJI", &d.target_id).await?.and_then(|t| t.excerpt)
-        } else {
-            None
-        };
+        let emoji = if d.target_type == "EMOJI" { there.and_then(|t| t.excerpt) } else { None };
         let Some(summary) = notices::summarize(&mut tx, item, d.author, emoji.as_deref()).await? else { continue };
         notices::waiting(&mut tx, item, club.as_ref(), d.author, &summary).await?;
         sent += 1;

@@ -6,6 +6,7 @@ import { usePendingFriendRequests } from "@/shared/api/friendRequests";
 import { friendRequests, unreadConversations } from "@/shared/lib/countNames";
 import { notePeopleMoved } from "@/shared/lib/peopleMovedHint";
 import { cn } from "@/shared/lib/utils";
+import { CURRENT_TAB_TOP } from "@/shared/ui/currentMark";
 import { CountBadge } from "@/shared/ui/CountBadge";
 
 const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
@@ -48,7 +49,8 @@ export function BottomTabs({ live = true }: { live?: boolean }) {
           // Messages on a phone, so Messages is current there (PM-5)
           const isActive = end ? pathname === to
             : (pathname === to || pathname.startsWith(`${to}/`)) && !(isCommunity && pathname.startsWith("/community/reports"))
-              || (isMessages && /^\/people(\/|$)/.test(pathname));
+              || (isMessages && /^\/people(\/|$)/.test(pathname))
+              || (to === "/clubs" && pathname.startsWith("/c/"));                // CB-3: a club's pages are in Clubs
           return (
             <li key={to}>
               <Link to={to} aria-current={isActive ? "page" : undefined}
@@ -56,7 +58,7 @@ export function BottomTabs({ live = true }: { live?: boolean }) {
                     className={cn(
                       // TL-03 (#1089): on a short screen the row is 56 px, icon and label side by side
                       "relative flex h-full flex-col items-center justify-center gap-0.5 text-xs leading-4 font-semibold short:flex-row short:gap-1.5 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                      isActive ? "text-foreground before:absolute before:inset-x-5 before:top-0 before:h-[3px] before:bg-primary" : "text-muted-foreground",
+                      isActive ? CURRENT_TAB_TOP : "text-muted-foreground",                // MK-1: stays in forced colours
                     )}>
                 <Icon aria-hidden="true" className={cn("size-6 short:size-5 large-text:size-7", tight && "size-7")} strokeWidth={1.75} />
                 {/* UXM-177: labels never wrap; at 150% text they're hidden on screen and stay the links' names */}

@@ -8,7 +8,7 @@ export function NotificationSettings() {
   const { data: me } = useMe();
   return (
     <>
-      <PageHeader section="Settings" title="Notifications" description="Where each kind of news reaches you. Saved as you go. These apply everywhere in Clubroom." />
+      <PageHeader section="Settings" title="Notification settings" description="Where each kind of news reaches you. Saved as you go. These apply everywhere in Clubroom." />
       <BusyBanner admin={!!me?.admin} />
       <div className="space-y-6">
         <ThisDeviceCard />
