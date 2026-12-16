@@ -59,6 +59,12 @@ class ChatMessageController {
         chat.typing(me.actor(), channelId);
     }
 
+    /** #1688: one message as I see it, for a reaction push's refetch. */
+    @GetMapping("/api/messages/{messageId}")
+    ChatMessageView one(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId) {
+        return chat.one(me.actor(), messageId);
+    }
+
     @PatchMapping("/api/messages/{messageId}")
     ChatMessageView edit(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
                          @Valid @RequestBody EditMessageRequest request) {

@@ -55,7 +55,12 @@ async fn mine(
         .ok_or_else(|| Refusal::MessageNotFound.into())
 }
 
-/// Pushes a message to everyone on its channel (the shared copy) and answers with `me`'s.
+/// The keys of a message that differ by reader (#1688): reactions without the people blocked either way (PP-8), and
+/// mine. The channel's topic goes to every reader, so its copy carries neither; `message.reactions` says to refetch.
+const PER_READER: [&str; 2] = ["reactionCounts", "myReactions"];
+
+/// Pushes a message to everyone on its channel (the shared copy, without what differs by reader) and answers with
+/// `me`'s.
 async fn tell(
     conn: &mut PgConnection,
     files: Files<'_>,
@@ -67,7 +72,12 @@ async fn tell(
     let channel = m.channel_id;
     let page = Page::load(conn, files, vec![m], now).await?;
     let shared = page.view(Viewer::Everyone).pop().ok_or(Refusal::MessageNotFound)?;
-    let payload = serde_json::to_value(&shared).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+    let mut payload = serde_json::to_value(&shared).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+    if let Some(fields) = payload.as_object_mut() {
+        for key in PER_READER {
+            fields.remove(key);
+        }
+    }
     realtime::queue(&mut *conn, &Push::to_topic(topic(channel), kind, payload)).await?;
     let blocks = Blocks::of(conn, me).await?;
     page.view(Viewer::Me(me, &blocks)).pop().ok_or_else(|| Refusal::MessageNotFound.into())
@@ -357,7 +367,32 @@ pub async fn react(
         .execute(&mut *conn)
         .await?;
     }
-    tell(conn, files, actor.user, m, "message.updated", now).await
+    // #1688: ids only; each reader refetches the counts as they may see them (GET /api/messages/{messageId})
+    let pushed = json!({ "id": id, "channelId": m.channel_id });
+    realtime::queue(&mut *conn, &Push::to_topic(topic(m.channel_id), "message.reactions", pushed)).await?;
+    mine(conn, files, actor.user, m, now).await
+}
+
+/// One message as the reader may see it (#1688: a reaction push's refetch): its channel readable, reactions without
+/// the people blocked either way. Gone, unreadable or not a chat's: 404 `MESSAGE_NOT_FOUND` alike.
+///
+/// # Errors
+/// `MESSAGE_NOT_FOUND`; the database's.
+pub async fn one(
+    conn: &mut PgConnection,
+    files: Files<'_>,
+    actor: Actor,
+    id: i64,
+    now: OffsetDateTime,
+) -> Result<ChatMessageView, Error> {
+    let Some(m) = rows(conn, &[id]).await?.remove(&id) else { return Err(Refusal::MessageNotFound.into()) };
+    let readable = clubs::spaces::channel(conn, m.channel_id, actor)
+        .await?
+        .is_some_and(|access| access.is(ChannelKind::Chat) && access.can_read);
+    if !readable {
+        return Err(Refusal::MessageNotFound.into());
+    }
+    mine(conn, files, actor.user, m, now).await
 }
 
 /// I'm typing: everyone with the channel open but me and anyone blocked either way is told, at most once every 2 s

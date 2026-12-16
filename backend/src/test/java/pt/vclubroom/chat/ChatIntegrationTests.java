@@ -281,10 +281,18 @@ class ChatIntegrationTests {
             .andExpect(jsonPath("$.reactionCounts['🎉']").value(2));
         send(put("/api/messages/{id}/reactions/{e}", message, "🎉"), cy, "")                      // idempotent
             .andExpect(jsonPath("$.reactionCounts['🎉']").value(2));
+        // #1688: the channel hears ids only (each reader refetches), and its message copies carry no reactions
         org.mockito.Mockito.verify(realtime, org.mockito.Mockito.atLeastOnce()).toTopic(
-            org.mockito.ArgumentMatchers.eq("/topic/channels/" + lounge + "/messages"), org.mockito.ArgumentMatchers.eq("message.updated"),
-            org.mockito.ArgumentMatchers.argThat(v -> v instanceof pt.vclubroom.chat.application.ChatMessageView m && m.id() == message
-                && Long.valueOf(2).equals(m.reactionCounts().get("🎉")) && m.myReactions().isEmpty()));
+            org.mockito.ArgumentMatchers.eq("/topic/channels/" + lounge + "/messages"), org.mockito.ArgumentMatchers.eq("message.reactions"),
+            org.mockito.ArgumentMatchers.eq(java.util.Map.of("id", message, "channelId", lounge)));
+        org.mockito.Mockito.verify(realtime, org.mockito.Mockito.never()).toTopic(
+            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.argThat(v -> v instanceof pt.vclubroom.chat.application.ChatMessageView));
+        mvc.perform(get("/api/messages/{id}", message).with(user(cy, false)))                     // the refetch: mine stays mine
+            .andExpect(status().isOk()).andExpect(jsonPath("$.reactionCounts['🎉']").value(2))
+            .andExpect(jsonPath("$.myReactions[0]").value("🎉"));
+        mvc.perform(get("/api/messages/{id}", Long.MAX_VALUE).with(user(ana, false)))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("MESSAGE_NOT_FOUND"));
 
         send(put("/api/messages/{id}/reactions/{e}", message, "🎉"), stranger, "")
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHANNEL_WRITE_DENIED"));
@@ -297,6 +305,10 @@ class ChatIntegrationTests {
         mvc.perform(get("/api/channels/{id}/messages", lounge).with(user(ana, false)))
             .andExpect(jsonPath("$.items[?(@.id == " + message + ")].reactionCounts['🎉']").value(contains(1)))
             .andExpect(jsonPath("$.items[?(@.id == " + message + ")].myReactions[0]").value(contains("🎉")));
+        mvc.perform(get("/api/messages/{id}", message).with(user(ana, false)))                    // #1688: as history, both ways
+            .andExpect(jsonPath("$.reactionCounts['🎉']").value(1));
+        mvc.perform(get("/api/messages/{id}", message).with(user(cy, false)))
+            .andExpect(jsonPath("$.reactionCounts['🎉']").value(1));
         mvc.perform(get("/api/channels/{id}/messages", lounge).with(user(member, false)))
             .andExpect(jsonPath("$.items[?(@.id == " + message + ")].reactionCounts['🎉']").value(contains(2)))
             .andExpect(jsonPath("$.items[?(@.id == " + message + ")].myReactions").value(contains(org.hamcrest.Matchers.empty())));
