@@ -62,7 +62,7 @@ export function BusyDateDialog({ open, onClose, now = new Date() }: { open: bool
         <form onSubmit={submit} className="space-y-4" noValidate>
           <Field>
             <FieldLabel htmlFor="busy-until">Last busy day</FieldLabel>
-            <DateField id="busy-until" min={min} max={max} value={day} invalid={tried && !valid} onChange={setDay} />
+            <DateField id="busy-until" calendarLabel="Choose the last Busy day on a calendar" min={min} max={max} value={day} invalid={tried && !valid} onChange={setDay} />
           </Field>
           {/* PH-1: PT-28's date, "Sun 27 Dec" */}
           {tried && !valid && <p role="alert" className="text-sm text-destructive-ink">Pick a day from today to {formatDayLabel(`${max}T12:00:00Z`, now)}.</p>}
