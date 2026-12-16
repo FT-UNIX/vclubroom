@@ -68,6 +68,10 @@ public class RevivalService {
         if (club.status() != ClubStatus.ARCHIVED) {
             throw new BusinessRuleException("CLUB_NOT_ARCHIVED", "Only archived clubs can be revived.");
         }
+        if (users.isGuest(actor.userId())) {                                     // #1194 (FD-13b G-4): a revival names them owner
+            throw new pt.vclubroom.shared.error.ForbiddenException(ClubService.GUEST_CANNOT_START_CLUB,
+                "Starting a club is for 42 Lisboa students and staff.");
+        }
         if (guard.isBlocked(club.id(), actor.userId())) {
             refuseBlocked(club);
         }
@@ -92,7 +96,8 @@ public class RevivalService {
         }
         Instant now = clock.instant();
 
-        request.approve(actor.userId(), now);
+        request.approve(actor.userId(), now);                             // an already decided request first
+        ClubService.requireCanOwn(users, request.requesterId());           // #1194: reviving names them owner
         club.revive(now);                                                  // CLUB_NOT_ARCHIVED unless ARCHIVED
         requests.findByClubIdAndStatus(club.id(), RevivalStatus.PENDING).stream()       // BR-20
             .filter(other -> !other.id().equals(requestId))

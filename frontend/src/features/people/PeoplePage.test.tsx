@@ -83,6 +83,32 @@ describe("People (E59-S01)", () => {
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/friend-requests/{requestId}", { params: { path: { requestId: "r2" } } }));
   });
 
+  it("puts focus on the request now in an accepted one's place, and keeps Accept focusable while it works (GP2-4, #1810)", async () => {
+    const answers: Record<string, unknown> = { "/api/me/friends": [], "/api/presence": [], "/api/me/friend-requests": requests };
+    backend(answers);
+    renderAt("/people/requests");
+    const forYou = await screen.findByRole("region", { name: "For you · 1" });
+    const accept = within(forYou).getByRole("button", { name: "Accept" });
+    accept.focus();
+    answers["/api/me/friend-requests"] = { received: [], sent: requests.sent };      // the server's next answer
+    fireEvent.click(accept);
+    expect((accept as HTMLButtonElement).disabled).toBe(false);                        // PT-30: busy, not disabled
+    await waitFor(() => expect(screen.queryByRole("region", { name: "For you · 1" })).toBeNull());
+    await waitFor(() => expect(document.activeElement?.closest("li")?.textContent).toContain("João Lima"));
+  });
+
+  it("puts focus on No friend requests when the last one is answered (GP2-4a, #1810)", async () => {
+    const answers: Record<string, unknown> = { "/api/me/friends": [], "/api/presence": [], "/api/me/friend-requests": { received: requests.received, sent: [] } };
+    backend(answers);
+    renderAt("/people/requests");
+    const accept = within(await screen.findByRole("region", { name: "For you · 1" })).getByRole("button", { name: "Accept" });
+    accept.focus();
+    answers["/api/me/friend-requests"] = { received: [], sent: [] };
+    fireEvent.click(accept);
+    const empty = await screen.findByRole("heading", { name: "No friend requests" });
+    await waitFor(() => expect(document.activeElement).toBe(empty));
+  });
+
   it("searches from 10 friends", async () => {
     const many = Array.from({ length: 10 }, (_, i) => ({ person: person(`p${i}`, `Person ${i}`) }));
     backend({ "/api/me/friends": many, "/api/presence": [], "/api/me/friend-requests": { received: [], sent: [] } });

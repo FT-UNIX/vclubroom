@@ -1,4 +1,5 @@
 import { FileTextIcon, HashIcon } from "lucide-react";
+import { useMe } from "@/features/auth";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { LazyEventDialog, UpcomingEvents, useEventDialogLoading } from "@/features/calendar";
@@ -31,6 +32,7 @@ export function ClubHome() {
 
   const { data: membership } = useMyMembership(club.id ?? "", !!club.id);
   const member = !!membership?.member;
+  const { data: me } = useMe();
   const [planning, setPlanning] = useState(false);
   const planLoading = useEventDialogLoading(planning);   // LD-1 (PT-30)
   const canPlan = club.status === "ACTIVE" && can(membership, "EVENT_MANAGE");
@@ -46,7 +48,8 @@ export function ClubHome() {
         <QuietClubNudge clubId={club.id} slug={club.slug} name={club.name ?? "This club"} writeTo={firstForum}
                         onPlan={canPlan ? () => setPlanning(true) : undefined} planBusy={planLoading} />
       )}
-      {open && club.id && club.slug && (
+      {/* #1848: goals are the members' (and admins'): someone outside the club isn't asked for them, which was refused */}
+      {open && (member || !!me?.admin) && club.id && club.slug && (
         <FeaturedGoalStrip clubId={club.id} slug={club.slug} readOnly={club.status === "ACTIVE" ? undefined : readOnlyLine(club.name, club.status)} />
       )}
       {/* Newcomers first meet what the club is about; members already know, and find it under About. */}
@@ -56,7 +59,7 @@ export function ClubHome() {
           {club.description
             ? <div className="line-clamp-6"><Markdown>{club.description}</Markdown></div>
             : <p className="text-sm text-muted-foreground">No description yet.</p>}
-          <Link to={`/c/${club.slug}/about`} className="text-sm font-semibold text-link hover:underline">More about the club</Link>
+          <Link to={`/c/${club.slug}/about`} className="inline-flex items-center text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11">More about the club</Link>
         </section>
       )}
       {open && club.id && <BusyNow clubId={club.id} slug={club.slug ?? ""} />}
@@ -64,7 +67,7 @@ export function ClubHome() {
         <section aria-labelledby="next-heading">
           <div className="mb-3 flex items-baseline justify-between">
             <h2 id="next-heading" className="font-display text-[1.625rem] leading-none font-normal">Next events</h2>
-            <Link to={`/c/${club.slug}/events`} className="text-sm font-semibold text-link hover:underline">All events</Link>
+            <Link to={`/c/${club.slug}/events`} className="inline-flex items-center text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11">All events</Link>
           </div>
           <UpcomingEvents clubId={club.id}
             suggest={member && club.status === "ACTIVE" && talk ? { name: talk.channel.name ?? "", to: pathOf(talk)! } : undefined} />
@@ -91,7 +94,7 @@ function BusyNow({ clubId, slug }: { clubId: string; slug: string }) {
     <section aria-labelledby="busy-heading">
       <div className="mb-2 flex items-baseline justify-between">
         <h2 id="busy-heading" className="font-display text-[1.625rem] leading-none font-normal">Busy now</h2>
-        <Link to={`/c/${slug}/channels`} className="text-sm font-semibold text-link hover:underline">All channels</Link>
+        <Link to={`/c/${slug}/channels`} className="inline-flex items-center text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11">All channels</Link>
       </div>
       <ul className="divide-y">
         {rows.map((row) => {

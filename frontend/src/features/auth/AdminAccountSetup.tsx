@@ -51,11 +51,11 @@ export function AdminAccountSetup({ me }: { me: Me }) {
         throw error;
       }
     },
-    onSuccess: (answer) => {
+    // #1841: the next step is the server's to say. Writing "TWO_FACTOR" here opened step 2 for an admin whose two-factor
+    // was already on, where nothing can finish it; me is read again instead, Save staying busy until it's back
+    onSuccess: async (answer) => {
       if (answer?.emailSent === false) queryClient.setQueryData(EMAIL_NOT_SENT_KEY, true);
-      queryClient.setQueryData(["me"], {
-        ...me, displayName: values.displayName.trim(), email: values.email.trim(), emailConfirmed: false, adminSetup: "TWO_FACTOR",
-      });
+      await queryClient.refetchQueries({ queryKey: ["me"] });
     },
     onError: (error) => {
       const found: typeof errors = {};

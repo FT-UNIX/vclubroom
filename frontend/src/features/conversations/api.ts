@@ -213,10 +213,14 @@ export function useMarkConversationRead(id: string) {
   });
 }
 
+/** Whether I may message them, and if not, the setting that says no (none across a block or to myself). */
 export function useCanMessage(userId: string | undefined) {
   return useQuery({
     queryKey: conversationKeys.canMessage(userId ?? ""),
-    queryFn: async () => (await api.GET("/api/users/{userId}/can-message", { params: { path: { userId: userId ?? "" } } })).data?.allowed === true,
+    queryFn: async () => {
+      const data = (await api.GET("/api/users/{userId}/can-message", { params: { path: { userId: userId ?? "" } } })).data;
+      return { allowed: data?.allowed === true, reason: data?.reason ?? null };
+    },
     enabled: !!userId,
   });
 }

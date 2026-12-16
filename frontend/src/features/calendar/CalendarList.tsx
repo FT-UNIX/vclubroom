@@ -2,7 +2,7 @@ import { CheckIcon, ChevronUpIcon } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { clubHueStyle } from "@/shared/lib/clubHue";
-import { formatTime, lisbonDay } from "@/shared/lib/dates";
+import { dateNow, formatDate, formatMonthName, formatMonthTitle, formatTime, lisbonDay, lisbonNoon } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { CalendarItem } from "./api";
@@ -137,18 +137,14 @@ function daysBetween(first: string, last: string): string[] {
   return days;
 }
 
-const dayFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
 
 /** "Thu 12 Dec". */
 function dayLabel(day: string): string {
-  return dayFormat.format(new Date(`${day}T12:00:00Z`)).replace(",", "");
+  return formatDate(lisbonNoon(day));
 }
 
-const MONTH = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" });
-const MONTH_YEAR = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
-
-/** "2026-12" as "December", with its year when it isn't this year's ("January 2027"). */
-function monthName(month: string, now = new Date()): string {
-  const day = new Date(`${month}-15T12:00:00Z`);
-  return (String(now.getUTCFullYear()) === month.slice(0, 4) ? MONTH : MONTH_YEAR).format(day);
+/** "2026-12" as "December", with its year when it isn't this year's ("January 2027"); PT-28's one door. */
+function monthName(month: string, now = dateNow()): string {
+  const day = lisbonNoon(`${month}-15`);
+  return lisbonDay(now).slice(0, 4) === month.slice(0, 4) ? formatMonthName(day) : formatMonthTitle(day);
 }

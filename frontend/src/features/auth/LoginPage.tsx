@@ -147,7 +147,7 @@ export function LoginPage() {
               offers its own, with the reason, it's the only one */}
           {!failure?.help && <p className="text-center text-sm"><Link to="/cant-log-in" className="text-link underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">Can't log in?</Link></p>}
           {/* #1593: what logging in shares, before anyone does (privacy-page.md: linked from Log in) */}
-          <p className="text-center text-sm text-muted-foreground"><Link to="/privacy" className="text-link underline underline-offset-4">Privacy</Link></p>
+          <p className="text-center text-sm text-muted-foreground"><Link to="/privacy" className="inline-flex items-center text-link underline underline-offset-4 pointer-coarse:min-h-11">Privacy</Link></p>
         </CardContent>
       </Card>
     </div>
@@ -221,7 +221,8 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
         <Button type="submit" variant="outline" busy={isSubmitting}>
           {isSubmitting ? "Logging in…" : "Log in with password"}
         </Button>
-        <Link to="/forgot-password" className="text-link text-center text-sm underline underline-offset-4">Forgot password?</Link>
+        {/* LY-5 (#1812): a 44 px row on touch, the text as it was */}
+        <Link to="/forgot-password" className="flex items-center justify-center text-link text-sm underline underline-offset-4 pointer-coarse:min-h-11">Forgot password?</Link>
       </FieldGroup>
     </form>
   );

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import type { components } from "@/shared/api/schema";
+import { formatDateTime, formatTime, isLisbonToday, isLisbonTomorrow } from "@/shared/lib/dates";
 
 export type Presence = components["schemas"]["PresenceView"];
 export type MyStatus = components["schemas"]["MyStatus"];
@@ -86,10 +87,6 @@ export function useMyStatusLive() {
 
 export type BusyDuration = NonNullable<MyStatus["duration"]>;
 
-const LISBON = "Europe/Lisbon";
-const lisbonDay = (at: Date) => at.toLocaleDateString("en-CA", { timeZone: LISBON });          // 2026-12-13
-const busyTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: LISBON });
-const busyDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: LISBON });
 
 /**
  * BB-1, PT-28: "until 18:00" today, "until 08:00 tomorrow", later "until Fri 18 Dec, 08:00"; "until you turn it off"
@@ -98,11 +95,8 @@ const busyDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numer
 export function busyUntilText(status?: { busyUntil?: string | null }, now: Date = new Date()): string {
   if (!status?.busyUntil) return "until you turn it off";
   const at = new Date(status.busyUntil);
-  const time = busyTime.format(at);
-  const day = lisbonDay(at);
-  if (day === lisbonDay(now)) return `until ${time}`;
-  const [y, m, d] = lisbonDay(now).split("-").map(Number);
-  const tomorrow = new Date(Date.UTC(y!, m! - 1, d! + 1)).toISOString().slice(0, 10);
-  if (day === tomorrow) return `until ${time} tomorrow`;
-  return `until ${busyDay.format(at).replace(",", "")}, ${time}`;
+  const time = formatTime(at);
+  if (isLisbonToday(at, now)) return `until ${time}`;
+  if (isLisbonTomorrow(at, now)) return `until ${time} tomorrow`;
+  return `until ${formatDateTime(at, now)}`;
 }

@@ -136,7 +136,8 @@ export function PreferencesForm() {
                 <h3 id={`area-${group}`} className="font-bold">{title}</h3>
                 <p className="text-sm text-muted-foreground">{about}</p>
               </div>
-              <div className="flex gap-4">
+              {/* GP2-3 (#1810): at 200% on a phone the three switches wrap instead of widening the page */}
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
                 {CHANNELS.map(({ channel, name: word }) => {
                   const state = stateOf(rows, channel);
                   // NT-7: the area's email switch covers the kinds that can email; with none, it says in the app only
@@ -184,8 +185,8 @@ export function PreferencesForm() {
                   const type = p.type!;
                   const label = labelOf(type);
                   return (
-                    <tr key={type} className="max-[480px]:grid max-[480px]:grid-cols-3 max-[480px]:gap-x-2 max-[480px]:py-2">
-                      <th scope="row" className="py-2 pr-2 text-left font-normal max-[480px]:col-span-3 max-[480px]:block max-[480px]:pt-0">
+                    <tr key={type} className="max-[480px]:grid max-[480px]:grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] max-[480px]:gap-x-2 max-[480px]:py-2">
+                      <th scope="row" className="py-2 pr-2 text-left font-normal max-[480px]:col-span-full max-[480px]:block max-[480px]:pt-0">
                         <span className="flex flex-wrap items-center gap-2">{label}{!isDefault(p) && <Badge variant="secondary">Changed</Badge>}</span>
                         <span className="block text-xs text-muted-foreground">{defaults(p)}</span>
                       </th>

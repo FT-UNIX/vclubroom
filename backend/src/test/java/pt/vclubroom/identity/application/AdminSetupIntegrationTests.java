@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import pt.vclubroom.TestRequests;
 import pt.vclubroom.TestcontainersConfiguration;
 import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.Totp;
 import pt.vclubroom.identity.domain.User;
 import pt.vclubroom.identity.events.EmailAddressInUse;
 import pt.vclubroom.identity.events.EmailConfirmationRequested;
@@ -59,6 +60,9 @@ class AdminSetupIntegrationTests {
 
     @Autowired
     ApplicationEvents events;
+
+    @Autowired
+    TwoFactorService twoFactor;
 
     /**
      * The bootstrap admin as AdminBootstrap makes it on a fresh system (its own name, email and password still to
@@ -134,6 +138,83 @@ class AdminSetupIntegrationTests {
             .andExpect(status().isGone()).andExpect(jsonPath("$.code").value("EMAIL_CONFIRMATION_USED"));
         confirm("not-a-token").andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("EMAIL_CONFIRMATION_NOT_FOUND"));
         mvc.perform(get("/api/me").with(user(admin.id(), true))).andExpect(jsonPath("$.emailConfirmed").value(true));
+    }
+
+    /** Turns two-factor on as Settings › Security does: a code from the app confirms it. */
+    private void turnOnTwoFactor(UUID who) throws InterruptedException {
+        while (Instant.now().getEpochSecond() % Totp.PERIOD_SECONDS > Totp.PERIOD_SECONDS - 10) {
+            Thread.sleep(500);                                           // well inside a step
+        }
+        byte[] secret = base32Decode(twoFactor.start(who).secret());
+        twoFactor.confirm(who, Totp.codeAt(secret, Totp.stepAt(Instant.now()) - 1));
+    }
+
+    private String setupOf(UUID who) {
+        return jdbc.queryForObject("select admin_setup from identity.users where id = ?", String.class, who);
+    }
+
+    private String account(String name) {
+        return "{\"displayName\":\"" + name + "\",\"email\":\"" + name.toLowerCase() + "-" + TestRequests.suffix()
+            + "@example.test\",\"newPassword\":\"a long new password\"}";
+    }
+
+    /** #1841: two-factor turned on from Settings during the account step ends the setup with that step. */
+    @Test
+    void twoFactorOnBeforeTheAccountStepEndsTheSetupWithIt() throws Exception {
+        User admin = firstAdmin();
+        turnOnTwoFactor(admin.id());
+        assertThat(setupOf(admin.id())).isEqualTo("ACCOUNT");             // the account step still asks
+        saveAccount(admin.id(), account("Cleo")).andExpect(status().isOk());
+        assertThat(setupOf(admin.id())).isNull();
+        mvc.perform(get("/api/me").with(user(admin.id(), true)))
+            .andExpect(jsonPath("$.adminSetup").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    /** #1841: the usual order still goes through the two-factor step, and two-factor ends it. */
+    @Test
+    void theAccountStepThenTwoFactorEndsTheSetup() throws Exception {
+        User admin = firstAdmin();
+        saveAccount(admin.id(), account("Dara")).andExpect(status().isOk());
+        assertThat(setupOf(admin.id())).isEqualTo("TWO_FACTOR");
+        turnOnTwoFactor(admin.id());
+        assertThat(setupOf(admin.id())).isNull();
+    }
+
+    /** #1841: the repair frees an admin already stuck at the two-factor step with two-factor on, and nobody else. */
+    @Test
+    void theRepairFreesOnlyThoseStuckWithTwoFactorOn() throws Exception {
+        User stuck = firstAdmin();
+        User waiting = firstAdmin();
+        User started = firstAdmin();
+        jdbc.update("update identity.users set admin_setup = 'TWO_FACTOR' where id in (?, ?, ?)", stuck.id(), waiting.id(),
+            started.id());
+        jdbc.update("insert into identity.two_factor (user_id, secret, created_at, confirmed_at) values (?, ?, now(), now())",
+            stuck.id(), new byte[28]);
+        jdbc.update("insert into identity.two_factor (user_id, secret, created_at) values (?, ?, now())", started.id(),
+            new byte[28]);                                               // set up, not confirmed: not on
+        String sql = new String(java.util.Objects.requireNonNull(getClass().getResourceAsStream(
+            "/db/migration/identity/V202612173420__identity_admin_setup_two_factor_repair.sql")).readAllBytes(),
+            java.nio.charset.StandardCharsets.UTF_8);
+        jdbc.execute(sql);
+        assertThat(setupOf(stuck.id())).isNull();
+        assertThat(setupOf(waiting.id())).isEqualTo("TWO_FACTOR");
+        assertThat(setupOf(started.id())).isEqualTo("TWO_FACTOR");
+    }
+
+    private static byte[] base32Decode(String text) {
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int buffer = 0;
+        int bits = 0;
+        for (char c : text.toCharArray()) {
+            buffer = (buffer << 5) | alphabet.indexOf(c);
+            bits += 5;
+            if (bits >= 8) {
+                out.write((buffer >> (bits - 8)) & 0xff);
+                bits -= 8;
+            }
+        }
+        return out.toByteArray();
     }
 
     /** #1720: setup is an admin's own; demoted mid-setup, they're a member with nothing to set up. */

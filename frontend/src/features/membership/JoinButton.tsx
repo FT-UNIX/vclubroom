@@ -93,7 +93,9 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     const id = setInterval(() => {
       if (document.querySelector("[role=dialog], [role=alertdialog]") && ++tries < 40) return;
       clearInterval(id);
-      joinButton.current?.focus();
+      // FD-2 (#1833): a sent ask replaced Join with Request sent, so focus goes to that, as A2-25 does
+      const join = joinButton.current;
+      (join?.isConnected ? join : wrapper.current?.querySelector<HTMLElement>("button"))?.focus();
       setRefocus(false);
     }, 50);
     return () => clearInterval(id);

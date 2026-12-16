@@ -97,7 +97,7 @@ export function RolesEditor() {
                   </div>
                 )}
                 {atMyLevel(role) && (
-                  <p className="basis-full text-sm text-muted-foreground"><bdi>{role.name}</bdi> has every power you have, so only an owner can change it.</p>
+                  <p className="basis-full text-sm text-muted-foreground"><bdi translate="no">{role.name}</bdi> has every power you have, so only an owner can change it.</p>
                 )}
               </CardHeader>
               <CardContent className="flex flex-wrap gap-1">

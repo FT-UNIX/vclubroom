@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { eventPrep, gameJam, readingPlan, type TemplateFill, thirtyDays } from "./templates";
+import { DateField } from "@/shared/ui/DateField";
 
 type Open = null | "reading" | "event";
 
@@ -33,8 +34,8 @@ export function TemplatePicker({ onFill }: { onFill: (fill: TemplateFill) => voi
                  {...err("tpl-reading-error", tried === "reading" && !book.trim())} />
           <Input id="tpl-chapters" aria-label="Chapters" type="number" min={1} max={500} placeholder="Chapters" value={chapters}
                  onChange={(e) => setChapters(e.target.value)} className="w-28" {...err("tpl-reading-error", tried === "reading" && !(Number(chapters) > 0))} />
-          <Input id="tpl-finish" aria-label="Finish by" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40"
-                 {...err("tpl-reading-error", tried === "reading" && !date)} />
+          <DateField id="tpl-finish" aria-label="Finish by" calendarLabel="Choose the finish date on a calendar" value={date} onChange={setDate} className="w-full max-w-48 min-w-0"
+                     invalid={(tried === "reading" && !date) || undefined} aria-describedby={tried === "reading" && !date ? "tpl-reading-error" : undefined} />
           <Button type="button" size="sm"
                   onClick={() => {
                     if (readingProblems.length) {
@@ -51,8 +52,8 @@ export function TemplatePicker({ onFill }: { onFill: (fill: TemplateFill) => voi
       )}
       {open === "event" && (
         <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/50 p-2">
-          <Input id="tpl-event-date" aria-label="Event date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40"
-                 {...err("tpl-event-error", tried === "event" && !date)} />
+          <DateField id="tpl-event-date" aria-label="Event date" calendarLabel="Choose the event date on a calendar" value={date} onChange={setDate} className="w-full max-w-48 min-w-0"
+                     invalid={(tried === "event" && !date) || undefined} aria-describedby={tried === "event" && !date ? "tpl-event-error" : undefined} />
           <Button type="button" size="sm" onClick={() => {
             if (!date) { setTried("event"); document.getElementById("tpl-event-date")?.focus(); return; }
             onFill(eventPrep(date)); setOpen(null); setTried(null);

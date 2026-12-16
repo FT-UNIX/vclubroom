@@ -10,6 +10,8 @@ import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt, lastExpiryDay, TOK
 import { Checkbox } from "@/shared/ui/checkbox";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { toastError } from "@/shared/ui/toastError";
+import { dateNow, lisbonDayAfter } from "@/shared/lib/dates";
+import { DateField } from "@/shared/ui/DateField";
 import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 
 /** A new personal access token (E20-S02): a name, the scopes it may use, and when it stops working. */
@@ -29,7 +31,7 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
   // #1140: a token kept from before "Never" went (the 42 round trip) starts again at the default
   const [expiry, setExpiry] = useState<ExpiryChoice>(kept?.expiry && EXPIRY_CHOICES.some((c) => c.id === kept.expiry) ? kept.expiry : "30");
   const [date, setDate] = useState(kept?.date ?? "");
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const tomorrow = lisbonDayAfter(dateNow(), 1);                   // PT-28: tomorrow in Lisbon, not the device's
   const latest = lastExpiryDay();
   // #1702 (PT-30): Create token stays pressable; what's missing is said at its field once pressed
   const [tried, setTried] = useState(false);
@@ -83,7 +85,8 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
           <DialogTitle>New token</DialogTitle>
           <DialogDescription>It acts as you, only within the scopes you tick, and never as an admin.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={(e) => void submit(e)} className="space-y-4">
+        {/* DF-1: our own words at the field ("Pick a date within a year."), never the browser's bubble on the hidden picker */}
+        <form noValidate onSubmit={(e) => void submit(e)} className="space-y-4">
           {resumed && <p role="status" className="text-sm">{resumed.note}</p>}
           <Field>
             <FieldLabel htmlFor="token-name">Name</FieldLabel>
@@ -127,9 +130,11 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
             </RadioFieldset>
             {expiry === "date" && (
               <>
-                <Input id="token-date" type="date" aria-label="Expiry date" min={tomorrow} max={latest} value={date} className="w-auto"
-                       aria-invalid={(tried && !!problems.date) || undefined} aria-describedby={tried && problems.date ? "token-date-error" : undefined}
-                       onChange={(e) => setDate(e.target.value)} />
+                {/* R8C-7: day first and Lisbon's; what's wrong is said once pressed (#1702), below */}
+                <DateField id="token-date" aria-label="Expiry date" calendarLabel="Choose the expiry date on a calendar" min={tomorrow} max={latest} value={date}
+                           className="w-full max-w-56 min-w-0"
+                           invalid={(tried && !!problems.date) || undefined} aria-describedby={tried && problems.date ? "token-date-error" : undefined}
+                           onChange={setDate} />
                 {tried && problems.date && <p id="token-date-error" className="text-xs font-medium text-destructive-ink">{problems.date}</p>}
               </>
             )}

@@ -461,9 +461,8 @@ async fn the_sync_carries_a_request_to_the_tracker_and_back() {
     assert_eq!((details.ticket.status, details.can_reply), (Status::Duplicate, false));
     assert_eq!(
         serde_json::to_value(&details.linked_work).unwrap(),
-        json!([{
-            "ref": "E09-S04", "title": "Fix the map", "state": "DONE", "milestone": "v1.5.0", "released": true,
-        }])
+        json!([{ "state": "DONE", "milestone": "v1.5.0", "released": true }]),
+        "#1823: never the private tracker's issue reference or title"
     );
     let last = notices(&pool, ana).await.pop().unwrap();
     assert_eq!(

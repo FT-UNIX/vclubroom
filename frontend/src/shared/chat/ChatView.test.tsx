@@ -1,9 +1,13 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setDateClock } from "@/shared/lib/dates";
 import { ChatMessages, ChatView, MessageRow } from "./ChatView";
 import { ChatLayoutProvider } from "./chatLayout";
 import { placeMessages } from "./grouping";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));   // PT-28: "this year" is 2026 here
+afterEach(() => setDateClock(null));
 
 /** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
 const messageRows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((li) => !li.hasAttribute("data-divider"));
@@ -48,7 +52,7 @@ describe("ChatView (E58-S01)", () => {
     const rows = messageRows(list);
     expect(rows).toHaveLength(2);
     expect(within(rows[0]!).getByRole("link", { name: "Dave Costa" })).toBeTruthy();
-    expect(within(rows[0]!).getByText("22:10").getAttribute("title")).toBe("8 Dec 2026, 22:10");
+    expect(within(rows[0]!).getByText("22:10").getAttribute("title")).toBe("Tue 8 Dec, 22:10");
     expect(within(rows[1]!).queryByRole("link")).toBeNull();
     expect(rows[1]!.textContent).toContain("Dave Costa, 22:11");                 // sr-only author, compact time
   });

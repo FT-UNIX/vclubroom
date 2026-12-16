@@ -73,7 +73,7 @@ describe("MessagesPage (E27-S02)", () => {
     const link = within(list).getByRole("link");
     expect(link.getAttribute("href")).toBe("/messages/c1");
     expect(within(link).getByText("Bob")).toBeTruthy();
-    expect(within(link).getByText("are you coming?")).toBeTruthy();
+    expect(within(link).getByText("are you coming?").tagName).toBe("BDI");     // 36-3: its own direction
     expect(within(link).getByLabelText("2 unread")).toBeTruthy();
   });
 
@@ -87,7 +87,11 @@ describe("MessagesPage (E27-S02)", () => {
     const list = await screen.findByRole("list", { name: "Chats" });
     const group = within(list).getAllByRole("link")[0]!;
     expect(within(group).getByText("Bob and Cy")).toBeTruthy();
-    expect(within(group).getByText("Cy: row 3 again")).toBeTruthy();
+    // 36-3 (#1847): {who}: <bdi>{text}</bdi>, the sender's name isolated too
+    const said = within(group).getByText("row 3 again");
+    expect(said.tagName).toBe("BDI");
+    expect(said.parentElement!.textContent).toBe("Cy: row 3 again");
+    expect(within(group).getByText("Cy").tagName).toBe("BDI");
     fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "person 3" } });
     expect(within(screen.getByRole("list", { name: "Chats" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/messages/d3"]);
     fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "nobody" } });
@@ -599,6 +603,24 @@ describe("MessageButton and Settings › Messaging (E27-S02)", () => {
     renderAt("/u/bob", [{ path: "/u/:login", element: <MessageButton userId="u-bob" /> }]);
     await waitFor(() => expect(api.GET).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Message" })).toBeNull();
+  });
+
+  it("on a profile, names the setting that stops my message, and says nothing across a block (FD-5, #1833)", async () => {
+    const at = (answer: object) => {
+      cleanup();
+      backend({ "/api/users/{userId}/can-message": answer });
+      renderAt("/u/bob", [{ path: "/u/:login", element: <MessageButton userId="u-bob" name="Bob" explain /> }]);
+    };
+    at({ allowed: false, reason: "FRIENDS_ONLY" });
+    expect(await screen.findByText("Bob only gets messages from friends.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Message/ }).getAttribute("aria-disabled")).toBe("true");
+    at({ allowed: false, reason: "NO_SHARED_CLUB" });
+    expect(await screen.findByText("Bob only gets messages from friends and people in their clubs.")).toBeTruthy();
+    at({ allowed: false, reason: null });                                   // they blocked me: no button, no line
+    await waitFor(() => expect(api.GET).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("button", { name: /Message/ })).toBeNull();
+    expect(screen.queryByText(/gets messages|can't get messages/)).toBeNull();
   });
 
   it("turns on messages from club members", async () => {

@@ -59,8 +59,26 @@ function Scrollable({ as: Tag, label, className, children }: { as: "pre" | "div"
   );
 }
 
+/**
+ * #1836 (R8C-23): each paragraph, item, quote and heading takes its own direction from its first letters, so an Arabic
+ * paragraph after an English one reads right to left (the wrapper's dir="auto" decides only from the first).
+ */
+function ownDirection<T extends "p" | "li" | "blockquote" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6">(Tag: T) {
+  // react-markdown also passes its syntax-tree node: not an attribute, so it stays off the element (as nestedHeadings)
+  return (props: React.ComponentProps<T> & { node?: unknown }) => {
+    const { node, ...rest } = props;
+    void node;
+    const Element = Tag as React.ElementType;
+    return <Element dir="auto" {...rest} />;
+  };
+}
+
 const components: Components & { "emoji-text"?: (props: { children?: React.ReactNode }) => React.ReactNode } = {
   "emoji-text": ({ children }) => <EmojiText>{String(children ?? "")}</EmojiText>,
+  p: ownDirection("p"),
+  li: ownDirection("li"),
+  blockquote: ownDirection("blockquote"),
+  h1: ownDirection("h1"), h2: ownDirection("h2"), h3: ownDirection("h3"), h4: ownDirection("h4"), h5: ownDirection("h5"), h6: ownDirection("h6"),
   a: ({ href, children }) => {
     const own = typeof href === "string" ? ownPage(href) : null;
     if (own) return <Link to={own} className={linkClass}>{children}</Link>;
@@ -73,6 +91,8 @@ const components: Components & { "emoji-text"?: (props: { children?: React.React
   img: ({ src, alt }) => <PostImage src={src} alt={alt} />,
   // PH-2 (#1360): wide code and tables scroll sideways; a keyboard (Safari) can only scroll what takes focus
   pre: ({ children }) => <Scrollable as="pre" label="Code">{children}</Scrollable>,
+  // PT-28: code is never translated
+  code: ({ children, className }) => <code translate="no" className={className}>{children}</code>,
   table: ({ children }) => <Scrollable as="div" label="Table" className="max-w-full overflow-x-auto rounded"><table>{children}</table></Scrollable>,
 };
 
@@ -119,7 +139,7 @@ function nestedHeadings(by: number) {
     // react-markdown also passes its syntax-tree node: not an attribute, so it stays off the element
     return [`h${level}`, ({ className, ...props }: React.ComponentProps<"h1"> & { node?: unknown }) => {
       delete props.node;
-      return <Tag className={cn(size, className)} {...props} />;
+      return <Tag dir="auto" className={cn(size, className)} {...props} />;   // #1836: its own direction
     }];
   }));
 }

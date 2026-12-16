@@ -99,6 +99,17 @@ async fn a_java_login_is_turned_over_once_and_answers_as_a_session() {
     let rust = headers(&[("cookie", format!("{}={cookie}; SESSION={java_cookie}", sessions::COOKIE))]);
     let answer = whoami::decide(&pool, &redis, &rust, now, None).await.unwrap();
     assert_eq!((answer.verdict, answer.set_cookie.as_deref()), ("session", None));
+
+    // #1793 B: once the Rust session has ended (its record gone, as after a logout) and the burst is over, the Java
+    // cookie alone brings nobody back
+    redis::pipe()
+        .del(sessions::more_keys::mapping(&java_id))
+        .del(keys::rust_session(&sessions::hash(&cookie)))
+        .query_async::<()>(&mut redis.clone())
+        .await
+        .unwrap();
+    let after = whoami::decide(&pool, &redis, &asked, now, None).await.unwrap();
+    assert_eq!((after.verdict, after.set_cookie.as_deref()), ("anonymous", None));
 }
 
 #[tokio::test]

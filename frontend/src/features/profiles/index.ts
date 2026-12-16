@@ -13,4 +13,4 @@ export { ProfilePictureForm } from "./ProfilePictureForm";
 
 export { FollowList } from "./FollowListPage";
 export { profileTitle } from "./profileTitle";
-export { BLOCK_CONSEQUENCE } from "./blockWords";
+export { blockConsequence } from "./blockWords";

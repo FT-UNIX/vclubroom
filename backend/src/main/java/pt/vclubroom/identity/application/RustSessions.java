@@ -107,6 +107,11 @@ public class RustSessions {
             return fields.get("amr");
         }
 
+        /** The browser's User-Agent as the record keeps it (300 characters at most), or null. */
+        public String userAgent() {
+            return fields.get("userAgent");
+        }
+
         private static Instant instant(String at) {
             if (at == null) {
                 return null;
@@ -142,7 +147,11 @@ public class RustSessions {
         if (cookie == null || cookie.isBlank() || cookie.length() > 128) {
             return Optional.empty();
         }
-        String hash = hash(cookie);
+        return readHash(hash(cookie));
+    }
+
+    /** The record of this hash (a converted mark's, #1793 B), if there is one. */
+    public Optional<Record> readHash(String hash) {
         Map<Object, Object> raw = redis.opsForHash().entries(KEY + hash);
         if (raw.isEmpty()) {
             return Optional.empty();
@@ -189,6 +198,16 @@ public class RustSessions {
         });
         Long kept = redis.execute(touch, List.of(KEY + r.hash(), INDEX + user), args.toArray());
         return kept != null && kept == 1L;
+    }
+
+    /**
+     * #1793 A: the person's Rust sessions that still sign in (Settings › Security lists them), through their index. An
+     * index entry whose record is gone, or ended, isn't one.
+     */
+    public List<Record> of(UUID user, Instant now) {
+        Set<String> hashes = redis.opsForSet().members(INDEX + user);
+        return (hashes == null ? Set.<String>of() : hashes).stream().map(this::readHash).flatMap(Optional::stream)
+            .filter(r -> user.equals(r.userId()) && judge(r, now) == Verdict.ACCEPTED).toList();
     }
 
     /** One session goes: the record and its index entry together. */
