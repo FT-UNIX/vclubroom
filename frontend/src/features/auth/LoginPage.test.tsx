@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { useLocation } from "@/shared/navigation";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -127,6 +127,20 @@ describe("LoginPage", () => {
     expect(button.getAttribute("aria-busy")).toBe("true");
     fireEvent.click(button);
     expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("with the API down, shows the away state after 10 s, never the slow spinner (WR-6, #1748)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(api.GET).mockRejectedValue(new ApiError(503, { status: 503, code: "SERVICE_UNAVAILABLE" }));
+      render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/login"><LoginPage /></TestRouter></QueryClientProvider>);
+      expect(await screen.findByText("Loading…")).toBeTruthy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_500); });
+      expect(await screen.findByText("Clubroom is updating")).toBeTruthy();
+      expect(screen.queryByText("This is taking longer than usual.")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("validates the form before calling the API", async () => {
