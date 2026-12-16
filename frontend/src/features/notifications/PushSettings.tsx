@@ -2,7 +2,7 @@ import { BellIcon, BellOffIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Link } from "@/shared/navigation";
-import { formatDate, formatRelative } from "@/shared/lib/dates";
+import { formatDate, formatRelative, formatTime } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -48,8 +48,7 @@ export function testFailure(error: unknown): string {
 function testLimit(error: ApiError): string {
   const problem = error.problem as { retryAt?: string; retryAfter?: number } | null;
   const at = problem?.retryAt ? new Date(problem.retryAt) : problem?.retryAfter ? new Date(Date.now() + problem.retryAfter * 1000) : null;
-  const time = at && !Number.isNaN(at.getTime())
-    ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Lisbon" }) : null;
+  const time = at && !Number.isNaN(at.getTime()) ? formatTime(at) : null;   // PT-28: dates.ts, Lisbon's 24-hour clock
   return time ? `You can send 3 tests an hour. Try again at ${time}.` : "You can send 3 tests an hour. Try again in an hour.";
 }
 
