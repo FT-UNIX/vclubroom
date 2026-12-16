@@ -54,3 +54,14 @@ fn a_push_right_after_the_receipt_arrives() {
         assert_eq!(pushed.json()["payload"]["body"], "right after", "{:?}", pushed.body);
     });
 }
+
+/// #1881: a browser offers STOMP's subprotocols and drops a socket whose 101 names none of them, so `/ws` answers the
+/// best one it speaks: `v12.stomp`, as Spring does.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn the_handshake_answers_the_stomp_subprotocol_a_browser_offers() {
+    run(async {
+        let stomp = Stomp::connect(&rae().await.browser).await;
+        assert_eq!(stomp.subprotocol.as_deref(), Some("v12.stomp"));
+    });
+}

@@ -303,6 +303,34 @@ async fn the_handshake_needs_a_session_and_an_allowed_origin() {
     assert!(w.open(As::Session(w.founder), None).await.is_ok(), "Spring lets a handshake without an Origin pass");
 }
 
+/// #1881: the 101 names the best STOMP subprotocol the client offers (a browser drops the socket otherwise), and none
+/// when it offers none, as Spring.
+#[tokio::test]
+async fn the_handshake_answers_the_stomp_subprotocol_offered() {
+    let Some(w) = world().await else { return };
+    for (offered, answered) in [
+        (Some("v10.stomp, v11.stomp, v12.stomp"), Some("v12.stomp")),
+        (Some("v11.stomp"), Some("v11.stomp")),
+        (None, None),
+    ] {
+        let mut request = format!("ws://{}/ws", w.addr).into_client_request().unwrap();
+        let h = request.headers_mut();
+        h.insert("x-vc-proxy-secret", SECRET.parse().unwrap());
+        h.insert("origin", ORIGIN.parse().unwrap());
+        h.insert("x-vc-auth", "session".parse().unwrap());
+        h.insert("x-vc-user-id", w.founder.to_string().parse().unwrap());
+        h.insert("x-vc-admin", "false".parse().unwrap());
+        h.insert("x-vc-admin-held-back", "false".parse().unwrap());
+        h.insert("x-vc-session-id", handle_of(w.founder).parse().unwrap());
+        if let Some(offered) = offered {
+            h.insert("sec-websocket-protocol", offered.parse().unwrap());
+        }
+        let (_, response) = tokio_tungstenite::connect_async(request).await.expect("the handshake");
+        let got = response.headers().get("sec-websocket-protocol").and_then(|v| v.to_str().ok());
+        assert_eq!(got, answered, "offered {offered:?}");
+    }
+}
+
 /// A deliberate difference from Java (#598 F5): a temporary password, set by an administrator and known to others,
 /// opens no socket until it's changed.
 #[tokio::test]
