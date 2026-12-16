@@ -128,7 +128,9 @@ fn java_s_index_members_read_as_spring_writes_them_or_not_at_all() {
     assert_eq!(decoded, [(id.to_owned(), real.clone())]);
     assert_eq!(revocation::java_ids(vec![]).unwrap(), Vec::new());
     for stray in [id.as_bytes().to_vec(), vec![0xAC, 0xED, 0x00, 0x05, 0x74, 0x00, 0x25], spring("")] {
-        assert!(revocation::java_ids(vec![real.clone(), stray]).is_err(), "never skipped");
+        assert!(revocation::java_ids(vec![real.clone(), stray.clone()]).is_err(), "never skipped");
+        // #1827: the break-glass's split keeps the readable ones and counts the rest
+        assert_eq!(revocation::partition_java(vec![real.clone(), stray]), (vec![(id.to_owned(), real.clone())], 1));
     }
 }
 
