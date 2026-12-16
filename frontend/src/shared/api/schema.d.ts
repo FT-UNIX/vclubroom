@@ -6961,7 +6961,18 @@ export interface components {
             };
         };
         PushSettings: {
-            showMessageText: boolean;
+            showMessageText?: boolean;
+            /** @description #1315 QH-1, hand-written until the backend's snapshot: a PUT takes partial changes */
+            quietHours?: components["schemas"]["QuietHours"];
+        };
+        QuietHours: {
+            enabled: boolean;
+            /** @description "HH:mm" */
+            from: string;
+            /** @description "HH:mm"; earlier than from means the next morning */
+            to: string;
+            /** @description an IANA zone; Europe/Lisbon in 1.5.0 */
+            timeZone: string;
         };
         ConversationInvite: {
             /** Format: uuid */
