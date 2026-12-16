@@ -23,6 +23,8 @@ COPY frontend/nginx/snippets/ /etc/nginx/snippets/
 # config's own $vars).
 COPY frontend/nginx/templates/ /etc/nginx/templates/
 ENV NGINX_ENVSUBST_FILTER=^(BACKEND_RS_|APP_VERSION$)
+# #598 F5b: who serves /ws, picked by 15-backend-rs.envsh (BACKEND_RS_WS)
+COPY frontend/nginx/ws/ /etc/nginx/ws/
 COPY frontend/nginx/entrypoint/15-backend-rs.envsh /docker-entrypoint.d/
 # The release in X-Clubroom-Version on API answers ("local" without one)
 COPY frontend/nginx/entrypoint/17-version.envsh /docker-entrypoint.d/
