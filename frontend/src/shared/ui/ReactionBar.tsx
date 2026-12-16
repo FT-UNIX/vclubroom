@@ -99,7 +99,7 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
 
   if ((readOnly || !addButton) && used.length === 0) return null;
   return (
-    <div role="group" aria-label="Reactions" className="relative flex flex-wrap items-center gap-1 pointer-coarse:gap-3 pointer-coarse:py-2">
+    <div role="group" aria-label="Reactions" className="relative flex flex-wrap items-center gap-1 any-pointer-coarse:gap-x-3 any-pointer-coarse:gap-y-4 any-pointer-coarse:py-2">
       {used.map(([emoji, n]) => (
         <button key={emoji} type="button" aria-pressed={myEmoji.has(emoji)} aria-label={`${emoji} ${n}`} disabled={readOnly}
                 title={isEmojiToken(emoji) ? emoji : undefined}

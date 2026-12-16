@@ -50,6 +50,27 @@ fn retry(e: sqlx::Error) -> Failure {
 }
 
 impl Handlers {
+    /// #1825: "finished Robot arm" in the club's chat, as Java's `GoalChatAnnouncements` said it; once per goal and
+    /// person (its nonce), so a retry says nothing again.
+    async fn goal_finished(&self, delivery: &Delivery) -> Result<(), Failure> {
+        let finished: goals::events::Finished = payload(delivery)?;
+        let (body, nonce_name) = finished.announcement();
+        let line = messages::chat::messages::Announcement {
+            club: finished.club_id,
+            about: finished.by,
+            kind: goals::events::GOAL_FINISHED,
+            body,
+            nonce_name,
+        };
+        let files = messages::views::Files { public: &self.files, objects: None };
+        let mut tx = self.pool.begin().await.map_err(retry)?;
+        match messages::chat::messages::announce(&mut tx, files, &line, OffsetDateTime::now_utc()).await {
+            Ok(()) => tx.commit().await.map_err(retry),
+            Err(messages::Error::Db(e)) => Err(retry(e)),
+            Err(e) => Err(Failure::Dead(format!("goal finished: {e:?}"))),
+        }
+    }
+
     /// #1215 (MO-4): a disabled account's forum posts and Community posts and room messages (when asked; #1773: their
     /// reports decided with them), and hosted events; all idempotent.
     async fn account_disabled(&self, delivery: &Delivery) -> Result<(), Failure> {
@@ -104,6 +125,8 @@ impl Handlers {
                     .map_err(retry)?;
                 discovery::cards::recount(&self.pool, left.club_id).await.map_err(retry)
             }
+            // #1825: a finished goal's line in the club's chat (Handlers::goal_finished)
+            goals::events::FINISHED => self.goal_finished(&delivery).await,
             // #1215 (MO-4), #1773: everything a disabled account leaves behind (Handlers::account_disabled)
             posts::bridge::ACCOUNT_DISABLED => self.account_disabled(&delivery).await,
             // The calendar's cancellations and the timeline's line, both idempotent.
