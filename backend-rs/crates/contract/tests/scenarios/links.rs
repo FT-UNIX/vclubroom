@@ -55,12 +55,13 @@ fn a_reset_link_sets_the_password_once_and_ends_the_sessions() {
 fn opening_a_login_link_uses_nothing_up() {
     run(async {
         let anon = Client::anonymous();
+        // nothing is used up on any leg (#1221 is Java's too); both backends answer 303
         let opened = anon.get("/api/public/sign-in-link?token=abc_DEF-1").await;
-        opened.status(302);
+        opened.status(303);
         // Java's sendRedirect may write the address in front; the path is what both must agree on
         assert!(opened.header("location").is_some_and(|l| l.ends_with("/sign-in-link?token=abc_DEF-1")), "{opened:?}");
         let bare = anon.get("/api/public/sign-in-link").await;
-        bare.status(302);
+        bare.status(303);
         assert!(bare.header("location").is_some_and(|l| l.ends_with("/login?error=link")), "{bare:?}");
         anon.get("/api/public/sign-in-link/preview?token=not-a-link").await.problem(404, "SIGN_IN_LINK_INVALID");
         let browser = Client::browser();

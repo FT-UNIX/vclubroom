@@ -130,12 +130,12 @@ fn sign_in_link_invalid() -> Problem {
 }
 
 /// GET /api/public/sign-in-link: links already sent point here; it only goes to the confirm page (#1221: mail scanners
-/// open links, and a GET never uses one up).
+/// open links, and a GET never uses one up). 303, as Java's answers it (the contract harness's java and whoami legs).
 async fn open_link(Params(p): Params<TokenParam>) -> Response {
     let to = p
         .token
         .map_or_else(|| "/login?error=link".to_owned(), |t| format!("/sign-in-link?token={}", java_url_encode(&t)));
-    let mut response = StatusCode::FOUND.into_response();
+    let mut response = StatusCode::SEE_OTHER.into_response();
     if let Ok(value) = HeaderValue::from_str(&to) {
         response.headers_mut().insert(header::LOCATION, value);
     }
