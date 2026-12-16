@@ -13,13 +13,14 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Duck } from "@/shared/ui/Duck";
-import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
+import { FullPageSpinner, useSlow } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { Separator } from "@/shared/ui/separator";
 import { fortyTwoFailure } from "./fortyTwoErrors";
 import { peekReturnTo, rememberReturnTo, resumesOnServer } from "./returnTo";
 import { useSecondFactorWaiting } from "./SecondFactorPage";
-import { useMe } from "./useMe";
+import { useMe, useWhoAmI } from "./useMe";
+import { ServerAway } from "./ServerAway";
 import { LOGGED_OUT_ELSEWHERE } from "@/shared/lib/signedInAs";
 
 
@@ -27,6 +28,16 @@ const loginSchema = z.object({
   username: z.string().check(z.trim(), z.minLength(1, "Enter your Clubroom name.")),
   password: z.string().check(z.minLength(1, "Enter your password.")),
 });
+
+/**
+ * WR-6 (#1748, EF-4b): while it can't yet tell who's here. With the API down that never ends, so past 10 s it's the
+ * same away state members' pages show ("Clubroom is updating" for a 503, …), never "This is taking longer than usual."
+ */
+function LoginWaiting() {
+  const { state } = useWhoAmI();
+  const slow = useSlow();
+  return slow && state === "unknown" ? <ServerAway /> : <FullPageSpinner />;
+}
 
 /** Back to signing in to an app (E20-S05): the backend's page. */
 function ResumeOnServer({ to }: { to: string }) {
@@ -57,7 +68,7 @@ export function LoginPage() {
   const loggedOut = params.get("loggedOut");                      // SD-3: "1", or "42" after Log in with 42
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
 
-  if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
+  if (isPending || (!me && checkingWaiting)) return <LoginWaiting />;
   // The password or Login with 42 was right, and a code is still needed (E23-S02): a reload, or a page that needs sign-in.
   if (!me && waiting) return <Navigate to={`/login/two-factor?returnTo=${encodeURIComponent(returnTo)}`} replace />;
   // Logged in already, or just now through the form below (it puts the user in the ["me"] cache).
