@@ -114,6 +114,9 @@ describe("club page", () => {
     backend(chess);
     renderClubPage("/c/chess-club/s/general/lounge");
     expect((await screen.findByRole("link", { name: /Chess Club · Channels/ })).getAttribute("href")).toBe("/c/chess-club/channels");
+
+    // #1855: a phone's chat page hides the club header, so the club's name stays its h1 for screen readers (sr-only)
+    expect(screen.getAllByRole("heading", { level: 1, name: "Chess Club" }).some((h) => h.classList.contains("sr-only"))).toBe(true);
   });
 
   it("tells what the club is and who runs it under About", async () => {
