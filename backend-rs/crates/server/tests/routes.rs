@@ -503,6 +503,18 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/users/by-login/{login}/profile", profile),
             ("GET", "/api/admin/settings/forty-two-logins", Access::Admin),
             ("PUT", "/api/admin/settings/forty-two-logins", Access::Admin),
+            // #597 B1: tokens, the second factor, sign-in methods (the app's only)
+            ("GET", "/api/me/tokens", Access::SessionOnly),
+            ("POST", "/api/me/tokens", Access::SessionOnly),
+            ("DELETE", "/api/me/tokens/{tokenId}", Access::SessionOnly),
+            ("GET", "/api/me/two-factor", Access::SessionOnly),
+            ("POST", "/api/me/two-factor", Access::SessionOnly),
+            ("POST", "/api/me/two-factor/confirm", Access::SessionOnly),
+            ("POST", "/api/me/two-factor/recovery-codes", Access::SessionOnly),
+            ("DELETE", "/api/me/two-factor", Access::SessionOnly),
+            ("GET", "/api/me/sign-in-methods", Access::SessionOnly),
+            ("PUT", "/api/me/sign-in-methods/password", Access::SessionOnly),
+            ("DELETE", "/api/me/sign-in-methods/password", Access::SessionOnly),
             // #596 slice A: spaces and channels, the clubs area for tokens
             ("GET", "/api/clubs/{clubId}/spaces", read),
             ("POST", "/api/clubs/{clubId}/spaces", write),

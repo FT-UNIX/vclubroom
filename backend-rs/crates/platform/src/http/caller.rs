@@ -125,6 +125,25 @@ impl<S: Send + Sync> FromRequestParts<S> for RecentProof {
     }
 }
 
+/// #597 B1: for a handler that needs this session's own facts (its sign-in alone, how, its id): a signed-in session
+/// (not a token), else 401 like [`Me`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThisSession {
+    pub user: UserId,
+    pub facts: super::edge::SessionFacts,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for ThisSession {
+    type Rejection = EdgeError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let caller = Caller::from_request_parts(parts, state).await?;
+        let Caller::Session { user, .. } = caller else { return Err(EdgeError::Unauthenticated) };
+        let facts = parts.extensions.get::<RequestContext>().map(|c| c.session.clone()).unwrap_or_default();
+        Ok(Self { user, facts })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -25,7 +25,8 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
  * <ul>
  *   <li>{@code anonymous}: no session and no token.</li>
  *   <li>{@code session}: a signed-in session. X-Vc-Admin is false for an administrator held back until their second
- *       factor is set up (AdminSecondFactorFilter), and X-Vc-Admin-Held-Back says so.</li>
+ *       factor is set up (AdminSecondFactorFilter), and X-Vc-Admin-Held-Back says so. X-Vc-Last-Proof, X-Vc-Auth-Time
+ *       (epoch seconds), X-Vc-Amr and X-Vc-Session-Id tell the session's sign-in and id (#597 B1).</li>
  *   <li>{@code second-factor-pending}: a session waiting for its second factor (SecondFactorPending).</li>
  *   <li>{@code token}: a valid personal access token or app token, with X-Vc-Token-Id and X-Vc-Scopes.</li>
  *   <li>{@code invalid-token}: an Authorization: Bearer header that isn't a valid token now.</li>
@@ -83,8 +84,16 @@ class WhoAmIController {
         }
         boolean heldBack = request.getAttribute(AdminSecondFactorFilter.HELD_BACK) != null;
         java.time.Instant proof = RustSessionAuthenticationFilter.lastProof(request);     // #1188 (SD-2); #1610 B: Rust's too
+        // #597 B1: the sign-in alone (a confirmation isn't one), how it was made, and which session this is, for the
+        // routes that keep this browser signed in while ending the others; a Rust session's id is rs:<its hash>
+        java.time.Instant signedIn = RustSessionAuthenticationFilter.authTime(request);
+        String amr = RustSessionAuthenticationFilter.amr(request);
+        String sessionId = RustSessionAuthenticationFilter.currentSessionId(request);
         return answer("session").header("X-Vc-User-Id", user.userId().toString())
             .header("X-Vc-Last-Proof", proof == null ? "" : Long.toString(proof.getEpochSecond()))
+            .header("X-Vc-Auth-Time", signedIn == null ? "" : Long.toString(signedIn.getEpochSecond()))
+            .header("X-Vc-Amr", amr)
+            .header("X-Vc-Session-Id", sessionId == null ? "" : sessionId)
             .header("X-Vc-Admin", Boolean.toString(user.admin()))
             .header("X-Vc-Admin-Held-Back", Boolean.toString(heldBack))
             .build();

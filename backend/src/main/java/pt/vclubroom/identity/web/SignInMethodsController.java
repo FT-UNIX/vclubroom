@@ -65,7 +65,7 @@ class SignInMethodsController {
     @PostMapping("/forty-two")
     Map<String, String> startLink(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody(required = false) Proof proof,
                                   HttpServletRequest http) {
-        methods.checkCanLink(me.userId(), proof == null ? null : proof.password(), signedInAt(http));
+        methods.checkCanLink(me.userId(), proof == null ? null : proof.password(), lastProof(http));
         FortyTwoLinkIntent.start(http.getSession(true), me.userId(), clock.instant());
         return Map.of("redirect", "/oauth2/authorization/fortytwo");
     }
@@ -73,7 +73,7 @@ class SignInMethodsController {
     @DeleteMapping("/forty-two")
     SignInMethods unlink(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody(required = false) Proof proof,
                          HttpServletRequest http) {
-        return methods.unlinkFortyTwo(me.userId(), proof == null ? null : proof.password(), signedInAt(http));
+        return methods.unlinkFortyTwo(me.userId(), proof == null ? null : proof.password(), lastProof(http));
     }
 
     /** A first password (after a recent sign-in), or a new one (with the current one). */
@@ -89,7 +89,12 @@ class SignInMethodsController {
     @DeleteMapping("/password")
     SignInMethods removePassword(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody(required = false) Proof proof,
                                  HttpServletRequest http) {
-        return methods.removePassword(me.userId(), proof == null ? null : proof.password(), signedInAt(http));
+        return methods.removePassword(me.userId(), proof == null ? null : proof.password(), lastProof(http));
+    }
+
+    /** #1372: the later of this session's sign-in and its last "Confirm it's you"; #1610 B: Java's or Rust's session. */
+    private static Instant lastProof(HttpServletRequest http) {
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.lastProof(http);
     }
 
     private static Instant signedInAt(HttpServletRequest http) {
