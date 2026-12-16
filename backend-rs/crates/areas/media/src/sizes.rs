@@ -104,7 +104,8 @@ where
     };
     let column = |v: u32| i32::try_from(v).ok();
     sqlx::query!(
-        "UPDATE media.media_objects SET width = $2, height = $3, measured_at = now() WHERE id = $1 AND measured_at IS NULL",
+        "UPDATE media.media_objects SET width = $2, height = $3, measured_at = now(), version = version + 1
+          WHERE id = $1 AND measured_at IS NULL",
         id,
         size.and_then(|s| column(s.width)),
         size.and_then(|s| column(s.height)),
