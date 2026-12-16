@@ -48,7 +48,7 @@ export function preview(message: DirectMessage, myId: string | undefined, group 
 const SEARCH_FROM = 8;
 
 /**
- * /messages (E27-S02, E58-S06): from 1024 px, two panes, the list (320 px) and the open conversation, or "Pick a
+ * /messages (E27-S02, E58-S06): from 768 px (TW-1), two panes, the list (320 px) and the open conversation, or "Pick a
  * conversation". Below that, two screens: the list, then a conversation on its own. The page doesn't scroll; the list
  * and the messages do.
  */
@@ -56,11 +56,12 @@ export function MessagesPage() {
   const { id } = useParams();
   useChatLayout();
   return (
-    <div className={cn(FILL, "lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4")}>
-      <div className={cn("min-h-0 flex-col", id ? "hidden lg:flex" : FILL)}>
+    // TW-1 (#1758, TZ-1): two panes from md (768 px; rem, so large text keeps one pane longer)
+    <div className={cn(FILL, "md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-4")}>
+      <div className={cn("min-h-0 flex-col", id ? "hidden md:flex" : FILL)}>
         <ConversationList selectedId={id} />
       </div>
-      <div className={cn("min-h-0 flex-col", id ? FILL : "hidden lg:flex")}>
+      <div className={cn("min-h-0 flex-col", id ? FILL : "hidden md:flex")}>
         <Outlet />
       </div>
     </div>

@@ -90,15 +90,16 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
                 aria-invalid={!!bodyError || undefined} aria-describedby={problem ? `${fieldId}-error` : undefined} />
       {emoji.list}
       {/* E57-S07: one row on phones too: the paperclip, the topic taking what's left, the count and Post */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
+      {/* VS-16 (#1758): at large text the topic picker takes its own full line */}
+      <div className="flex items-start justify-between gap-2 max-lg:large-text:flex-wrap">
+        <div className="flex min-w-0 flex-1 items-start gap-2 max-lg:large-text:flex-wrap">
           <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" picturesOnly max={MAX_IMAGES} compact
                        onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); failures.clear("mediaIds"); }} />
           {!replyTo && !topicId && !quoteOf && (
             <ChoiceSelect id={`${fieldId}-topic`} aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic}
                           onValueChange={(next) => { setChosenTopic(next); failures.clear("topicId"); }}
                           aria-invalid={!!topicError || undefined} aria-describedby={topicError ? `${fieldId}-error` : undefined}
-                          className="min-w-0 flex-1 sm:max-w-48 sm:flex-none" options={(topics ?? []).map((t) => ({ value: t.id ?? "", label: t.name ?? "" }))} />
+                          className="min-w-0 flex-1 sm:max-w-48 sm:flex-none max-lg:large-text:max-w-none max-lg:large-text:basis-full" options={(topics ?? []).map((t) => ({ value: t.id ?? "", label: t.name ?? "" }))} />
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2">

@@ -17,11 +17,25 @@ export function keepFocusInView(): () => void {
       document.documentElement.style.setProperty("--covered-bottom", `${bottom}px`);
       const box = target.getBoundingClientRect();
       const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-      if (box.height > 0 && (box.bottom > window.innerHeight - bottom || box.top < top)) target.scrollIntoView({ block: "nearest" });
+      const under = box.height > 0 && (box.bottom > window.innerHeight - bottom || box.top < top);
+      // TW-2 (#1758): a tab partly outside a row that scrolls sideways comes into it too
+      if (under || cutSideways(target)) target.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   };
   document.addEventListener("focusin", onFocus);
   return () => { cancelAnimationFrame(frame); document.removeEventListener("focusin", onFocus); };
+}
+
+/** Whether a row that scrolls sideways cuts the element off on either side. */
+function cutSideways(element: HTMLElement): boolean {
+  for (let row = element.parentElement; row && row !== document.body; row = row.parentElement) {
+    if (row.scrollWidth <= row.clientWidth + 1) continue;
+    const overflow = getComputedStyle(row).overflowX;
+    if (overflow !== "auto" && overflow !== "scroll") continue;
+    const box = element.getBoundingClientRect(), edges = row.getBoundingClientRect();
+    return box.left < edges.left || box.right > edges.right;
+  }
+  return false;
 }
 
 /** How much of the window's bottom is covered by a fixed or stuck bar: the tab bar, a sticky composer. */

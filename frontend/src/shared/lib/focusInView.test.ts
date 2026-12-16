@@ -31,9 +31,26 @@ describe("focus never lands under the bottom bars (VS-9, #1758)", () => {
     const stop = keepFocusInView();
     under!.focus();
     clear!.focus();
-    expect(under!.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(under!.scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
     expect(clear!.scrollIntoView).not.toHaveBeenCalled();
     expect(document.documentElement.style.getPropertyValue("--covered-bottom")).toBe("128px");
+    stop();
+  });
+
+  it("brings a tab cut by a sideways-scrolling row into it (TW-2)", () => {
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) => { run(0); return 1; });
+    document.body.innerHTML = `<nav style="overflow-x:auto"><a href="#rules">Rules</a></nav>`;
+    const row = document.querySelector("nav")!;
+    const tab = row.querySelector("a")!;
+    Object.defineProperty(row, "scrollWidth", { value: 600 });
+    Object.defineProperty(row, "clientWidth", { value: 358 });
+    row.getBoundingClientRect = () => box(100, 44) as DOMRect;              // x 0..390
+    tab.getBoundingClientRect = () => ({ ...box(102, 40), left: 360, right: 435 }) as DOMRect;
+    tab.scrollIntoView = vi.fn();
+    const stop = keepFocusInView();
+    tab.focus();
+    expect(tab.scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
     stop();
   });
 });

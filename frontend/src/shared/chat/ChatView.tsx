@@ -236,7 +236,8 @@ export function MessageRow({ id, author, createdAt, first, last = false, mine, a
                                      !sending && last && "pointer-coarse:opacity-100", tapped && "opacity-100")}>
           <span className="sr-only">{shown}, </span>
           {sending ? clock : createdAt && (
-            <time dateTime={createdAt} title={full} className="font-mono text-xs tracking-tighter text-muted-foreground tabular-nums">
+            // FV-8 (#1758): a compact time never wraps ("22:5 / 5"); the gutter keeps room for it
+            <time dateTime={createdAt} title={full} className="inline-block min-w-[5ch] font-mono text-xs tracking-tighter whitespace-nowrap text-muted-foreground tabular-nums">
               {formatTime(createdAt)}
             </time>
           )}
