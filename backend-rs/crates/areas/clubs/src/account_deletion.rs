@@ -22,7 +22,8 @@ pub async fn account_deleted(
     .execute(&mut *conn)
     .await?;
     let left = sqlx::query_scalar!(
-        "UPDATE membership.memberships SET status = 'LEFT', ended_at = $2 WHERE user_id = $1 AND status = 'ACTIVE'
+        "UPDATE membership.memberships SET status = 'LEFT', ended_at = $2, version = version + 1
+         WHERE user_id = $1 AND status = 'ACTIVE'
          RETURNING club_id",
         user,
         at

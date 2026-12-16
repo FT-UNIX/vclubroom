@@ -305,7 +305,7 @@ mod tests {
         assert!(found[&rui].login.starts_with("rui-"));
         // #1226: a "Deleted account" placeholder says so (Java's deletion writes the name and clears the rest).
         let gone = test_person(&pool, "gone", None).await;
-        sqlx::query("UPDATE identity.users SET status = 'DELETED', display_name = 'Deleted account' WHERE id = $1")
+        sqlx::query("UPDATE identity.users SET status = 'DELETED', display_name = 'Deleted account', version = version + 1 WHERE id = $1")
             .bind(gone)
             .execute(&pool)
             .await
