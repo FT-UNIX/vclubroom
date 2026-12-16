@@ -1,6 +1,5 @@
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { toastError } from "@/shared/ui/toastError";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { formatDate } from "@/shared/lib/dates";
@@ -93,54 +92,43 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
     );
   })();
 
-  if (owner && !summary) {
-    return (
-      <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Leave <bdi translate="no">{club.name}</bdi>?</DialogTitle>
-            {ownersQuery.isError
-              ? <DialogDescription role="alert">Couldn't check <bdi translate="no">{club.name}</bdi>'s owners.</DialogDescription>
-              : <Skeleton className="h-10" aria-label="Checking the club's owners" />}
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={onClose}>Stay</Button>
-            {ownersQuery.isError && <Button busy={ownersQuery.isFetching} onClick={() => void ownersQuery.refetch()}>Try again</Button>}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  if (onlyOwner) {
-    const ownership = club.slug ? `/c/${club.slug}/settings/ownership` : null;
-    const alone = (summary.memberCount ?? 0) <= 1;
-    return (
-      <ConfirmDialog action="go to Ownership" open={open} onClose={onClose} tone="default"
-                     title={<>You're the only owner of <bdi translate="no">{club.name}</bdi></>}
-                     description={alone ? <>Nobody else is in <bdi translate="no">{club.name}</bdi> yet. Invite someone as owner in Settings › Ownership, then you can leave.</>
-                       : "A club always has an owner. Invite a co-owner in Settings › Ownership, then you can leave."}
-                     cancelLabel="Stay" confirmLabel="Go to Ownership"
-                     onConfirm={() => { if (ownership) navigate(ownership); return Promise.resolve(); }} />
-    );
-  }
+  // #1856 (design): one dialog, kept open, whose content follows what's known: an owner's waits for the club's owners
+  // (neutral, Stay only), says when they can't be read (Try again), then becomes the only owner's or the usual one.
+  // Swapping dialogs would remount it, and its Back entry with it
+  const state = !owner || summary ? (onlyOwner ? "only" : "leave") : ownersQuery.isError ? "failed" : "checking";
+  const ownership = club.slug ? `/c/${club.slug}/settings/ownership` : null;
+  const alone = (summary?.memberCount ?? 0) <= 1;
+  const clubBdi = <bdi translate="no">{club.name}</bdi>;                // isolated (rtlNames), never translated
   return (
-    <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${isolate(club.name)}?`}
-                   description={owner ? `You'll stop being an owner. ${staysAsOwner(coOwners)}` : comeBack}   // the only owner: above
-                   tone="danger" cancelLabel="Stay" confirmLabel="Leave club" busyLabel="Leaving…"      // LD-4
+    <ConfirmDialog open={open} onClose={onClose} cancelLabel="Stay"
+                   action={state === "only" ? "go to Ownership" : "leave the club"}
+                   title={state === "only" ? <>You're the only owner of {clubBdi}</> : <>Leave {clubBdi}?</>}
+                   description={state === "checking" ? <span className="sr-only">Checking the club's owners.</span>
+                     : state === "failed" ? <span role="alert">Couldn't check {clubBdi}'s owners.</span>
+                     : state === "only" ? (alone ? <>Nobody else is in {clubBdi} yet. Invite someone as owner in Settings › Ownership, then you can leave.</>
+                       : "A club always has an owner. Invite a co-owner in Settings › Ownership, then you can leave.")
+                     : owner ? `You'll stop being an owner. ${staysAsOwner(coOwners)}` : comeBack}
+                   noConfirm={state === "checking" || state === "failed"}
+                   actions={state === "failed" && <Button variant="outline" busy={ownersQuery.isFetching} onClick={() => void ownersQuery.refetch()}>Try again</Button>}
+                   tone={state === "only" ? "default" : "danger"}
+                   confirmLabel={state === "only" ? "Go to Ownership" : "Leave club"} busyLabel={state === "only" ? undefined : "Leaving…"}   // LD-4
                    onConfirm={() => {
+                     if (state === "only") { if (ownership) navigate(ownership); return Promise.resolve(); }
                      // #1288: a channel, settings or members page is for members; the club's home is for everyone
                      if (home && pathname !== home) navigate(home, { replace: true });
                      // errors: leaveWithUndo says them, with Try again (LD-3)
                      arriveThenSay(() => leaveWithUndo(club.name, () => leave.mutateAsync(undefined)));
                      return Promise.resolve();
                    }}>
-      <ul className="list-disc space-y-1 pl-5 text-sm">
-        {lines}
-        {roles.length > 0 && <li>Your {listed(roles.map((title) => ({ title })), roles.length)} {roles.length === 1 ? "role ends" : "roles end"}.</li>}
-        <li>You keep your messages and posts. Direct messages with members stay.</li>
-        {owner && <li>{comeBack}</li>}
-      </ul>
+      {state === "checking" && <Skeleton aria-hidden="true" className="h-10" />}
+      {state === "leave" && (
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {lines}
+          {roles.length > 0 && <li>Your {listed(roles.map((title) => ({ title })), roles.length)} {roles.length === 1 ? "role ends" : "roles end"}.</li>}
+          <li>You keep your messages and posts. Direct messages with members stay.</li>
+          {owner && <li>{comeBack}</li>}
+        </ul>
+      )}
     </ConfirmDialog>
   );
 }

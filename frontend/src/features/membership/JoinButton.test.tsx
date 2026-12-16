@@ -298,7 +298,7 @@ describe("JoinButton", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading").textContent).toBe("Leave Chess Club?");
-    expect(within(dialog).getByLabelText("Checking the club's owners")).toBeTruthy();
+    expect(within(dialog).getByText("Checking the club's owners.")).toBeTruthy();
     expect(dialog.textContent).not.toContain("only owner");
     expect(within(dialog).getAllByRole("button").map((b) => b.textContent).filter((t) => t !== "Close")).toEqual(["Stay"]);
   });
@@ -314,7 +314,8 @@ describe("JoinButton", () => {
     expect(within(dialog).queryByRole("button", { name: "Leave club" })).toBeNull();
     summary = { memberCount: 2, owners: [{ id: "u1", login: "student" }, ana] };   // the next try reads them
     fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("button", { name: "Leave club" }, { timeout: 3000 })).toBeTruthy();   // the dialog that knows them
+    expect(await within(dialog).findByRole("button", { name: "Leave club" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBe(dialog);                          // #1856: the same dialog, never a new one
     expect(screen.getByRole("dialog").textContent).toContain("Ana stays as owner.");
   });
 
@@ -324,7 +325,7 @@ describe("JoinButton", () => {
       fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
       await screen.findByRole("dialog");
       // the dialog that knows the owners replaces the neutral one (1856-1)
-      await waitFor(() => expect(screen.queryByLabelText("Checking the club's owners")).toBeNull(), { timeout: 3000 });
+      await waitFor(() => expect(screen.queryByText("Checking the club's owners.")).toBeNull(), { timeout: 3000 });
       return screen.getByRole("dialog");
     };
     summary = { memberCount: 4, owners: [{ id: "u1", login: "student" }] };   // others in it, no other owner
@@ -450,7 +451,7 @@ describe("JoinButton", () => {
       fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
       fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
       await screen.findByRole("dialog");
-      await waitFor(() => expect(screen.queryByLabelText("Checking the club's owners")).toBeNull(), { timeout: 3000 });
+      await waitFor(() => expect(screen.queryByText("Checking the club's owners.")).toBeNull(), { timeout: 3000 });
       return screen.getByRole("dialog");
     }
 
