@@ -1,0 +1,253 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id, u.login, u.display_name, u.email, u.auth_provider AS provider, u.platform_role AS role, u.status, u.created_at,\n                  u.last_login_at,\n                  EXISTS (SELECT 1 FROM identity.two_factor t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL)\n                    AS \"two_factor!\",\n                  u.ft_login, u.expected_ft_login, u.label_override, u.ft_id IS NOT NULL AS \"linked!\", u.ft_staff,\n                  u.ft_alumni, coalesce(u.local_label, 'GUEST') AS \"local_label!\", u.handle, u.ft_login_override,\n                  (SELECT m.handle FROM identity.users m WHERE m.id = u.merged_into) AS merged_into_handle,\n                  (u.platform_role = 'ADMIN' AND u.status = 'ACTIVE'\n                   AND (SELECT count(*) FROM identity.users a WHERE a.platform_role = 'ADMIN' AND a.status = 'ACTIVE') = 1)\n                    AS \"only_admin!\",\n                  (u.status = 'DISABLED' AND u.disabled_as_admin) AS \"disabled_as_admin!\"\n             FROM identity.users u\n            WHERE ($1::uuid IS NULL OR u.id = $1)\n              AND ($2 = '' OR lower(u.login) LIKE $2 || '%' OR lower(u.handle) LIKE $2 || '%'\n                   OR lower(u.display_name) LIKE '%' || $2 || '%' OR lower(coalesce(u.email, '')) LIKE '%' || $2 || '%')\n            ORDER BY u.login\n            LIMIT $3 OFFSET $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "login",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "login"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "email",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "provider",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "auth_provider"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "role",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "platform_role"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "last_login_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "last_login_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "two_factor!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "ft_login",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "ft_login"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "expected_ft_login",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "expected_ft_login"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "label_override",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "label_override"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "linked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "ft_staff",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "ft_staff"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "ft_alumni",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "ft_alumni"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "local_label!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "handle",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "handle"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "ft_login_override",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.users",
+            "name": "ft_login_override"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "merged_into_handle",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "only_admin!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 21,
+        "name": "disabled_as_admin!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      true,
+      true,
+      true,
+      null,
+      false,
+      false,
+      null,
+      false,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "7881eca4fdec9c49a43111c21b42f212bd17a48746a58aceaaafb54de083500f"
+}
