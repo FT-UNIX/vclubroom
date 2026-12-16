@@ -93,7 +93,7 @@ function SectionHead({ title, more }: { title: string; more?: { to: string; labe
   return (
     <div className="mb-3 flex items-baseline justify-between gap-3">
       <h2 className="font-display text-[1.75rem] leading-none font-normal">{title}</h2>
-      {more && <Link to={more.to} className="text-sm font-semibold text-link hover:underline">{more.label}</Link>}
+      {more && <Link to={more.to} className="inline-flex items-center text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11">{more.label}</Link>}
     </div>
   );
 }
@@ -113,7 +113,7 @@ function MyClubs() {
           <Duck pose="clipboard" size={60} />
           <div>
             <p className="font-semibold">No clubs yet</p>
-            <Link to="/clubs" className="inline-flex items-center gap-1 text-sm font-semibold text-link hover:underline">
+            <Link to="/clubs" className="inline-flex items-center gap-1 text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11">
               Find your first club <ArrowRightIcon aria-hidden="true" className="size-4" />
             </Link>
             <p className="text-sm text-muted-foreground">

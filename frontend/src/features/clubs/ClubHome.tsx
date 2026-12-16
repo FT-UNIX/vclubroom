@@ -56,7 +56,7 @@ export function ClubHome() {
           {club.description
             ? <div className="line-clamp-6"><Markdown>{club.description}</Markdown></div>
             : <p className="text-sm text-muted-foreground">No description yet.</p>}
-          <Link to={`/c/${club.slug}/about`} className="text-sm font-semibold text-link hover:underline">More about the club</Link>
+          <Link to={`/c/${club.slug}/about`} className="inline-flex items-center text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11">More about the club</Link>
         </section>
       )}
       {open && club.id && <BusyNow clubId={club.id} slug={club.slug ?? ""} />}
@@ -64,7 +64,7 @@ export function ClubHome() {
         <section aria-labelledby="next-heading">
           <div className="mb-3 flex items-baseline justify-between">
             <h2 id="next-heading" className="font-display text-[1.625rem] leading-none font-normal">Next events</h2>
-            <Link to={`/c/${club.slug}/events`} className="text-sm font-semibold text-link hover:underline">All events</Link>
+            <Link to={`/c/${club.slug}/events`} className="inline-flex items-center text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11">All events</Link>
           </div>
           <UpcomingEvents clubId={club.id}
             suggest={member && club.status === "ACTIVE" && talk ? { name: talk.channel.name ?? "", to: pathOf(talk)! } : undefined} />
@@ -91,7 +91,7 @@ function BusyNow({ clubId, slug }: { clubId: string; slug: string }) {
     <section aria-labelledby="busy-heading">
       <div className="mb-2 flex items-baseline justify-between">
         <h2 id="busy-heading" className="font-display text-[1.625rem] leading-none font-normal">Busy now</h2>
-        <Link to={`/c/${slug}/channels`} className="text-sm font-semibold text-link hover:underline">All channels</Link>
+        <Link to={`/c/${slug}/channels`} className="inline-flex items-center text-sm font-semibold text-link hover:underline pointer-coarse:min-h-11">All channels</Link>
       </div>
       <ul className="divide-y">
         {rows.map((row) => {
