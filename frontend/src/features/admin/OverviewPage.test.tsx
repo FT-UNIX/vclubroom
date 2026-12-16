@@ -85,7 +85,7 @@ describe("Clubroom's own problems come first (HO-1, HO-2, #1388)", () => {
       "Notifications and email are late.",                                               // AR-1b's words for Partly working
       "We can't check Pictures and files right now.",
     ]);
-    expect(screen.getByRole("link", { name: /42 is refusing/ }).getAttribute("href")).toBe("/admin/settings#forty-two-app");
+    expect(screen.getByRole("link", { name: /42 is refusing/ }).getAttribute("href")).toBe("/admin/health#health-signing-in");   // until #1361
     expect(screen.getByRole("link", { name: /Signing in isn't working/ }).getAttribute("href")).toBe("/admin/health#health-signing-in");
     expect(screen.getByText(/Checked at/).textContent).toMatch(/Checked at \d\d:\d\d\./);
     expect(screen.queryByText(/All caught up/)).toBeNull();

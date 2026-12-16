@@ -37,8 +37,9 @@ export function healthProblems(health: PlatformHealth | undefined, ops: OpsRepor
   }
   const app = (ops as { fortyTwoApp?: FortyTwoApp | null } | undefined)?.fortyTwoApp;
   if (app?.state === "REFUSED") {
-    // AR-1b: what's refused is fixed in Settings › 42 app
-    problems.push({ key: "42-app", tone: "destructive", to: "/admin/settings#forty-two-app", line: "Log in with 42 isn't working: 42 is refusing Clubroom's app." });
+    // AR-1b, admin-console.md:135: until Settings › 42 app exists (#1361), its row on Health; logging in with 42 is the
+    // Signing in row's (Health has no row of its own for the 42 app yet)
+    problems.push({ key: "42-app", tone: "destructive", to: at("signing-in"), line: "Log in with 42 isn't working: 42 is refusing Clubroom's app." });
   } else if (app?.state === "DOWN") {
     problems.push({ key: "42-app", tone: "destructive", to: "/admin/health", line: `Log in with 42 isn't working: 42 isn't answering${since(app.since)}.` });
   }
