@@ -4,7 +4,7 @@
 use axum::Json;
 use axum::extract::State;
 use platform::AppState;
-use platform::http::{Access, ApiProblem, ApiRoutes, MeChangingPassword, RequestContext, Scope};
+use platform::http::{Access, ApiProblem, ApiRoutes, Me, MeChangingPassword, RequestContext, Scope};
 use serde::Serialize;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -135,10 +135,39 @@ async fn me(
     of(&mut conn, me.0, started, sessions::cutover(), now)
         .await?
         .map(Json)
-        .ok_or_else(|| domain::problem::Problem::new(404, "USER_NOT_FOUND", "User not found").into())
+        .ok_or_else(|| domain::problem::Problem::new(404, "USER_NOT_FOUND", "We couldn't find that person.").into())
 }
 
 /// GET /api/me: the profile area for tokens (Java's `ApiScopes`), and allowed on a temporary password.
 pub fn routes() -> ApiRoutes<AppState> {
-    ApiRoutes::new().get("/api/me", Access::ScopeWhileChangingPassword(Scope::ProfileRead), me)
+    ApiRoutes::new().get("/api/me", Access::ScopeWhileChangingPassword(Scope::ProfileRead), me).post(
+        "/api/me/update-card/dismiss",
+        Access::SessionOnly,
+        dismiss_update_card_route,
+    )
+}
+
+/// #1236 RD-5 (AN-3), as Java's `User::dismissUpdateCard`: the "Clubroom has been updated" card's Dismiss, kept once
+/// (a second press keeps the first moment). See what's new doesn't dismiss it.
+///
+/// # Errors
+/// The database's.
+pub async fn dismiss_update_card(conn: &mut PgConnection, user: Uuid, now: OffsetDateTime) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE identity.users SET update_card_dismissed_at = $2 WHERE id = $1 AND update_card_dismissed_at IS NULL",
+        user,
+        now
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+async fn dismiss_update_card_route(
+    State(state): State<AppState>,
+    Me(me): Me,
+) -> Result<axum::http::StatusCode, ApiProblem> {
+    let mut conn = state.pool.acquire().await?;
+    dismiss_update_card(&mut conn, me.0, OffsetDateTime::now_utc()).await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }

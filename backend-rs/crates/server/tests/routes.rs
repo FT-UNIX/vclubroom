@@ -517,6 +517,7 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/me/sign-in-methods/password", Access::SessionOnly),
             // #597 C2: sign-in's own routes (behind BACKEND_RS_WHOAMI=rust-login)
             ("GET", "/api/me", Access::ScopeWhileChangingPassword(Scope::ProfileRead)),
+            ("POST", "/api/me/update-card/dismiss", Access::SessionOnly), // #1236 RD-5, with C2's review
             ("POST", "/api/auth/login", Access::Public),
             ("GET", "/api/auth/two-factor", Access::Public),
             ("POST", "/api/auth/two-factor", Access::Public),

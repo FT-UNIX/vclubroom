@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET update_card_dismissed_at = $2 WHERE id = $1 AND update_card_dismissed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a6d163128f859007dc33cb7eead796243151a5a4acb2823b731eac25f609b91a"
+}

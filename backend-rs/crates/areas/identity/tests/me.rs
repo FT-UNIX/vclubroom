@@ -53,13 +53,20 @@ async fn me_says_what_java_s_me_says() {
         .await
         .unwrap();
     assert!(me::of(&mut tx, ana, None, None, now).await.unwrap().unwrap().update_card_due);
-    sqlx::query("UPDATE identity.users SET update_card_dismissed_at = $2 WHERE id = $1")
-        .bind(ana)
-        .bind(now)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+    me::dismiss_update_card(&mut tx, ana, now).await.unwrap();
     assert!(!me::of(&mut tx, ana, None, None, now).await.unwrap().unwrap().update_card_due, "dismissed");
+    me::dismiss_update_card(&mut tx, ana, now + Duration::hours(1)).await.unwrap();
+    let kept: Option<OffsetDateTime> =
+        sqlx::query_scalar("SELECT update_card_dismissed_at FROM identity.users WHERE id = $1")
+            .bind(ana)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(
+        kept.map(OffsetDateTime::unix_timestamp),
+        Some(now.unix_timestamp()),
+        "kept once: a second press changes nothing"
+    );
 
     // #1610: only a login from before the cut-over ends with it, 7 days after; nothing before the cut-over comes
     let cut = now - Duration::days(1);
