@@ -88,7 +88,7 @@ describe("JoinButton", () => {
   it("asks to join an open club after a moderation removal (mustAsk, #1519)", async () => {
     backend({ ...visitor, mustAsk: true });
     renderButton(open);
-    expect(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ask to join" }, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Join club" })).toBeNull();
   });
 
@@ -97,7 +97,7 @@ describe("JoinButton", () => {
     vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "JOIN_REQUEST_TOO_SOON",
       detail: "Chess Club didn't accept your last request. You can ask again on 21 Dec." } as never));
     renderButton({ ...open, joinPolicy: "APPROVAL" });
-    fireEvent.click(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ask to join" }, { timeout: 3000 }));
     expect((await screen.findByRole("status")).textContent).toBe("Chess Club didn't accept your last request. You can ask again on 21 Dec.");
     expect(toast.error).not.toHaveBeenCalled();
   });
@@ -107,7 +107,7 @@ describe("JoinButton", () => {
     vi.mocked(api.POST).mockResolvedValue({ data: { status: "REQUESTED", requestId: "r1" } } as never);
     renderButton({ ...open, joinPolicy: "APPROVAL" });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ask to join" }, { timeout: 3000 }));
     expect(await screen.findByRole("button", { name: /Request sent/ })).toBeTruthy();
   });
 
@@ -120,7 +120,7 @@ describe("JoinButton", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: /Cancel request/ }));
 
     await waitFor(() => expect(vi.mocked(api.DELETE).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/join-requests/mine"));
-    expect(await screen.findByRole("button", { name: "Request to join" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ask to join" })).toBeTruthy();
     expect(toast.success).toHaveBeenCalledWith("Request cancelled.");
   });
 
@@ -335,10 +335,10 @@ describe("JoinButton", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Join club" })));
   });
 
-  it("sends nothing to a club that approves from someone else's join link; its Request to join stays (#1565)", async () => {
+  it("sends nothing to a club that approves from someone else's join link; its Ask to join stays (#1565)", async () => {
     backend(visitor);
     renderButton({ ...open, joinPolicy: "APPROVAL" }, "/c/chess-club?intent=join");
-    expect(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ask to join" }, { timeout: 3000 })).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.POST).not.toHaveBeenCalled();
@@ -405,5 +405,29 @@ describe("JoinButton", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("Your upcoming RSVPs are removed. Your messages, posts and badges stay.")).toBeTruthy();
     expect(within(dialog).queryByText(/progress|kept for 30 days|You host|passes to/)).toBeNull();
+  });
+
+  it("back from Log in, asks before sending a request to a club that approves (CD-1, #1517)", async () => {
+    backend(visitor, { ...visitor, pendingRequest: true });
+    vi.mocked(api.POST).mockResolvedValue({ data: { status: "PENDING" } } as never);
+    rememberJoinIntent("/c/chess-club");                                                 // "Log in to ask to join"
+    renderButton({ ...open, joinPolicy: "APPROVAL" }, "/c/chess-club?intent=join");
+    expect(await screen.findByRole("heading", { name: "Ask to join Chess Club?" })).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();                                              // nothing sent unseen
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Ask to join" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
+  });
+
+  it("logged out, says Log in to join or Log in to ask to join, and nothing for a hidden club (CD-1, #1517)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me" ? null : undefined })) as never);
+    renderButton({ ...open, joinPolicy: "APPROVAL" });
+    expect(await screen.findByRole("link", { name: "Log in to ask to join" })).toBeTruthy();
+    cleanup();
+    renderButton(open);
+    expect(await screen.findByRole("link", { name: "Log in to join" })).toBeTruthy();
+    cleanup();
+    renderButton({ ...open, hidden: true });
+    await new Promise((done) => setTimeout(done, 30));
+    expect(screen.queryByRole("link", { name: /Log in/ })).toBeNull();
   });
 });

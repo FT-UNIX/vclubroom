@@ -28,6 +28,8 @@ pub enum Refusal {
     PostsOnly,
     /// 400: putting a pin back (undo) later than it ever ran, or after it would have run out.
     CannotRestore,
+    /// 400 (#1764): the team's pin is a Clubroom admin's post (any admin's: they all speak for the team).
+    AdminPostsOnly,
 }
 
 impl Refusal {
@@ -44,6 +46,11 @@ impl Refusal {
                 400,
                 "COMMUNITY_TEAM_PIN_CANNOT_RESTORE",
                 "That pin has ended, so it can't be put back. Pin the post again for a new 7 days.",
+            ),
+            Self::AdminPostsOnly => Problem::new(
+                400,
+                "COMMUNITY_TEAM_PIN_ADMIN_POSTS_ONLY",
+                "Only a Clubroom admin's post can be pinned for the team.",
             ),
         }
     }
@@ -158,6 +165,7 @@ pub fn excerpt(body: &str) -> Option<String> {
 ///
 /// # Errors
 /// [`Refusal::NotFound`] for a post that's deleted or removed; [`Refusal::PostsOnly`] for a reply or a repost;
+/// [`Refusal::AdminPostsOnly`] for a post by someone who isn't an admin (a new pin; an Undo may put it back);
 /// [`Refusal::CannotRestore`]; the database's.
 pub async fn pin(
     conn: &mut PgConnection,
@@ -168,7 +176,10 @@ pub async fn pin(
 ) -> Result<Pinned, Error> {
     let now = crate::posts::micros(now); // as stored, so the answer is what the feed shows
     let found = sqlx::query!(
-        r#"SELECT root_id IS NOT NULL OR repost_of IS NOT NULL AS "not_a_post!" FROM community.posts
+        r#"SELECT root_id IS NOT NULL OR repost_of IS NOT NULL AS "not_a_post!",
+                  EXISTS (SELECT 1 FROM identity.users u WHERE u.id = author_id AND u.platform_role = 'ADMIN')
+                      AS "by_admin!"
+           FROM community.posts
            WHERE id = $1 AND deleted_at IS NULL AND hidden_at IS NULL FOR UPDATE"#,
         post
     )
@@ -177,6 +188,11 @@ pub async fn pin(
     .ok_or(Error::Refused(Refusal::NotFound))?;
     if found.not_a_post {
         return Err(Error::Refused(Refusal::PostsOnly));
+    }
+    if restore.is_none() && !found.by_admin {
+        // #1764: a new pin is an admin's post (the author is one now); the Undo puts back whatever was pinned (a pin
+        // from before the rule too), bounded by when it ran out
+        return Err(Error::Refused(Refusal::AdminPostsOnly));
     }
     let until = match restore.map(crate::posts::micros) {
         None => now + LASTS,

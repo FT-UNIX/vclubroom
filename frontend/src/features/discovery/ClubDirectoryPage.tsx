@@ -68,7 +68,7 @@ export function ClubDirectoryPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Clubs" description="Find a club to join, or look back at clubs that are archived."
+      <PageHeader title="Clubs" description="Find a club to join."   // CD-2 (#1517)
                   actions={me && (   // E47-S04: where members look for it
                     <Link to="/clubs/new" className={buttonVariants({ variant: "outline" })}><PlusIcon aria-hidden="true" /> Start a club</Link>
                   )} />
@@ -124,6 +124,8 @@ export function ClubDirectoryPage() {
         </Tabs>
       </div>
 
+      {/* D6 (#1517): a filter's new count is said, "0 clubs" too: the region stays mounted whatever shows below */}
+      <p role="status" className="sr-only">{isPending || (isError && !result) ? "" : `${total} ${total === 1 ? "club" : "clubs"}`}</p>
       {isPending ? (
         <Loading label="Loading clubs…">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

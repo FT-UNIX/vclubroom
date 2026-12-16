@@ -408,9 +408,14 @@ html {
 html[data-short] {
   --header-offset: var(--sa-top, 0px);
 }
+/* VS-9 (#1758): what really covers the bottom, as last measured on focus (shared/lib/focusInView.ts): the tab bar and,
+   on a short screen, a stuck composer; until then, the tab bar's height */
+html {
+  scroll-padding-bottom: calc(var(--covered-bottom, 0px) + 0.5rem);
+}
 @media (max-width: 1023.98px) {                       /* while the bottom tabs show (U-151 A) */
   html {
-    scroll-padding-bottom: calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px) + 0.5rem);
+    scroll-padding-bottom: calc(var(--covered-bottom, calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px))) + 0.5rem);
   }
 }
 

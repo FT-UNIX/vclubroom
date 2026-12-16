@@ -500,7 +500,7 @@ function ThreadItem({ message, first, last, mine, author, myId, above, canEdit, 
               </p>
             )}
             {/* E62-S01: the compact gallery (20rem high, 400 px wide at most) */}
-            {!!message.media?.length && <MediaGallery media={message.media} compact />}
+            {!!message.media?.length && <MediaGallery media={message.media} compact from={personName(message.author)} />}
           </div>
         )}
         {toggle && draft === null && <ReactionBar counts={message.reactionCounts} mine={message.myReactions} onToggle={toggle} addButton={false} />}

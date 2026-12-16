@@ -298,7 +298,7 @@ describe("ConversationPage (E27-S02)", () => {
     const list = await screen.findByRole("list", { name: "Messages" });
     expect(list.querySelector("img")?.getAttribute("src")).toBe("https://files.example/p.png");
     // the file name names it (E62-S01: on the tile that opens the viewer; the picture inside is decorative)
-    expect(within(list).getByRole("button", { name: "Open picture 1 of 1: Beach day" })).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Open picture 1 of 1: Picture from Bob" })).toBeTruthy();
     cleanup();
     backend({ "/api/conversations": [{ ...conversation, lastMessage: { ...conversation.lastMessage, body: "", media: [photo] } }], "/api/me/friends": [] });
     renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
@@ -399,7 +399,28 @@ describe("ConversationPage (E27-S02)", () => {
       : path === "/api/conversations/{conversationId}" ? conversation : (answers as Record<string, unknown>)[path] })) as never);
     unblocked();
     await waitFor(() => expect(vi.mocked(api.GET).mock.calls.length).toBeGreaterThan(asked));   // the conversation is asked again
-    expect(await screen.findByRole("textbox", { name: "Write a message" })).toBeTruthy();       // and can be written to
+    const box = await screen.findByRole("textbox", { name: "Write a message" });               // and can be written to
+    await waitFor(() => expect(document.activeElement).toBe(box));                              // MD-1 (#1761): focus there
+    const askedAfter = vi.mocked(api.GET).mock.calls.slice(asked).map((call) => (call as unknown[])[0]);
+    expect(askedAfter).toContain("/api/conversations/{conversationId}/messages");              // MD-2: the collapsed ones refresh
+  });
+
+  it("after Unblock, says their messaging setting if that still stops me, focused, with Add friend (MD-1, MD-3, #1761)", async () => {
+    backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false },
+      "/api/me/blocks": [{ person: bob, blockedAt: "2026-12-01T08:00:00Z" }] });
+    vi.mocked(api.DELETE).mockResolvedValue({ data: undefined } as never);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const unblock = await screen.findByRole("button", { name: "Unblock" });
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/blocks" ? []
+      : path === "/api/conversations/{conversationId}" ? { ...conversation, canWrite: false }
+      : path === "/api/users/{userId}/can-message" ? { allowed: false, reason: "FRIENDS_ONLY" }
+      : path === "/api/users/{userId}/friendship" ? { status: "NONE" }
+      : (answers as Record<string, unknown>)[path] })) as never);
+    fireEvent.click(unblock);
+    const line = await screen.findByText(/Bob only gets messages from friends\./);
+    expect(screen.queryByText(/You can't send messages here any more/)).toBeNull();
+    expect(await screen.findByRole("button", { name: /Add friend/ })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.contains(line)).toBe(true));           // the note, not the page
   });
 });
 

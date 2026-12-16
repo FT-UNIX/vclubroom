@@ -86,14 +86,28 @@ describe("CreateClubWizard", () => {
     // Markdown preview: the renderer is lazy, slow to load on a busy machine
     expect((await screen.findByText("Blitz", undefined, { timeout: 5000 })).tagName).toBe("STRONG");
     fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+    // this one is the third waiting: the refreshed requests reach the cap, so there's no "Request another club" (OC-2)
+    const pending = (n: number) => ({ id: `c${n}`, name: `Club ${n}`, slug: `club-${n}`, status: "PENDING_APPROVAL" });
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/club-requests"
+      ? [pending(1), pending(2), pending(3)] : ["Games", "Tech"] })) as never);
 
-    expect(await screen.findByText("Request sent")).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Request sent" })));   // WZ-1
+    expect(await screen.findByText("Club sent for review")).toBeTruthy();                // OC-3
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Club sent for review" })));   // WZ-1
     expect(screen.getByRole("link", { name: "See your request" }).getAttribute("href")).toBe("/c/chess-club");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Request another club" })).toBeNull());
     expect(api.POST).toHaveBeenCalledWith("/api/clubs", { body: {
       name: "Chess Club", tagline: undefined, description: "**Blitz** on Fridays", category: "Games",
       tags: ["chess", "beginners"], joinPolicy: "OPEN",
     } });
+  });
+
+  it("says the cap before the wizard when 3 requests already wait (OC-2)", async () => {
+    const pending = (n: number) => ({ id: `c${n}`, name: `Club ${n}`, slug: `club-${n}`, status: "PENDING_APPROVAL" });
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/club-requests"
+      ? [pending(1), pending(2), pending(3), { ...pending(4), status: "REJECTED" }] : ["Games", "Tech"] })) as never);
+    renderWizard();
+    expect(await screen.findByText("You already have 3 clubs waiting for approval. You can ask for another once one is decided.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   });
 
   it("says a failed request in its own words, never the server's (FR-D1)", async () => {

@@ -8,13 +8,13 @@ import { StatusBadge, type ClubStatus } from "@/shared/ui/StatusBadge";
 import { useMyClubRequests } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
 
-/** "My requests": pending and rejected club requests of the logged-in user (E04-S01). */
+/** "Clubs you asked for" (#1475): pending and rejected club requests of the logged-in user (E04-S01). */
 export function MyClubRequests() {
   const { data: requests, isPending, isError, refetch, isRefetching } = useMyClubRequests();
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">My requests</CardTitle>
+        <CardTitle className="text-base">Clubs you asked for</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {isPending && <Skeleton className="h-16" />}

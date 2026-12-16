@@ -36,7 +36,8 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
     <div className="space-y-4">
       {hiddenCount > 0 && (
         // PT-15: a ghost button 44 px tall, its text in line with the day headings
-        <Button variant="ghost" className="-ml-2.5 h-11" onClick={() => setEarlier(true)}>
+        // VS-1 (#1758): its words wrap at large text instead of widening the page
+        <Button variant="ghost" className="-ml-2.5 h-auto min-h-11 max-w-full text-left whitespace-normal" onClick={() => setEarlier(true)}>
           <ChevronUpIcon aria-hidden="true" /> Show earlier this month ({hiddenCount})
         </Button>
       )}

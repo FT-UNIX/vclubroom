@@ -1,12 +1,27 @@
-import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, lazy, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/shared/lib/utils";
 import { ClubAvatar } from "./ClubAvatar";
 import { type CustomEmojiItem, type CustomEmojiSet, EmojiGlyph, isEmojiToken, recentEmoji, rememberEmoji, useCustomEmoji, emojiToken } from "./customEmoji";
 import { QUICK_REACTIONS } from "./ReactionBar";
+import { ErrorState } from "./ErrorState";
+import { onDemand, retryWhenOnline } from "./onDemand";
+import { useOnline } from "@/shared/lib/useOnline";
 
-/** The full picker is big: it loads the first time someone opens it. */
-const EmojiPicker = lazy(() => import("emoji-picker-react"));
+/**
+ * The full picker is big: it loads the first time someone opens it. EF-4d+ (#1753): if its file can't come, the picker
+ * stays open with its quick picks and says so in place of the full set; never the chat page's error page.
+ */
+const EmojiPicker = onDemand(() => import("emoji-picker-react").then((m) => m.default));
+
+/** The full set didn't load: the shared compact failed state, or offline its own line, loading again once back. */
+function FullSetFailed({ retry }: { retry: () => void }) {
+  const online = useOnline();
+  if (!online) {
+    return <><p role="status" className="p-3 text-sm text-muted-foreground">You're offline. All emoji load when you're back.</p>{retryWhenOnline(retry)}</>;
+  }
+  return <div className="p-1"><ErrorState compact what="all emoji" onRetry={retry} /></div>;
+}
 
 /**
  * The reaction picker on its own (E58-S03: a message's toolbar and sheet open it too): quick picks, "More…" for the
@@ -99,6 +114,18 @@ export function ReactionPicker({ onPick, onClose, quick = QUICK_REACTIONS, class
   }
   const verb = write ? "Insert" : "React with";
 
+  const quickPicks = (
+    <div role="toolbar" aria-label={write ? "Quick emoji" : "Quick reactions"} onKeyDown={rove} className="flex items-center gap-0.5">
+      {quick.map((emoji, i) => (
+        <button key={emoji} type="button" data-pick="" tabIndex={i === current ? 0 : -1} aria-label={`${verb} ${emoji}`} onClick={() => pick(emoji)}
+                onFocus={() => setCurrent(i)}
+                className="rounded-md px-1.5 py-1 text-lg outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">{emoji}</button>
+      ))}
+      <button type="button" data-pick="" tabIndex={current === quick.length ? 0 : -1} onClick={() => setFull(true)} onFocus={() => setCurrent(quick.length)}
+              className="rounded-md px-2 py-1 text-xs text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">More…</button>
+    </div>
+  );
+
   const body = (
     <div ref={panel} role={inSheet ? "group" : "dialog"} aria-label={write ? "Pick an emoji" : "Pick a reaction"} style={placed}
          className={cn("rounded-xl border bg-popover p-1 shadow-lg", float ? "fixed z-50 max-w-[calc(100vw-1rem)]" : className)}>
@@ -115,23 +142,13 @@ export function ReactionPicker({ onPick, onClose, quick = QUICK_REACTIONS, class
       {custom && tab === "custom" ? (
         <CustomEmojiPanel set={custom} onPick={pick} verb={verb} />
       ) : full ? (
-        <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading emoji…</p>}>
-          <EmojiPicker onEmojiClick={(data) => pick(data.emoji)} lazyLoadEmojis skinTonesDisabled={false}
-                       previewConfig={{ showPreview: false }} width={width} height={360} autoFocusSearch={!inSheet}
-                       // native emoji: nothing is fetched from another site (the CSP wouldn't allow it)
-                       emojiStyle={"native" as never} theme={"auto" as never} />
-        </Suspense>
-      ) : (
-        <div role="toolbar" aria-label={write ? "Quick emoji" : "Quick reactions"} onKeyDown={rove} className="flex items-center gap-0.5">
-          {quick.map((emoji, i) => (
-            <button key={emoji} type="button" data-pick="" tabIndex={i === current ? 0 : -1} aria-label={`${verb} ${emoji}`} onClick={() => pick(emoji)}
-                    onFocus={() => setCurrent(i)}
-                    className="rounded-md px-1.5 py-1 text-lg outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">{emoji}</button>
-          ))}
-          <button type="button" data-pick="" tabIndex={current === quick.length ? 0 : -1} onClick={() => setFull(true)} onFocus={() => setCurrent(quick.length)}
-                  className="rounded-md px-2 py-1 text-xs text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">More…</button>
-        </div>
-      )}
+        <EmojiPicker onEmojiClick={(data) => pick(data.emoji)} lazyLoadEmojis skinTonesDisabled={false}
+                     previewConfig={{ showPreview: false }} width={width} height={360} autoFocusSearch={!inSheet}
+                     // native emoji: nothing is fetched from another site (the CSP wouldn't allow it)
+                     emojiStyle={"native" as never} theme={"auto" as never}
+                     loading={<p className="p-4 text-sm text-muted-foreground">Loading emoji…</p>}
+                     failed={(retry) => <>{quickPicks}<FullSetFailed retry={retry} /></>} />
+      ) : quickPicks}
     </div>
   );
   return float && typeof document !== "undefined" ? createPortal(body, document.body) : body;

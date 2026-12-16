@@ -12,6 +12,13 @@ protect_breaking_commits = true            # a breaking change is listed even wh
 tag_pattern = "v[0-9]+\\.[0-9]+\\.[0-9]+"  # releases only: no other tag is a version
 sort_commits = "newest"
 commit_preprocessors = [
+  # One line per pull request, squashed or merged with a merge commit (stacked PRs): both titles end in GitHub's "(#12)",
+  # and a merged PR's own commits never do. A title without it becomes "internal: …", which the parsers below leave out
+  # of the notes and the version bump. First, while the number is still there.
+  { pattern = "^([^\\n]*(?:[^)\\n]|[^0-9\\n]\\)|[^#0-9\\n][0-9]+\\)))(\\n|$)", replace = "internal: ${1}${2}" },
+  # ...except v1.0.0's history: its pull requests were "Merge pull request #84 from …" and their lines are the commits
+  # inside, with a story's scope (E16-S07, E16-S07-T1) or none. Today's commits must name their epic (E61).
+  { pattern = "^internal: ([a-z]+/?!?(?:\\([A-Z][0-9]+-S[^)]*\\))?:)", replace = "${1}" },   # "feat/(E11-S01):" too
   { pattern = "(?m) \\(#[0-9]+\\)$", replace = "" },   # GitHub's "(#12)" after a squash merge, on the title line
   { pattern = "\\\\'", replace = "'" },                 # an apostrophe escaped for the shell: platform\'s
 ]
