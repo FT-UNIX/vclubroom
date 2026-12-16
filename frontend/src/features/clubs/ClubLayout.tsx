@@ -84,7 +84,10 @@ export function ClubLayout() {
   const open = club.status === "ACTIVE" || club.status === "ARCHIVED";
   const viewer = { membership, admin: !!me?.admin };
   // OC-1 (#1475): the founder of a club waiting for approval edits its profile too
-  const canManage = (club.status === "ACTIVE" || club.status === "PENDING_APPROVAL") && visibleSettingsTabs(membership, club.status).length > 0;
+  // #1876 (CL-1): a pending club's founder isn't a member until approval (membership/me says owner false); its
+  // founderId says it's theirs, for its profile and the review notice's Edit your request
+  const founder = !!me?.id && !!club.founderId && me.id === club.founderId;
+  const canManage = (club.status === "ACTIVE" || club.status === "PENDING_APPROVAL") && visibleSettingsTabs(membership, club.status, founder).length > 0;
   const showRail = open && (current !== "Channels" || inChannel);
   return (
     // E58-S05 (design review): in a chat channel the club's chrome tightens, so the thread gets the height
@@ -106,7 +109,7 @@ export function ClubLayout() {
       )}
       <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden", inChannel && !shortChat && "md:block")}>
         <ClubHeader club={club} canManage={canManage} compact={chat} />
-        {!open && <ReviewNotice club={club} editable={club.status === "PENDING_APPROVAL" && !!membership?.owner} />}
+        {!open && <ReviewNotice club={club} editable={club.status === "PENDING_APPROVAL" && (!!membership?.owner || founder)} />}
         {club.status === "ARCHIVED" && (
           // the notice is there at once; its actions that don't load say so in a toast (DeferredBoundary), it stays
           <ArchivedNotice club={club}>
