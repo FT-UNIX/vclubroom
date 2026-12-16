@@ -49,7 +49,8 @@ export function BottomTabs({ live = true }: { live?: boolean }) {
           // Messages on a phone, so Messages is current there (PM-5)
           const isActive = end ? pathname === to
             : (pathname === to || pathname.startsWith(`${to}/`)) && !(isCommunity && pathname.startsWith("/community/reports"))
-              || (isMessages && /^\/people(\/|$)/.test(pathname));
+              || (isMessages && /^\/people(\/|$)/.test(pathname))
+              || (to === "/clubs" && pathname.startsWith("/c/"));                // CB-3: a club's pages are in Clubs
           return (
             <li key={to}>
               <Link to={to} aria-current={isActive ? "page" : undefined}
