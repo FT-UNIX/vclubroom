@@ -72,6 +72,26 @@ impl World {
         post
     }
 
+    /// The milestone marks recorded on this goal's items.
+    async fn marks(&self, goal: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM goals.milestone_marks m JOIN goals.items i ON i.id = m.item_id WHERE i.goal_id = $1",
+        )
+        .bind(goal)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// Whom the newest row of this kind is for.
+    async fn target(&self, kind: &str) -> String {
+        sqlx::query_scalar("SELECT target FROM outbox.messages WHERE kind = $1 ORDER BY id DESC LIMIT 1")
+            .bind(kind)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
     async fn events(&self, kind: &str) -> Vec<Value> {
         sqlx::query_scalar::<_, Value>("SELECT payload FROM outbox.messages WHERE kind = $1 ORDER BY id")
             .bind(kind)
@@ -370,7 +390,7 @@ async fn a_goals_thread_is_one_of_its_clubs_posts_its_manager_reads() {
 }
 
 #[tokio::test]
-async fn finishing_marks_the_thread_announces_and_earns_badges() {
+async fn finishing_marks_milestones_announces_and_earns_badges() {
     let Some(w) = world().await else { return };
     let goal = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 14)), Some(date!(2026 - 12 - 20))]).await;
     let thread = w.post(w.club, "CLUB_MEMBERS", 1).await;
@@ -385,12 +405,12 @@ async fn finishing_marks_the_thread_announces_and_earns_badges() {
     g::tick(&mut c, w.ana, second, true, NOW).await.unwrap();
     g::tick(&mut c, w.ana, second, false, NOW).await.unwrap();
     g::tick(&mut c, w.ana, second, true, NOW).await.unwrap(); // an undo and redo repeats nothing
-    let marks = w.events(events::MILESTONE_REACHED).await;
-    assert_eq!(marks.len(), 2);
-    assert_eq!(marks[0]["threadPostId"], thread.to_string());
-    assert_eq!((marks[0]["itemTitle"].as_str(), marks[0]["shared"].as_bool()), (Some("Part 1"), Some(false)));
+    // #1825: each milestone marked once; no marker for Java in the thread any more (#1103 builds it)
+    assert_eq!(w.marks(goal.id).await, 2);
+    assert_eq!(w.events("goals.milestone_reached").await.len(), 0);
     let finished = w.events(events::FINISHED).await;
     assert_eq!(finished.len(), 1);
+    assert_eq!(w.target(events::FINISHED).await, "rust", "the chat line is this backend's");
     assert_eq!(finished[0]["by"], w.ana.user.to_string());
     assert_eq!(finished[0]["at"], "2026-12-10T12:00:00Z");
 
@@ -450,8 +470,7 @@ async fn shared_goals_announce_once_and_credit_every_ticker() {
         (finished[0]["by"].as_str(), finished[0]["shared"].as_bool()),
         (Some(w.rui.user.to_string().as_str()), Some(true))
     );
-    let marks = w.events(events::MILESTONE_REACHED).await;
-    assert_eq!(marks.len(), 2, "once per milestone for the club");
+    assert_eq!(w.marks(goal.id).await, 2, "once per milestone for the club");
     for who in [w.ana, w.rui] {
         assert_eq!(badges::of(&mut c, who.user, who.user).await.unwrap().badges[0].kind, "FIRST_FINISH");
     }

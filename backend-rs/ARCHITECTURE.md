@@ -330,7 +330,7 @@ event the moved area needs (`MemberLeft`) and writes a row for Rust (`membership
 `server::events`. The event records and the bridge stay when the rest of the area's Java code goes, until the last
 listener moves.
 
-Goals' events (S06): `goals.milestone_reached` (forum's marker in the goal's thread), `goals.finished` (chat's
+Goals' events (S06): `goals.finished`, for this backend's worker since #1825 (`messages::chat` says the chat's
 announcement); taken: `membership.member_left`. The reminder of an item due today (#617) goes to `notify` since S08. Moderation's
 (S06): none since #1825 (the rules' notice to everyone is `moderation::rules`' own, in the publishing transaction).
 Calendar's (S07): `calendar.event_scheduled`, `calendar.event_updated`, `calendar.event_cancelled`,
@@ -344,8 +344,8 @@ are built from, each row the whole Java record: `club.profile_updated`, `club.ap
 `HistoryBridge`); and the rows above, `membership.member_left` (discovery recounts) and `club.archived` (now the whole
 record, for the timeline; an older `{clubId}` row is left to Java's projector). Forum's (S09): `forum.post_published` and `forum.comment_added` (notification's, the activity feed's and the
 operators' counters; Java's `ForumBridge`), for Java only: discovery still gets `forum.post_published` from Java's
-`DiscoveryBridge`, so a post reaches Rust's club cards once. A goal's milestone marker in its thread is still written
-by Java (`GoalThreadMarkers`), in the same tables. Java's projectors write the same
+`DiscoveryBridge`, so a post reaches Rust's club cards once. A goal's milestone marker in its thread is not written
+since #1825 (Java's `GoalThreadMarkers` did; no screen links a thread yet, #1103). Java's projectors write the same
 tables during the overlap: profiles are guarded by `updated_at`, counts recounted, activity only moves forward, and
 timeline rows keep Java's dedup keys, whose instants `platform::instant::format` writes as `Instant.toString` does.
 
@@ -914,7 +914,7 @@ as a `notify.requested` row, and `notify::dispatch` stores, emails and pushes it
 | calendar/bridge/CalendarBridge.on | BridgeEvent `calendar.*` (A.4) | dropped (glue: its listeners move in F6) | bridge | — | dropped at F7 | |
 | calendar/bridge/CalendarBridge.on | ClubArchived (`clubs`) | writes `club.archived`: `calendar::bridge::club_archived` cancels the future events, `history::timeline::archived` adds the line (Rust since S07) | bridge | — | dropped at F7 | replaced calendar/ClubArchivedListener, which is gone. The bridge stays until clubs raise the event in Rust |
 | chat/ChatDisabledAccountListener.on | AccountDisabled (`identity`) | none yet (F6). `server::events`' `identity.account_disabled` arm covers forum posts and hosted events only | outbox | worker | Java only: port in F6 | removes the account's chat messages since a date, when asked. Chat is Rust's since S09b |
-| chat/GoalChatAnnouncements.on | GoalFinished (`goals`) | none yet (F6), for `messages` | outbox | worker | Java only: port in F6 | the system message in club chat. Rust sends `goals.finished` (A.4) |
+| chat/GoalChatAnnouncements.on | GoalFinished (`goals`) | `messages::chat::messages::announce`, on the `goals.finished` row (`server::events`) | outbox | worker | Rust since #1825 | Java's words and nonce (`UUID.nameUUIDFromBytes`), so either backend's line is found again |
 | community/CommunityDisabledAccountListener.on | AccountDisabled (`identity`) | `moderation::removals::account_disabled` | outbox | worker | ported (#1773): Java's listener deleted | community posts and messages since a date, their open reports decided |
 | discovery/ClubCardProjector.on | ClubProfileUpdated (`clubs`) | `discovery::cards::profile_updated` (`club.profile_updated`) | outbox | worker | both run (F6 deletes Java's) | Java's projector writes the same tables |
 | discovery/ClubCardProjector.on | ClubApproved (`clubs`) | `discovery::cards::approved` (`club.approved`) | outbox | worker | both run (F6 deletes Java's) | |
@@ -925,7 +925,7 @@ as a `notify.requested` row, and `notify::dispatch` stores, emails and pushes it
 | discovery/bridge/DiscoveryBridge.on | ClubApproved (`clubs`) | writes `club.approved` for `discovery::cards` and `history::timeline` | bridge | — | dropped at F7 | |
 | discovery/bridge/DiscoveryBridge.on | MemberJoined (`clubs`) | writes `membership.member_joined` for `discovery::cards` | bridge | — | dropped at F7 | |
 | discovery/bridge/DiscoveryBridge.on | PostPublished (`posts`) | writes `forum.post_published` (target rust) for `discovery::cards` | bridge | — | dropped at F7 | the event started as Rust's own row (A.4) and comes back, so a post reaches the cards once |
-| forum/GoalThreadMarkers.on | GoalMilestoneReached (`goals`) | none yet (F6), for `posts` | outbox | worker | Java only: port in F6 | the system comment in the goal's thread, in tables `posts` owns since S09. Rust sends `goals.milestone_reached` (A.4) |
+| forum/GoalThreadMarkers.on | GoalMilestoneReached (`goals`) | dropped at #1825: built with "Link a thread" (#1103) | — | — | not fed since #1825 | no screen links a goal's thread, so it never ran |
 | forum/bridge/ForumBridge.on | BridgeEvent `forum.*` (A.4) | dropped (glue: its listeners move in F6) | bridge | — | dropped at F7 | |
 | goals/GoalsMemberLeftListener.on | MemberLeft (`clubs`) | `goals::events::member_left` (`membership.member_left`) | outbox | worker | both run (F6 deletes Java's) | |
 | goals/bridge/GoalsBridge.on | BridgeEvent `goals.*` (A.4) | dropped (glue: its listeners move in F6) | bridge | — | dropped at F7 | |
@@ -1071,8 +1071,6 @@ Java listener moves (F6). Its writer then calls `notify::request`, or the moved 
 | `calendar.event_updated` | `calendar::events` | CalendarBridge | CalendarNotificationListener | the notice |
 | `calendar.event_cancelled` | `calendar::events` (by hand) and `calendar::bridge::club_archived` (an archived club) | CalendarBridge | CalendarNotificationListener | the notice |
 | `calendar.event_reminder_due` | `calendar::reminders` | CalendarBridge | CalendarNotificationListener | the reminder |
-| `goals.milestone_reached` | `goals::achievements`, through `goals::events::raise` | GoalsBridge | GoalThreadMarkers | the system comment in the goal's thread |
-| `goals.finished` | `goals::achievements` | GoalsBridge | GoalChatAnnouncements | the system message in club chat |
 | `forum.post_published` | `posts::posts`, through `posts::bridge::raise` | ForumBridge | ForumNotificationListener, ActivityRecorder, ClubCardProjector, DiscoveryBridge | notices, the activity, Java's club card. DiscoveryBridge writes it back for Rust (target rust, same kind) for `discovery::cards::post_published` |
 | `forum.comment_added` | `posts::comments` | ForumBridge | ForumNotificationListener | notices |
 | `probe.ping` | `server::routes` (`POST /api/v2-probe/events`, administrators) | BridgeProbe (no Spring event) | — | pushes to `/topic/probe` and answers `probe.pong` for Rust |
