@@ -129,6 +129,20 @@ describe("UsersPage", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Sam Student can log in again."));   // #1064: says it's done
   });
 
+  it("Esc on the admin-role confirm puts focus on this row's \"…\", not another row's or the page (1125-1)", async () => {
+    const omar = { ...users[1], id: "u-omar", login: "omar", displayName: "Omar Local", email: undefined };
+    renderPage([...users, omar]);
+    fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: "More for Nina Partner" }));   // opened first
+    fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await adminRole("Omar Local", "Make admin");
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const omarsMore = within(await row("Omar Local")).getByRole("button", { name: "More for Omar Local" });
+    await waitFor(() => expect(document.activeElement).toBe(omarsMore));
+  });
+
   it("says what disabling or removing an admin does, and that other admins hear of it (AD-2, AD-3, AF-10)", async () => {
     const rui = { id: "u-rui", login: "rui", displayName: "Rui Costa", provider: "LOCAL", role: "ADMIN", status: "ACTIVE", createdAt: "2026-10-04T10:00:00Z" };
     renderPage([...users, rui]);

@@ -2,7 +2,7 @@ import { KeyRoundIcon, MoreHorizontalIcon, SearchIcon, UserPlusIcon } from "luci
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 import { NoResults } from "@/shared/ui/NoResults";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { useSearchParams, Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
@@ -75,7 +75,11 @@ export function UsersPage() {
   const [restoring, setRestoring] = useState<AdminUser | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
 
-  function ask(user: AdminUser, change: { platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }, label: string) {
+  // 1125-1: where focus goes when the confirm closes, when what opened it is gone (a menu item: its row's "…"); a ref,
+  // since the confirm itself is already null by the time the dialog gives focus back. Unset: the dialog's own way.
+  const focusBack = useRef<(() => HTMLElement | null) | undefined>(undefined);
+  function ask(user: AdminUser, change: { platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }, label: string,
+               back?: () => HTMLElement | null) {
     const name = isolate(user.displayName ?? user.login ?? "");
     const first = isolate((user.displayName ?? user.login ?? "They").split(" ")[0]);
     const done = change.status === "DISABLED" ? `${isolate(name)}'s account is disabled.` : change.status === "ACTIVE" ? `${isolate(name)} can log in again.`
@@ -107,6 +111,7 @@ export function UsersPage() {
     const removing = change.status === "DISABLED" || change.platformRole === "USER";
     const known = removing ? { LAST_ADMIN: lastAdmin } : undefined;          // a page from before: the server's answer
     const blocked = removing && user.onlyAdmin ? lastAdmin : undefined;      // known from the list: before any press
+    focusBack.current = back;
     setConfirm({ title, description, label, action, withReason: true, tone, busy, done, known, blocked, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
   }
 
@@ -177,14 +182,15 @@ export function UsersPage() {
                           on a phone took the first button; still confirmed. AF-10: a disabled account has none to give or take */}
                       {!disabled && (
                         <DropdownMenu>
-                          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More for ${plainPersonName(user)}`}
+                          <DropdownMenuTrigger render={<Button id={`more-for-${user.id}`} variant="ghost" size="icon-sm" aria-label={`More for ${plainPersonName(user)}`}
                                                                className="pointer-coarse:size-11" />}>
                             <MoreHorizontalIcon aria-hidden="true" />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            {/* 1125-1: the item that opens the confirm is gone when it closes, so focus goes back to this row's "…" */}
                             {user.role === "ADMIN"
-                              ? <DropdownMenuItem onClick={() => ask(user, { platformRole: "USER" }, "Remove admin")}>Remove admin…</DropdownMenuItem>
-                              : <DropdownMenuItem onClick={() => ask(user, { platformRole: "ADMIN" }, "Make admin")}>Make admin…</DropdownMenuItem>}
+                              ? <DropdownMenuItem onClick={() => ask(user, { platformRole: "USER" }, "Remove admin", () => document.getElementById(`more-for-${user.id}`))}>Remove admin…</DropdownMenuItem>
+                              : <DropdownMenuItem onClick={() => ask(user, { platformRole: "ADMIN" }, "Make admin", () => document.getElementById(`more-for-${user.id}`))}>Make admin…</DropdownMenuItem>}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       )}
@@ -228,7 +234,7 @@ export function UsersPage() {
       {restoring && <RestoreAccessDialog user={restoring} onClose={() => setRestoring(null)} />}
       <ConfirmDialog action={confirm?.action ?? "change the account"} open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
                      confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} tone={confirm?.tone} busyLabel={confirm?.busy} known={confirm?.known} blocked={confirm?.blocked} onConfirm={async (reason) => { const { run, done } = confirm!; await run(reason); toast.success(done); }}
-                     onClose={() => setConfirm(null)} />
+                     finalFocus={() => { const to = focusBack.current?.() ?? null; focusBack.current = undefined; return to; }} onClose={() => setConfirm(null)} />
     </>
   );
 }
