@@ -62,4 +62,16 @@ describe("user text keeps its own direction (#1836)", () => {
     }
     expect(found).toEqual([]);
   });
+
+  it("never pins text that keeps its own direction to the left or right (36-2, #1847)", () => {
+    const found: string[] = [];
+    for (const root of ROOTS) {
+      for (const path of sources(join(repo, root))) {
+        for (const m of readFileSync(path, "utf8").matchAll(/<[A-Za-z][\w.]*\s[^<>]*\bdir="auto"[^<>]*>/g)) {
+          if (/\btext-(left|right)\b/.test(m[0])) found.push(`${relative(repo, path)}: ${m[0].slice(0, 80)} (use text-start)`);
+        }
+      }
+    }
+    expect(found).toEqual([]);
+  });
 });

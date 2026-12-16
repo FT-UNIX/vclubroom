@@ -73,7 +73,7 @@ describe("MessagesPage (E27-S02)", () => {
     const link = within(list).getByRole("link");
     expect(link.getAttribute("href")).toBe("/messages/c1");
     expect(within(link).getByText("Bob")).toBeTruthy();
-    expect(within(link).getByText("are you coming?")).toBeTruthy();
+    expect(within(link).getByText("are you coming?").tagName).toBe("BDI");     // 36-3: its own direction
     expect(within(link).getByLabelText("2 unread")).toBeTruthy();
   });
 
@@ -87,7 +87,11 @@ describe("MessagesPage (E27-S02)", () => {
     const list = await screen.findByRole("list", { name: "Chats" });
     const group = within(list).getAllByRole("link")[0]!;
     expect(within(group).getByText("Bob and Cy")).toBeTruthy();
-    expect(within(group).getByText("Cy: row 3 again")).toBeTruthy();
+    // 36-3 (#1847): {who}: <bdi>{text}</bdi>, the sender's name isolated too
+    const said = within(group).getByText("row 3 again");
+    expect(said.tagName).toBe("BDI");
+    expect(said.parentElement!.textContent).toBe("Cy: row 3 again");
+    expect(within(group).getByText("Cy").tagName).toBe("BDI");
     fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "person 3" } });
     expect(within(screen.getByRole("list", { name: "Chats" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/messages/d3"]);
     fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "nobody" } });
