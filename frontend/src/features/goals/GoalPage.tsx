@@ -39,7 +39,15 @@ export function GoalPage() {
   // GA-1 (R6D-6): an archived club's goals can be read, not ticked, checked in to or changed
   const clubOpen = !club.status || club.status === "ACTIVE";
   const goalQuery = useGoal(goalId);
-  const { data: goal, isPending, error } = goalQuery;
+  const { data: goal, isPending, error: answered } = goalQuery;
+  // M-1b (#1854): asking again for a goal that failed (as the live connection's connect does) puts it back to pending,
+  // its error cleared (TanStack v5), so the page blinked to a skeleton and lost focus. It keeps the failure it showed
+  // until there's an answer: the skeleton only with neither a goal nor a failure
+  const [lastError, setLastError] = useState<unknown>(null);
+  if (answered && answered !== lastError) setLastError(answered);
+  if (!answered && goal !== undefined && lastError) setLastError(null);
+  const error = answered ?? (isPending ? lastError : null);
+  const shownQuery = { ...goalQuery, isError: !!error, isRefetching: goalQuery.isRefetching || (!answered && !!error && goalQuery.isFetching) };
   // M-1 (#1829 review): no longer in the club is its own state (as ClubGoalsPage's), never "isn't available"
   const membersOnly = error instanceof ApiError && error.code === "GOALS_MEMBERS_ONLY";
   const gone = !membersOnly && error instanceof ApiError && (error.status === 404 || error.status === 403);
@@ -68,6 +76,8 @@ export function GoalPage() {
     if (held?.member) {
       void queryClient.invalidateQueries({ queryKey: membershipKeys.me(club.id ?? "") });
       void queryClient.invalidateQueries({ queryKey: clubKeys.detail(club.slug ?? "") });
+      // M-1c (#1854): and the member count ("3 members"), which is keyed by the club's id, not its slug
+      void queryClient.invalidateQueries({ queryKey: membershipKeys.summary(club.id ?? "") });
     }
     const id = window.setTimeout(() => document.getElementById(membersOnlyId)?.focus(), 0);
     return () => window.clearTimeout(id);
@@ -88,9 +98,9 @@ export function GoalPage() {
     }, 0);
     return () => window.clearTimeout(id);
   }, [ended]);
-  if (isPending) return <Skeleton className="h-48" />;
+  if (isPending && !error) return <Skeleton className="h-48" />;
   // EO-26 (S-3): missing or not mine read "isn't available", never the server's words; any other failure, Try again
-  const failed = gone || membersOnly ? null : failedLoad(goalQuery, "this goal");
+  const failed = gone || membersOnly ? null : failedLoad(shownQuery, "this goal");
   if (failed) return failed;
   // failure-copy.md:209: the screen's own words with Join club
   if (membersOnly) {

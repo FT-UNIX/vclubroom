@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -96,6 +96,30 @@ describe("Club goals (E36-S01)", () => {
     const keys = invalidated.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
     expect(keys).toContain(JSON.stringify(membershipKeys.me("c1")));
     expect(keys).toContain(JSON.stringify(["club", "chess"]));
+    expect(keys).toContain(JSON.stringify(membershipKeys.summary("c1")));     // M-1c (#1854): "3 members" too
+  });
+
+  it("a goal that failed keeps its failure on screen while it's asked again, never the skeleton (M-1b, #1854)", async () => {
+    let again: (value: unknown) => void = () => {};
+    let calls = 0;
+    vi.mocked(api.GET).mockImplementation(((path: string) => {
+      if (!path.includes("goals")) return Promise.resolve({ data: { id: "u1", login: "ana" } });
+      calls += 1;
+      return calls === 1 ? Promise.reject(new ApiError(500, { status: 500 } as never)) : new Promise((done) => { again = done; });
+    }) as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(<QueryClientProvider client={client}>
+      <TestRouter url="/c/chess/goals/g1" path="/c/:slug/goals/:goalId"
+                  outletContext={{ id: "c1", slug: "chess", name: "Chess Club", status: "ACTIVE", joinPolicy: "OPEN" }}><GoalPage /></TestRouter>
+    </QueryClientProvider>);
+    expect(await screen.findByText(/Couldn't load this goal/)).toBeTruthy();
+    act(() => { void client.invalidateQueries(); });                          // the live connection's connect, say
+    await waitFor(() => expect(calls).toBe(2));
+    expect(screen.getByText(/Couldn't load this goal/)).toBeTruthy();         // still there while it's asked again
+    expect(container.querySelector("[data-slot=skeleton]")).toBeNull();
+    await act(async () => { again({ data: { id: "g1", clubId: "c1", title: "Read 3 books", kind: "CHECKLIST", items: [], archived: false, ended: false } }); });
+    expect(await screen.findByText("Read 3 books")).toBeTruthy();
+    expect(screen.queryByText(/Couldn't load this goal/)).toBeNull();
   });
 
   it("on a fresh visit from outside the club, reads nothing again, so the page doesn't restart (M-1b, #1852)", async () => {

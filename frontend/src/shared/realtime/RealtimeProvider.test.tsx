@@ -194,11 +194,31 @@ describe("RealtimeProvider", () => {
     expect(stomp.clients[0]!.heartbeatStrategy).toBe("worker");        // RT-1 (#1358): not throttled in a hidden tab
   });
 
+  it("the first connect leaves what just failed or loaded alone, so a failed page doesn't blink; a reconnect asks all (M-1b, #1854)", async () => {
+    const queryClient = new QueryClient();
+    await queryClient.fetchQuery({ queryKey: ["goal", "g1"], queryFn: () => Promise.reject(new Error("down")), retry: false }).catch(() => {});
+    queryClient.setQueryData(["me"], { id: "u1" }, { updatedAt: Date.now() - 60_000 });   // read well before the connect
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    // which queries a connect asks again: its own predicate, applied to each (an errored query is already marked invalid)
+    const asked = (call: number) => {
+      const predicate = invalidate.mock.calls[call]?.[0]?.predicate;
+      const cache = queryClient.getQueryCache();
+      return { goal: !!predicate?.(cache.find({ queryKey: ["goal", "g1"] })!), me: !!predicate?.(cache.find({ queryKey: ["me"] })!) };
+    };
+    render(<QueryClientProvider client={queryClient}><RealtimeProvider enabled>{null}</RealtimeProvider></QueryClientProvider>);
+    await waitFor(() => expect(stomp.clients).toHaveLength(1));
+    act(() => stomp.clients[0]!.onConnect!());
+    expect(asked(0)).toEqual({ goal: false, me: true });                               // the page that just failed: left alone
+    act(() => stomp.clients[0]!.onWebSocketClose!());
+    act(() => stomp.clients[0]!.onConnect!());                                         // a reconnect: anything may be missed
+    expect(asked(1)).toEqual({ goal: true, me: true });
+  });
+
   it("leaves the live feeds out of a connect's refresh, so missed posts wait behind the pill (#1505 FC-2)", async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryDefaults(["feed"], { meta: { calm: true } });                // as the feeds' own options say
     queryClient.setQueryData(["feed", "c1", { era: null }], { pages: [], pageParams: [] });
-    queryClient.setQueryData(["me"], { id: "u1" });
+    queryClient.setQueryData(["me"], { id: "u1" }, { updatedAt: Date.now() - 60_000 });   // read before the wait (M-1b)
     render(<QueryClientProvider client={queryClient}><RealtimeProvider enabled>{null}</RealtimeProvider></QueryClientProvider>);
     await waitFor(() => expect(stomp.clients).toHaveLength(1));
     act(() => stomp.clients[0]!.onConnect!());
