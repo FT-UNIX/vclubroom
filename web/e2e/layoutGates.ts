@@ -306,11 +306,20 @@ export function defineLayoutGates({ allowedConsole: allowed = [] }: { allowedCon
     test.skip(browserName !== "chromium", "network throttling is Chromium's");
     const ctx = await context(browser, baseURL!, SIZES[0]!.options, true);
     await ctx.addInitScript(() => {
-      const w = window as unknown as { __cls: number };
+      const w = window as unknown as { __cls: number; __shifts: string[] };
       w.__cls = 0;
+      w.__shifts = [];
+      type Shift = PerformanceEntry & { value: number; hadRecentInput: boolean; sources?: { node?: Node | null }[] };
       new PerformanceObserver((list) => {
-        for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) {
-          if (!entry.hadRecentInput) w.__cls += entry.value;
+        for (const entry of list.getEntries() as Shift[]) {
+          if (entry.hadRecentInput) continue;
+          w.__cls += entry.value;
+          // #1848: what moved, to find it when the total is over (an element's tag, id and first classes)
+          const moved = (entry.sources ?? []).map(({ node }) => {
+            const el = node instanceof Element ? node : node?.parentElement;
+            return el ? `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${String(el.className).split(" ").slice(0, 3).join(".")}` : "?";
+          });
+          w.__shifts.push(`${entry.value.toFixed(3)} ${moved.join(" + ")}`);
         }
       }).observe({ type: "layout-shift", buffered: true });
     });
@@ -322,7 +331,13 @@ export function defineLayoutGates({ allowedConsole: allowed = [] }: { allowedCon
     for (const path of ["/", "/messages", ...(club ? [`/c/${club}`] : [])]) {
       await page.goto(path, { waitUntil: "networkidle", timeout: 60_000 });
       await page.waitForTimeout(1_000);
-      const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
+      const { cls, shifts } = await page.evaluate(() => {
+        const w = window as unknown as { __cls: number; __shifts: string[] };
+        const seen = { cls: w.__cls, shifts: w.__shifts };
+        w.__cls = 0; w.__shifts = [];                                   // each page its own (#1848)
+        return seen;
+      });
+      if (cls >= 0.1) console.log(`LAYOUT SHIFT ${path} ${cls.toFixed(3)}: ${shifts.join("; ")}`);
       expect(cls, `${path}: cumulative layout shift`).toBeLessThan(0.1);
     }
     await ctx.close();
