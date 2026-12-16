@@ -26,6 +26,12 @@ function renderPage(list: object[] = users) {
   render(<QueryClientProvider client={new QueryClient()}><TestRouter><UsersPage /></TestRouter></QueryClientProvider>);
 }
 
+/** AP2-24 (#1125): admin rights are in the row's "More for {name}" menu, away from Disable. */
+async function adminRole(name: string, action: "Make admin" | "Remove admin") {
+  fireEvent.click(within(await row(name)).getByRole("button", { name: `More for ${name}` }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: `${action}…` }));
+}
+
 const row = async (name: string) => (await screen.findByText(name, {}, { timeout: 3000 })).closest("li") as HTMLElement;
 
 afterEach(() => {
@@ -74,7 +80,7 @@ describe("UsersPage", () => {
   it("says before any press that the only admin can't stop being one, with Remove admin aria-disabled (#1525)", async () => {
     const rui = { id: "u-rui", login: "rui", displayName: "Rui Costa", provider: "LOCAL", role: "ADMIN", status: "ACTIVE", createdAt: "2026-10-04T10:00:00Z", twoFactorEnabled: true, onlyAdmin: true };
     renderPage([users[1], rui]);
-    fireEvent.click(within(await row("Rui Costa")).getByRole("button", { name: "Remove admin" }));
+    await adminRole("Rui Costa", "Remove admin");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Rui is Clubroom's only admin. Make someone else an admin first.")).toBeTruthy();
     const confirm = within(dialog).getByRole("button", { name: "Remove admin" });
@@ -87,7 +93,8 @@ describe("UsersPage", () => {
   it("makes an admin, disables and enables an account, each after a confirm with a reason (#1251)", async () => {
     renderPage();
 
-    fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: "Make admin" }));
+    expect(within(await row("Nina Partner")).queryByRole("button", { name: "Make admin" })).toBeNull();   // AP2-24: never beside Disable
+    await adminRole("Nina Partner", "Make admin");
     const making = await screen.findByRole("dialog");
     expect(within(making).getByText("Admins can see and change everything in Admin. Everything they do is logged with their name. "
       + "Nina will be logged out everywhere and asked to turn on two-factor login. Other admins are told, with your reason.")).toBeTruthy();   // AD-1, IP-5
@@ -125,7 +132,7 @@ describe("UsersPage", () => {
   it("says what disabling or removing an admin does, and that other admins hear of it (AD-2, AD-3, AF-10)", async () => {
     const rui = { id: "u-rui", login: "rui", displayName: "Rui Costa", provider: "LOCAL", role: "ADMIN", status: "ACTIVE", createdAt: "2026-10-04T10:00:00Z" };
     renderPage([...users, rui]);
-    fireEvent.click(within(await row("Rui Costa")).getByRole("button", { name: "Remove admin" }));
+    await adminRole("Rui Costa", "Remove admin");
     const removing = await screen.findByRole("dialog");
     expect(within(removing).getByText("They're logged out everywhere. They'll still be a member of Clubroom. Other admins are told, with your reason.")).toBeTruthy();
     fireEvent.click(within(removing).getByRole("button", { name: "Cancel" }));
@@ -139,8 +146,7 @@ describe("UsersPage", () => {
     const ana = { id: "u-ana", login: "ana", displayName: "Ana Silva", provider: "LOCAL", role: "USER", status: "DISABLED", createdAt: "2026-10-05T10:00:00Z", disabledAsAdmin: true };
     renderPage([...users, ana]);
     const r = await row("Ana Silva");
-    expect(within(r).queryByRole("button", { name: "Make admin" })).toBeNull();
-    expect(within(r).queryByRole("button", { name: "Remove admin" })).toBeNull();
+    expect(within(r).queryByRole("button", { name: /^More for / })).toBeNull();   // AF-10: no admin role to give or take
     fireEvent.click(within(r).getByRole("button", { name: "Enable" }));
     const enabling = await screen.findByRole("dialog");
     expect(within(enabling).getByText("They can log in again, as a member. Their admin rights don't come back. "

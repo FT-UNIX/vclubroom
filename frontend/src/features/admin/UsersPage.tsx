@@ -1,4 +1,5 @@
-import { KeyRoundIcon, SearchIcon, UserPlusIcon } from "lucide-react";
+import { KeyRoundIcon, MoreHorizontalIcon, SearchIcon, UserPlusIcon } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 import { NoResults } from "@/shared/ui/NoResults";
 import { useDeferredValue, useState } from "react";
@@ -32,7 +33,7 @@ import { ApiError } from "@/shared/api/errors";
 import { toastError } from "@/shared/ui/toastError";
 
 import { copyText } from "@/shared/lib/copyText";
-import { isolate } from "@/shared/lib/bidi";
+import { isolate, plainPersonName } from "@/shared/lib/bidi";
 
 /** "Rui" from Rui Costa: a person's first name, for lines that name them. */
 const firstName = (user: AdminUser) => (user.displayName ?? user.login ?? "They").split(" ")[0];
@@ -156,10 +157,6 @@ export function UsersPage() {
                   {self && <p className="text-xs text-muted-foreground">Another admin changes your own role or status.</p>}
                   {!self && !user.mergedIntoHandle && (
                     <div className="flex flex-wrap gap-1">
-                      {/* AF-10: a disabled account has no admin role to give or take, only Enable */}
-                      {!disabled && (user.role === "ADMIN"
-                        ? <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "USER" }, "Remove admin")}>Remove admin</Button>
-                        : <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "ADMIN" }, "Make admin")}>Make admin</Button>)}
                       {disabled
                         ? <Button variant="outline" size="sm" onClick={() => ask(user, { status: "ACTIVE" }, "Enable account")}>Enable</Button>
                         : <Button variant="outline" size="sm" onClick={() => ask(user, { status: "DISABLED" }, "Disable account")}>Disable</Button>}
@@ -176,6 +173,21 @@ export function UsersPage() {
                         <Button variant="ghost" size="sm" onClick={() => setPreparing(user)}>{user.expectedFortyTwoLogin ? "Change 42 login" : "Prepare for 42"}</Button>
                       )}
                       <Link to={`/admin/audit?person=${user.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>See audit log</Link>
+                      {/* AP2-24 (#1125): admin rights sit behind a menu at the row's end, never beside Disable, where a rushed tap
+                          on a phone took the first button; still confirmed. AF-10: a disabled account has none to give or take */}
+                      {!disabled && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More for ${plainPersonName(user)}`}
+                                                               className="pointer-coarse:size-11" />}>
+                            <MoreHorizontalIcon aria-hidden="true" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {user.role === "ADMIN"
+                              ? <DropdownMenuItem onClick={() => ask(user, { platformRole: "USER" }, "Remove admin")}>Remove admin…</DropdownMenuItem>
+                              : <DropdownMenuItem onClick={() => ask(user, { platformRole: "ADMIN" }, "Make admin")}>Make admin…</DropdownMenuItem>}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                       {!disabled && (
                         <Link to={`/admin/people/${user.id}/merge`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Merge an account in</Link>
                       )}

@@ -67,6 +67,16 @@ describe("reports (E25-S02)", () => {
     expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
   });
 
+  it("links a reported author to their record where the queue has one, else names them (AP2-20, #1125)", () => {
+    const post: Report = { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo Silva", login: "mo" } };
+    renderWith(<ReportQueue query={loaded([post])} record={(login) => `/admin/people?q=${login}`} />);
+    expect(screen.getByRole("link", { name: "Mo Silva" }).getAttribute("href")).toBe("/admin/people?q=mo");
+    cleanup();
+    renderWith(<ReportQueue query={loaded([post])} />);
+    expect(screen.queryByRole("link", { name: "Mo Silva" })).toBeNull();
+    expect(screen.getByText("Mo Silva")).toBeTruthy();
+  });
+
   it("lists open reports without the reporter, and dismisses or marks one handled", async () => {
     renderWith(<ReportQueue query={loaded([
       { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", link: "/posts/p1", targetAuthor: { displayName: "Mo" }, details: "again" },
