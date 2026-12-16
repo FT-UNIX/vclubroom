@@ -34,7 +34,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ForbiddenException.class)
     ProblemDetail forbidden(ForbiddenException ex) {
-        return problem(HttpStatus.FORBIDDEN, ex.code(), ex.getMessage());
+        ProblemDetail pd = problem(HttpStatus.FORBIDDEN, ex.code(), ex.getMessage());
+        new java.util.TreeMap<>(ex.details()).forEach(pd::setProperty);
+        return pd;
     }
 
     @ExceptionHandler(ConflictException.class)

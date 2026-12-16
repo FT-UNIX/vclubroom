@@ -20,7 +20,8 @@ use crate::roles;
 pub enum Refusal {
     ClubNotFound,
     ClubNotActive(String),
-    PermissionDenied,
+    /// 403, in the person's words (#1768): the club's name.
+    PermissionDenied(String),
     MembersOnly,
     NotFound,
     /// The club's (`club`) or the campus's wording.
@@ -40,10 +41,8 @@ impl Refusal {
     pub fn problem(&self) -> Problem {
         let (status, code, detail): (u16, &str, String) = match self {
             Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available.".into()),
-            Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", format!("This club is {status} and is read-only.")),
-            Self::PermissionDenied => {
-                (403, "PERMISSION_DENIED", "You need the club's Manage groups permission (GROUP_MANAGE).".into())
-            }
+            Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", crate::read_only(status).into()), // #1768
+            Self::PermissionDenied(club) => return crate::denied("GROUP_MANAGE", club),
             Self::MembersOnly => (403, "MEMBERS_ONLY", "Only members can see the club's groups.".into()),
             Self::NotFound => (404, "GROUP_NOT_FOUND", "This group isn't available.".into()),
             Self::NameTaken { campus: false } => {
@@ -202,7 +201,7 @@ async fn require_manage(conn: &mut PgConnection, club: Uuid, actor: Actor) -> Re
         return Err(Refusal::ClubNotActive(found.status).into());
     }
     if !roles::permissions_of(conn, club, actor).await?.has("GROUP_MANAGE") {
-        return Err(Refusal::PermissionDenied.into());
+        return Err(Refusal::PermissionDenied(found.name).into());
     }
     Ok(())
 }

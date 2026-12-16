@@ -153,6 +153,27 @@ pub async fn active_member_ids(db: impl PgExecutor<'_>, club: Uuid) -> Result<Ha
     Ok(ids.into_iter().collect())
 }
 
+/// `CLUB_NOT_ACTIVE`'s words for a change to a club that isn't active (#1768, failure-copy): archived says so, any
+/// other status is read-only for now; never the raw status. Java's `ClubStatus.readOnly`.
+#[must_use]
+pub fn read_only(status: &str) -> &'static str {
+    if status == "ARCHIVED" { "This club is archived." } else { "This club is read-only for now." }
+}
+
+/// 403 `PERMISSION_DENIED` for a club permission, in the person's words (#1768, failure-copy): "You need the “Approve
+/// members” permission in Robot Lab for this.", the role editor's label, with the code in `permission`. Java's
+/// `PermissionCatalog.denied`.
+#[must_use]
+pub fn denied(code: &str, club: &str) -> domain::problem::Problem {
+    let label = roles::catalog().into_iter().find(|p| p.code == code).map_or(code, |p| p.label);
+    domain::problem::Problem::new(
+        403,
+        "PERMISSION_DENIED",
+        format!("You need the “{label}” permission in {club} for this."),
+    )
+    .with("permission", code)
+}
+
 /// The club permissions other areas check (Java's `ClubPermission`; the stored names).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Permission {
@@ -360,5 +381,21 @@ pub mod testing {
         .execute(pool)
         .await
         .expect("leaving");
+    }
+}
+
+#[cfg(test)]
+mod words {
+    /// #1768: failure-copy's `CLUB_NOT_ACTIVE` and `PERMISSION_DENIED`, as Java says them.
+    #[test]
+    fn the_status_is_never_said_and_the_permission_is_the_editors() {
+        assert_eq!(super::read_only("ARCHIVED"), "This club is archived.");
+        for status in ["PENDING_APPROVAL", "REJECTED"] {
+            assert_eq!(super::read_only(status), "This club is read-only for now.");
+        }
+        let p = super::denied("MEMBER_APPROVE", "Robot Lab");
+        assert_eq!((p.status, p.code.as_str()), (403, "PERMISSION_DENIED"));
+        assert_eq!(p.detail.as_deref(), Some("You need the “Approve members” permission in Robot Lab for this."));
+        assert_eq!(p.extensions.get("permission").map(String::as_str), Some("MEMBER_APPROVE"));
     }
 }

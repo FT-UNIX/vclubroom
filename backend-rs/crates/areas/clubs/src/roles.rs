@@ -71,7 +71,8 @@ pub fn catalog() -> Vec<PermissionInfo> {
 pub enum Refusal {
     ClubNotFound,
     ClubNotActive(String),
-    PermissionDenied,
+    /// 403, in the person's words (#1768): the club's name.
+    PermissionDenied(String),
     MembersOnly,
     RoleNotFound,
     RoleNameTaken,
@@ -96,10 +97,8 @@ impl Refusal {
     pub fn problem(&self) -> Problem {
         let (status, code, detail): (u16, &str, String) = match self {
             Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available.".into()),
-            Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", format!("This club is {status} and is read-only.")),
-            Self::PermissionDenied => {
-                (403, "PERMISSION_DENIED", "You need the club's Manage roles permission (ROLE_MANAGE).".into())
-            }
+            Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", crate::read_only(status).into()), // #1768
+            Self::PermissionDenied(club) => return crate::denied("ROLE_MANAGE", club),
             Self::MembersOnly => (403, "MEMBERS_ONLY", "Only members can see the club's roles.".into()),
             Self::RoleNotFound => (404, "ROLE_NOT_FOUND", "This role isn't available.".into()),
             Self::RoleNameTaken => (409, "ROLE_NAME_TAKEN", "A role with this name already exists.".into()),
@@ -369,7 +368,7 @@ async fn require_manage(conn: &mut PgConnection, club: Uuid, actor: Actor) -> Re
         return Err(Refusal::ClubNotActive(found.status).into());
     }
     if !permissions_of(conn, club, actor).await?.covers(&Perms::of(["ROLE_MANAGE"])) {
-        return Err(Refusal::PermissionDenied.into());
+        return Err(Refusal::PermissionDenied(found.name).into());
     }
     Ok(())
 }

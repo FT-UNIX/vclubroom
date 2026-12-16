@@ -170,7 +170,7 @@ public class InviteLinkService {
             return existing.get().id();
         }
         if (!club.isActive()) {
-            throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is not accepting members.");
+            throw new BusinessRuleException("CLUB_NOT_ACTIVE", club.status().notTakingMembers());
         }
         Instant now = clock.instant();
         switch (link.stateAt(now)) {
