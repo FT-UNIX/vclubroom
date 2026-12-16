@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
@@ -25,7 +26,7 @@ function nameFailure(error: Error): string | null {
     case "HANDLE_INVALID": return INVALID;
     case "HANDLE_TAKEN": return "That name is taken. Try another.";
     case "HANDLE_RESERVED": return "That name is reserved. Try another.";
-    case "HANDLE_IS_A_42_LOGIN": return "That name belongs to a 42 student. Try another.";          // U-166 A
+    case "HANDLE_IS_A_42_LOGIN": return "That name is someone's 42 login. Try another.";          // U-166 A
     case "HANDLE_COOLDOWN": {
       // the backend's copy branch (#1215) sends `until`; today's server has the instant only inside the detail
       const until = (error.problem as { until?: unknown } | null)?.until;
@@ -47,6 +48,8 @@ export function ClubroomNameForm() {
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);             // AC-3 (PT-19): a name change confirms first
   useEffect(() => setHandle(mine?.handle ?? ""), [mine?.handle]);
+  // IV17-3 (#1385): Settings › Profile asks before leaving with a new name typed and not saved
+  useUnsaved("clubroom-name", !!mine?.handle && !!handle.trim() && handle.trim().toLowerCase() !== mine.handle);
   if (!mine) return null;
   const coolingDown = !!mine.changeableFrom;
   const next = handle.trim().toLowerCase();

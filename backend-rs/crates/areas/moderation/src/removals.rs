@@ -5,6 +5,8 @@
 use clubs::Actor;
 use domain::problem::Problem;
 use notify::removal::{Posted, Why};
+use platform::db::PgPool;
+use serde::Deserialize;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -312,4 +314,138 @@ async fn tell_author(
         },
     )
     .await
+}
+
+/// #1773: Java's removals of Community things (room messages, while rooms are Java's) hand their open reports to
+/// [`content_removed`], in the removal's transaction, so they close as a Rust removal closes them.
+pub const CONTENT_REMOVED: &str = "moderation.content_removed";
+
+/// #1773: Java's Undo of such a removal, within its window, reopens the reports it closed ([`content_restored`]).
+pub const CONTENT_RESTORED: &str = "moderation.content_restored";
+
+/// What Java removed: `what` is `REMOVED`, or `HANDLED` when its author had deleted it first (#1531).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentRemoved {
+    pub target_type: String,
+    pub target_id: String,
+    pub by: Uuid,
+    #[serde(with = "platform::instant")]
+    pub at: OffsetDateTime,
+    pub what: String,
+}
+
+/// Its open reports decided by the moderator who removed it: each reporter told, the round's staff notices settled
+/// (as [`post`] does). A removal is decided at its stored time, and its reporters hear only after the Undo window, as
+/// a Rust removal's (#1772). One undone already (the Undo's row came first) closes nothing. Idempotent: nothing
+/// open, nothing done.
+///
+/// # Errors
+/// The database's.
+pub async fn content_removed(pool: &PgPool, e: ContentRemoved) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let actor = Actor { user: e.by, admin: false };
+    if e.what == "HANDLED" {
+        crate::reports::close_for_removal(&mut tx, actor, &e.target_type, &e.target_id, Done::Handled, None, e.at)
+            .await?;
+        return tx.commit().await;
+    }
+    // the stored time, which the Undo names (Java's instant is rounded on the way in)
+    let removed_at = sqlx::query_scalar!(
+        r#"SELECT hidden_at AS "at!" FROM community.room_messages
+           WHERE $1::text = 'ROOM_MESSAGE' AND id::text = $2 AND hidden_by = $3 AND hidden_at IS NOT NULL
+           UNION ALL
+           SELECT hidden_at FROM community.posts
+           WHERE $1::text = 'COMMUNITY_POST' AND id::text = $2 AND hidden_by = $3 AND hidden_at IS NOT NULL"#,
+        e.target_type,
+        e.target_id,
+        e.by
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(removed_at) = removed_at else { return Ok(()) }; // put back since, or never removed by them
+    let undo_until = Some(removed_at + UNDO);
+    crate::reports::close_for_removal(
+        &mut tx,
+        actor,
+        &e.target_type,
+        &e.target_id,
+        Done::Removed,
+        undo_until,
+        removed_at,
+    )
+    .await?;
+    tx.commit().await
+}
+
+/// Java's Undo of a room message's removal.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentRestored {
+    pub target_type: String,
+    pub target_id: String,
+    pub by: Uuid,
+    #[serde(with = "platform::instant")]
+    pub removed_at: OffsetDateTime,
+    #[serde(with = "platform::instant")]
+    pub at: OffsetDateTime,
+}
+
+/// The remover's Undo reopens exactly the reports their removal closed, and their reporters' waiting notices never go
+/// (as [`restore_post`]'s Undo). Before the removal's own row (out of order): nothing to reopen, and that row then
+/// finds the message back and closes nothing. Idempotent.
+///
+/// # Errors
+/// The database's.
+pub async fn content_restored(pool: &PgPool, e: ContentRestored) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    crate::reports::reopen_after_undo(&mut tx, e.by, &e.target_type, &e.target_id, e.removed_at, e.at).await?;
+    tx.commit().await
+}
+
+/// #1215 (MO-4), #1773: "Also remove their posts" in the Community, moved from Java's `CommunityDisabledAccountListener`:
+/// the disabled person's posts, replies and room messages since the chosen time are removed by the admin who disabled
+/// them (no notice: the account is disabled), and each one's open reports are decided with it. Idempotent: what's
+/// removed already is left as it is.
+///
+/// # Errors
+/// The database's.
+pub async fn account_disabled(
+    pool: &PgPool,
+    user: Uuid,
+    by: Uuid,
+    at: OffsetDateTime,
+    since: Option<OffsetDateTime>,
+) -> Result<(), sqlx::Error> {
+    let Some(since) = since else { return Ok(()) };
+    let mut tx = pool.begin().await?;
+    let posts = sqlx::query_scalar!(
+        "UPDATE community.posts SET hidden_at = $1, hidden_by = $2
+         WHERE author_id = $3 AND created_at >= $4 AND hidden_at IS NULL RETURNING id",
+        at,
+        by,
+        user,
+        since
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let messages = sqlx::query_scalar!(
+        "UPDATE community.room_messages SET hidden_at = $1, hidden_by = $2
+         WHERE author_id = $3 AND created_at >= $4 AND hidden_at IS NULL RETURNING id",
+        at,
+        by,
+        user,
+        since
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let actor = Actor { user: by, admin: true };
+    let things = posts
+        .iter()
+        .map(|id| ("COMMUNITY_POST", id.to_string()))
+        .chain(messages.iter().map(|id| ("ROOM_MESSAGE", id.to_string())));
+    for (kind, id) in things {
+        crate::reports::close_for_removal(&mut tx, actor, kind, &id, Done::Removed, None, at).await?;
+    }
+    tx.commit().await
 }

@@ -8,6 +8,13 @@ import { backoff, LONG_HIDDEN_MS, OPEN, SILENT_MS } from "./RealtimeProvider";
  * of it is needed for a page's first screen, so it stays out of every page's first download (the size budget, #1744).
  * Starts the connection and its reconnect rules (RT-1, RT-2, HB-1, HB-2); returns the stop.
  */
+/**
+ * Every query read again after a (re)connect, but the live feeds (#1505 FC-2, CH-1): queries marked `meta: { calm: true }`
+ * (a channel's posts, a club feed, Community's lists) catch up through their resync, so missed posts wait behind "N new
+ * posts" instead of dropping into the list.
+ */
+const refreshAll = (queryClient: QueryClient) => queryClient.invalidateQueries({ predicate: (query) => query.meta?.calm !== true });
+
 export function connect(queryClient: QueryClient, onState: (state: { client: Client | null; connected: boolean }) => void): () => void {
   let client: Client | null = null;
   let gone = false;                                             // stopped (logged out, unmounted)
@@ -49,7 +56,7 @@ export function connect(queryClient: QueryClient, onState: (state: { client: Cli
       // #1556: every connect refetches, the first too (it now comes later); RT-1 (#1358): while the tab is hidden, only
       // once it's seen
       if (document.visibilityState === "hidden") refetchOnView = true;
-      else void queryClient.invalidateQueries();
+      else void refreshAll(queryClient);
     };
     opened.onWebSocketClose = () => {
       failures = forced ? 0 : failures + 1;                   // RT-2: a close we asked for reconnects without waiting
@@ -72,7 +79,7 @@ export function connect(queryClient: QueryClient, onState: (state: { client: Cli
   };
   const onVisibility = () => {
     if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
-    if (refetchOnView) { refetchOnView = false; void queryClient.invalidateQueries(); }
+    if (refetchOnView) { refetchOnView = false; void refreshAll(queryClient); }
     const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
     hiddenAt = null;
     // HB-1 (#1744): a socket heard from lately is alive (the Worker kept its heartbeat going, RT-1): keep it, and

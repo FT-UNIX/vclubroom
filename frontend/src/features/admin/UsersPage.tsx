@@ -1,4 +1,5 @@
 import { KeyRoundIcon, SearchIcon, UserPlusIcon } from "lucide-react";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 import { NoResults } from "@/shared/ui/NoResults";
 import { useDeferredValue, useState } from "react";
 import { useSearchParams, Link } from "@/shared/navigation";
@@ -250,6 +251,13 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [fortyTwo, setFortyTwo] = useState("");
   const [label, setLabel] = useState<"GUEST" | "PARTNER">("GUEST");
+  const [firstPassword] = useState(password);
+  // IV17-2 (#1385, PT-33): what was typed isn't dropped by Esc, Back or Cancel without asking
+  const guard = useDiscardGuard({
+    changed: differs({ username, displayName, email, password, admin, reason, fortyTwo, label },
+      { username: "", displayName: "", email: "", password: firstPassword, admin: false, reason: "", fortyTwo: "", label: "GUEST" }),
+    line: "The account won't be created.", close: onClose,
+  });
   // #1704: the server's field errors at their inputs, in these words (TO REVIEW where the issue gives none)
   const failures = useFieldFailures({
     words: {
@@ -294,7 +302,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={guard.onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>New local account</DialogTitle>
@@ -340,11 +348,12 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
                             onChange={(next) => { setReason(next); setReasonError(null); }} />
         )}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" onClick={guard.requestClose}>Cancel</Button>
           {/* AD-3 (PT-30): pressable; what's missing is said at its field */}
           <Button busy={create.isPending} onClick={() => { if (!create.isPending) onCreate(); }}>Create account</Button>
         </DialogFooter>
       </DialogContent>
+      {guard.confirm}
     </Dialog>
   );
 }

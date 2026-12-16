@@ -374,6 +374,14 @@ describe("ConversationPage (E27-S02)", () => {
     await waitFor(() => expect(document.activeElement).toBe(opened));
   });
 
+  it("says the account was deleted when the other person's summary says so (DM-2, #1455, DB-10)", async () => {
+    const people = (conversation.people ?? []).map((p) => p.id === "u1" ? p : { id: p.id, login: "", displayName: "", deleted: true });
+    backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, people, canWrite: false } });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText("This account was deleted.")).toBeTruthy();
+    expect(screen.getAllByText("Deleted account").length).toBeGreaterThan(0);
+  });
+
   it("says when I can't write any more, instead of a composer", async () => {
     backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false } });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);

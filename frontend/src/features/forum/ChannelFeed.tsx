@@ -1,20 +1,24 @@
 import { HistoryIcon, NewspaperIcon } from "lucide-react";
 import { toast } from "sonner";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
-import { Button, buttonVariants } from "@/shared/ui/button";
+import { buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useChannelLive, useChannelPosts, useMarkForumRead, usePinnedPosts } from "./api";
+import { clearWaitingPosts, useChannelLive, useChannelPosts, useMarkForumRead, usePinnedPosts, useWaitingPosts } from "./api";
+import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "./FeedParts";
 import { PostCard } from "./PostCard";
 import { PostComposer } from "./PostComposer";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
+import { readOnlyLine } from "@/shared/lib/readOnlyLine";
 
 /** What the forum needs from the channel the space module found (ChannelView). */
 export interface FeedChannel {
   id?: string;
   canWrite?: boolean;
+  /** Archived, rather than only some roles may post (FM-2). */
+  archived?: boolean;
   currentEra?: number;
 }
 
@@ -30,18 +34,29 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
   const viewingHistory = era !== null && era !== channel.currentEra;
   const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useChannelPosts(channel.id ?? "", era);
   useChannelLive(channel.id ?? "");                         // new posts, counts and reactions as they happen
-  // E24-S02: opening the channel reads it, and so does leaving it (what arrived meanwhile was on screen).
+  // E24-S02: opening the channel reads it, and so does leaving it, unless new posts were still waiting unseen
+  // (CH-1: leaving marks read only what was shown)
   const { mutate: markRead } = useMarkForumRead();
+  const unseen = useRef(0);
   useEffect(() => {
     if (!channel.id || viewingHistory) return;
     markRead(channel.id);
-    return () => markRead(channel.id ?? "");
+    return () => { if (unseen.current === 0) markRead(channel.id ?? ""); };
   }, [channel.id, viewingHistory, markRead]);
   // load-state: the pinned strip is extra; the feed is guarded
   const { data: pinned = [] } = usePinnedPosts(viewingHistory ? "" : channel.id ?? "");
   const shownPinned = viewingHistory ? [] : pinned;
   const pinnedIds = new Set(shownPinned.map((post) => post.id));
+  useHoldPlace([...pinnedIds].join(","));                        // FC-1: a pin or unpin never moves what's being read
   const posts = (data?.pages.flatMap((page) => page.items ?? []) ?? []).filter((post) => !pinnedIds.has(post.id));
+  // CH-1 (#1505): others' new posts wait behind "N new posts"; one already in the list (mine, a refetch) isn't counted
+  const loadedIds = new Set([...posts, ...shownPinned].map((post) => post.id));
+  const waitingNew = useWaitingPosts(channel.id ? [channel.id] : []).filter((id) => !loadedIds.has(id)).length;
+  unseen.current = waitingNew;
+  const showNew = () => {
+    clearWaitingPosts(channel.id ? [channel.id] : []);
+    void refetch().then(focusNewestPost);
+  };
 
   const targetPost = params.get("post");
   const target = { comment: params.get("comment") ?? undefined };
@@ -85,6 +100,8 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         </div>
       )}
       {channel.canWrite && !viewingHistory && channel.id && <PostComposer channelId={channel.id} />}
+      {/* FM-2 (#1455): where the composer would be, say why it isn't */}
+      {!channel.canWrite && !viewingHistory && <p className="text-sm text-muted-foreground">{readOnlyLine(channel.archived)}</p>}
 
       {shownPinned.length > 0 && (
         <section aria-labelledby="pinned-heading" className="space-y-3">
@@ -95,8 +112,9 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         </section>
       )}
 
+      {!viewingHistory && <NewPostsButton count={waitingNew} onShow={showNew} />}
       {isPending ? (
-        <div className="space-y-4" aria-hidden="true">{[0, 1].map((i) => <Skeleton key={i} className="h-40" />)}</div>
+        <PostsLoading />
       ) : isError && !data ? (
         <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 && shownPinned.length === 0 ? (
@@ -106,7 +124,7 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
           description={channel.canWrite && !viewingHistory ? "Be the first to share something." : undefined}
         />
       ) : (
-        <ul className="space-y-4">
+        <ul data-feed-posts="" className="space-y-4">
           {posts.map((post) => <li key={post.id} className="empty:hidden">{cardOf(post)}</li>)}
         </ul>
       )}
@@ -115,13 +133,36 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         <Loading label="Loading older posts…"><Skeleton className="h-24" /></Loading>
       )}
       <div ref={end} />
-      {hasNextPage && (
-        <div className="flex justify-center">
-          <Button variant="outline" aria-disabled={isFetchingNextPage || undefined} onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }}>
-            {isFetchingNextPage ? "Loading…" : "Load older posts"}
-          </Button>
-        </div>
+      {!isPending && !(isError && !data) && (
+        <FeedEnd hasNextPage={!!hasNextPage} loading={isFetchingNextPage} onMore={() => void fetchNextPage()} any={posts.length > 0} />
       )}
     </div>
   );
+}
+
+/**
+ * FC-1 (#1505, CH-1 "How it holds at every width"): the post being read stays where it is on the screen when the
+ * pinned strip above it changes (a pin or an unpin). The first post in view is noted as the reader scrolls; after the
+ * change, the page scrolls by however far it moved (nothing where the browser's own scroll anchoring held it).
+ */
+function useHoldPlace(change: string) {
+  const held = useRef<{ id: string; top: number } | null>(null);
+  useEffect(() => {
+    const note = () => {
+      const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const card = [...document.querySelectorAll<HTMLElement>("[data-feed-posts] [id^='post-']")]
+        .find((item) => item.getBoundingClientRect().bottom > top);
+      held.current = card ? { id: card.id, top: card.getBoundingClientRect().top } : null;
+    };
+    note();
+    window.addEventListener("scroll", note, { passive: true });
+    return () => window.removeEventListener("scroll", note);
+  }, []);
+  useLayoutEffect(() => {
+    const was = held.current;
+    const card = was && document.getElementById(was.id);
+    if (!was || !card) return;
+    const by = card.getBoundingClientRect().top - was.top;
+    if (Math.abs(by) > 1) window.scrollBy(0, by);
+  }, [change]);
 }

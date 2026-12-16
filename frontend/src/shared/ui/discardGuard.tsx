@@ -10,13 +10,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
  * Every way the dialog closes by the person's choice goes through `requestClose` (its Cancel) or `onOpenChange` (the
  * Dialog's); a finished action closes it directly.
  */
-export function useDiscardGuard({ changed, line, close }: {
+export function useDiscardGuard({ changed, line, close, title = "Discard changes?" }: {
   /** Whether any field differs from how the dialog opened (whitespace-only edits don't count: see `differs`). */
   changed: boolean;
   /** What goes, e.g. "What you typed in this report will be lost." */
   line: string;
   /** Closes the dialog for real. */
   close: () => void;
+  /** The question, where a place's spec has its own (New goal: "Discard this goal?"). */
+  title?: string;
 }): { requestClose: () => void; onOpenChange: (open: boolean, details?: { reason?: string }) => void; confirm: ReactNode } {
   const [asking, setAsking] = useState(false);
   const requestClose = () => { if (changed) setAsking(true); else close(); };
@@ -28,19 +30,19 @@ export function useDiscardGuard({ changed, line, close }: {
       requestClose();
     },
     confirm: (
-      <DiscardConfirm open={asking} line={line} onKeep={() => setAsking(false)}
+      <DiscardConfirm open={asking} title={title} line={line} onKeep={() => setAsking(false)}
                       onDiscard={() => { setAsking(false); close(); }} />
     ),
   };
 }
 
-function DiscardConfirm({ open, line, onKeep, onDiscard }: { open: boolean; line: string; onKeep: () => void; onDiscard: () => void }) {
+function DiscardConfirm({ open, title, line, onKeep, onDiscard }: { open: boolean; title: string; line: string; onKeep: () => void; onDiscard: () => void }) {
   const keep = useRef<HTMLButtonElement>(null);
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onKeep(); }}>
       <DialogContent showCloseButton={false} initialFocus={keep}>
         <DialogHeader>
-          <DialogTitle>Discard changes?</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{line}</DialogDescription>
         </DialogHeader>
         <DialogFooter>

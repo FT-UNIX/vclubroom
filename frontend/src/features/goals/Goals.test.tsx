@@ -38,13 +38,77 @@ afterEach(() => {
 
 describe("Club goals (E36-S01)", () => {
   it("lists goals with a text equivalent of the segmented bar", async () => {
-    vi.mocked(api.GET).mockResolvedValue({ data: [dune] } as never);
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/clubs/{clubId}/membership/me"
+      ? { member: true, owner: false, permissions: ["GOALS_MANAGE"] } : [dune] })) as never);   // GO-1: the club says who starts goals
     inClub("/c/chess/goals", "/c/:slug/goals", <ClubGoalsPage />);
     const list = await screen.findByRole("list", { name: "Goals" });
     expect(within(list).getByRole("link", { name: /Read Dune/ }).getAttribute("href")).toBe("/c/chess/goals/g1");
     expect(within(list).getByText("You: 1 of 3")).toBeTruthy();
     expect(within(list).getByText("4 joined")).toBeTruthy();
     expect(screen.getByRole("button", { name: "New goal" })).toBeTruthy();
+  });
+
+  it("offers New goal only to who may start one, with no goals yet too, and says what's next (GO-1, #1677)", async () => {
+    const as = (permissions: string[]) => vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/clubs/{clubId}/membership/me" ? { member: true, owner: false, permissions } : [] })) as never);
+    as([]);
+    inClub("/c/chess/goals", "/c/:slug/goals", <ClubGoalsPage />);
+    expect(await screen.findByText("When the club starts one, it shows here.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New goal" })).toBeNull();
+    cleanup();
+    as(["GOALS_MANAGE"]);
+    inClub("/c/chess/goals", "/c/:slug/goals", <ClubGoalsPage />);
+    expect(await screen.findByText("Set one the club can work on together.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New goal" })).toBeTruthy();
+  });
+
+  it("says why a shared goal I haven't joined won't tick (GM-1, #1459)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, progress: "SHARED", joined: false, canManage: false } } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    expect(await screen.findByText("Join this goal to tick its items.")).toBeTruthy();
+  });
+
+  it("says an ended goal has ended (failure-copy.md:56), and reads it again (GM-3, #1459)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: dune } as never);
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(422, { status: 422, code: "GOAL_ENDED" } as never));
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    fireEvent.click(await screen.findByRole("button", { name: 'Mark "Chapters 6-10" done' }));
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("This goal has ended."));
+  });
+
+  it("asks someone no longer in the club to join it (GM-3, GOALS_MEMBERS_ONLY)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: dune } as never);
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never));
+    render(<QueryClientProvider client={new QueryClient()}>
+      <TestRouter url="/c/chess/goals/g1" path="/c/:slug/goals/:goalId" outletContext={{ id: "c1", slug: "chess", name: "Chess Club", status: "ACTIVE" }}><GoalPage /></TestRouter>
+    </QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: 'Mark "Chapters 6-10" done' }));
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("Join Chess Club to see its goals."));
+  });
+
+  it("asks someone outside the club to join it to see its goals, with Join club (failure-copy.md:213)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path.includes("goals")       // the client throws a refusal
+      ? Promise.reject(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never))
+      : Promise.resolve(path.includes("membership") ? { data: { member: false } } : { data: { id: "u1", login: "ana" } })) as never);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TestRouter url="/c/chess/goals" path="/c/:slug/goals"
+                  outletContext={{ id: "c1", slug: "chess", name: "Chess Club", status: "ACTIVE", joinPolicy: "OPEN" }}><ClubGoalsPage /></TestRouter>
+    </QueryClientProvider>);
+    expect(await screen.findByText("Join Chess Club to see its goals.")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Join club" })).toBeTruthy();
+    expect(screen.queryByText(/Couldn't load/)).toBeNull();
+  });
+
+  it("waits for the membership before saying whose empty line it is (#1459 review)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path.includes("membership")
+      ? new Promise(() => {}) : Promise.resolve({ data: [] })) as never);
+    render(<QueryClientProvider client={new QueryClient()}>
+      <TestRouter url="/c/chess/goals" path="/c/:slug/goals" outletContext={{ id: "c1", slug: "chess", status: "ACTIVE" }}><ClubGoalsPage /></TestRouter>
+    </QueryClientProvider>);
+    await waitFor(() => expect(vi.mocked(api.GET).mock.calls.some((call) => String((call as unknown[])[0]).includes("goals"))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText("When the club starts one, it shows here.")).toBeNull();
+    expect(screen.queryByText("Set one the club can work on together.")).toBeNull();
   });
 
   it("says the goals couldn't load, with Try again, never the error's own text (RE-2, #1586)", async () => {

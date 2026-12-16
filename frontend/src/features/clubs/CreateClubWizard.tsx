@@ -1,4 +1,5 @@
 import { CircleCheckIcon } from "lucide-react";
+import { useLeaveConfirm } from "@/shared/ui/LeaveConfirm";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { useUnsaved } from "@/shared/lib/unsaved";
 import { useEffect, useRef, useState } from "react";
@@ -54,6 +55,9 @@ export function CreateClubWizard() {
   const waiting = useMyClubRequests().data?.filter((club) => club.status === "PENDING_APPROVAL").length ?? 0;
   const atCap = waiting >= PENDING_CAP;
   const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("APPROVAL");      // D-10: Ask to join unless chosen
+  // IV17-3 (#1385, PT-33): leaving a club half described asks first, "how people join" included
+  const leave = useLeaveConfirm(() => (form.formState.isDirty || joinPolicy !== "APPROVAL") && !submitted,
+    "The club you're describing won't be sent for review.");
   // OJ-1 (#1392): a step change moves focus to the new step's heading, so it's heard ("Step 2 of 4, Description and
   // tags"); not on the first load, where focus stays where the page put it
   const heading = useRef<HTMLHeadingElement>(null);
@@ -146,6 +150,7 @@ export function CreateClubWizard() {
           </div>
         </form>
       </CardContent>
+      {leave.confirm}
     </Card>
   );
 }

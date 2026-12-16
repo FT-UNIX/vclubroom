@@ -1,4 +1,6 @@
 import { PlusIcon, XIcon } from "lucide-react";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
+import { useLeaveConfirm } from "@/shared/ui/LeaveConfirm";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
@@ -34,6 +36,14 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
   const challenge = kind === "CHALLENGE";
   const today = clubToday();
   const itemWord = kind === "MILESTONES" ? "milestone" : "item";
+  // IV17-2/3 (#1385, PT-33): a goal half written isn't dropped by Cancel or by leaving the page without asking
+  // #1385: Progress and How often count too
+  const changed = differs({ title, description, kind, cadence, progress, items: items.map((i) => [i.title, i.dueOn]) },
+    { title: "", description: "", kind: "MILESTONES", cadence: "DAILY", progress: "PERSONAL", items: [["", ""]] });
+  // GO-7 (PT-33's words for a goal): "Discard this goal?" with Keep editing and Discard
+  const guard = useDiscardGuard({ changed, title: "Discard this goal?", line: "The goal won't be started.", close: onDone });
+  const leave = useLeaveConfirm(() => changed && !create.isPending, "The goal won't be started.",
+    { title: "Discard this goal?", leave: "Discard" });
 
   // AX-2: after adding or removing an item, focus goes to the item meant (or to Add when none is left to go to)
   useEffect(() => {
@@ -123,7 +133,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
             <div key={item.key} className="flex flex-col gap-2 min-[30rem]:flex-row min-[30rem]:items-end">
               <div className="min-w-0 flex-1 space-y-1">
                 <label htmlFor={`${id}-item-${item.key}`} className="text-xs text-muted-foreground">{kind === "MILESTONES" ? "Milestone" : "Item"} {i + 1}</label>
-                <Input id={`${id}-item-${item.key}`} placeholder={kind === "MILESTONES" ? "Chapters 1-5" : "Book the room"} maxLength={160}
+                <Input id={`${id}-item-${item.key}`} placeholder={kind === "MILESTONES" ? "Chapters 1–5" : "Book the room"} maxLength={160}
                        value={item.title} aria-invalid={i === 0 && !!errors.items}
                        onChange={(e) => {
                          setItems((list) => list.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)));
@@ -161,9 +171,11 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
         </fieldset>
       )}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
+        <Button type="button" variant="ghost" onClick={guard.requestClose}>Cancel</Button>
         <Button type="submit" aria-disabled={create.isPending || undefined}>{create.isPending ? "Starting…" : "Start goal"}</Button>
       </div>
+      {guard.confirm}
+      {leave.confirm}
     </form>
   );
 }

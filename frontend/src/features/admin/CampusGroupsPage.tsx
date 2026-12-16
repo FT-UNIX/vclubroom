@@ -1,4 +1,5 @@
 import { PlusIcon, RefreshCwIcon, UsersIcon, XIcon } from "lucide-react";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { toastError } from "@/shared/ui/toastError";
 import { useState } from "react";
@@ -146,6 +147,9 @@ export function CampusGroupsPage() {
         const [name, setName] = useState(group?.name ?? "");
         const [description, setDescription] = useState(group?.description ?? "");
         const [noName, setNoName] = useState(false);                     // #1702 (PT-30): said at the field
+        // IV17-2 (#1385, PT-33): typed changes aren't dropped by Esc, Back or Cancel without asking
+        const guard = useDiscardGuard({ changed: differs({ name, description }, { name: group?.name ?? "", description: group?.description ?? "" }),
+          line: group ? `Your changes to ${isolate(group.name)} won't be saved.` : "The new group won't be created.", close: onClose });
         // #1704, #1674 (RG-1): what the server refuses is said at its field, never "Someone changed this"
         const failures = useFieldFailures({
           words: { name: { required: "Give the group a name.", tooLong: "Use 80 characters or fewer." }, description: { tooLong: "Use 500 characters or fewer." } },
@@ -164,7 +168,7 @@ export function CampusGroupsPage() {
         }
 
         return (
-          <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+          <Dialog open onOpenChange={guard.onOpenChange}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{group ? `Rename ${isolate(group.name)}` : "New campus group"}</DialogTitle>
@@ -182,10 +186,11 @@ export function CampusGroupsPage() {
           {failures.errors.description && <FieldError>{failures.errors.description}</FieldError>}
         </Field>
         <DialogFooter>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="ghost" onClick={guard.requestClose}>Cancel</Button>
           <Button busy={save.isPending} onClick={onSave}>{group ? "Save" : "Create group"}</Button>
           </DialogFooter>
           </DialogContent>
+          {guard.confirm}
           </Dialog>
       );
       }
