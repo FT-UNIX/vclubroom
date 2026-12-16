@@ -175,7 +175,9 @@ async function cutWords(page: Page): Promise<string[]> {
       if (clamp && clamp !== "none" && el.scrollHeight > el.clientHeight + 1) return !clamps.some((s) => el.matches(s));
       return false;
     })
-    .map((el) => (el.textContent ?? "").trim().slice(0, 40)), [ALLOWED_CUTS, ALLOWED_CLAMPS] as const);
+    // an element cut with no text of its own says what it is, to find it (#844's run reported "")
+    .map((el) => (el.textContent ?? "").trim().slice(0, 40) || `<${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 60)}">`),
+    [ALLOWED_CUTS, ALLOWED_CLAMPS] as const);
 }
 
 /** LY-9: Tab through the page once; no fixed or sticky bar may sit over the focused element. */
@@ -425,8 +427,11 @@ export function defineLayoutGates({ allowedConsole: allowed = [] }: { allowedCon
       await files.setInputFiles(["first", "second", "third"].map((name) => ({
         name: `${name}-photo-from-the-robotics-workshop-at-campus-lisboa.png`, mimeType: "image/png", buffer: PNG,
       })));
-      await expect(page.locator("[data-file-row]")).toHaveCount(3);
-      expect(await squeezedFileRows(page), "PH-1: each file row's name and size stay readable at 360 px").toEqual([]);
+      // the chat's tiles (ChatAttachments), each with its Remove; PH-1's named rows are MediaPicker's (#844's run)
+      await expect(page.locator('[data-file-action="remove"]')).toHaveCount(3);
+      if (await page.locator("[data-file-row]").count()) {
+        expect(await squeezedFileRows(page), "PH-1: each file row's name and size stay readable at 360 px").toEqual([]);
+      } else skipped("PH-1: the chat shows tiles, not named rows");
       await checkHere(page, "the club's chat with three files", true);
     } else skipped("PH-1: the club's chat has no file input on this stack");
 
@@ -566,7 +571,8 @@ async function selectedByFillOnly(page: Page): Promise<string[]> {
       const pseudo = (which: string) => { const p = getComputedStyle(el, which); return p.content !== "none" && marked(p); };
       return !(marked(getComputedStyle(el)) || pseudo("::before") || pseudo("::after"));
     })
-    .map((el) => `${el.getAttribute("role") ?? el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 30)}"`));
+    // its accessible name first (aria-label), so an icon-only control reads by name, not as "" (#844's run)
+    .map((el) => `${el.getAttribute("role") ?? el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}"`));
 }
 
 /** FC-2: an on and an off switch differ by their thumb's place or their border, not only their fill; null without both. */

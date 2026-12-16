@@ -51,8 +51,12 @@ test.describe("forced colors (#1111)", () => {
     await page.goto("/settings/notifications");
     const toggle = page.locator("[data-slot='switch']").first();
     await expect(toggle).toBeVisible();
-    expect(await toggle.locator("[data-slot='switch-thumb']").evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(await canvas(page));
     const track = () => toggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    // the thumb shows against what it sits on, its track (a checked one's thumb is HighlightText on Highlight), and an
+    // unfilled track against the page (#844's run: compared with the page alone, a checked switch read as no thumb)
+    const thumb = () => toggle.locator("[data-slot='switch-thumb']").evaluate((el) => getComputedStyle(el).backgroundColor);
+    const ground = async () => { const t = await track(); return t === "rgba(0, 0, 0, 0)" || t === "transparent" ? canvas(page) : t; };
+    expect(await thumb()).not.toBe(await ground());
     const before = await track();
     await toggle.click();
     await expect.poll(track).not.toBe(before);
