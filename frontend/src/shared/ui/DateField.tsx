@@ -2,7 +2,7 @@ import { CalendarIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import {
-  dayInputText, formatDate, formatDateTime, fromLisbonInput, lisbonNoon, parseDayInput, parseTimeInput,
+  dateNow, dayInputText, formatDate, formatDateTime, fromLisbonInput, lisbonDay, lisbonNoon, parseDayInput, parseTimeInput,
 } from "@/shared/lib/dates";
 import { useLisbonNote } from "@/shared/lib/useLisbonNote";
 import { Button } from "./button";
@@ -28,7 +28,19 @@ type Shared = {
   invalid?: boolean;
   className?: string;
   disabled?: boolean;
+  /** DF-4 (#1815): only the future makes sense here (an expiry, a due date, an event), so a day typed without a year
+   *  that has passed this year means next year's. Fields with a `min` do it from there; filters keep this year. */
+  future?: boolean;
 };
+
+/**
+ * aria-invalid: true when the form or the text says so; false when DateTimeField says the other part is the wrong one
+ * (D-3, #1815), so the Field around them doesn't mark this part too; otherwise the Field decides.
+ */
+function notThisPart(invalid: boolean | undefined, wrong: boolean, otherPart?: boolean): boolean | undefined {
+  if (wrong || invalid) return true;
+  return otherPart ? false : undefined;
+}
 
 /** Keeps the typed text while it's being written; takes the value again when it changes from outside. */
 function useTyped(value: string, show: (value: string) => string) {
@@ -43,7 +55,9 @@ function useTyped(value: string, show: (value: string) => string) {
 
 const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
 
-export function DateField({ value, onChange, min, max, outOfRange, words = true, calendarLabel, onTyped, quiet = false, inputRef, ...shared }: Shared & {
+export function DateField({ value, onChange, min, max, outOfRange, words = true, calendarLabel, onTyped, quiet = false, inputRef, otherPart, ...shared }: Shared & {
+  /** DateTimeField's: the time is the wrong part, not this date (D-3). */
+  otherPart?: boolean;
   value: string; onChange: (day: string) => void;
   /** Every keystroke's text, right or not (DateTimeField says a wrong date in its one line). */
   onTyped?: (text: string) => void;
@@ -61,7 +75,8 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
   const typed = useTyped(value, dayInputText);
   const field = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const parsed = parseDayInput(typed.text);
+  const rollFrom = min ?? (shared.future ? lisbonDay(dateNow()) : undefined);       // DF-4
+  const parsed = parseDayInput(typed.text, undefined, rollFrom);
   const wrong = typed.text.trim() !== "" && !parsed;
   // only with words to say why: a field whose form says it on submit (Busy, F378-3) stays valid until then
   const outside = !!outOfRange && !!parsed && ((!!min && parsed < min) || (!!max && parsed > max));
@@ -83,10 +98,10 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
         {/* PT-28 "Typed dates" (DF-5): letters welcome, never corrected, capitalised or spell-checked */}
         <Input ref={(element) => { field.current = element; inputRef?.(element); }} id={shared.id} inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                placeholder="dd/mm/yyyy" disabled={shared.disabled} className="min-w-[11ch] flex-1"
-               aria-label={shared["aria-label"]} aria-invalid={shared.invalid || wrong || outside || undefined}
+               aria-label={shared["aria-label"]} aria-invalid={notThisPart(shared.invalid, wrong || outside, otherPart)}
                aria-describedby={describedBy(shared["aria-describedby"], said && wordsId)}
                value={typed.text}
-               onChange={(event) => { typed.setText(event.target.value); onTyped?.(event.target.value); set(parseDayInput(event.target.value) ?? ""); }}
+               onChange={(event) => { typed.setText(event.target.value); onTyped?.(event.target.value); set(parseDayInput(event.target.value, undefined, rollFrom) ?? ""); }}
                onBlur={() => { if (parsed) typed.setText(dayInputText(parsed)); }} />
         <span className="relative inline-flex shrink-0">
           <Button type="button" variant="outline" size="icon" disabled={shared.disabled}
@@ -117,7 +132,9 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
   );
 }
 
-export function TimeField({ value, onChange, onTyped, words = true, inputRef, ...shared }: Shared & {
+export function TimeField({ value, onChange, onTyped, words = true, inputRef, otherPart, ...shared }: Shared & {
+  /** DateTimeField's: the date is the wrong part, not this time (D-3). */
+  otherPart?: boolean;
   value: string; onChange: (time: string) => void;
   /** The text field, for a form to move focus to (EO-3). */
   inputRef?: (element: HTMLInputElement | null) => void;
@@ -134,7 +151,7 @@ export function TimeField({ value, onChange, onTyped, words = true, inputRef, ..
     <Input ref={inputRef} id={shared.id} inputMode="decimal" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
            placeholder="18:00" disabled={shared.disabled}
            aria-label={shared["aria-label"]} aria-describedby={describedBy(shared["aria-describedby"], words && wrong && errorId)}
-           aria-invalid={shared.invalid || wrong || undefined} className={words ? undefined : shared.className} value={typed.text}
+           aria-invalid={notThisPart(shared.invalid, wrong, otherPart)} className={words ? undefined : shared.className} value={typed.text}
            onChange={(event) => {
              typed.setText(event.target.value);
              onTyped?.(event.target.value);
@@ -157,7 +174,10 @@ export function TimeField({ value, onChange, onTyped, words = true, inputRef, ..
  * A date and a time in Lisbon ("2026-10-19T18:00", the datetime-local form, or "" until both are right), said back
  * in words under the fields: "Mon 19 Oct, 18:00", with "(Lisbon time)" once per screen off Lisbon's clock.
  */
-export function DateTimeField({ value, onChange, timeLabel, calendarLabel, error, focusRef, ...shared }: Shared & {
+export function DateTimeField({ value, onChange, timeLabel, calendarLabel, error, focusRef, errorAt, ...shared }: Shared & {
+  /** D-2, D-3 (#1815): which part the form's own error is about when both are filled ("ends on an earlier day" is the
+   *  date's; the default, an earlier time the same day, the time's). Focus and the invalid mark go there only. */
+  errorAt?: "date" | "time";
   value: string; onChange: (value: string) => void;
   /** The time field's own name for screen readers ("Starts, time"). */
   timeLabel: string;
@@ -188,7 +208,9 @@ export function DateTimeField({ value, onChange, timeLabel, calendarLabel, error
   const dateInput = useRef<HTMLInputElement | null>(null);
   const timeInput = useRef<HTMLInputElement | null>(null);
   const firstWrong = useRef(() => dateInput.current);
-  firstWrong.current = () => (!day || dayWrong ? dateInput.current : timeInput.current);
+  const partAt = (): "date" | "time" => (!day || dayWrong ? "date" : !time || timeWrong ? "time" : errorAt ?? "time");
+  firstWrong.current = () => (partAt() === "date" ? dateInput.current : timeInput.current);
+  const wrongPart = shared.invalid || error ? partAt() : null;              // D-3: only the part that's wrong is marked
   const handle = useRef({ focus: () => firstWrong.current()?.focus() });
   useEffect(() => {
     focusRef?.(handle.current);
@@ -208,10 +230,10 @@ export function DateTimeField({ value, onChange, timeLabel, calendarLabel, error
       {/* D-1 (#1233): at 200% in a dialog the time goes under the date rather than past the dialog's edge */}
       <div className="flex flex-wrap gap-2">
         <DateField {...shared} className="min-w-0 flex-1" words={false} quiet value={day} calendarLabel={calendarLabel}
-                   invalid={shared.invalid || (!!error && !day) || undefined} inputRef={(element) => { dateInput.current = element; }}
+                   invalid={wrongPart === "date" || undefined} otherPart={wrongPart === "time"} inputRef={(element) => { dateInput.current = element; }}
                    aria-describedby={describedBy(shared["aria-describedby"], wordsId)} onTyped={setTypedDay}
                    onChange={(next) => set(next, time)} />
-        <TimeField aria-label={timeLabel} invalid={shared.invalid} disabled={shared.disabled} className="w-20 shrink-0" words={false}
+        <TimeField aria-label={timeLabel} invalid={wrongPart === "time" || undefined} otherPart={wrongPart === "date"} disabled={shared.disabled} className="w-20 shrink-0" words={false}
                    aria-describedby={wordsId} value={time} onTyped={setTypedTime} inputRef={(element) => { timeInput.current = element; }}
                    onChange={(next) => set(day, next)} />
       </div>

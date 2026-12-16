@@ -227,8 +227,10 @@ const FULL_MONTHS_PT = "janeiro fevereiro março abril maio junho julho agosto s
  * R8C-7: a date as people type it, day first (Clubroom's order, whatever the browser's): "19/10", "19-10-2026",
  * "19.10.26", "19 Oct", "19 October 2026", or ISO "2026-10-19". The year defaults to this year in Lisbon. A day
  * key ("2026-10-19") or null when it isn't a real date.
+ * DF-4 (#1815, PT-28 "Typed dates"): with `notBefore` (a field that only takes the future), a day typed without a year
+ * that would fall before it means its next one: "19/10" typed on 16 Dec 2026 is 19 Oct 2027. A typed year is kept.
  */
-export function parseDayInput(text: string, now: Date = dateNow()): string | null {
+export function parseDayInput(text: string, now: Date = dateNow(), notBefore?: string): string | null {
   const t = text.trim().toLowerCase().replace(/,/g, " ").replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\s+/, "");
   let day: number, month: number, year: number | undefined;
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
@@ -244,10 +246,17 @@ export function parseDayInput(text: string, now: Date = dateNow()): string | nul
     [day, month] = [Number(m[1]), index + 1];
     if (m[3]) year = Number(m[3]);
   } else return null;
+  const yearless = year === undefined;
   year ??= Number(lisbonDay(now).slice(0, 4));
-  const key = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  const check = new Date(`${key}T12:00:00Z`);
-  return Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== key ? null : key;
+  const real = (y: number) => {
+    const key = `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const check = new Date(`${key}T12:00:00Z`);
+    return Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== key ? null : key;
+  };
+  const key = real(year);
+  // its next one: next year's when this year's has passed, or doesn't exist (29 Feb typed in 2027 is 2028's)
+  if (yearless && notBefore && (!key || key < notBefore.slice(0, 10))) return real(year + 1) ?? key;
+  return key;
 }
 
 /** R8C-7: a time as people type it, 24-hour: "18:00", "18.00", "18h", "1800", "9:5" is not one; "HH:MM" or null. */

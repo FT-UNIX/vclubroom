@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -30,6 +30,13 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
   const [scopes, setScopes] = useState<Set<string>>(new Set(kept?.scopes ?? []));
   // #1140: a token kept from before "Never" went (the 42 round trip) starts again at the default
   const [expiry, setExpiry] = useState<ExpiryChoice>(kept?.expiry && EXPIRY_CHOICES.some((c) => c.id === kept.expiry) ? kept.expiry : "30");
+  // DF-6 (#1815): choosing "A date" shows its field at the bottom of the scroll area; it scrolls into view above the
+  // sticky footer (the dialog's scroll padding), instead of opening under it
+  const chose = useRef(false);
+  useEffect(() => {
+    if (expiry !== "date" || !chose.current) return;
+    document.getElementById("token-date")?.scrollIntoView?.({ block: "nearest" });
+  }, [expiry]);
   const [date, setDate] = useState(kept?.date ?? "");
   const tomorrow = lisbonDayAfter(dateNow(), 1);                   // PT-28: tomorrow in Lisbon, not the device's
   const latest = lastExpiryDay();
@@ -98,12 +105,17 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
           <fieldset id="token-scopes" className="space-y-2" aria-describedby={tried && problems.scopes ? "token-scopes-error" : undefined}>
             <legend className="text-sm font-medium">Scopes</legend>
             {tried && problems.scopes && <p id="token-scopes-error" className="text-xs font-medium text-destructive-ink">{problems.scopes}</p>}
-            <table className="w-full text-sm">
+            {/* DF-2c (#1815): a fixed layout, so at 200% the areas' descriptions wrap instead of widening the dialog past
+                its edges (465 px in a 326 px dialog, its calendar button out of reach) */}
+            <table className="w-full table-fixed text-sm">
+              {/* 15-1 (#1815 review): Read and Write a quarter each, never a fixed width (5.5rem was 176 px at 200%, 352 px in
+                  a 326 px dialog), so the area keeps half the row at any size */}
+              <colgroup><col /><col className="w-1/4" /><col className="w-1/4" /></colgroup>
               <thead className="sr-only"><tr><th>Area</th><th>Read</th><th>Write</th></tr></thead>
               <tbody>
                 {AREAS.map((area) => (
                   <tr key={area.id} className="border-t">
-                    <td className="py-1.5 pr-2">
+                    <td className="py-1.5 pr-2 break-words">
                       <span className="font-medium">{area.label}</span>
                       {/* #1026: what each scope allows, in the consent screen's and the API docs' words */}
                       <span className="block text-xs text-muted-foreground">Read: {area.read}.</span>
@@ -111,7 +123,7 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
                     </td>
                     {(["read", "write"] as const).map((kind) => (
                       <td key={kind} className="px-2 py-1.5">
-                        <label className="flex items-center gap-1.5 whitespace-nowrap">
+                        <label className="flex min-w-0 flex-wrap items-center gap-1.5">   {/* 15-1: wraps under its box when narrow */}
                           <Checkbox aria-label={`${area.label}: ${kind}`} checked={scopes.has(`${area.id}:${kind}`)}
  onCheckedChange={(checked) => toggle(area.id, kind, checked)} />
                           {kind === "read" ? "Read" : "Write"}
@@ -125,7 +137,7 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
           </fieldset>
           <div className="space-y-2">
             <RadioFieldset legend="Expires" groupClassName="flex flex-wrap gap-x-4 gap-y-0" value={expiry}
-                           onValueChange={(next) => setExpiry(next as typeof expiry)}>
+                           onValueChange={(next) => { chose.current = true; setExpiry(next as typeof expiry); }}>
               {EXPIRY_CHOICES.map((choice) => <RadioOption key={choice.id} value={choice.id} label={choice.label} />)}
             </RadioFieldset>
             {expiry === "date" && (

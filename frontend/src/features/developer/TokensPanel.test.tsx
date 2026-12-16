@@ -75,6 +75,22 @@ describe("TokensPanel", () => {
     expect(screen.getByText(/Copy it now: it won't be shown again/)).toBeTruthy();
   });
 
+  it("brings the expiry date into view when A date is chosen, not under the dialog's footer (DF-6, #1815)", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      renderPanel([]);
+      fireEvent.click(await screen.findByRole("button", { name: /New token/ }, { timeout: 3000 }));
+      const dialog = await screen.findByRole("dialog");
+      expect(scrolled).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole("radio", { name: "A date" }));
+      await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ block: "nearest" }));
+      expect(scrolled.mock.contexts[0]).toBe(within(dialog).getByLabelText("Expiry date"));
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it("stops at five active tokens; expired ones don't count", async () => {
     const five = [1, 2, 3, 4, 5].map((n) => ({ ...bot, id: `t-${n}`, name: `Token ${n}` }));
     renderPanel([...five, old]);
