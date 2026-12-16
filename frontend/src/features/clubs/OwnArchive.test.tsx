@@ -50,7 +50,7 @@ describe("an owner archives the club (CM2-11, #1393)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Archive Robot Lab" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/clubs/{clubId}/archive",
       { params: { path: { clubId: "c1" } }, body: { reason: "We're taking a break" } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Robot Lab is archived. You can restore it until Tue 12 Jan."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/^Robot Lab is archived\. You can restore it until Tue 12 Jan( \d{4})?\.$/)));
   });
 
   it("says it's counting, then that counting failed, with the button working throughout (OA-1)", async () => {
@@ -92,7 +92,7 @@ describe("owners restore within 30 days (CM2-11)", () => {
     vi.mocked(api.POST).mockResolvedValue({ data: { ...robot } } as never);
     wrap(<ArchivedBanner club={archived} />);
     expect(screen.getByText("Taking a break.")).toBeTruthy();
-    expect(await screen.findByText(/You can restore it until .* 12 Jan\./)).toBeTruthy();
+    expect(await screen.findByText(/You can restore it until .* 12 Jan( \d{4})?\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Restore Robot Lab…" }));
     fireEvent.click(await screen.findByRole("button", { name: "Restore club" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/clubs/{clubId}/restore", { params: { path: { clubId: "c1" } } }));
@@ -112,7 +112,7 @@ describe("owners restore within 30 days (CM2-11)", () => {
   it("an admin who isn't an owner gets no Restore here, and sees until when the owners can (OA-2)", async () => {
     as(false);
     wrap(<ArchivedBanner club={archived} />);
-    expect(await screen.findByText(/^Its owners can restore it until .* 12 Jan\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^Its owners can restore it until .* 12 Jan( \d{4})?\.$/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Restore Robot Lab…" })).toBeNull();
   });
 

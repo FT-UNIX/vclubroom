@@ -28,6 +28,35 @@ function renderPage(me: object | null, memberships: object[] = [], url = "/whats
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("What's new (#1562, AN-6c)", () => {
+  it("says Logged out once? only to an account made before the switch, or logged out, in the 14 days (FD-1, #1832)", async () => {
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const withEnd = { ...changelog, sessionsEndAt: yesterday };
+    const show = (me: object | null) => {
+      vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+        data: path === "/api/public/changelog" ? withEnd : path === "/api/me" ? me : path === "/api/me/memberships" ? [] : null,
+      })) as never);
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/whats-new"><WhatsNewPage /></TestRouter>
+      </QueryClientProvider>);
+    };
+    const settled = () => screen.findByRole("heading", { level: 2, name: /^1\.5\.0/ });
+
+    show({ id: "u1", login: "new", updateCardDue: false });                  // made after the switch
+    await settled();
+    await waitFor(() => expect(vi.mocked(api.GET).mock.calls.some((call) => (call as unknown[])[0] === "/api/me")).toBe(true));
+    expect(screen.queryByText("Logged out once?")).toBeNull();
+    cleanup();
+
+    show({ id: "u2", login: "old", updateCardDue: true });                   // made before
+    await settled();
+    expect(await screen.findByText("Logged out once?")).toBeTruthy();
+    cleanup();
+
+    show(null);                                                              // logged out: they're who it's for
+    await settled();
+    expect(await screen.findByText("Logged out once?")).toBeTruthy();
+  });
+
   it("shows each release's notes for people, and its commits folded for developers", async () => {
     renderPage(null);
     expect(await screen.findByRole("heading", { level: 1, name: "What's new" })).toBeTruthy();
@@ -70,5 +99,14 @@ describe("What's new (#1562, AN-6c)", () => {
     renderPage(null, [], "/whats-new#v1-5-0");
     const header = await screen.findByRole("heading", { level: 2, name: /^1\.5\.0/ });
     await waitFor(() => expect(document.activeElement).toBe(header));
+  });
+
+  it("gives the owners' notes by the membership's roles, as /api/me/memberships sends them (#1677 review)", async () => {
+    renderPage({ id: "u1", login: "ana" }, [{ clubId: "c1", owner: false, roles: [{ name: "Member" }] }]);
+    expect(await screen.findByRole("heading", { level: 3, name: "For everyone" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "For club owners" })).toBeNull();
+    cleanup();
+    renderPage({ id: "u1", login: "ana" }, [{ clubId: "c1", owner: false, roles: [{ name: "Member" }, { name: "Moderator" }] }]);
+    expect(await screen.findByRole("heading", { level: 3, name: "For club owners" })).toBeTruthy();
   });
 });

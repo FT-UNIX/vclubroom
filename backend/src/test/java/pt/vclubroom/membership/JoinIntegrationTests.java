@@ -215,7 +215,7 @@ class JoinIntegrationTests {
             .andExpect(jsonPath("$.code").value("NOT_A_MEMBER"));
 
         mvc.perform(delete("/api/clubs/{id}/members/me", clubId).with(user(founder, false)).with(xsrf(mvc)))
-            .andExpect(status().isUnprocessableEntity())
+            .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("LAST_OWNER"));
     }
 

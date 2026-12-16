@@ -4,7 +4,9 @@ import { lazyDialog } from "@/shared/ui/lazyDialog";
 import { Button } from "@/shared/ui/button";
 import type { ReportTarget } from "./api";
 
-type FormProps = { targetType: ReportTarget; targetId: string; toAdmins?: boolean; open: boolean; onOpenChange: (open: boolean) => void };
+type FormProps = { targetType: ReportTarget; targetId: string; toAdmins?: boolean; open: boolean; onOpenChange: (open: boolean) => void;
+  /** A2-24 (#1778): where focus goes on close, when what opened it is gone. */
+  finalFocus?: () => HTMLElement | null };
 
 // The form (dialog, radios, field) loads when it first opens: a feed shows a Report button on every item (E43-S03b).
 // LZ-5 (#1697): through lazyDialog, so a form that doesn't load never takes the page down (the update bar after a

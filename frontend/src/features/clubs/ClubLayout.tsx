@@ -170,7 +170,7 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
         <span className="contents max-lg:large-text:hidden"><ClubAvatar name={club.name ?? ""} url={club.avatarUrl} shape="square" /></span>
         <div className="flex min-w-0 flex-1 items-baseline gap-3 max-lg:large-text:order-last max-lg:large-text:basis-full max-lg:large-text:flex-wrap">
           {/* CL-3: a long name gets two lines before it's cut (at large text, all of them) */}
-          <h1 data-club-title tabIndex={-1} title={club.name} className="line-clamp-2 text-lg leading-snug font-semibold break-words outline-hidden max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{club.name}</h1>
+          <h1 data-club-title translate="no" tabIndex={-1} title={club.name} className="line-clamp-2 text-lg leading-snug font-semibold break-words outline-hidden max-lg:large-text:line-clamp-3 lg:large-text:line-clamp-none">{club.name}</h1>
           {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           <MemberLine club={club} />
         </div>
@@ -194,11 +194,11 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
         {/* LT-9 (PT-8b): at large text the title takes the full width, under the logo */}
         <div className="min-w-0 flex-1 space-y-1 pt-3 max-lg:large-text:basis-full">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 data-club-title tabIndex={-1} className="font-display text-[2.125rem] leading-none font-normal break-words outline-hidden sm:text-[2.75rem]">{club.name}</h1>
+            <h1 data-club-title translate="no" tabIndex={-1} className="font-display text-[2.125rem] leading-none font-normal break-words outline-hidden sm:text-[2.75rem]">{club.name}</h1>
             {/* Members don't need to read "Active": only a club that isn't open says so. */}
             {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           </div>
-          {club.tagline && <p className="text-muted-foreground">{club.tagline}</p>}
+          {club.tagline && <p dir="auto" className="text-muted-foreground">{club.tagline}</p>}
           <MemberLine club={club} />
         </div>
         {/* Its own row on phones, so the club's name keeps the width it needs. */}

@@ -12,6 +12,7 @@ export const PAGE_TITLES = {
   noAccess: "No access",
   forgotPassword: "Forgot your password?",
   setPassword: "Set a new password",
+  chooseNewPassword: "Choose a new password",           // FD-6 (#1833): after a temporary password, as its heading says
   logIn: "Log in",
   twoFactor: "Two-factor login",
   oauthError: "This app's login didn't work",

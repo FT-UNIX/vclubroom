@@ -22,9 +22,10 @@ import { BackTo } from "@/shared/ui/BackLink";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { copyText } from "@/shared/lib/copyText";
 import { isolate } from "@/shared/lib/bidi";
+import { useLisbonNote } from "@/shared/lib/useLisbonNote";
 import { useClub } from "@/features/clubs";
 
-/** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
+/** "Fri 23 Oct, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
   if (!event.startsAt || !event.endsAt) return "";
   const sameDay = formatDate(event.startsAt) === formatDate(event.endsAt);
@@ -39,6 +40,7 @@ export function EventPage() {
   const { data: club } = useClub(event?.clubSlug ?? "");                       // EV-1: archived closes answers
   const unavailable = error instanceof ApiError && (error.status === 403 || error.status === 404);
   usePageTitle(unavailable ? "Event isn't available" : event?.title);
+  const lisbon = useLisbonNote();                                   // PT-28: "(Lisbon time)" once per screen
   const [editing, setEditing] = useState(false);
   const formLoading = useEventDialogLoading(editing);   // LD-1 (PT-30)
   const [cancelling, setCancelling] = useState(false);
@@ -78,7 +80,7 @@ export function EventPage() {
         </div>
       )}
       <dl className="space-y-2 text-sm">
-        <div className="flex items-center gap-2"><dt><CalendarClockIcon className="size-4" aria-label="When" /></dt><dd>{when(event)}</dd></div>
+        <div className="flex items-center gap-2"><dt><CalendarClockIcon className="size-4" aria-label="When" /></dt><dd>{when(event)}{lisbon}</dd></div>
         {event.location && (
           <div className="flex items-center gap-2">
             <dt><MapPinIcon className="size-4" aria-label="Where" /></dt>

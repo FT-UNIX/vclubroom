@@ -14,8 +14,11 @@ import { Skeleton } from "@/shared/ui/skeleton";
 export function NewPostsButton({ count, onShow }: { count: number; onShow: () => void }) {
   return (
     <div role="status" className="sticky top-[calc(var(--header-offset,0px)+0.5rem)] z-20 flex h-0 justify-center overflow-visible">
+      {/* DP-2 (#1822): a shadow can't show in dark, so there the pill is a lighter surface with a light edge,
+          lighter still on hover (secondary, accent and muted are one colour in dark) */}
       {count > 0 && (
-        <Button variant="outline" size="sm" className="rounded-full bg-background shadow-md" onClick={onShow}>
+        <Button variant="outline" size="sm" onClick={onShow}
+                className="rounded-full bg-background shadow-md dark:border-foreground/60 dark:bg-secondary dark:shadow-none dark:hover:bg-input/50">
           {count === 1 ? "1 new post" : `${count} new posts`}
         </Button>
       )}

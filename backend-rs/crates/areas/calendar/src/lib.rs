@@ -31,7 +31,6 @@ pub enum Refusal {
     SpaceNotFound,
     SpaceNotInClub,
     SpaceReadDenied,
-    PermissionDenied,
     InvalidTimes,
     Cancelled,
     RsvpClosed,
@@ -51,9 +50,6 @@ impl Refusal {
             Self::SpaceReadDenied => {
                 (403, "SPACE_READ_DENIED", "You don't have access to this space. Ask an owner if you need it.")
             }
-            Self::PermissionDenied => {
-                (403, "PERMISSION_DENIED", "You need the club's Manage events permission (EVENT_MANAGE).")
-            }
             Self::InvalidTimes => (400, "INVALID_EVENT_TIMES", "The event must end after it starts."),
             Self::Cancelled => (422, "EVENT_CANCELLED", "This event was cancelled."),
             Self::RsvpClosed => (422, "RSVP_CLOSED", "This event is over or cancelled."),
@@ -68,8 +64,10 @@ impl Refusal {
 pub enum Error {
     Db(sqlx::Error),
     Refused(Refusal),
-    /// 422 `CLUB_NOT_ACTIVE`, naming the club's status as Java does.
+    /// 422 `CLUB_NOT_ACTIVE`: the club's status, never said (#1768: what it means).
     ClubNotActive(String),
+    /// 403 `PERMISSION_DENIED` without Manage events, in the person's words (#1768): the club's name.
+    PermissionDenied(String),
     /// 422 `MEDIA_NOT_ATTACHABLE`, with Java's words.
     Media(String),
 }
@@ -100,9 +98,8 @@ impl From<Error> for ApiProblem {
         match e {
             Error::Db(e) => e.into(),
             Error::Refused(r) => r.problem().into(),
-            Error::ClubNotActive(status) => {
-                Problem::new(422, "CLUB_NOT_ACTIVE", format!("This club is {status} and is read-only.")).into()
-            }
+            Error::ClubNotActive(status) => Problem::new(422, "CLUB_NOT_ACTIVE", clubs::read_only(&status)).into(),
+            Error::PermissionDenied(club) => clubs::denied("EVENT_MANAGE", &club).into(),
             Error::Media(words) => Problem::new(422, "MEDIA_NOT_ATTACHABLE", words).into(),
         }
     }

@@ -13,13 +13,19 @@ public final class PermissionCatalog {
     }
 
     /**
-     * #1718: PERMISSION_DENIED's detail, in the role editor's words first and the code after, e.g. "You need the club's
-     * Approve members permission (MEMBER_APPROVE)." (Rust's clubs and calendar say the same).
+     * PERMISSION_DENIED for a club permission, in the person's words (#1768, failure-copy): "You need the “Approve
+     * members” permission in Robot Lab for this.", the role editor's label; the code goes in {@code permission}
+     * (#1718 had it in brackets in the detail). Rust's clubs, calendar and goals say the same.
      */
-    public static String denied(ClubPermission permission) {
-        String label = entries().stream().filter(e -> e.code() == permission).map(PermissionInfo::label).findFirst()
+    public static pt.vclubroom.shared.error.ForbiddenException denied(ClubPermission permission, String club) {
+        return new pt.vclubroom.shared.error.ForbiddenException("PERMISSION_DENIED",
+            "You need the “" + label(permission) + "” permission in " + club + " for this.",
+            java.util.Map.of("permission", permission.name()));
+    }
+
+    static String label(ClubPermission permission) {
+        return entries().stream().filter(e -> e.code() == permission).map(PermissionInfo::label).findFirst()
             .orElse(permission.name());
-        return "You need the club's " + label + " permission (" + permission.name() + ").";
     }
 
     public static List<PermissionInfo> entries() {

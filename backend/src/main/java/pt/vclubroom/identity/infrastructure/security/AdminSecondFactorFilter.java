@@ -75,7 +75,7 @@ class AdminSecondFactorFilter extends OncePerRequestFilter {
                 return;
             }
             ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN,
-                "Set up two-factor sign-in (Settings › Two-factor sign-in) to use administrator rights.");
+                "Admins need two-factor login. Turn it on to use Admin.");                       // #1768
             pd.setProperty("code", "TWO_FACTOR_REQUIRED");
             response.setStatus(HttpStatus.FORBIDDEN.value());
             response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);

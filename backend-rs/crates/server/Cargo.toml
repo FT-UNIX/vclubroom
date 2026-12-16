@@ -24,6 +24,7 @@ domain = { workspace = true, features = ["serde"] }
 # musl's own malloc is slow and contended under tokio's thread pool; mimalloc replaces it (server only, never domain).
 mimalloc.workspace = true
 emoji.workspace = true
+gateway.workspace = true
 goals.workspace = true
 notify.workspace = true
 history.workspace = true
@@ -36,14 +37,18 @@ serde_json.workspace = true
 social.workspace = true
 support.workspace = true
 sqlx.workspace = true
+thiserror.workspace = true
 time.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt", "env-filter", "ansi"] }
+uuid.workspace = true
 
 [dev-dependencies]
 identity = { workspace = true, features = ["testing"] }
 platform = { workspace = true, features = ["testing"] }
+# #1827: the break-glass test plants a Rust session as Rust stores it
+redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
 uuid = { workspace = true, features = ["v7"] }
 http-body-util.workspace = true
 tower = { workspace = true, features = ["util"] }

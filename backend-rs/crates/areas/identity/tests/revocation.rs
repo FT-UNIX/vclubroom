@@ -1,5 +1,6 @@
 //! #597 B1: the both-store revocation against a real Redis (and database, for the push service's row). Sessions are
-//! planted as each backend writes its keys; only keys and index sets are compared. Skipped without `TEST_REDIS_URL`
+//! planted as each backend writes its keys, Spring's index and expirations members JDK-serialized as Java writes them
+//! (#1799: plain strings here hid a 500 in production); only keys and index sets are compared. Skipped without `TEST_REDIS_URL`
 //! and `TEST_DATABASE_URL`.
 
 use identity::revocation::{self, Ended, Kept, keys};
@@ -9,6 +10,25 @@ use uuid::Uuid;
 async fn exists(redis: &ConnectionManager, key: &str) -> bool {
     let mut r = redis.clone();
     redis::cmd("EXISTS").arg(key).query_async::<i64>(&mut r).await.unwrap() == 1
+}
+
+/// A session id as Spring Session's value serializer writes it into a set or sorted set (Java's
+/// `TolerantSessionSerializer`: JDK serialization of a `java.lang.String`): `AC ED 00 05 74`, the length, the id.
+fn spring(id: &str) -> Vec<u8> {
+    let mut bytes = vec![0xAC, 0xED, 0x00, 0x05, 0x74];
+    bytes.extend(u16::try_from(id.len()).unwrap().to_be_bytes());
+    bytes.extend(id.as_bytes());
+    bytes
+}
+
+/// Java's principal index, read back as ids.
+async fn java_members(redis: &ConnectionManager, user: Uuid) -> Vec<String> {
+    let mut r = redis.clone();
+    let raw: Vec<Vec<u8>> = redis::cmd("SMEMBERS").arg(keys::java_index(user)).query_async(&mut r).await.unwrap();
+    let mut ids: Vec<String> =
+        raw.iter().map(|m| identity::sessions::tc_string(m).expect("Java's form").to_owned()).collect();
+    ids.sort();
+    ids
 }
 
 async fn members(redis: &ConnectionManager, key: &str) -> Vec<String> {
@@ -25,8 +45,8 @@ async fn java_session(redis: &ConnectionManager, user: Uuid) -> String {
     redis::pipe()
         .hset(keys::java_session(&id), "creationTime", "opaque")
         .set(keys::java_expires(&id), "")
-        .sadd(keys::java_index(user), &id)
-        .zadd(keys::java_expirations(), &id, 1)
+        .sadd(keys::java_index(user), spring(&id))
+        .zadd(keys::java_expirations(), spring(&id), 1)
         .query_async::<()>(&mut r)
         .await
         .unwrap();
@@ -63,7 +83,11 @@ async fn every_session_ends_in_both_stores_but_the_one_kept() {
     assert_eq!(ended, Ended { java: 1, rust: 2 });
     assert!(exists(&redis, &keys::java_session(&here)).await, "this browser stays");
     assert!(!exists(&redis, &keys::java_session(&there)).await && !exists(&redis, &keys::java_expires(&there)).await);
-    assert_eq!(members(&redis, &keys::java_index(user)).await, std::slice::from_ref(&here));
+    assert_eq!(java_members(&redis, user).await, std::slice::from_ref(&here));
+    let mut r = redis.clone();
+    let left: Option<f64> =
+        redis::cmd("ZSCORE").arg(keys::java_expirations()).arg(spring(&there)).query_async(&mut r).await.unwrap();
+    assert_eq!(left, None, "its expiration goes, by the bytes Java wrote");
     for hash in [&phone, &tablet] {
         assert!(!exists(&redis, &keys::rust_session(hash)).await, "Rust's records end too");
     }
@@ -87,8 +111,40 @@ async fn every_session_ends_in_both_stores_but_the_one_kept() {
     assert!(exists(&redis, &keys::rust_session(&kept_rust)).await);
     let all = revocation::revoke_all(&redis, &mut tx, user).await.unwrap();
     assert_eq!(all.total(), 1);
-    assert!(members(&redis, &keys::java_index(user)).await.is_empty(), "nothing left in Java's index");
+    assert!(java_members(&redis, user).await.is_empty(), "nothing left in Java's index");
     tx.rollback().await.unwrap();
+}
+
+/// #1799: Java's index members, as Spring writes them, give their ids; a member that isn't one fails the whole read
+/// (fail closed: a browser it can't name must not stay signed in while the change says the others are logged out).
+#[test]
+fn java_s_index_members_read_as_spring_writes_them_or_not_at_all() {
+    // a real member, byte for byte: TC_STRING, length 36 (0x24), a UUID
+    let id = "6f1c0e2a-0000-4000-8000-000000000001";
+    let mut real = vec![0xAC, 0xED, 0x00, 0x05, 0x74, 0x00, 0x24];
+    real.extend(id.as_bytes());
+    assert_eq!(real, spring(id));
+    let decoded = revocation::java_ids(vec![real.clone()]).unwrap();
+    assert_eq!(decoded, [(id.to_owned(), real.clone())]);
+    assert_eq!(revocation::java_ids(vec![]).unwrap(), Vec::new());
+    for stray in [id.as_bytes().to_vec(), vec![0xAC, 0xED, 0x00, 0x05, 0x74, 0x00, 0x25], spring("")] {
+        assert!(revocation::java_ids(vec![real.clone(), stray.clone()]).is_err(), "never skipped");
+        // #1827: the break-glass's split keeps the readable ones and counts the rest
+        assert_eq!(revocation::partition_java(vec![real.clone(), stray]), (vec![(id.to_owned(), real.clone())], 1));
+    }
+}
+
+/// #1799: an index holding a member that isn't a session id ends nothing at all, and says so.
+#[tokio::test]
+async fn an_unreadable_member_ends_nothing() {
+    let Some(redis) = platform::testing::redis().await else { return };
+    let user = Uuid::new_v4();
+    let (here, there) = (java_session(&redis, user).await, java_session(&redis, user).await);
+    let phone = rust_session(&redis, user).await;
+    let mut r = redis.clone();
+    redis::cmd("SADD").arg(keys::java_index(user)).arg("not-serialized").query_async::<()>(&mut r).await.unwrap();
+    assert!(revocation::end_sessions(&redis, user, Some(&Kept::Java(here.clone()))).await.is_err());
+    assert!(exists(&redis, &keys::java_session(&there)).await && exists(&redis, &keys::rust_session(&phone)).await);
 }
 
 #[test]

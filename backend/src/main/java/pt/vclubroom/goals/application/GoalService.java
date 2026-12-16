@@ -406,7 +406,11 @@ public class GoalService {
 
     private void requireManager(Actor actor, UUID clubId) {
         if (!members.hasPermission(clubId, actor, ClubPermission.GOALS_MANAGE)) {
-            throw new ForbiddenException("PERMISSION_DENIED", "You need the club's Manage goals permission (GOALS_MANAGE).");
+            throw new ForbiddenException("PERMISSION_DENIED",                                      // #1768
+                "You need the “Manage goals” permission in "
+                    + clubs.findById(clubId).filter(pt.vclubroom.club.api.ClubSnapshot::isActive)   // a pending one stays unnamed
+                        .map(pt.vclubroom.club.api.ClubSnapshot::name).orElse("this club") + " for this.",
+                java.util.Map.of("permission", ClubPermission.GOALS_MANAGE.name()));
         }
         if (!clubs.require(clubId).isActive()) {
             throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is archived: its goals can't change.");

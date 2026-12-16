@@ -7,9 +7,16 @@ import { useFieldError, withFieldError } from "@/shared/ui/field"
  * Addresses are typed as they are (E42-S06, support T-5): URL and email fields switch off autocorrect, capitals and
  * spellcheck, and URL fields bring up the URL keyboard. A field can still override each of them.
  */
+/**
+ * R8C-28 (#1849): what's searched for is typed as it is too: no autocorrect ("joao" never becomes "Joan") and no
+ * capital first letter. Raw search inputs outside Input spread it themselves.
+ */
+export const SEARCH_FIELD: React.ComponentProps<"input"> = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false }
+
 const ADDRESS_FIELD: Partial<Record<string, React.ComponentProps<"input">>> = {
   url: { inputMode: "url", autoCapitalize: "none", autoCorrect: "off", spellCheck: false },
   email: { inputMode: "email", autoCapitalize: "none", autoCorrect: "off", spellCheck: false },
+  search: SEARCH_FIELD,
 }
 
 function Input({ className, type, ...rest }: React.ComponentProps<"input">) {

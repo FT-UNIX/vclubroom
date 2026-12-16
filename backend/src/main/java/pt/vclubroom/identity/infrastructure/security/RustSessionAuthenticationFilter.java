@@ -115,8 +115,8 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
         throws ServletException, IOException {
         Authentication current = SecurityContextHolder.getContext().getAuthentication();
         String cookie = cookie(request);
-        if (cookie != null && converted(request, cookie)) {
-            current = null;                                                 // the Java login lives on as the Rust one
+        if (converted(request, cookie)) {
+            current = null;                       // the Java login lives on as the Rust one, or ended with it (#1793 B)
         }
         if (cookie != null && (current == null || current instanceof AnonymousAuthenticationToken || !current.isAuthenticated())) {
             Optional<RustSessions.Record> record = sessions.read(cookie);
@@ -138,19 +138,23 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
      * #597 C1 (the code review's M1): Rust turned this browser's Java login into the Rust session it also sent, and
      * that session is good: the Java one goes here, without the signed-out cleanup (its pushes moved with it to the Rust
      * session), and the browser drops SESSION (Spring Session's resolver clears it for an invalidated session).
+     * #1793 B: a login is converted once. When the Rust session it became has ended (logged out, ended from Settings,
+     * past its limits, or gone), the Java one ends too, whatever cookies come with it: it never carries on in its place.
+     * A good Rust session the browser didn't send leaves the Java login as it is.
      */
     private boolean converted(HttpServletRequest request, String cookie) {
         HttpSession session = request.getSession(false);
         if (session == null) {
             return false;
         }
-        String hash = RustSessions.hash(cookie);
-        if (!sessions.convertedTo(session.getId()).filter(hash::equals).isPresent()) {
+        Optional<String> to = sessions.convertedTo(session.getId());
+        if (to.isEmpty()) {
             return false;
         }
-        Optional<RustSessions.Record> record = sessions.read(cookie);
-        if (record.isEmpty() || sessions.judge(record.get(), clock.instant()) != RustSessions.Verdict.ACCEPTED) {
-            return false;                                                   // the Rust one is gone: Java's carries on
+        Optional<RustSessions.Record> record = sessions.readHash(to.get());
+        boolean good = record.isPresent() && sessions.judge(record.get(), clock.instant()) == RustSessions.Verdict.ACCEPTED;
+        if (good && (cookie == null || !to.get().equals(RustSessions.hash(cookie)))) {
+            return false;                                         // not this request's Rust session: Java's carries on
         }
         session.invalidate();
         SecurityContextHolder.clearContext();

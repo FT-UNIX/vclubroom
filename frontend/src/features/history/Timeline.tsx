@@ -8,7 +8,7 @@ import { failedLoad } from "@/shared/ui/failedLoad";
 import { personName } from "@/shared/lib/bidi";
 
 // PD-1, PT-8: "Deleted account" for someone gone, never "Someone"; the name isolated so "{actor} removed … by {person}" keeps its order
-const name = (person: TimelineEntry["actor"]) => <bdi className="font-medium">{personName(person)}</bdi>;
+const name = (person: TimelineEntry["actor"]) => <bdi translate="no" className="font-medium">{personName(person)}</bdi>;
 
 /**
  * One sentence per fact (history.md §4). The reason in data tells how an owner came or went. `restored`: this

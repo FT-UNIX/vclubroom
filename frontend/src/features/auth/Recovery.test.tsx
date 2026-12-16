@@ -33,7 +33,11 @@ describe("Recovery through support (E37-S06)", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/public/support/cant-log-in",
       { body: expect.objectContaining({ fortyTwoLogin: "alogin", email: "ana@example.test", what: "FORGOT_PASSWORD" }) }));
     // HS-2 (#1200): the reference to quote
-    expect((await screen.findByRole("status")).textContent).toBe("Request sent. We'll email you at ana@example.test.");   // #1546: no number
+    const sent = await screen.findByRole("status");
+    expect(sent.textContent).toBe("Request sent. We'll email you at ana@example.test.");   // #1546: no number
+    // HW-1, HW-3 (#1842): it promises only the answer by email, and focus is on the line, not the page
+    expect(screen.getByText("You don't need to send it again. We'll answer by email.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(sent));
   });
 
   it("says an email we can't answer at its field, with focus there (SU-1, #1717)", async () => {
@@ -58,6 +62,9 @@ describe("Recovery through support (E37-S06)", () => {
   it("after a temporary password, the person picks their own before anything else", async () => {
     vi.mocked(api.PUT).mockResolvedValue({ data: {} } as never);
     wrap(<ChooseNewPasswordGate me={{ id: "u1", passwordChangeRequired: true }} />);
+    // FD-6 (#1833): a real h1, and the tab says the same
+    expect(screen.getByRole("heading", { level: 1, name: "Choose a new password" })).toBeTruthy();
+    await waitFor(() => expect(document.title).toMatch(/^Choose a new password/));
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "my-own-password-1" } });
     fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "my-own-password-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));

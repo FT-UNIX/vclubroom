@@ -133,9 +133,12 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
             event.preventDefault();
             const typing = fieldBox.current?.contains(document.activeElement) || sendPressedWhileTyping.current;
             sendPressedWhileTyping.current = false;
+            // A2-28 (#1778): Send pressed from the keyboard goes disabled once the field is empty, which drops its focus
+            const sendHadFocus = document.activeElement instanceof HTMLButtonElement && document.activeElement.type === "submit"
+              && event.currentTarget.contains(document.activeElement);
             onSubmit();
             // #1176: Send keeps the keyboard up, so the next message can follow (the field had the cursor)
-            if (typing) fieldBox.current?.querySelector<HTMLElement>("textarea, input")?.focus();
+            if (typing || sendHadFocus) fieldBox.current?.querySelector<HTMLElement>("textarea, input")?.focus();
           }}
           onKeyDown={(event) => {
             if (onEmoji && isEmojiShortcut(event)) {

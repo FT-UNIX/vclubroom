@@ -442,6 +442,7 @@ pub async fn session_alive(
             Handle::Java(id) => {
                 pipe.cmd("EXISTS").arg(keys::java_expires(id));
                 pipe.cmd("HGET").arg(keys::java_session(id)).arg(HANDOFF_FIELD);
+                pipe.cmd("GET").arg(more_keys::converted(id));
             }
             Handle::Rust(hash) => {
                 pipe.cmd("HGETALL").arg(keys::rust_session(hash));
@@ -451,16 +452,23 @@ pub async fn session_alive(
     let values: Vec<redis::Value> = pipe.query_async(&mut redis.clone()).await?;
     let mut answers = values.into_iter();
     let mut alive = Vec::with_capacity(handles.len());
+    // #1793 B: a converted Java login lives on only as the Rust session it became (read below, in one more trip)
+    let mut became: Vec<(usize, String)> = Vec::new();
     for handle in handles {
         alive.push(match handle {
             Handle::Java(_) => {
                 let marked: bool = redis::from_redis_value(answers.next().unwrap_or(redis::Value::Nil))?;
                 let bytes: Option<Vec<u8>> = redis::from_redis_value(answers.next().unwrap_or(redis::Value::Nil))?;
-                marked
+                let to: Option<String> = redis::from_redis_value(answers.next().unwrap_or(redis::Value::Nil))?;
+                let own = marked
                     && bytes.as_deref().and_then(handoff).is_none_or(|h| {
                         (h.last_active + IDLE).min(h.absolute_from() + ABSOLUTE) > now
                             && !ended_by_update(cutover, h.started, now)
-                    })
+                    });
+                if let Some(hash) = to.filter(|_| own) {
+                    became.push((alive.len(), hash));
+                }
+                own
             }
             Handle::Rust(hash) => {
                 let fields: HashMap<String, String> =
@@ -468,6 +476,16 @@ pub async fn session_alive(
                 !fields.is_empty() && judge(&Record { hash: hash.clone(), fields }, now, cutover) == Verdict::Accepted
             }
         });
+    }
+    if !became.is_empty() {
+        let mut pipe = redis::pipe();
+        for (_, hash) in &became {
+            pipe.cmd("HGETALL").arg(keys::rust_session(hash));
+        }
+        let records: Vec<HashMap<String, String>> = pipe.query_async(&mut redis.clone()).await?;
+        for ((at, hash), fields) in became.into_iter().zip(records) {
+            alive[at] = !fields.is_empty() && judge(&Record { hash, fields }, now, cutover) == Verdict::Accepted;
+        }
     }
     Ok(alive)
 }

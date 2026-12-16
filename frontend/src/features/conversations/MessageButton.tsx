@@ -16,11 +16,16 @@ export function MessageButton({ userId, friend = false, iconOnly = false, name, 
   /** PB-1 (#1093): when they can't get my messages, show the button aria-disabled, saying why, instead of nothing. */
   explain?: boolean;
 }) {
-  const { data: allowed } = useCanMessage(friend ? undefined : userId);
+  const { data: may } = useCanMessage(friend ? undefined : userId);
+  const allowed = may?.allowed;
   const start = useStartConversation();
   const navigate = useNavigate();
-  if (!friend && allowed === false && explain) {
-    const why = `${name ? isolate(name) : "They"} can't get messages from you.`;
+  // FD-5 (#1833): the line names their setting (people-privacy-search.md:12, failure-copy FRIENDS_ONLY / NO_SHARED_CLUB);
+  // Add friend is beside it on the profile. Across a block there is no reason, and no button or line (person-sheet.md:39)
+  if (!friend && allowed === false && explain && may?.reason) {
+    const who = name ? isolate(name) : "They";
+    const why = may.reason === "NO_SHARED_CLUB" ? `${who} only gets messages from friends and people in their clubs.`
+      : `${who} only gets messages from friends.`;
     return (
       <span className="inline-flex flex-col items-start gap-1">
         <Button variant="outline" size="sm" aria-disabled="true" aria-describedby={`no-message-${userId}`} className={cn("opacity-60", className)}>

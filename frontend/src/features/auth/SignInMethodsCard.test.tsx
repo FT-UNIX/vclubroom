@@ -79,6 +79,20 @@ describe("Sign-in methods (E37-S01)", () => {
       { body: { newPassword: "long-enough-1", logOutOtherDevices: true } }));
   });
 
+  it("says a password that's too long under the new password, which gets focus, never as a toast (SR-3, #1800)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { fortyTwoLinked: true, fortyTwoLogin: "ana", passwordSet: false, canUnlinkFortyTwo: false } } as never);
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(400, { status: 400, code: "PASSWORD_TOO_LONG", detail: "Password is too long." }));
+    wrap();
+    const field = await screen.findByLabelText("New password");
+    fireEvent.change(field, { target: { value: "long-enough-1" } });
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "long-enough-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Set password" }));
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toMatch(/^Use a shorter password/);
+    expect(document.activeElement).toBe(field);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("is never an empty card while it loads or after a failure (AS-2, #1708)", async () => {
     vi.mocked(api.GET).mockRejectedValue(new ApiError(500, { status: 500 }));
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><SignInMethodsCard /></TestRouter></QueryClientProvider>);

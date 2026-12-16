@@ -96,7 +96,7 @@ async fn require_manage(conn: &mut PgConnection, club: Uuid, actor: Actor) -> Re
         return Err(Error::ClubNotActive(club.status));
     }
     if !clubs::has_permission(&mut *conn, club.id, actor, Permission::EventManage).await? {
-        return Err(Refusal::PermissionDenied.into());
+        return Err(Error::PermissionDenied(club.name));
     }
     Ok(())
 }

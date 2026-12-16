@@ -1,10 +1,9 @@
-import { formatTime } from "@/shared/lib/dates";
+import { formatDate, formatTime } from "@/shared/lib/dates";
 import { personName } from "@/shared/lib/bidi";
 import { lazy, Suspense } from "react";
 import { DeferredBoundary } from "@/shared/ui/deferredBoundary";
 import type { RemovedPostNoteProps } from "./RemovedPostDetails";
 
-const removedDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
 
 // The rest loads on demand: only moderators and admins ever see a removed post, so Community stays within its size
 // budget. A part that can't load is left out, with the boundary's toast (or the update bar after a deploy), and the
@@ -17,7 +16,7 @@ const Details = lazy(() => import("./RemovedPostDetails").then((m) => ({ default
  */
 export function RemovedPostNote(props: RemovedPostNoteProps) {
   const { removal } = props;
-  const when = removal.removedAt ? `${removedDay.format(Date.parse(removal.removedAt)).replace(",", "")} at ${formatTime(removal.removedAt)}` : "";
+  const when = removal.removedAt ? `${formatDate(removal.removedAt)} at ${formatTime(removal.removedAt)}` : "";
   return (
     <div role="note" className="space-y-1 rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
       {/* the remover's account may be gone: then no name, never "Deleted account" as if someone */}

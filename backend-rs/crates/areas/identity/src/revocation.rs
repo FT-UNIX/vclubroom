@@ -10,6 +10,9 @@
 //!   `vclubroom:session:sessions:expires:<id>`, whose deletion Spring hears as the session's end (a keyspace event), so
 //!   Java closes what it held for it;
 //! - the principal's index: `vclubroom:session:index:<PRINCIPAL_NAME_INDEX_NAME>:<user id>` (a set of session ids);
+//!   key names are plain strings, but set and sorted-set members go through Spring's value serializer
+//!   (`TolerantSessionSerializer`: JDK serialization), so each id is stored as `AC ED 00 05 74`, a length and the id
+//!   (#1799). Rust reads the id from those bytes ([`crate::sessions::tc_string`]) and removes a member by them;
 //! - the expirations: per minute (`…:expirations:<minute>`, members `expires:<id>`, harmless when left behind: Spring's
 //!   sweep finds the marker gone) or one sorted set (`vclubroom:session:sessions:expirations`), cleaned here.
 //!
@@ -19,7 +22,7 @@
 
 use platform::kv::ConnectionManager;
 use platform::outbox::{self, Target};
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -142,25 +145,72 @@ async fn became(redis: &ConnectionManager, kept: Option<&Kept>) -> redis::RedisR
     redis::cmd("GET").arg(crate::sessions::more_keys::converted(id)).query_async(&mut redis.clone()).await
 }
 
+/// #1827: every session of `user` in both stores, for the server's break-glass reset, and how many of Java's index
+/// members couldn't be read. Unlike [`revoke_all`] it never fails on those: a lost phone's owner must get back in, and
+/// Java ends the sessions behind them while it runs (`SessionsEndBridge`). Push is told as by [`revoke_all`].
+///
+/// # Errors
+/// Redis's, as a string, or the database's.
+pub async fn revoke_all_break_glass(
+    redis: &ConnectionManager,
+    conn: &mut PgConnection,
+    user: Uuid,
+) -> Result<(Ended, usize), String> {
+    let done = end_sessions_lenient(redis, user, None).await.map_err(|e| format!("Redis: {e}"))?;
+    let payload = json!({ "userId": user, "keptSessionHash": Value::Null });
+    outbox::append(conn, Target::Rust, SIGNED_OUT, &payload).await.map_err(|e| format!("database: {e}"))?;
+    Ok(done)
+}
+
 /// The Redis half: both indexes read, each session but the kept one deleted with its marker and index entry. #1839:
 /// a kept Java login keeps the Rust record it became too (the same browser): ending it left that browser's Rust
 /// sign-in check looking at a cookie with nothing behind it.
 ///
 /// # Errors
-/// Redis's.
+/// Redis's; and, failing closed (#1799), a member of Java's index that isn't a serialized session id: every member is
+/// read before anything is deleted, so a browser this can't name is never silently left signed in.
 pub async fn end_sessions(redis: &ConnectionManager, user: Uuid, kept: Option<&Kept>) -> redis::RedisResult<Ended> {
+    let members: Vec<Vec<u8>> =
+        redis::cmd("SMEMBERS").arg(keys::java_index(user)).query_async(&mut redis.clone()).await?;
+    let java = java_ids(members)?;
+    end_these(redis, user, kept, &java).await
+}
+
+/// #1827: as [`end_sessions`], but the Java index members that aren't serialized ids are left (and counted) instead of
+/// failing the whole: only the break-glass reset uses it.
+///
+/// # Errors
+/// Redis's.
+pub async fn end_sessions_lenient(
+    redis: &ConnectionManager,
+    user: Uuid,
+    kept: Option<&Kept>,
+) -> redis::RedisResult<(Ended, usize)> {
+    let members: Vec<Vec<u8>> =
+        redis::cmd("SMEMBERS").arg(keys::java_index(user)).query_async(&mut redis.clone()).await?;
+    let (java, unreadable) = partition_java(members);
+    Ok((end_these(redis, user, kept, &java).await?, unreadable))
+}
+
+/// Ends these Java sessions (by id, each member removed by its own bytes) and every Rust record of `user`'s, but the
+/// kept one.
+async fn end_these(
+    redis: &ConnectionManager,
+    user: Uuid,
+    kept: Option<&Kept>,
+    java: &[(String, Vec<u8>)],
+) -> redis::RedisResult<Ended> {
     let also_kept = became(redis, kept).await?;
     let mut redis = redis.clone();
-    let java_ids: Vec<String> = redis::cmd("SMEMBERS").arg(keys::java_index(user)).query_async(&mut redis).await?;
     let rust_hashes: Vec<String> = redis::cmd("SMEMBERS").arg(keys::rust_index(user)).query_async(&mut redis).await?;
     let mut ended = Ended::default();
-    for id in java_ids.iter().filter(|id| kept != Some(&Kept::Java((*id).clone()))) {
+    for (id, member) in java.iter().filter(|(id, _)| kept != Some(&Kept::Java(id.clone()))) {
         redis::pipe()
             .atomic()
             .del(keys::java_session(id))
             .del(keys::java_expires(id))
-            .zrem(keys::java_expirations(), id)
-            .srem(keys::java_index(user), id)
+            .zrem(keys::java_expirations(), member)
+            .srem(keys::java_index(user), member)
             .query_async::<()>(&mut redis)
             .await?;
         ended.java += 1;
@@ -178,4 +228,37 @@ pub async fn end_sessions(redis: &ConnectionManager, user: Uuid, kept: Option<&K
         ended.rust += 1;
     }
     Ok(ended)
+}
+
+/// Java's index members as (session id, the member's bytes); an error for any member that isn't a session id as
+/// Spring writes it (#1799: fail closed, never skip).
+///
+/// # Errors
+/// Redis's `Parse` kind, saying how many members didn't read.
+pub fn java_ids(members: Vec<Vec<u8>>) -> redis::RedisResult<Vec<(String, Vec<u8>)>> {
+    let (ids, unreadable) = partition_java(members);
+    if unreadable > 0 {
+        return Err((
+            redis::ErrorKind::Parse,
+            "Java's session index holds members that aren't serialized session ids",
+            format!("{unreadable} of them"),
+        )
+            .into());
+    }
+    Ok(ids)
+}
+
+/// Java's index members split into (session id, the member's bytes) for those that are ids as Spring writes them, and
+/// how many aren't (#1827).
+#[must_use]
+pub fn partition_java(members: Vec<Vec<u8>>) -> (Vec<(String, Vec<u8>)>, usize) {
+    let mut ids = Vec::with_capacity(members.len());
+    let mut unreadable = 0usize;
+    for member in members {
+        match crate::sessions::tc_string(&member).filter(|id| !id.is_empty()) {
+            Some(id) => ids.push((id.to_owned(), member)),
+            None => unreadable += 1,
+        }
+    }
+    (ids, unreadable)
 }

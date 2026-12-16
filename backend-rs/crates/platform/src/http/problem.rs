@@ -152,7 +152,7 @@ impl IntoResponse for EdgeError {
                 Problem::new(
                     403,
                     "TWO_FACTOR_REQUIRED",
-                    "Set up two-factor sign-in (Settings › Two-factor sign-in) to use administrator rights.",
+                    "Admins need two-factor login. Turn it on to use Admin.", // #1768, failure-copy
                 ),
                 None,
             ),

@@ -25,7 +25,7 @@ fn app() -> axum::Router {
         _ => None,
     })
     .unwrap();
-    router(state(platform::db::connect_lazy(&config)), &Roles::all())
+    router(state(platform::db::connect_lazy(&config)), &Roles::all(), None)
 }
 
 /// The state with this pool, no rate limits, and a Redis that isn't there.
@@ -289,6 +289,8 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
             ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
             ("GET", "/api/public/login-status", Access::Public), // ops (#1363, FD-3)
+            ("GET", "/v3/api-docs", Access::Public),          // ops (#1766): the published API description
+            ("GET", "/v3/api-docs.yaml", Access::Public),     // ops (#1766)
             ("GET", "/api/public/community-rules", Access::Public), // moderation (E61-S06)
             ("GET", "/ical/feeds/{token}.ics", Access::Public), // calendar (E61-S07): its secret is the path
             ("GET", "/api/public/categories", Access::Public), // discovery (E61-S07)
@@ -296,6 +298,8 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/public/clubs", Access::Public),
             ("GET", "/api/public/clubs/{slug}", Access::Public),
             ("GET", "/api/public/push/key", Access::Public),
+            ("GET", "/api/public/invites/{token}", Access::Public), // clubs (#598 F4): the logged-out invite page
+            ("GET", "/api/public/invites/{token}/preview.html", Access::Public), // and its link-preview head
             ("GET", "/api/v2-probe/caller", profile),
             ("POST", "/api/v2-probe/events", Access::Admin),
             // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
@@ -515,6 +519,10 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/me/sign-in-methods", Access::SessionOnly),
             ("PUT", "/api/me/sign-in-methods/password", Access::SessionOnly),
             ("DELETE", "/api/me/sign-in-methods/password", Access::SessionOnly),
+            // #1807: Settings › Security's sessions
+            ("GET", "/api/me/sessions", Access::SessionOnly),
+            ("DELETE", "/api/me/sessions/{id}", Access::SessionOnly),
+            ("POST", "/api/me/sessions/log-out-others", Access::SessionOnly),
             // #597 C2: sign-in's own routes (behind BACKEND_RS_WHOAMI=rust-login)
             ("GET", "/api/me", Access::ScopeWhileChangingPassword(Scope::ProfileRead)),
             ("POST", "/api/me/update-card/dismiss", Access::SessionOnly), // #1236 RD-5, with C2's review
@@ -561,6 +569,12 @@ async fn every_api_route_declares_its_access() {
             ("POST", "/api/ownership-invitations/{invitationId}/decline", write),
             ("DELETE", "/api/ownership-invitations/{invitationId}", write),
             ("POST", "/api/clubs/{clubId}/owners/me/step-down", write),
+            // #598 F4: invite links
+            ("GET", "/api/clubs/{clubId}/invite-links", read),
+            ("POST", "/api/clubs/{clubId}/invite-links", write),
+            ("DELETE", "/api/clubs/{clubId}/invite-links/{linkId}", write),
+            ("GET", "/api/invite-links/{token}", read),
+            ("POST", "/api/invite-links/{token}/join", write),
             // #596 slice C: its administrators' routes
             ("POST", "/api/admin/campus-groups", Access::Admin),
             ("PATCH", "/api/admin/campus-groups/{groupId}", Access::Admin),
@@ -605,7 +619,7 @@ async fn the_outbox_probe_is_for_administrators_and_checks_its_nonce() {
 #[tokio::test]
 async fn the_outbox_probe_writes_a_ping_for_java() {
     let Some(pool) = platform::testing::database().await else { return };
-    let app = router(state(pool.clone()), &Roles::all());
+    let app = router(state(pool.clone()), &Roles::all(), None);
     let response = app.oneshot(probe_event(true, r#"{"nonce":"n-42"}"#)).await.unwrap();
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     let mut rows =
@@ -639,7 +653,7 @@ async fn as_role(args: &[&str], method: &str, path: &str) -> StatusCode {
     })
     .unwrap();
     let roles = Roles::parse(args.iter().map(|a| (*a).to_owned())).unwrap();
-    let app = router(state(platform::db::connect_lazy(&config)), &roles);
+    let app = router(state(platform::db::connect_lazy(&config)), &roles, None);
     let request = via_nginx(method, path, &session(false)).body(Body::empty()).unwrap();
     app.oneshot(request).await.unwrap().status()
 }
@@ -656,6 +670,51 @@ async fn each_role_serves_only_its_own_routes_and_every_role_its_health() {
     assert_eq!(as_role(&["--role", "api"], "GET", "/api/v2-probe/caller").await, S::OK);
     assert_eq!(as_role(&["--role", "worker"], "GET", "/api/v2-probe").await, S::NOT_FOUND);
     assert_eq!(as_role(&["--role", "gateway", "--role", "media"], "GET", "/api/v2-probe").await, S::NOT_FOUND);
+}
+
+/// No session is alive (the gateway's sessions, for a process that won't open a socket here).
+struct NoSessions;
+
+impl gateway::server::Sessions for NoSessions {
+    fn knows(&self, _: &str) -> bool {
+        false
+    }
+
+    fn alive<'a>(
+        &'a self,
+        handles: &'a [String],
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<bool>, String>> + Send + 'a>> {
+        Box::pin(async move { Ok(vec![false; handles.len()]) })
+    }
+}
+
+#[tokio::test]
+async fn ws_is_served_only_where_the_gateway_runs() {
+    let config = platform::db::DbConfig::from_vars(|k| match k {
+        "DB_PASSWORD" => Some("x".into()),
+        "DB_PORT" => Some("1".into()),
+        "DB_ACQUIRE_TIMEOUT_MS" => Some("100".into()),
+        _ => None,
+    })
+    .unwrap();
+    let pool = platform::db::connect_lazy(&config);
+    let settings = gateway::server::Config {
+        public_url: "https://club.invalid".to_owned(),
+        recheck: Duration::ZERO,
+        instance: "test".to_owned(),
+        session_check: Duration::ZERO,
+    };
+    let live = gateway::server::Gateway::new(pool.clone(), settings, std::sync::Arc::new(NoSessions));
+    let roles = Roles::parse(["--role", "gateway"].map(str::to_owned)).unwrap();
+    let ws = |live: Option<&gateway::server::Gateway>| {
+        let app = router(state(pool.clone()), &roles, live);
+        let request = via_nginx("GET", "/ws", &session(false)).body(Body::empty()).unwrap();
+        async move { app.oneshot(request).await.unwrap().status() }
+    };
+    // a plain GET isn't an upgrade: axum's WebSocket extractor answers it, so /ws is there
+    let served = ws(Some(&live)).await;
+    assert!(served.is_client_error() && served != StatusCode::NOT_FOUND, "{served}");
+    assert_eq!(ws(None).await, StatusCode::NOT_FOUND, "no gateway, no /ws");
 }
 
 #[test]

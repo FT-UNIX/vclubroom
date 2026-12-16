@@ -2,10 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDateClock } from "@/shared/lib/dates";
 import { api } from "@/shared/api/client";
 import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { JoinRequestsPage } from "./JoinRequestsPage";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));   // PT-28: "this year" is 2026 here
+afterEach(() => setDateClock(null));
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -64,7 +68,7 @@ describe("JoinRequestsPage", () => {
     backend(approver, [back], []);
     renderPage();
     const card = (await screen.findByText("Sam Student")).closest('[data-slot="card"]') as HTMLElement;
-    expect(within(card).getByText((_, el) => el?.tagName === "P" && el.textContent === "Removed on 3 Dec 2026: broke the club's rules")).toBeTruthy();
+    expect(within(card).getByText((_, el) => el?.tagName === "P" && el.textContent === "Removed on Thu 3 Dec: broke the club's rules")).toBeTruthy();
   });
 
   it("while one request is approved, only its card waits, on the pressed button (RM-2, #1702)", async () => {

@@ -1,4 +1,5 @@
 import { type Presence, PresenceDot } from "@/features/presence";
+import { firstGrapheme } from "@/shared/lib/initials";
 import { cn } from "@/shared/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/avatar";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -45,7 +46,7 @@ export function ConversationAvatar({ conversation, meId, presence, size = 40, st
           {/* design review: one initial each (the first name's), so the back one still reads under the overlap */}
           <Avatar>
             {p.avatarUrl && <AvatarImage src={p.avatarUrl} alt="" />}
-            <AvatarFallback className="text-[0.8125rem] font-semibold">{(p.displayName || p.login || "?")[0]!.toUpperCase()}</AvatarFallback>
+            <AvatarFallback className="text-[0.8125rem] font-semibold">{firstGrapheme(p.displayName || p.login || "?").toUpperCase()}</AvatarFallback>
           </Avatar>
         </span>
       ))}

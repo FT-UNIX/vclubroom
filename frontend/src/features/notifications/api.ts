@@ -88,8 +88,8 @@ export function useSavePreferenceGroup() {
 }
 
 /**
- * The switches move at once and go back if the server refuses. Saves can overlap and finish in any order, so the list
- * is read again once the last one is done.
+ * R7B-11 (#1465, SM-2): the switches wait for the server, as the area switches do, so a refused one never moved. Saves
+ * can overlap and finish in any order, so the list is read again once the last one is done.
  */
 export function useSavePreferences() {
   const queryClient = useQueryClient();
@@ -98,16 +98,10 @@ export function useSavePreferences() {
     mutationFn: async (choices: PreferenceChoice[]) => {
       await api.PUT("/api/me/notification-preferences", { body: choices });
     },
-    onMutate: async (choices) => {
-      await queryClient.cancelQueries({ queryKey: preferenceKeys.mine });
-      const before = queryClient.getQueryData<Preference[]>(preferenceKeys.mine);
-      queryClient.setQueryData<Preference[]>(preferenceKeys.mine, (list) => list?.map((p) => {
-        const choice = choices.find((c) => c.type === p.type);
-        return choice ? { ...p, inApp: choice.inApp, email: choice.email, push: choice.push ?? p.push } : p;
-      }));
-      return { before };
-    },
-    onError: (_error, _choices, context) => queryClient.setQueryData(preferenceKeys.mine, context?.before),
+    onSuccess: (_answer, choices) => queryClient.setQueryData<Preference[]>(preferenceKeys.mine, (list) => list?.map((p) => {
+      const choice = choices.find((c) => c.type === p.type);
+      return choice ? { ...p, inApp: choice.inApp, email: choice.email, push: choice.push ?? p.push } : p;
+    })),
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: preferenceKeys.mine }) === 1) {
         return queryClient.invalidateQueries({ queryKey: preferenceKeys.mine });
