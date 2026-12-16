@@ -63,6 +63,8 @@ export function JoinButton({ club }: { club: JoinableClub }) {
 
   // #1565: a join link that didn't come from our own button asks first ("Join Robot Lab?")
   const [asking, setAsking] = useState(false);
+  // CD-1 (#1517): back from Log in, a club that approves asks first too, so no request goes that the person never saw
+  const askToJoin = club.joinPolicy !== "OPEN" || !!membership?.mustAsk;
   const askLoading = Confirm.useLoading(asking);
   // SG-5: the ask opened by itself (?intent=join), so closing it (Escape, Cancel) has no opener to go back to: Join
   const joinButton = useRef<HTMLButtonElement>(null);
@@ -89,20 +91,24 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     rest.delete("intent");
     setParams(rest, { replace: true });
     if (!joinable) return;
-    if (ours) {
+    if (ours && askToJoin) {
+      void Confirm.preload().catch(() => undefined);
+      setAsking(true);                                       // CD-1: "Ask to join Robot Lab?", never sent unseen
+    } else if (ours) {
       join.mutate(undefined, joinFeedback(club.name, setTooSoon, (cancel) => { arrival.current = cancel; }));   // errors: joinFeedback has onError
     } else if (club.joinPolicy === "OPEN" && !membership.mustAsk) {
       void Confirm.preload().catch(() => undefined);           // HR-2: on its way while the page settles
       setAsking(true);                                       // a club that approves: its Request to join is right there
     }
-  }, [wantsToJoin, membership, params, setParams, joinable, join, club.name, club.joinPolicy, location.pathname]);
+  }, [wantsToJoin, membership, params, setParams, joinable, join, club.name, club.joinPolicy, location.pathname, askToJoin]);
 
   if (!me) {
     // #1616: only a club that can be joined offers Log in to join; an archived or not-yet-open club has no button
-    if (club.status !== "ACTIVE") return null;
+    // CD-1 (#1517): a hidden club has no button for visitors
+    if (club.status !== "ACTIVE" || club.hidden) return null;
     const returnTo = encodeURIComponent(`${location.pathname}?intent=join`);
     // IV10-2 (#1386): it goes somewhere, so it's a link (open in a new tab, copy, the link's own role)
-    return <Link to={`/login?returnTo=${returnTo}`} onClick={() => rememberJoinIntent(location.pathname)} className={buttonVariants()}>Log in to join</Link>;
+    return <Link to={`/login?returnTo=${returnTo}`} onClick={() => rememberJoinIntent(location.pathname)} className={buttonVariants()}>{club.joinPolicy === "OPEN" ? "Log in to join" : "Log in to ask to join"}</Link>;
   }
   // CM2-7 (#1206): members of an archived club keep the menu, so they can leave it
   const archived = club.status === "ARCHIVED";
@@ -139,9 +145,12 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       </DropdownMenuContent>
     </DropdownMenu>
   ) : (
-    <Button ref={joinButton} disabled={join.isPending} busy={askLoading} onClick={() => join.mutate(undefined, joinFeedback(club.name, setTooSoon)) /* errors: joinFeedback has onError */}>
+    // #1517 (PT-30): busy, not disabled, so focus stays on it; a press while it works does nothing
+    <Button ref={joinButton} busy={join.isPending || askLoading}
+            onClick={() => { if (!join.isPending) join.mutate(undefined, joinFeedback(club.name, setTooSoon)); } /* errors: joinFeedback has onError */}>
       {/* #1519 (CM2-10): someone removed for moderation asks, even where anyone can join (mustAsk) */}
-      {club.joinPolicy === "OPEN" && !membership.mustAsk ? "Join club" : "Request to join"}
+      {/* #1680 (U-295 A): "Ask to join", as the wizard and Approvals say it */}
+      {club.joinPolicy === "OPEN" && !membership.mustAsk ? "Join club" : "Ask to join"}
     </Button>
   );
   return (
@@ -152,8 +161,9 @@ export function JoinButton({ club }: { club: JoinableClub }) {
           until the leave request has finished, or its success callback (toast, close) would never run. */}
       <LeaveDialog club={club} owner={!!membership.owner} roles={membership.roles} open={leaving} onClose={closeLeave} />
       <Confirm.Dialog open={asking} onClose={closeAsk} tone="default" action={`join ${isolate(club.name)}`}
-                     title={`Join ${isolate(club.name)}?`} description="You'll see its chat, posts and events, and its members will see you."
-                     confirmLabel="Join" cancelLabel="Not now" busyLabel="Joining…"
+                     title={askToJoin ? `Ask to join ${isolate(club.name)}?` : `Join ${isolate(club.name)}?`}
+                     description={askToJoin ? "The club decides, and you'll be told when it answers." : "You'll see its chat, posts and events, and its members will see you."}
+                     confirmLabel={askToJoin ? "Ask to join" : "Join"} cancelLabel="Not now" busyLabel={askToJoin ? "Asking…" : "Joining…"}
                      onConfirm={() => join.mutateAsync().then((outcome) => joinFeedback(club.name, setTooSoon).onSuccess(outcome))} />
     </>
   );
