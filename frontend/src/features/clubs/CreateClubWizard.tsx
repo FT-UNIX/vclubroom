@@ -89,7 +89,7 @@ export function CreateClubWizard() {
         icon={CircleCheckIcon}
         title="Club sent for review"                                   // OC-3 (first-run.md)
         titleId="request-sent-title"
-        description={`${isolate(submitted.name)} is waiting for an admin's approval. Until then only you and the admins can see it. You'll get a notice when an admin decides. Follow it in My requests below.`}
+        description={`${isolate(submitted.name)} is waiting for an admin's approval. Until then only you and the admins can see it. You'll get a notice when an admin decides. Follow it in Clubs you asked for below.`}
         action={
           <div className="flex flex-col items-center gap-3">
             <StatusBadge status={submitted.status as ClubStatus} />
@@ -99,7 +99,7 @@ export function CreateClubWizard() {
               {/* OC-2: not at the cap, where the wizard couldn't send it */}
               {!atCap && (
                 <Button variant="outline" onClick={() => { form.reset(emptyClubForm); setJoinPolicy("APPROVAL"); goTo(0); setSubmitted(null); }}>
-                  Request another club
+                  Start another club
                 </Button>
               )}
             </div>
@@ -109,7 +109,7 @@ export function CreateClubWizard() {
     );
   }
 
-  // OC-2: at the cap the line shows before anything is typed, in place of the wizard (My requests stays beside it); a
+  // OC-2: at the cap the line shows before anything is typed, in place of the wizard (Clubs you asked for stays beside it); a
   // wizard already started stays, and Send says it
   if (atCap && step === 0 && !form.formState.isDirty) {
     return <Card><CardContent><p>{AT_CAP}</p></CardContent></Card>;

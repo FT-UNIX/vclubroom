@@ -97,7 +97,7 @@ function RejectDialog({ club, onClose }: { club: AdminClub | null; onClose: () =
   return (
     <ConfirmDialog action="turn down the club" open={club !== null} onClose={onClose} finalFocus={() => focusAfter.current} title={`Turn down ${isolate(shown?.name)}?`}
                    description="The founder sees your reason and can change the request and ask again."
-                   reason={{ label: "Reason", hint: "The founder sees it in “My requests”.", required: true }}
+                   reason={{ label: "Reason", hint: "The founder sees it in “Clubs you asked for”.", required: true }}
                    confirmLabel="Turn down" busyLabel="Turning down…"
                    onConfirm={(reason) => {
                      const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
