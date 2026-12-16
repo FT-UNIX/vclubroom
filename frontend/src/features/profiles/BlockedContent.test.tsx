@@ -55,7 +55,7 @@ describe("blocking (E25-S01)", () => {
   it("never says nobody is blocked while the list loads or after it fails (SP-1)", async () => {
     vi.mocked(api.GET).mockRejectedValue(new Error("down"));
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><BlockedPeople /></TestRouter></QueryClientProvider>);
-    expect(screen.getByLabelText("Loading blocked people")).toBeTruthy();
+    expect(document.querySelector("[aria-busy=true]")).toBeTruthy();                   // loading: never "nobody"
     expect(await screen.findByText("Couldn't load your blocked people.")).toBeTruthy();
     expect(screen.queryByText(/You haven't blocked anyone/)).toBeNull();
     vi.mocked(api.GET).mockResolvedValue({ data: [] } as never);

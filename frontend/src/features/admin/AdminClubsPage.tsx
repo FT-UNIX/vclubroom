@@ -1,4 +1,5 @@
 import { InboxIcon } from "lucide-react";
+import { toastError } from "@/shared/ui/toastError";
 import { useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -93,6 +94,7 @@ export function AdminClubsPage() {
               <div className="flex items-center gap-2">
                 {club.ownerless && <Badge variant="destructive">No owner</Badge>}
                 <StatusBadge status={club.status as ClubStatusFilter} />
+                {club.status === "ARCHIVED" && club.archivedBy === "OWNERS" && <span className="text-xs text-muted-foreground">Archived by its owners</span>}
                 {club.status === "ACTIVE" && club.ownerless && (
                   <Button size="sm" onClick={() => setRescuing(club)}>Find an owner</Button>
                 )}
@@ -150,7 +152,7 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
                    onConfirm={(reason) => {
                      const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
                      return archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                       .then(() => { toast.success(`${name} was archived.`); });
+                       .then(() => { toast.success(`${isolate(name)} was archived.`); });
                    }} />
   );
 }
@@ -161,15 +163,22 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
   const [person, setPerson] = useState<UserSummary | null>(null);
   const [reason, setReason] = useState("");                         // #496: every power action says why
   const [reasonError, setReasonError] = useState<string | null>(null);
+  const [nobody, setNobody] = useState(false);
 
   function close() {
     setPerson(null);
+    setNobody(false);
     setReason("");
     setReasonError(null);
     onClose();
   }
 
   function onConfirm() {
+    if (!person) {                                                     // OW-2 (PT-30): say why, at the picker
+      setNobody(true);
+      document.getElementById("new-owner")?.focus();
+      return;
+    }
     const problem = !reason.trim() ? REASON_MISSING : overLimitError(textLength(reason.trim()), AUDIT_REASON_LIMIT);
     if (problem) {
       setReasonError(problem);
@@ -181,7 +190,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
         toast.success(`${isolate(person!.displayName ?? person!.login)} now owns ${isolate(club!.name)}.`);
         close();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "give them the club"),
     });
   }
 
@@ -195,9 +204,10 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
             become an owner straight away, and the change goes in the audit log.
           </DialogDescription>
         </DialogHeader>
-        {club?.id && <UserPicker label="Search the club's members" clubId={club.id} includeOwners value={person} onChange={setPerson} />}
+        {club?.id && <UserPicker id="new-owner" label="Search the club's members" clubId={club.id} includeOwners value={person}
+                                     onChange={(user) => { setPerson(user); setNobody(false); }} error={nobody && !person ? "Choose someone first." : null} />}
         {person && (
-          <p className="text-sm">They get every power in the club. {(person.displayName ?? person.login ?? "They").split(" ")[0]} and <bdi translate="no">{club?.name}</bdi>'s owners are told.</p>
+          <p className="text-sm">They get every power in the club. {isolate((person.displayName ?? person.login ?? "They").split(" ")[0])} and <bdi translate="no">{club?.name}</bdi>'s owners are told.</p>
         )}
         <Field>
           <FieldLabel htmlFor="owner-reason">{AUDIT_REASON.label} (required)</FieldLabel>
@@ -209,7 +219,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
         </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={close}>Cancel</Button>
-          <Button disabled={!person} busy={assign.isPending} onClick={onConfirm}>Make owner</Button>
+          <Button busy={assign.isPending} onClick={onConfirm}>Make owner</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

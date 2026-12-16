@@ -131,17 +131,20 @@ function nestedHeadings(by: number) {
  * and strikethrough. Raw HTML is never rendered, and rehype-sanitize strips anything unsafe that Markdown itself can
  * express (e.g. javascript: links).
  */
-export function Markdown({ children, className, onImage, headingsBelow = 0 }: {
+export function Markdown({ children, className, onImage, headingsBelow = 0, pictureAlt }: {
   children: string; className?: string;
   /** E62-S01 (MV-4): this site's pictures become buttons that open the post's viewer at the src. */
   onImage?: (src: string) => void;
+  /** #1678 (MD-1): the alt of a picture in the text that has none of its own. */
+  pictureAlt?: string;
   /** The level of the heading the text sits under: its # becomes the next level down, so the outline stays in order. */
   headingsBelow?: number;
 }) {
-  const withImages = useMemo(() => (onImage ? {
+  const withImages = useMemo(() => (onImage || pictureAlt ? {
     ...components,
-    img: ({ src, alt }: { src?: unknown; alt?: string }) => {
-      if (typeof src !== "string" || !src || !isSameSite(src)) return <PostImage src={src} alt={alt} />;
+    img: ({ src, alt: own }: { src?: unknown; alt?: string }) => {
+      const alt = own || pictureAlt;
+      if (typeof src !== "string" || !src || !isSameSite(src) || !onImage) return <PostImage src={src} alt={alt} />;
       return (
         <button type="button" onClick={() => onImage(src)} aria-label={`Open picture: ${alt || "picture in the post"}`}
                 className="inline-block cursor-zoom-in rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
@@ -149,7 +152,7 @@ export function Markdown({ children, className, onImage, headingsBelow = 0 }: {
         </button>
       );
     },
-  } : components), [onImage]);
+  } : components), [onImage, pictureAlt]);
   const parts = useMemo(() => (headingsBelow ? { ...withImages, ...nestedHeadings(headingsBelow) } : withImages), [withImages, headingsBelow]);
   return (
     <div dir="auto" className={cn(MARKDOWN_CLASS, className)}>

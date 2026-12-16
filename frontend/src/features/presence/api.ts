@@ -92,7 +92,7 @@ export type BusyDuration = NonNullable<MyStatus["duration"]>;
  * BB-1, PT-28: "until 18:00" today, "until 08:00 tomorrow", later "until Fri 18 Dec, 08:00"; "until you turn it off"
  * when Busy has no end.
  */
-export function busyUntilText(status?: MyStatus, now: Date = new Date()): string {
+export function busyUntilText(status?: { busyUntil?: string | null }, now: Date = new Date()): string {
   if (!status?.busyUntil) return "until you turn it off";
   const at = new Date(status.busyUntil);
   const time = formatTime(at);

@@ -72,7 +72,9 @@ class MembershipDomainTests {
 
     @Test
     void aClubKeepsAtLeastOneOwner() {
-        assertCode(() -> ClubOwnership.ensureAnotherOwnerRemains(1), "LAST_OWNER");
+        assertThatThrownBy(() -> ClubOwnership.ensureAnotherOwnerRemains(1))           // 409 (#1768)
+            .isInstanceOfSatisfying(pt.vclubroom.shared.error.ConflictException.class,
+                e -> assertThat(e.code()).isEqualTo("LAST_OWNER"));
         ClubOwnership.ensureAnotherOwnerRemains(2);                  // a co-owner remains: fine
     }
 }

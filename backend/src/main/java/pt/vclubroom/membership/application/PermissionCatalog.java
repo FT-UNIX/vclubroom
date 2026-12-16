@@ -12,6 +12,22 @@ public final class PermissionCatalog {
     private PermissionCatalog() {
     }
 
+    /**
+     * PERMISSION_DENIED for a club permission, in the person's words (#1768, failure-copy): "You need the “Approve
+     * members” permission in Robot Lab for this.", the role editor's label; the code goes in {@code permission}
+     * (#1718 had it in brackets in the detail). Rust's clubs, calendar and goals say the same.
+     */
+    public static pt.vclubroom.shared.error.ForbiddenException denied(ClubPermission permission, String club) {
+        return new pt.vclubroom.shared.error.ForbiddenException("PERMISSION_DENIED",
+            "You need the “" + label(permission) + "” permission in " + club + " for this.",
+            java.util.Map.of("permission", permission.name()));
+    }
+
+    static String label(ClubPermission permission) {
+        return entries().stream().filter(e -> e.code() == permission).map(PermissionInfo::label).findFirst()
+            .orElse(permission.name());
+    }
+
     public static List<PermissionInfo> entries() {
         return Arrays.stream(ClubPermission.values()).map(p -> switch (p) {
             case CLUB_SETTINGS_MANAGE -> new PermissionInfo(p, "Edit the club", "Change the profile, the images and how people join.");

@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.vclubroom.identity.application.SignInMethodsService;
 import pt.vclubroom.identity.application.SignInMethodsService.SignInMethods;
 import pt.vclubroom.identity.infrastructure.security.FortyTwoLinkIntent;
-import pt.vclubroom.identity.infrastructure.security.SecondFactorSessions;
 import pt.vclubroom.shared.security.AuthenticatedUser;
 
 /**
@@ -66,7 +65,7 @@ class SignInMethodsController {
     @PostMapping("/forty-two")
     Map<String, String> startLink(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody(required = false) Proof proof,
                                   HttpServletRequest http) {
-        methods.checkCanLink(me.userId(), proof == null ? null : proof.password(), signedInAt(http));
+        methods.checkCanLink(me.userId(), proof == null ? null : proof.password(), lastProof(http));
         FortyTwoLinkIntent.start(http.getSession(true), me.userId(), clock.instant());
         return Map.of("redirect", "/oauth2/authorization/fortytwo");
     }
@@ -74,7 +73,7 @@ class SignInMethodsController {
     @DeleteMapping("/forty-two")
     SignInMethods unlink(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody(required = false) Proof proof,
                          HttpServletRequest http) {
-        return methods.unlinkFortyTwo(me.userId(), proof == null ? null : proof.password(), signedInAt(http));
+        return methods.unlinkFortyTwo(me.userId(), proof == null ? null : proof.password(), lastProof(http));
     }
 
     /** A first password (after a recent sign-in), or a new one (with the current one). */
@@ -83,19 +82,22 @@ class SignInMethodsController {
                               HttpServletRequest http) {
         HttpSession session = http.getSession(false);
         return methods.setPassword(me.userId(), change.currentPassword(), change.newPassword(), signedInAt(http),
-            session == null ? null : session.getId(), !Boolean.FALSE.equals(change.logOutOtherDevices()),
+            pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.currentSessionId(http), !Boolean.FALSE.equals(change.logOutOtherDevices()),
             Boolean.TRUE.equals(change.removeAccess()));
     }
 
     @DeleteMapping("/password")
     SignInMethods removePassword(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody(required = false) Proof proof,
                                  HttpServletRequest http) {
-        return methods.removePassword(me.userId(), proof == null ? null : proof.password(), signedInAt(http));
+        return methods.removePassword(me.userId(), proof == null ? null : proof.password(), lastProof(http));
+    }
+
+    /** #1372: the later of this session's sign-in and its last "Confirm it's you"; #1610 B: Java's or Rust's session. */
+    private static Instant lastProof(HttpServletRequest http) {
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.lastProof(http);
     }
 
     private static Instant signedInAt(HttpServletRequest http) {
-        HttpSession session = http.getSession(false);
-        Object at = session == null ? null : session.getAttribute(SecondFactorSessions.AUTH_TIME);
-        return at instanceof Instant instant ? instant : null;
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.authTime(http);   // #1610 B: either session
     }
 }

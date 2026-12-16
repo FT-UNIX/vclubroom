@@ -6,6 +6,7 @@ import { Faces } from "./Faces";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakCount } from "./StreakCount";
 import { useTickWithUndo } from "./useTickWithUndo";
+import { isolate } from "@/shared/lib/bidi";
 export { readOnlyLine } from "./readOnlyLine";
 
 /**
@@ -45,7 +46,7 @@ export function FeaturedGoalStrip({ clubId, slug, readOnly }: {
       <span>{done} of {total}{goal.progress === "PERSONAL" ? " by you" : ""}</span>
       {goal.progress === "PERSONAL" && lastDone && (
         <span className="flex items-center gap-1.5 text-xs">
-          <Faces people={lastDone.finishers} /> {lastDone.doneCount} of {goal.joiners} at “{lastDone.title}”
+          <Faces people={lastDone.finishers} /> {lastDone.doneCount} of {goal.joiners} at “{isolate(lastDone.title)}”
         </span>
       )}
       {readOnly && <ReadOnly line={readOnly} />}

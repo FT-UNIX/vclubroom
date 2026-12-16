@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET password_hash = $2, password_must_change = false, updated_at = $3,\n                version = version + 1 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "86ca51c0b29dd5ef1219c33c38716feb0a2b015ed8256c1a79aa62e529fca599"
+}

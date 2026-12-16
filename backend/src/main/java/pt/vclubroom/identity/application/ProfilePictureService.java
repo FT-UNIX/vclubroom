@@ -101,7 +101,7 @@ public class ProfilePictureService implements ProfilePictures {
     }
 
     private User load(UUID userId) {
-        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 
     private static MyPicture view(User u) {

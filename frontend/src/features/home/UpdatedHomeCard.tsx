@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { appUpdateState, subscribeAppUpdate } from "@/shared/lib/appUpdate";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMe } from "@/features/auth";
 import { api } from "@/shared/api/client";
@@ -9,8 +10,23 @@ import { toastError } from "@/shared/ui/toastError";
 /** Whether AN-3's card is due: an account from before the 1.5.0 cut that hasn't dismissed it (UC-1). */
 export function useUpdateCardDue(): boolean {
   const { data: me } = useMe();
-  return !!me?.updateCardDue;
+  const queryClient = useQueryClient();
+  // SWW-7 (#1611): a Dismiss in another tab hides it here too, without waiting for /api/me again
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key !== DISMISSED_KEY) return;
+      queryClient.setQueryData(["me"], (current: object | null | undefined) => (current ? { ...current, updateCardDue: false } : current));
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, [queryClient]);
+  // FUB-2 (#1359): never with the update bar: while this tab is behind (a newer release, or a rollback) the bar's Reload
+  // comes first, and the card waits for the reloaded tab
+  const behind = useSyncExternalStore(subscribeAppUpdate, () => appUpdateState().behind, () => false);
+  return !!me?.updateCardDue && !behind;
 }
+
+const DISMISSED_KEY = "clubroom:update-card-dismissed";
 
 /**
  * AN-3 (#1236 RD-5, LY-8's second card): "Clubroom has been updated", once per account after the first login on 1.5.0.
@@ -28,6 +44,7 @@ export function UpdatedHomeCard() {
       const before = queryClient.getQueryData(["me"]);
       queryClient.setQueryData(["me"], (me: object | null | undefined) => (me ? { ...me, updateCardDue: false } : me));
       afterPaint(() => focusAfterDismiss(list, index));
+      try { localStorage.setItem(DISMISSED_KEY, String(Date.now())); } catch { /* the other tabs learn it from /api/me */ }
       return { before };
     },
     onError: (error, _vars, context) => {

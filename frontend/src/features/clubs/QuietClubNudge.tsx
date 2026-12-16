@@ -1,8 +1,11 @@
 import { useState } from "react";
+import { useHydrated } from "@/shared/lib/useHydrated";
 import { Link } from "@/shared/navigation";
 import { usePublicClub } from "@/features/discovery";
+import { preloadEventDialog } from "@/features/calendar";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { readPerson, writePerson } from "@/shared/lib/personStorage";
+import { isolate } from "@/shared/lib/bidi";
 
 const QUIET_DAYS = 21;
 /** Younger clubs get CM2-8's Set up card instead. */
@@ -29,16 +32,22 @@ export function quietFor(days: number): string {
  * notice, and never for a club under 30 days old (CM2-8's Set up card). Last activity is the club's own value, which
  * #1180 makes count chat messages, events, answers and goal ticks as well as forum posts.
  */
-export function QuietClubNudge({ clubId, slug, name, writeTo, onPlan, now = Date.now() }: {
+export function QuietClubNudge({ clubId, slug, name, writeTo, onPlan, planBusy = false, now = Date.now() }: {
   clubId: string; slug: string; name: string;
   /** Where Write a post goes: the club's first forum channel, if there is one. */
   writeTo?: string;
   /** Opens the new event form; absent when this owner can't schedule events. */
   onPlan?: () => void;
+  /** LD-1 (PT-30): the event form is still loading after Plan an event. */
+  planBusy?: boolean;
   now?: number;
 }) {
   const { data: profile } = usePublicClub(slug);
-  const [hidden, setHidden] = useState(() => snoozed(clubId, now));
+  // HY-1 (#1380): the snooze is in this browser's storage, which the server can't read: hidden until React has the page,
+  // then read, so the server's HTML and the first render agree
+  const hydrated = useHydrated();
+  const [dismissed, setDismissed] = useState(false);
+  const hidden = dismissed || !hydrated || snoozed(clubId, now);
   const last = profile?.lastActivityAt ? Date.parse(profile.lastActivityAt) : NaN;
   const days = Math.floor((now - last) / DAY);
   const founded = profile?.foundedAt ? Date.parse(profile.foundedAt) : NaN;
@@ -47,14 +56,14 @@ export function QuietClubNudge({ clubId, slug, name, writeTo, onPlan, now = Date
 
   function notNow() {
     writePerson("local", key(clubId), String(now + QUIET_DAYS * DAY));   // private mode: hidden for this visit
-    setHidden(true);
+    setDismissed(true);
   }
 
   return (
     <section aria-label="A quiet club" className="space-y-3 rounded-xl border bg-card p-4">
-      <p className="font-semibold">{name} has been quiet for {quietFor(days)}.</p>
+      <p className="font-semibold">{isolate(name)} has been quiet for {quietFor(days)}.</p>
       <div className="flex flex-wrap gap-2">
-        {onPlan && <Button size="sm" onClick={onPlan}>Plan an event</Button>}
+        {onPlan && <Button size="sm" busy={planBusy} onPointerEnter={preloadEventDialog} onFocus={preloadEventDialog} onClick={onPlan}>Plan an event</Button>}
         {writeTo && <Link to={writeTo} className={buttonVariants({ variant: "outline", size: "sm" })}>Write a post</Link>}
         <Button size="sm" variant="ghost" onClick={notNow}>Not now</Button>
       </div>

@@ -1,4 +1,5 @@
 import { LOG_OUT_CLEARS_DRAFTS, wipePeople } from "@/shared/lib/personStorage";
+import { dropKeptForms } from "@/shared/lib/unsaved";
 
 /**
  * How a session ends in this browser (SD-3, SD-5, #1188). Whatever ended it (Log out here or in another tab, or a page
@@ -20,6 +21,7 @@ function leave(usedFortyTwo: boolean, loggedOut = true) {
 
 /** This tab logged out: tell the others, then leave. */
 export function endSessionHere(usedFortyTwo: boolean) {
+  dropKeptForms();                                              // EF-1c: a logout keeps no form for the next person
   try {
     const channel = new BroadcastChannel(CHANNEL);
     channel.postMessage({ type: "logged-out", usedFortyTwo });

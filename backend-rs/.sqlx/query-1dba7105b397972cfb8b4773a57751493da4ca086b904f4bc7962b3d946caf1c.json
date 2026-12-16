@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identity.retired_handles (handle, user_id, until) VALUES ($1, $2, $3)\n         ON CONFLICT (handle) DO UPDATE SET user_id = excluded.user_id, until = excluded.until",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1dba7105b397972cfb8b4773a57751493da4ca086b904f4bc7962b3d946caf1c"
+}

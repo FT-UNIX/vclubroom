@@ -7,6 +7,13 @@ export const MEMBER_AREAS = ["admin", "c", "calendar", "community", "events", "f
 
 /** The session cookie of the Java backend's Spring Session. */
 export const SESSION_COOKIE = "SESSION";
+/** The Rust backend's session cookie (#597 C1): a converted login holds only this one. */
+export const HOST_SESSION_COOKIE = "__Host-vc_session";
+
+/** Whether the request carries a session cookie of either backend (the code review of #1541). */
+export function hasSessionCookie(cookies: { has: (name: string) => boolean }): boolean {
+  return cookies.has(SESSION_COOKIE) || cookies.has(HOST_SESSION_COOKIE);
+}
 
 export function isMemberPath(pathname: string): boolean {
   const first = pathname.split("/")[1] ?? "";

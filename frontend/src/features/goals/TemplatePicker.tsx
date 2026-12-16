@@ -13,6 +13,10 @@ export function TemplatePicker({ onFill }: { onFill: (fill: TemplateFill) => voi
   const [book, setBook] = useState("");
   const [chapters, setChapters] = useState("");
   const [date, setDate] = useState("");
+  // #1702 (PT-30): the template buttons stay pressable; a missing field is said under the row, first one focused
+  const [tried, setTried] = useState<"reading" | "event" | null>(null);
+  const readingProblems = [!book.trim() && "Book: fill this in.", !(Number(chapters) > 0) && "Chapters: use a number above 0.", !date && "Finish by: choose a date."].filter(Boolean) as string[];
+  const err = (id: string, bad: boolean) => ({ "aria-invalid": (bad || undefined) as true | undefined, "aria-describedby": bad ? id : undefined });
   const chip = "min-h-9 rounded-full border px-3 text-sm hover:bg-muted aria-pressed:border-duck aria-pressed:bg-duck-soft";
 
   return (
@@ -26,18 +30,35 @@ export function TemplatePicker({ onFill }: { onFill: (fill: TemplateFill) => voi
       </div>
       {open === "reading" && (
         <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/50 p-2">
-          <Input aria-label="Book" placeholder="Book" value={book} onChange={(e) => setBook(e.target.value)} className="w-40" />
-          <Input aria-label="Chapters" type="number" min={1} max={500} placeholder="Chapters" value={chapters}
-                 onChange={(e) => setChapters(e.target.value)} className="w-28" />
-          <DateField aria-label="Finish by" value={date} onChange={setDate} className="w-48" />
-          <Button type="button" size="sm" disabled={!book.trim() || !(Number(chapters) > 0) || !date}
-                  onClick={() => { onFill(readingPlan(book, Number(chapters), date)); setOpen(null); }}>Spread the chapters</Button>
+          <Input id="tpl-book" aria-label="Book" placeholder="Book" value={book} onChange={(e) => setBook(e.target.value)} className="w-40"
+                 {...err("tpl-reading-error", tried === "reading" && !book.trim())} />
+          <Input id="tpl-chapters" aria-label="Chapters" type="number" min={1} max={500} placeholder="Chapters" value={chapters}
+                 onChange={(e) => setChapters(e.target.value)} className="w-28" {...err("tpl-reading-error", tried === "reading" && !(Number(chapters) > 0))} />
+          <DateField id="tpl-finish" aria-label="Finish by" value={date} onChange={setDate} className="w-48"
+                     invalid={(tried === "reading" && !date) || undefined} aria-describedby={tried === "reading" && !date ? "tpl-reading-error" : undefined} />
+          <Button type="button" size="sm"
+                  onClick={() => {
+                    if (readingProblems.length) {
+                      setTried("reading");
+                      document.getElementById(!book.trim() ? "tpl-book" : !(Number(chapters) > 0) ? "tpl-chapters" : "tpl-finish")?.focus();
+                      return;
+                    }
+                    onFill(readingPlan(book, Number(chapters), date)); setOpen(null); setTried(null);
+                  }}>Spread the chapters</Button>
+          {tried === "reading" && readingProblems.length > 0 && (
+            <p id="tpl-reading-error" className="basis-full text-xs font-medium text-destructive-ink">{readingProblems.join(" ")}</p>
+          )}
         </div>
       )}
       {open === "event" && (
         <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/50 p-2">
-          <DateField aria-label="Event date" value={date} onChange={setDate} className="w-48" />
-          <Button type="button" size="sm" disabled={!date} onClick={() => { onFill(eventPrep(date)); setOpen(null); }}>Plan the steps</Button>
+          <DateField id="tpl-event-date" aria-label="Event date" value={date} onChange={setDate} className="w-48"
+                     invalid={(tried === "event" && !date) || undefined} aria-describedby={tried === "event" && !date ? "tpl-event-error" : undefined} />
+          <Button type="button" size="sm" onClick={() => {
+            if (!date) { setTried("event"); document.getElementById("tpl-event-date")?.focus(); return; }
+            onFill(eventPrep(date)); setOpen(null); setTried(null);
+          }}>Plan the steps</Button>
+          {tried === "event" && !date && <p id="tpl-event-error" className="basis-full text-xs font-medium text-destructive-ink">Choose a date.</p>}
         </div>
       )}
     </div>

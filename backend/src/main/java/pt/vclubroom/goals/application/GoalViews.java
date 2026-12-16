@@ -27,13 +27,15 @@ public final class GoalViews {
     public record GoalView(UUID id, UUID clubId, String title, String description, String kind, String progress,
                            UUID threadPostId, boolean featured, boolean archived, boolean ended, Instant createdAt, int itemCount, int myDone,
                            int joiners, boolean joined, boolean canManage, List<ItemView> items,
-                           String cadence, Challenge challenge, boolean leaderboard, boolean announceFinish) { }
+                           String cadence, Challenge challenge, boolean leaderboard, boolean announceFinish,
+                           boolean announceMyFinishes) { }   // #1097 (CG-6): my choice; Rust serves goals, Java says false
 
     /** One row of a challenge's leaderboard (E36-S03). rank is null for me when I'm hidden. */
     public record LeaderboardEntry(Integer rank, UserSummary person, int currentStreak, int longestStreak, boolean me) { }
 
     /** Top 5 of those who show themselves, plus me if I'm not among them; hidden: whether I hide myself. */
-    public record Leaderboard(List<LeaderboardEntry> top, LeaderboardEntry me, boolean hidden) { }
+    public record Leaderboard(List<LeaderboardEntry> top, LeaderboardEntry me, boolean hidden,
+                              int notCheckedIn) { }   // #1097: the others at 0, off the board; Rust serves goals, Java says 0
 
     /**
      * A challenge as I see it (E36-S02): whether I checked in this period, how many joiners did, my streaks, and the

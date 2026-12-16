@@ -1,13 +1,16 @@
 import { CheckIcon, ChevronDownIcon, UsersRoundIcon } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+// #1431: chat's code loads when Chat is picked, with its own loading and failure states, so a failed load never
+// breaks Community (LazyCommunityRoom)
+import { CommunityRoom } from "./LazyCommunityRoom";
 import { Link, useNavigate } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
-import { useCommunityModeration, useCommunityPosts, useTopics } from "./api";
+import { useCommunityModeration, useCommunityPosts, useCommunityWaiting, useTopics } from "./api";
+import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "./feedParts";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { PeopleMovedHint } from "./PeopleMovedHint";
@@ -19,9 +22,7 @@ import { isolate } from "@/shared/lib/bidi";
 import { useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 
-// A topic's chat (the whole chat thread) loads when Chat is first picked: Posts is the view Community opens on, and the
-// page stays within its size budget (E43-S15)
-const CommunityRoom = lazy(() => import("./CommunityRoom").then((m) => ({ default: m.CommunityRoom })));
+
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
@@ -34,8 +35,9 @@ export function CommunityTab() {
   const chat = useInChatLayout();                                 // E58-S01: a topic's room fills the height left
   const navigate = useNavigate();
   return (
-    <div className={cn("max-w-2xl", chat ? cn(FILL, "w-full max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
-      {!chat && <PeopleMovedHint />}
+    // NS-1 (#1728): data-chat-* let theme.css lay a room out like this before React knows it's one
+    <div data-chat-fill="room" className={cn("max-w-2xl", chat ? cn(FILL, "w-full max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
+      {!chat && <div data-chat-hide="" className="contents"><PeopleMovedHint /></div>}
       <PostsAndChat onPeople={() => navigate("/people")} />
     </div>
   );
@@ -46,7 +48,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
   const { data: topics } = useTopics();
   const { data: moderation } = useCommunityModeration();
   // #1080: /community?room=<slug>&message=<id> (a restored message's notice) opens that room at that message
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const linkedRoom = params.get("room") ?? "";
   const linkedMessage = Number(params.get("message")) || undefined;
   const [topic, setTopic] = useState(linkedRoom);                 // a slug; "" for every topic
@@ -59,10 +61,21 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
     setTopic("");
     setView("posts");
   }, [linkedRoom, linkedMessage, topics]);
+  // #1080 (L): once the link has done its work, it leaves the address, so Back, a reload or a copied address doesn't
+  // jump again
+  const clearLink = useCallback(() => setParams((p) => { p.delete("room"); p.delete("message"); return p; }, { replace: true }), [setParams]);
+  useEffect(() => {
+    if (linkedRoom && topics && (roomGone.current || !linkedMessage)) clearLink();
+  }, [linkedRoom, linkedMessage, topics, clearLink]);
   const [following, setFollowing] = useState(false);              // E32-S07: only people I follow
   const current = topics?.find((t) => t.slug === topic);
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
-  const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
+  // #1669 (TP-1/TP-2 review): a post once, where it first shows: if the team's pin changes between page 1 and page 2,
+  // the post that was pinned comes again further down
+  const posts = uniqueById(data?.pages.flatMap((p) => p?.items ?? []) ?? []);
+  // CH-1 (#1505): others' new posts wait behind "N new posts"; pressing it shows them and focuses the newest
+  const waitingNew = useCommunityWaiting(topic, following, posts);
+  const showNew = () => { void refetch().then(focusNewestPost); };
   const inRoom = !!current && view === "chat";
   // TL-08 (#1089): a room on a short screen gets the phone's one-row bar at every width, so the chat keeps the height
   const short = useShortScreen();
@@ -99,24 +112,28 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
         </div>
       )}
       {/* One room per topic (#951): its live messages and draft stay its own */}
-      {inRoom ? <Suspense fallback={<Skeleton className="h-64" />}><CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} /></Suspense> : (<>
+      {inRoom ? <CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} onArrived={clearLink} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${isolate(current.name)}…` : "What's on your mind?"} />
-      {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
+      {!isPending && <NewPostsButton count={waitingNew} onShow={showNew} />}
+      {isPending ? <PostsLoading /> : isError && !data ? (
         <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 ? (
-        <EmptyState icon={UsersRoundIcon} title="No posts yet"
-                    description={following ? "Nobody you follow has posted here yet. Find people in the People view." : "Be the first: say hello to everyone."} />
+        // CS-1 (first-run.md)
+        following ? (
+          <EmptyState icon={UsersRoundIcon} title="Nobody you follow has posted yet."
+                      action={<Link to="/people/discover" className={buttonVariants({ variant: "outline" })}>Find people</Link>} />
+        ) : (
+          <EmptyState icon={UsersRoundIcon} title="No posts yet." description="Say hello to everyone."
+                      action={<Button variant="outline" onClick={() => document.querySelector<HTMLElement>('textarea[aria-label="Write a post"]')?.focus()}>Write a post</Button>} />
+        )
       ) : (
         <>
-          <ul aria-label="Community posts" className="divide-y rounded-xl border">
+          <ul aria-label="Community posts" data-feed-posts="" className="divide-y rounded-xl border">
             {posts.map((post) => <CommunityPostCard key={post.id} post={post} showTopic={!topic} />)}
           </ul>
-          {hasNextPage && (
-            <Button variant="outline" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
-              {isFetchingNextPage ? "Loading…" : "Load more"}
-            </Button>
-          )}
+          {/* #1505 (CH-3): "Show older posts", busy while it loads, then "You're all caught up." */}
+          <FeedEnd hasNextPage={!!hasNextPage} loading={isFetchingNextPage} onMore={() => void fetchNextPage()} any={posts.length > 0} />
         </>
       )}
       </>)}
@@ -137,10 +154,11 @@ function RoomBar({ topics, current, onTopic, onPosts, onPeople, everywhere = fal
   const row = "flex min-h-12 w-full items-center gap-3 px-5 text-left text-base outline-hidden hover:bg-muted focus-visible:bg-muted";
   const choose = (action: () => void) => () => { setOpen(false); action(); };
   return (
-    <div className={cn("sticky top-0 z-10 -mx-4 flex min-h-[52px] items-center justify-between gap-2 border-b bg-background px-4", !everywhere && "sm:hidden")}>
+    // P1728-3 (#1728): at large text the topic takes the row, so its name never breaks letter by letter; Posts | Chat wraps under
+    <div className={cn("sticky top-0 z-10 -mx-4 flex min-h-[52px] items-center justify-between gap-2 border-b bg-background px-4 large-text:flex-wrap large-text:py-1", !everywhere && "sm:hidden")}>
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-              className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-base font-semibold outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
-        <span className="truncate">{current.name}</span>
+              className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 large-text:basis-full text-base font-semibold outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
+        <span className="line-clamp-2 break-words">{current.name}</span>
         <span className="sr-only">, change topic</span>
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </button>
@@ -164,4 +182,15 @@ function RoomBar({ topics, current, onTopic, onPosts, onPeople, everywhere = fal
       </BottomSheet>
     </div>
   );
+}
+
+/** The posts in order, each id once (the first time it comes). */
+export function uniqueById<T extends { id?: string }>(posts: T[]): T[] {
+  const seen = new Set<string>();
+  return posts.filter((post) => {
+    if (!post.id) return true;
+    if (seen.has(post.id)) return false;
+    seen.add(post.id);
+    return true;
+  });
 }

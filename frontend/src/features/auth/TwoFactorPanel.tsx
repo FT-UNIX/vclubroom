@@ -1,4 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { focusFirstInvalid } from "@/shared/lib/focusFirstInvalid";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { toast } from "sonner";
@@ -29,13 +31,28 @@ import { copyText } from "@/shared/lib/copyText";
  * codes are shown once, right after.
  */
 export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } = {}) {
-  const { data: status, isPending } = useTwoFactorStatus();
+  const { data: status, isPending, isError, refetch, isRefetching } = useTwoFactorStatus();
   const queryClient = useQueryClient();
   // #1188: the start step's password goes along with the new authenticator's first code
   const [setup, setSetup] = useState<{ setup: TwoFactorSetup; password?: string } | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
+  // A2-26, A2-27 (#1778): each step replaces the one before, the pressed button with it, so focus goes to the new
+  // step's opening line (the codes are heard at once), and Cancel goes back to Turn on; never on the first load
+  const stage = codes ? "codes" : setup ? "setup" : status?.enabled ? "enabled" : status ? "start" : null;
+  const box = useRef<HTMLDivElement>(null);
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    const was = shown.current;
+    shown.current = stage;
+    if (!was || !stage || was === stage) return;
+    box.current?.querySelector<HTMLElement>("[data-step-start]")?.focus();
+  }, [stage]);
+  return <div ref={box} className="contents">{panel()}</div>;
 
+  function panel() {
   if (isPending) return <Skeleton className="h-24" />;
+  // FR-E1, AS-1 (#1708): never "isn't available" when the check itself failed: the shared compact error
+  if (isError && !status) return <ErrorState compact what="your two-factor login" onRetry={refetch} retrying={isRefetching} />;
   if (codes) {
     // Only now: an administrator's setup screen (AdminSetupGate) goes away when "me" says it's done.
     return <RecoveryCodes codes={codes} onDone={() => { setCodes(null); void queryClient.invalidateQueries({ queryKey: ["me"] }); onCodesSaved?.(); }} />;
@@ -49,6 +66,7 @@ export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } =
   }
   if (status.enabled) return <EnabledState enabledAt={status.enabledAt} left={status.recoveryCodesLeft ?? 0} onNewCodes={setCodes} />;
   return <StartButton onStarted={(started, password) => setSetup({ setup: started, password })} />;
+  }
 }
 
 /**
@@ -66,7 +84,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup, passwor
   const shown = empty || aboutThePassword(start.error);
   const run = () => {
     if (start.isPending) return;
-    if (hasPassword && !password) { setEmpty(true); return; }
+    if (hasPassword && !password) { setEmpty(true); focusFirstInvalid((document.getElementById("two-factor-password") as HTMLInputElement | null)?.form); return; }   // IV6-3 (#1384)
     start.mutate(hasPassword ? password : undefined, {
       onSuccess: (started) => onStarted(started, hasPassword ? password : undefined),
       // a cancelled confirm says nothing (FC2-7); a wrong or paused password shows under its field
@@ -89,7 +107,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup, passwor
           <PasswordLine id="two-factor-password-error" empty={empty} error={start.error} />
         </Field>
       )}
-      <Button type="submit" aria-disabled={start.isPending || undefined}>Turn on two-factor login</Button>
+      <Button type="submit" data-step-start="" busy={start.isPending}>Turn on two-factor login</Button>
     </form>
   );
 }
@@ -102,6 +120,7 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
 }) {
   const confirm = useConfirmTwoFactor();
   const [code, setCode] = useState("");
+  const [short, setShort] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -115,11 +134,14 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
   return (
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
+      if (confirm.isPending) return;
+      // P1708-1 (#1146's rule): a short code sends focus to the field that needs it, not the button
+      if (code.replace(/\s/g, "").length !== 6) { setShort(true); document.getElementById("two-factor-code")?.focus(); return; }
       confirm.mutate({ code, password }, { onSuccess: onDone, onError: (error) => toastError(error, "check the code") });
     }}>
       <ol className="list-decimal space-y-4 pl-5 text-sm">
         <li className="space-y-2">
-          <p>Scan this QR code with your authenticator app.</p>
+          <p data-step-start="" tabIndex={-1} className="outline-hidden">Scan this QR code with your authenticator app.</p>
           {qr ? <img src={qr} alt="QR code for your authenticator app" width={192} height={192} className="rounded-md border bg-white" />
               : <Skeleton className="size-48" />}
           <p className="text-muted-foreground">
@@ -131,12 +153,15 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
             <FieldLabel htmlFor="two-factor-code">Enter the 6-digit code it shows</FieldLabel>
             {/* FM-5 (#1355): no maxLength, so a pasted " 123 456 " isn't cut before its spaces go */}
             <Input id="two-factor-code" inputMode="numeric" autoComplete="one-time-code" value={code}
-                   onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))} />
+                   aria-invalid={short || undefined} aria-describedby={short ? "two-factor-code-short" : undefined}
+                   onChange={(event) => { setCode(event.target.value.replace(/\s/g, "")); setShort(false); }} />
+            {short && <p id="two-factor-code-short" role="alert" className="text-sm text-destructive-ink">Enter the 6-digit code from your app.</p>}
           </Field>
         </li>
       </ol>
       <div className="flex gap-2">
-        <Button type="submit" disabled={code.replace(/\s/g, "").length !== 6 || confirm.isPending}>Turn on</Button>
+        {/* AS-3 (PT-30): Turn on stays pressable; a short code is said at the field, and busy keeps focus */}
+        <Button type="submit" busy={confirm.isPending}>Turn on</Button>
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
@@ -158,8 +183,8 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   }
   return (
     <div className="space-y-3">
-      <p className="text-sm">
-        <strong>Save these recovery codes</strong> somewhere safe. Each one signs you in once if you lose your phone.
+      <p data-step-start="" tabIndex={-1} className="text-sm outline-hidden">
+        <strong>Save these recovery codes</strong> somewhere safe. Each one logs you in once if you lose your phone.
         They won't be shown again.
       </p>
       <ul id="recovery-codes" aria-label="Recovery codes" className="grid max-w-sm grid-cols-2 gap-x-6 gap-y-1 rounded-lg border p-3 font-mono text-sm">
@@ -204,7 +229,7 @@ function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; lef
     <div className="space-y-3">
       <ConfirmResumeNote form="two-factor-codes" />
       <ConfirmResumeNote form="two-factor-off" />
-      <p className="text-sm">
+      <p data-step-start="" tabIndex={-1} className="text-sm outline-hidden">
         On{enabledAt ? ` since ${formatDate(enabledAt)}` : ""}.{" "}
         <span className={left <= 2 ? "text-destructive" : "text-muted-foreground"}>
           {left === 1 ? "1 recovery code left." : `${left} recovery codes left.`}

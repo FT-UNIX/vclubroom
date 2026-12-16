@@ -4,9 +4,11 @@
 //! attachments since E61-S09; the other private callers are still Java's).
 
 pub mod retention;
+pub mod scrub;
 pub mod uploads;
 
 pub mod dimensions;
+pub mod magic;
 pub mod sizes;
 
 use std::collections::HashMap;
@@ -33,6 +35,10 @@ pub enum Purpose {
     ChatAttachment,
     /// A group conversation's picture (E61-S09a).
     GroupPicture,
+    /// Someone's uploaded profile picture (#597 A).
+    ProfilePicture,
+    /// A profile look's banner (#1320).
+    ProfileBanner,
 }
 
 impl Purpose {
@@ -44,8 +50,36 @@ impl Purpose {
             Self::PostAttachment => "POST_ATTACHMENT",
             Self::ChatAttachment => "CHAT_ATTACHMENT",
             Self::GroupPicture => "GROUP_PICTURE",
+            Self::ProfilePicture => "PROFILE_PICTURE",
+            Self::ProfileBanner => "PROFILE_BANNER",
         }
     }
+}
+
+/// The media role's kind for a file to delete from storage once its row is DELETED ([`discard`]).
+pub const DISCARDED: &str = "media.discarded";
+
+/// Java's `MediaCatalog.discard`: the owner's file is gone for good. Its row becomes DELETED in the caller's
+/// transaction, and the media role deletes the file once that commits (outbox `rust_media`), as Java deletes it after
+/// the commit. Someone else's file, or one already deleted, is left alone.
+///
+/// # Errors
+/// The database's.
+pub async fn discard(conn: &mut PgConnection, id: Uuid, owner: Uuid) -> Result<(), sqlx::Error> {
+    let gone = sqlx::query!(
+        "UPDATE media.media_objects SET status = 'DELETED', version = version + 1
+         WHERE id = $1 AND owner_id = $2 AND status <> 'DELETED'
+         RETURNING bucket, storage_key",
+        id,
+        owner
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(file) = gone {
+        let payload = serde_json::json!({ "mediaId": id, "bucket": file.bucket, "key": file.storage_key });
+        platform::outbox::append(conn, platform::outbox::Target::RustMedia, DISCARDED, &payload).await?;
+    }
+    Ok(())
 }
 
 /// Java's public purposes: their files are at a plain address, nothing signed.
@@ -109,8 +143,9 @@ fn storage(state: &AppState) -> Result<&platform::objects::ObjectStore, ApiProbl
     })
 }
 
-/// Attaches uploads, in the caller's transaction: each must be its owner's, made for this purpose, and uploaded
-/// (READY) or already attached. The rows are locked, as Java's `findAllForUpdate`; the version moves for Java's
+/// Attaches uploads, in the caller's transaction: each must be its owner's, made for this purpose, and uploaded and
+/// not attached yet (READY). #1512: never one already attached, so a file from a post a moderator removed can't come
+/// back on a new one without a new upload (edits never attach: they keep their own files). The rows are locked, as Java's `findAllForUpdate`; the version moves for Java's
 /// optimistic lock.
 ///
 /// # Errors
@@ -141,19 +176,17 @@ pub async fn attach(
     for id in ids {
         let file = &found[id];
         let ours = file.owner_id == owner && file.purpose == purpose.as_str();
-        if !ours || !(file.status == "READY" || file.status == "ATTACHED") {
+        if !ours || file.status != "READY" {
             return Err(Error::NotAttachable(format!("Media {id} cannot be attached here.")));
         }
-        if file.status == "READY" {
-            sqlx::query!(
-                "UPDATE media.media_objects SET status = 'ATTACHED', attached_at = $2, version = version + 1
-                 WHERE id = $1 AND status = 'READY'",
-                id,
-                now
-            )
-            .execute(&mut *conn)
-            .await?;
-        }
+        sqlx::query!(
+            "UPDATE media.media_objects SET status = 'ATTACHED', attached_at = $2, version = version + 1
+             WHERE id = $1 AND status = 'READY'",
+            id,
+            now
+        )
+        .execute(&mut *conn)
+        .await?;
     }
     Ok(())
 }

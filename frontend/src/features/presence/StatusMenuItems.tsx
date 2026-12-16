@@ -6,8 +6,8 @@ import { toastError } from "@/shared/ui/toastError";
 import { useLisbonNote } from "@/shared/lib/useLisbonNote";
 
 const MODES = [
-  { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-emerald-500" },
-  { mode: "BUSY", label: "Busy", hint: "People see you're Busy. Phone notifications and emails wait, except security notices, Help & feedback replies, events you're going to and things waiting on your decision.", className: "text-rose-500" },
+  { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-live-ink" },
+  { mode: "BUSY", label: "Busy", hint: "People see you're Busy. Phone notifications and emails wait, except security notices, Help & feedback replies, events you're going to and things waiting on your decision.", className: "text-destructive" },
   { mode: "INVISIBLE", label: "Invisible", hint: "You'll look offline. Your status is hidden too.", className: "text-muted-foreground" },
 ] as const;
 
@@ -24,8 +24,10 @@ const BUSY_FOR: { duration: BusyDuration; label: string }[] = [
  * The account menu's status part (E32-S06): Online, Busy or Invisible, and a custom status, like Discord's. The custom
  * status dialog lives outside the menu (CustomStatusDialog), which closes when an item is picked.
  */
-export function StatusMenuItems({ onEditCustomStatus, onChooseBusyDate }: {
+export function StatusMenuItems({ onEditCustomStatus, onChooseBusyDate, admin = false }: {
   onEditCustomStatus: () => void;
+  /** SM-3: admins' health alerts get through Busy too, and the line says so. */
+  admin?: boolean;
   /** FC-2: "Choose a date…" opens the date dialog, which outlives the menu. */
   onChooseBusyDate?: () => void;
 }) {
@@ -49,6 +51,13 @@ export function StatusMenuItems({ onEditCustomStatus, onChooseBusyDate }: {
             <span className="block text-xs text-muted-foreground">{m.hint}</span></span>
         </DropdownMenuItem>
       ))}
+      {current === "BUSY" && (
+        // UXM-87 (FC-3): what still gets through, once, under Busy (the friends you pick come with FC-9's list)
+        <p className="px-2 pb-1 pl-8 text-xs text-muted-foreground">
+          While you're Busy, only what changes your day gets through: security notices, reminders and changes for events
+          you're going to, things waiting on your decision{admin ? ", Help & feedback replies, and health alerts" : ", and Help & feedback replies"}.
+        </p>
+      )}
       {current === "BUSY" && (
         <div role="group" aria-label="Busy for how long" className="flex flex-wrap gap-1 px-2 pb-2 pl-8">
           {BUSY_FOR.map((b) => (

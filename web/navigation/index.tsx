@@ -1,5 +1,8 @@
 "use client";
 import NextLink from "next/link";
+import { registerDirtyCheck } from "@/shared/lib/unsaved";
+import { OFFLINE_TEXT } from "@/shared/api/errors";
+import { toast } from "sonner";
 import { useParams as useNextParams, usePathname, useRouter, useSearchParams as useNextSearchParams } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, SetSearchParams } from "@/shared/navigation/contract";
@@ -34,7 +37,10 @@ export function guarded(next: Location, go: () => void): boolean {
 // --- Navigations in progress (E57-S08: the loading bar) -----------------------------------------------------------
 // The App Router runs a navigation as a React transition: started inside this one, its isPending stays true until the
 // new page has rendered, which is what useNavigationPending() reports.
-const Pending = createContext<{ pending: boolean; start: (go: () => void) => void }>({ pending: false, start: (go) => go() });
+// P1699-1: it also keeps where the latest one was going, so a slow one can be tried again there.
+type Target = { to: string; replace?: boolean };
+const Pending = createContext<{ pending: boolean; start: (go: () => void, target?: Target) => void; target: () => Target | null }>(
+  { pending: false, start: (go) => go(), target: () => null });
 
 /** Around the app (web/app/shell.tsx), so links and useNavigate share one transition. */
 /** Next.js announces each page change itself (its route announcer), so the shell doesn't do it twice (#1183, AX-7). */
@@ -42,7 +48,12 @@ export const routerAnnounces = true;
 
 export function NavigationProvider({ children }: { children: ReactNode }) {
   const [pending, startTransition] = useTransition();
-  const value = useMemo(() => ({ pending, start: startTransition }), [pending]);
+  const target = useRef<Target | null>(null);
+  const value = useMemo(() => ({
+    pending,
+    start: (go: () => void, next?: Target) => { target.current = next ?? null; startTransition(go); },
+    target: () => target.current,
+  }), [pending]);
   return <Pending.Provider value={value}>{children}</Pending.Provider>;
 }
 
@@ -51,10 +62,61 @@ export function useNavigationPending(): boolean {
   return useContext(Pending).pending;
 }
 
+/** P1699-1: goes again to the page on its way (not the one being left), or nothing when no page is on its way. */
+export function useNavigationRetry(): (() => void) | undefined {
+  const { pending, target } = useContext(Pending);
+  const go = useGo();
+  return useMemo(() => {
+    if (!pending) return undefined;
+    return () => { const next = target(); if (next) go(next.to, next.replace); else window.location.reload(); };
+  }, [pending, target, go]);
+}
+
+// --- Offline (ON-1, #1779) ----------------------------------------------------------------------------------------
+// Offline, the App Router can't fetch the next page and falls back to a full browser navigation: the browser's own
+// offline page replaced the app, and anything typed in it. So offline, a navigation only changes the address (the
+// router follows history.pushState) and the page area says "You're offline." under the app's header and nav
+// (web/app/shell.tsx); back online, it goes there for real.
+let offlineTo: string | null = null;
+const offlineListeners = new Set<() => void>();
+function setOfflineTo(next: string | null) {
+  if (offlineTo === next) return;
+  offlineTo = next;
+  offlineListeners.forEach((listener) => listener());
+}
+const subscribeOffline = (listener: () => void) => {
+  offlineListeners.add(listener);
+  const back = () => setOfflineTo(null);                     // Back or Forward: the router takes it from there
+  window.addEventListener("popstate", back);
+  return () => { offlineListeners.delete(listener); window.removeEventListener("popstate", back); };
+};
+
+/** Where a navigation made offline is waiting to go, and the way to go there once the connection is back. */
+export function useOfflineNavigation(): { to: string | null; retry: () => void } {
+  const to = useSyncExternalStore(subscribeOffline, () => offlineTo, () => null);
+  const router = useRouter();
+  const { start } = useContext(Pending);
+  const retry = useCallback(() => {
+    if (!offlineTo || navigator.onLine === false) return;     // still offline: the page stays as it is
+    const next = offlineTo;
+    setOfflineTo(null);
+    start(() => router.replace(next), { to: next, replace: true });
+  }, [router, start]);
+  return { to, retry };
+}
+
 function useGo() {
   const router = useRouter();
   const { start } = useContext(Pending);
-  return useCallback((to: string, replace?: boolean) => start(() => { if (replace) router.replace(to); else router.push(to); }), [router, start]);
+  return useCallback((to: string, replace?: boolean) => {
+    if (navigator.onLine === false) {                         // ON-1: the address changes, the page says offline
+      window.history[replace ? "replaceState" : "pushState"](null, "", to);
+      setOfflineTo(to);
+      return;
+    }
+    setOfflineTo(null);
+    start(() => { if (replace) router.replace(to); else router.push(to); }, { to, replace });
+  }, [router, start]);
 }
 
 // --- Links ---------------------------------------------------------------------------------------------------------
@@ -137,6 +199,8 @@ export function useSearchParams(): [URLSearchParams, SetSearchParams] {
     const value = typeof next === "function" ? next(new URLSearchParams(current)) : next;
     const query = new URLSearchParams(value).toString();
     const to = `${pathname}${query ? `?${query}` : ""}`;
+    // ON-1 (#1779): offline, a tab or filter would fall back to a full browser navigation; the view stays as it is
+    if (navigator.onLine === false) { toast.error(OFFLINE_TEXT); return; }
     // A filter or a tab: the page stays where it was scrolled, as with React Router
     guarded(locate(to, window.location.href), () => { if (options?.replace) router.replace(to, { scroll: false }); else router.push(to, { scroll: false }); });
   }, [current, pathname, router]);
@@ -178,7 +242,8 @@ export function useLeaveGuard(when: When): LeaveGuard {
     guards.add(guard);
     const warn = (event: BeforeUnloadEvent) => { if (latest.current()) event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
-    return () => { guards.delete(guard); window.removeEventListener("beforeunload", warn); };
+    const unregister = registerDirtyCheck(() => !!latest.current());   // EF-1c: the session-ended banner knows too
+    return () => { guards.delete(guard); window.removeEventListener("beforeunload", warn); unregister(); };
   }, []);
   return {
     blocked: held !== null,

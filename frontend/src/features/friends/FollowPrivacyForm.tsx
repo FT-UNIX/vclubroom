@@ -1,4 +1,6 @@
 import { Link } from "@/shared/navigation";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import { useId } from "react";
 import { useInstantSave } from "@/shared/ui/instantSave";
 import { RadioGroup, RadioOption } from "@/shared/ui/radio-group";
@@ -10,10 +12,15 @@ const OPTIONS: { value: FollowVisibility; label: string }[] = [
 
 /** Settings › Privacy › Followers (E42-S08): one setting for both lists, and links to mine. */
 export function FollowPrivacyForm({ login }: { login: string }) {
-  const { data: visibility } = useFollowPrivacy();
+  const query = useFollowPrivacy();
+  const visibility = query.data;
   const choose = useChooseFollowPrivacy();
   const { run, pending, note } = useInstantSave("Who can see my followers and who I follow");
   const id = useId();
+  // PV-1 (#1439): never a position the server didn't send: a skeleton while it loads, and a failure says so with Try again
+  if (query.isPending) return <Skeleton aria-hidden="true" className="h-24 rounded-xl" />;
+  const failed = failedLoad(query, "this setting", { compact: true });
+  if (failed || !visibility) return failed;
   return (
     <div className="space-y-3">
       {/* R7B-25: one of three, so a radio group (arrow keys, one stop), saved when changed (SM-2) */}
@@ -24,7 +31,7 @@ export function FollowPrivacyForm({ login }: { login: string }) {
         </div>
         <RadioGroup aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`} className="flex flex-wrap gap-x-4 gap-y-0 text-sm"
                     // FC2-5: aria-disabled while it saves, so focus stays put
-                    value={visibility ?? ""} disabled={!visibility} aria-disabled={pending || undefined}
+                    value={visibility} aria-disabled={pending || undefined}
                     // errors: useInstantSave says so, with Try again (SM-2)
                     onValueChange={(next) => { if (next !== visibility && !pending) run(() => choose.mutateAsync(next as FollowVisibility)); }}>
           {OPTIONS.map((o) => <RadioOption key={o.value} value={o.value} label={o.label} />)}

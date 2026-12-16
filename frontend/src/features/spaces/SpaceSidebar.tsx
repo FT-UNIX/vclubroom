@@ -1,4 +1,5 @@
 import { CountBadge } from "@/shared/ui/CountBadge";
+import { CURRENT_ROW } from "@/shared/ui/currentMark";
 import { useQueryClient } from "@tanstack/react-query";
 import { LockIcon } from "lucide-react";
 import { NavLink } from "@/shared/navigation";
@@ -14,7 +15,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 
 const channelClass = ({ isActive }: { isActive: boolean }) => cn(
   "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-muted",
-  isActive ? "bg-muted font-medium text-foreground" : "text-muted-foreground",
+  isActive ? cn(CURRENT_ROW, "font-medium") : "text-muted-foreground",   // UXW-41: the club rail's current channel
 );
 
 /** E24-S02: what's new in a channel since I last opened it; nothing for the open one (it's on screen). */
@@ -71,7 +72,7 @@ export function SpaceSidebar({ clubId, clubSlug, empty = null }: { clubId: strin
                   {({ isActive }) => (
                     <>
                       <ChannelIcon type={channel.type} />
-                      <span translate="no" className="min-w-0 flex-1 truncate">{channel.name}</span>
+                      <span translate="no" className="min-w-0 flex-1 line-clamp-2 break-words">{channel.name}</span>
                       {!isActive && <UnreadBadge count={unread.get(channel.id) ?? 0} />}
                       {!isActive && channel.id && <LiveUnread channelId={channel.id} type={channel.type} clubId={clubId} />}
                     </>

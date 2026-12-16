@@ -2,7 +2,7 @@ import { CheckIcon, ChevronUpIcon } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { clubHueStyle } from "@/shared/lib/clubHue";
-import { formatDate, formatTime, lisbonDay, lisbonNoon } from "@/shared/lib/dates";
+import { dateNow, formatDate, formatMonthName, formatMonthTitle, formatTime, lisbonDay, lisbonNoon } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { CalendarItem } from "./api";
@@ -36,18 +36,20 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
     <div className="space-y-4">
       {hiddenCount > 0 && (
         // PT-15: a ghost button 44 px tall, its text in line with the day headings
-        <Button variant="ghost" className="-ml-2.5 h-11" onClick={() => setEarlier(true)}>
+        // VS-1 (#1758): its words wrap at large text instead of widening the page
+        <Button variant="ghost" className="-ml-2.5 h-auto min-h-11 max-w-full text-left whitespace-normal" onClick={() => setEarlier(true)}>
           <ChevronUpIcon aria-hidden="true" /> Show earlier this month ({hiddenCount})
         </Button>
       )}
       {shown.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">
-          {hiddenCount > 0 ? "No more events this month." : "No events in this period."}
+          {/* EV-3 (#1432): the month by name */}
+          {hiddenCount > 0 ? "No more events this month." : `No events in ${monthName(month)}.`}
         </p>
       ) : shown.map(([day, rows]) => (
         <section key={day} aria-labelledby={`day-${day}`}>
           {/* Sticky under the top bar (h-14 plus the notch), so the day stays named while its events scroll by */}
-          <h3 id={`day-${day}`} className="sticky top-[var(--header-offset)] z-10 bg-background py-1.5 text-[13px] font-semibold text-muted-foreground">
+          <h3 id={`day-${day}`} className="sticky top-[var(--header-offset)] z-10 bg-background py-1.5 text-[0.8125rem] font-semibold text-muted-foreground">
             {day === today ? `Today · ${dayLabel(day)}` : dayLabel(day)}
           </h3>
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
@@ -79,8 +81,8 @@ function Row({ row, showClub }: { row: Row; showClub: boolean }) {
             className={cn("my-2 w-[3px] shrink-0 rounded-full", row.clubId ? "bg-(--club-hue-light) dark:bg-(--club-hue-dark)" : "bg-muted-foreground/50")} />
       <span className="min-w-0 flex-1 self-center py-2">
         <span className="block font-mono text-xs tabular-nums text-muted-foreground min-[25rem]:hidden">{row.time}</span>
-        <span className={cn("block truncate text-[15px] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
-        {second && <span className="block truncate text-[13px] text-muted-foreground">{second}</span>}
+        <span className={cn("line-clamp-2 break-words text-[0.9375rem] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
+        {second && <span className="block truncate text-[0.8125rem] text-muted-foreground">{second}</span>}
       </span>
       {(row.cancelled || row.rsvp) && (
         <span className={cn("inline-flex shrink-0 items-center gap-1 self-center rounded-md bg-muted px-2 py-0.5 text-xs font-semibold", row.cancelled ? "text-destructive" : "text-foreground")}>
@@ -139,4 +141,10 @@ function daysBetween(first: string, last: string): string[] {
 /** "Thu 12 Dec". */
 function dayLabel(day: string): string {
   return formatDate(lisbonNoon(day));
+}
+
+/** "2026-12" as "December", with its year when it isn't this year's ("January 2027"); PT-28's one door. */
+function monthName(month: string, now = dateNow()): string {
+  const day = lisbonNoon(`${month}-15`);
+  return lisbonDay(now).slice(0, 4) === month.slice(0, 4) ? formatMonthName(day) : formatMonthTitle(day);
 }

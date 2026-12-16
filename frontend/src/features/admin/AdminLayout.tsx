@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
 import { useAdminClubContentReports, useAdminReports, useCommunityReports } from "@/features/reports";
 import { cn } from "@/shared/lib/utils";
+import { CURRENT_TAB } from "@/shared/ui/currentMark";
 import { useOwnerlessClubs, usePendingClubCount, usePendingRevivalCount } from "./api";
 import { useHealthState } from "./OpsCard";
 
@@ -51,10 +52,11 @@ export function AdminLayout() {
   const current = SECTIONS.find(({ path, also }) => path === page || also?.includes(page))?.path ?? "";
 
   return (
-    <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
-      <nav aria-label="Admin" className="-mx-4 mb-6 overflow-x-auto border-b px-4 lg:mx-0 lg:mb-0 lg:border-0 lg:px-0">
-        <p className="hidden px-3 pb-3 font-display text-[28px] leading-none lg:block">Admin</p>
-        <ul className="flex gap-1 lg:flex-col">
+    // TW-1 (#1758, AC-2): the rail beside the page from md (768 px), as Settings
+    <div className="md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-10">
+      <nav aria-label="Admin" className="-mx-4 mb-6 overflow-x-auto border-b px-4 md:mx-0 md:mb-0 md:border-0 md:px-0">
+        <p className="hidden px-3 pb-3 font-display text-[1.75rem] leading-none md:block">Admin</p>
+        <ul className="flex gap-1 md:flex-col">
           {SECTIONS.map(({ path, label }) => {
             const n = counts[path] ?? 0;
             const warn = path === "health" && health === "late";
@@ -64,9 +66,12 @@ export function AdminLayout() {
                 <Link to={`/admin/${path}`} aria-current={active ? "page" : undefined}
                          aria-label={n > 0 ? `${label}, ${n} waiting` : warn ? `${label}, something is late` : undefined}
                          className={cn(
-                           "relative flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring lg:min-h-10",
-                           active ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary lg:bg-muted lg:after:hidden"
-                             : "text-muted-foreground hover:text-foreground lg:hover:bg-muted",
+                           // VS-13 (#1111): the ring inside, as the club tabs': the row scrolls sideways and its edges would cut it
+                           "relative flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring md:min-h-10",
+                           // UXW-41: a bar under it in the phone's row, at the start edge in the desktop rail; never the fill
+                           // CB-1: the phone row's bar is CURRENT_TAB's (rounded, inset as the other tabs)
+                           active ? cn(CURRENT_TAB, "md:after:hidden md:hover:bg-muted md:before:absolute md:before:inset-y-1.5 md:before:start-0 md:before:w-[3px] md:before:rounded-full md:before:bg-primary forced-colors:before:bg-[CanvasText]")
+                             : "text-muted-foreground hover:text-foreground md:hover:bg-muted",
                          )}>
                   {label}
                   {n > 0 && <span aria-hidden="true" className="ml-auto min-w-5 rounded-sm bg-destructive px-1 text-center text-xs leading-5 font-bold text-on-destructive">{n}</span>}

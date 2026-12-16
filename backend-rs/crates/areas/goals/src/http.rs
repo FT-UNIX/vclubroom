@@ -106,7 +106,10 @@ pub struct GoalView {
     pub cadence: Option<String>,
     pub challenge: Option<Challenge>,
     pub leaderboard: bool,
+    /// The managers allow finishes in the club's chat (the club-side switch).
     pub announce_finish: bool,
+    /// #1097 (CG-6): I chose to announce my finishes of this goal (false when I haven't joined).
+    pub announce_my_finishes: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -124,6 +127,10 @@ pub struct Leaderboard {
     pub top: Vec<LeaderboardEntry>,
     pub me: Option<LeaderboardEntry>,
     pub hidden: bool,
+    /// #1097: the others on the board who haven't checked in yet (no streak at all), left off it: "8 people haven't
+    /// checked in yet." Hidden people aren't counted; I'm not either (my own row says it).
+    #[serde(rename = "notCheckedIn")]
+    pub not_checked_in: i32,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

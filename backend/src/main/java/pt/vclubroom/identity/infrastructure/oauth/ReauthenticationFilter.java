@@ -16,7 +16,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UriComponentsBuilder;
-import pt.vclubroom.identity.infrastructure.security.SecondFactorSessions;
 import pt.vclubroom.shared.web.AppLinks;
 
 /**
@@ -29,9 +28,11 @@ import pt.vclubroom.shared.web.AppLinks;
 final class ReauthenticationFilter extends OncePerRequestFilter {
 
     private final Clock clock;
+    private final pt.vclubroom.identity.application.RustSessions rustSessions;
 
-    ReauthenticationFilter(Clock clock) {
+    ReauthenticationFilter(Clock clock, pt.vclubroom.identity.application.RustSessions rustSessions) {
         this.clock = clock;
+        this.rustSessions = rustSessions;
     }
 
     @Override
@@ -56,6 +57,8 @@ final class ReauthenticationFilter extends OncePerRequestFilter {
         if (session != null) {
             session.invalidate();                                       // the old sign-in ends here
         }
+        // #1610 B, the code review: a Rust session ends here too, or /login would send them straight back signed in
+        pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.endRustSession(request, response, rustSessions);
         SecurityContextHolder.clearContext();
         String back = UriComponentsBuilder.fromPath(request.getRequestURI()).query(request.getQueryString())
             .replaceQueryParam("prompt").replaceQueryParam("max_age").build().toUriString();
@@ -74,8 +77,7 @@ final class ReauthenticationFilter extends OncePerRequestFilter {
         } catch (NumberFormatException e) {
             return true;                                                // unreadable: Spring Authorization Server decides
         }
-        HttpSession session = request.getSession(false);
-        Object at = session == null ? null : session.getAttribute(SecondFactorSessions.AUTH_TIME);
-        return at instanceof Instant signedInAt && !signedInAt.plusSeconds(Math.max(seconds, 0)).isBefore(Instant.now(clock));
+        Instant signedInAt = pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.authTime(request);
+        return signedInAt != null && !signedInAt.plusSeconds(Math.max(seconds, 0)).isBefore(Instant.now(clock));
     }
 }

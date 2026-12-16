@@ -1,6 +1,7 @@
 package pt.vclubroom.membership;
 
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -130,7 +131,15 @@ class JoinRequestIntegrationTests {
 
         mvc.perform(get("/api/clubs/{id}/join-requests", clubId).with(user(stranger, false)))
             .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
+            .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"))
+            .andExpect(jsonPath("$.detail").value(containsString(" in Debate ")));
+        // #1768 review: a club that isn't active is never named to someone who only has its id
+        UUID pending = clubs.requestCreation(new Actor(founder, false),
+            new CreateClubCommand("Secret " + TestRequests.suffix(), null, null, "Culture", List.of())).id();
+        mvc.perform(get("/api/clubs/{id}/join-requests", pending).with(user(stranger, false)))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.detail").value(containsString(" in this club for this.")))
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.not(containsString("Secret"))));
         mvc.perform(post("/api/clubs/{id}/join-requests/{rid}/approve", clubId, requestId).with(user(stranger, false)).with(xsrf(mvc)))
             .andExpect(status().isForbidden());
         mvc.perform(post("/api/clubs/{id}/join-requests/{rid}/approve", clubId, UUID.randomUUID()).with(user(founder, false)).with(xsrf(mvc)))

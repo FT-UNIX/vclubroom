@@ -1,11 +1,9 @@
-import { lazy } from "react";
 import { BellIcon } from "lucide-react";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { DeferredMenu } from "@/shared/ui/deferredMenu";
 import { useNotifications, useNotificationsLive, useUnreadCount } from "./api";
 
 const load = () => import("./NotificationBellMenu");
-const Menu = lazy(() => load().then((m) => ({ default: m.NotificationBellMenu })));
 
 /** The trigger's look, shared with the menu's own trigger (NotificationBellMenu.tsx). */
 export const BELL_TRIGGER_CLASS = "relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
@@ -29,7 +27,7 @@ export function NotificationBell() {
   return (
     <DeferredMenu
       load={load}
-      menu={<Menu defaultOpen />}
+      menu={(m, open) => <m.NotificationBellMenu defaultOpen={open} />}
       trigger={(props) => (
         <button {...props} aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} className={BELL_TRIGGER_CLASS}>
           <BellIcon className="size-4" />

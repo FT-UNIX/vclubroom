@@ -47,6 +47,12 @@ impl ProxySecret {
     fn matches(&self, sent: &[u8]) -> bool {
         bool::from(self.0.ct_eq(sent))
     }
+
+    /// Whether a request carries the secret: it came through nginx (#597 C1: the sign-in check answers only then).
+    #[must_use]
+    pub fn proves(&self, headers: &HeaderMap) -> bool {
+        headers.get(SECRET_HEADER).is_some_and(|sent| self.matches(sent.as_bytes()))
+    }
 }
 
 impl std::fmt::Debug for ProxySecret {
@@ -74,6 +80,40 @@ pub struct RequestContext {
     /// #1188 (SD-2): when this session last proved it's its person (signed in, or confirmed it), from Java's
     /// `X-Vc-Last-Proof` (epoch seconds); `None` for anything else.
     pub last_proof: Option<time::OffsetDateTime>,
+    /// #597 B1: this session's sign-in alone, how it was made and its id, from Java's `X-Vc-Auth-Time`, `X-Vc-Amr`
+    /// and `X-Vc-Session-Id`; empty for anything but a trusted session.
+    pub session: SessionFacts,
+}
+
+/// What Java's whoami tells of a signed-in session (#597 B1), for [`super::caller::ThisSession`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SessionFacts {
+    /// When it signed in (a confirmation isn't one: that's `last_proof`).
+    pub auth_time: Option<time::OffsetDateTime>,
+    /// Java's AMR: `pwd` (a password or a sign-in link) or `ext` (Login with 42), then ` otp` after a second factor.
+    pub amr: String,
+    /// The Spring Session id, which a revocation keeps.
+    pub id: Option<String>,
+}
+
+impl SessionFacts {
+    /// Whether this session signed in with 42 (Java's `fortyTwoAt`: the AMR starts with `ext`).
+    #[must_use]
+    pub fn with_forty_two(&self) -> bool {
+        self.amr.starts_with("ext")
+    }
+
+    fn from_trusted(headers: &axum::http::HeaderMap) -> Self {
+        let text =
+            |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::trim).filter(|v| !v.is_empty());
+        Self {
+            auth_time: text("x-vc-auth-time")
+                .and_then(|v| v.parse::<i64>().ok())
+                .and_then(|s| time::OffsetDateTime::from_unix_timestamp(s).ok()),
+            amr: text("x-vc-amr").unwrap_or_default().to_owned(),
+            id: text("x-vc-session-id").map(str::to_owned),
+        }
+    }
 }
 
 /// The middleware: `router.layer(axum::middleware::from_fn_with_state(edge, platform::http::edge::layer))`, after
@@ -91,6 +131,7 @@ pub async fn layer(State(edge): State<Edge>, mut request: Request, next: Next) -
     } else {
         None
     };
+    let session = if trusted { SessionFacts::from_trusted(headers) } else { SessionFacts::default() };
     let (caller, client_ip) = if trusted {
         (Caller::from_trusted_headers(headers), forwarded_for(headers).or(peer))
     } else {
@@ -119,6 +160,7 @@ pub async fn layer(State(edge): State<Edge>, mut request: Request, next: Next) -
         bearer,
         limiter: edge.limiter,
         last_proof,
+        session,
     });
     let mut response = next.run(request).await;
     if bearer && let Some(origin) = origin {

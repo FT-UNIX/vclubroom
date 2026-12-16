@@ -1,4 +1,5 @@
 import { CalendarClockIcon, LinkIcon, MapPinIcon, SearchXIcon } from "lucide-react";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -15,13 +16,14 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Markdown } from "@/shared/ui/Markdown";
 import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
-import { LazyEventDialog } from "./LazyEventDialog";
+import { LazyEventDialog, preloadEventDialog, useEventDialogLoading } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
 import { BackTo } from "@/shared/ui/BackLink";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { copyText } from "@/shared/lib/copyText";
 import { isolate } from "@/shared/lib/bidi";
 import { useLisbonNote } from "@/shared/lib/useLisbonNote";
+import { useClub } from "@/features/clubs";
 
 /** "Fri 23 Oct, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
@@ -33,11 +35,14 @@ function when(event: ClubEvent): string {
 /** /events/:eventId (08-frontend §4): an event for whoever can read its space, with the answers and who is coming. */
 export function EventPage() {
   const { eventId = "" } = useParams();
+  useClearPushTag(eventId ? `event:${eventId}` : undefined);   // PN-1: its pushes (reminders, changes) go
   const { data: event, error, isPending, fetchStatus, refetch, isRefetching } = useEvent(eventId);
+  const { data: club } = useClub(event?.clubSlug ?? "");                       // EV-1: archived closes answers
   const unavailable = error instanceof ApiError && (error.status === 403 || error.status === 404);
   usePageTitle(unavailable ? "Event isn't available" : event?.title);
   const lisbon = useLisbonNote();                                   // PT-28: "(Lisbon time)" once per screen
   const [editing, setEditing] = useState(false);
+  const formLoading = useEventDialogLoading(editing);   // LD-1 (PT-30)
   const [cancelling, setCancelling] = useState(false);
 
   // F370-3: a load waiting offline, or a failure other than not-there, couldn't load (with Try again), never the crash page
@@ -54,10 +59,11 @@ export function EventPage() {
   }
 
   const cancelled = event.status === "CANCELLED";
+  const ended = !!event.endsAt && new Date(event.endsAt) <= new Date();
   return (
     <article className="mx-auto max-w-2xl space-y-6">
       <BackTo to="/calendar" label="Calendar" className="-mb-4" />
-      {event.cover && <MediaView media={event.cover} />}
+      {event.cover && <MediaView media={event.cover} alt={`Cover picture for ${isolate(event.title ?? "the event")}`} />}   {/* #1678 */}
       <header className="space-y-2">
         <Link to={`/c/${event.clubSlug}`} className="text-sm font-medium text-link hover:underline">{event.clubName}</Link>
         <div className="flex flex-wrap items-center gap-2">
@@ -99,13 +105,18 @@ export function EventPage() {
           </div>
         )}
       </dl>
-      <RsvpButtons event={event} />
+      <RsvpButtons event={event} archivedClub={club?.status === "ARCHIVED" ? club.name : undefined} />
       {event.description && <Markdown>{event.description}</Markdown>}
       <Attendees eventId={event.id ?? ""} />
-      {event.canManage && (
+      {/* EV-3 (#1197, ED-12): from 24 h before, the people running it are pointed to where those coming will read */}
+      {event.canManage && event.status !== "CANCELLED" && startsWithinADay(event.startsAt) && (
+        <p className="text-sm text-muted-foreground">Need to tell people something? Post in the club's chat, so people coming see it.</p>
+      )}
+      {/* #1432: a cancelled event has nothing left to manage; an ended one can still be corrected, not cancelled */}
+      {event.canManage && !cancelled && (
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setEditing(true)}>Edit</Button>
-          <Button variant="destructive" onClick={() => setCancelling(true)}>Cancel event</Button>
+          <Button variant="outline" busy={formLoading} onPointerEnter={preloadEventDialog} onFocus={preloadEventDialog} onClick={() => setEditing(true)}>Edit</Button>
+          {!ended && <Button variant="destructive" onClick={() => setCancelling(true)}>Cancel event</Button>}
         </div>
       )}
       <LazyEventDialog clubId={event.clubId ?? ""} event={event} open={editing} onOpenChange={setEditing} />
@@ -171,6 +182,13 @@ export function told(event: ClubEvent): string {
   const going = event.going ?? 0;
   const interested = event.interested ?? 0;
   const who = [going ? `${going} going` : "", interested ? `${interested} who said Maybe` : ""].filter(Boolean).join(" and ");
-  const tell = who ? `${who} ${going + interested === 1 ? "is" : "are"} told now by notification and email. ` : "";
+  const tell = who ? `${isolate(who)} ${going + interested === 1 ? "is" : "are"} told now by notification and email. ` : "";
   return `${tell}The event stays visible, marked as cancelled. This can't be undone.`;
+}
+
+/** EV-3: from 24 h before the start until it starts. */
+export function startsWithinADay(startsAt: string | undefined, now = Date.now()): boolean {
+  if (!startsAt) return false;
+  const start = Date.parse(startsAt);
+  return now >= start - 24 * 60 * 60 * 1000 && now < start;
 }

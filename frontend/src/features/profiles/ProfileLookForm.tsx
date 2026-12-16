@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { toast } from "sonner";
 import { MediaPicker } from "@/features/media";
 import { cn } from "@/shared/lib/utils";
@@ -19,6 +20,8 @@ export function ProfileLookForm({ userId }: { userId: string }) {
   const undo = useUndoable();                                   // E57-S03: removing the banner offers Undo
   const removing = undo.isHidden("banner");
   const saved = useRef(look);                                   // what the delayed removal saves alongside
+  // IV17-3 (#1385): Settings › Profile asks before leaving with an unsaved accent or banner
+  useUnsaved("look", !!look && (accent !== (look.accent ?? DEFAULT_ACCENT) || (removing ? undefined : banner) !== look.bannerMediaId));
   useEffect(() => { saved.current = look; }, [look]);
 
   const filled = useRef(false);
@@ -30,6 +33,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
   }, [look]);
 
   function submit(next: Partial<ProfileLook> = {}) {
+    if (save.isPending || uploading) return;            // M-8: busy keeps focus, so Enter can still ask
     save.mutate({ accent, links: look?.links ?? [], bannerMediaId: removing ? undefined : banner, ...next }, {   // links as saved
       onSuccess: () => { toast.success("Look saved."); setPickerKey((k) => k + 1); },          // SM-2
       onError: (e) => toastError(e, "save the look"),
@@ -68,7 +72,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
         <p className="text-xs text-muted-foreground">Without a banner, your profile's header uses your accent colour.</p>
       </fieldset>
       {/* R7B-6: only when the accent or banner differs from what's saved */}
-      <Button type="submit" disabled={save.isPending || uploading || (accent === (look?.accent ?? DEFAULT_ACCENT) && (removing ? undefined : banner) === look?.bannerMediaId)}>{uploading ? "Uploading…" : "Save look"}</Button>
+      <Button type="submit" disabled={!save.isPending && !uploading && accent === (look?.accent ?? DEFAULT_ACCENT) && (removing ? undefined : banner) === look?.bannerMediaId} busy={save.isPending || uploading}>{uploading ? "Uploading…" : "Save look"}</Button>
     </form>
   );
 }

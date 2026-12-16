@@ -73,6 +73,24 @@ class WhoAmIIntegrationTests {
     }
 
     @Test
+    void aSessionSaysWhenAndHowItSignedInAndWhichItIs() throws Exception {   // #597 B1
+        User member = account(PlatformRole.USER);
+        long before = java.time.Instant.now().getEpochSecond();
+        Cookie session = signIn(member);
+        var answer = mvc.perform(get("/internal/whoami").cookie(session))
+            .andExpect(header().string("X-Vc-Amr", "pwd"))
+            .andReturn().getResponse();
+        // Spring Session's cookie carries the id in base64
+        String id = new String(java.util.Base64.getDecoder().decode(session.getValue()), java.nio.charset.StandardCharsets.UTF_8);
+        org.assertj.core.api.Assertions.assertThat(answer.getHeader("X-Vc-Session-Id")).isEqualTo(id);
+        org.assertj.core.api.Assertions.assertThat(Long.parseLong(answer.getHeader("X-Vc-Auth-Time")))
+            .isBetween(before, java.time.Instant.now().getEpochSecond());
+        org.assertj.core.api.Assertions.assertThat(answer.getHeader("X-Vc-Last-Proof")).isEqualTo(answer.getHeader("X-Vc-Auth-Time"));
+        mvc.perform(get("/internal/whoami"))
+            .andExpect(header().doesNotExist("X-Vc-Session-Id")).andExpect(header().doesNotExist("X-Vc-Amr"));
+    }
+
+    @Test
     void anAdministratorWithoutASecondFactorIsHeldBack() throws Exception {
         User admin = account(PlatformRole.ADMIN);
         mvc.perform(get("/internal/whoami").cookie(signIn(admin)))

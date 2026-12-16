@@ -102,7 +102,7 @@ export function Timeline({ clubId }: { clubId: string }) {
         })}
       </ol>
       {hasNextPage && (
-        <Button variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+        <Button variant="ghost" size="sm" aria-disabled={isFetchingNextPage || undefined} onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }}>
           {isFetchingNextPage ? "Loading…" : "Older events"}
         </Button>
       )}

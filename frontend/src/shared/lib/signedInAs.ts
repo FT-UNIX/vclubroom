@@ -21,7 +21,7 @@ export function setSignedInAs(next: string | null | undefined) {
 
 /** "clubroom:u:<id>:<name>" for the person logged in here; null when nobody is (or not known yet): keep nothing. */
 export function personalKey(name: string): string | null {
-  return who ? `clubroom:u:${who}:${name}` : null;
+  return who ? `clubroom:u:${who}:${name}` : null;   // rtl-ok: a storage key
 }
 
 /** F408-3: set by a tab that reloads because another tab logged out; the login page says so once. */
