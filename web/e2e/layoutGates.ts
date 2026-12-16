@@ -134,11 +134,16 @@ async function coveredFocus(page: Page, presses = 40): Promise<string[]> {
   return covered;
 }
 
+/** Console errors an app's run expects (defineLayoutGates' allowedConsole); none for the Next app. */
+let allowedConsole: RegExp[] = [];
+
 /** The checks every page passes. */
 async function checkPage(page: Page, path: string, phone = false) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+  page.on("console", (message) => {
+    if (message.type() === "error" && !allowedConsole.some((pattern) => pattern.test(message.text()))) errors.push(message.text());
+  });
   const response = await page.goto(path, { waitUntil: "networkidle" });
   expect(response?.status() ?? 200, `${path} answers`).toBeLessThan(400);
   await checkHere(page, path, phone, errors);
@@ -159,7 +164,12 @@ async function checkHere(page: Page, path: string, phone = false, errors: string
   expect(errors, `${path}: no script errors`).toEqual([]);
 }
 
-export function defineLayoutGates() {
+/**
+ * `allowedConsole`: console errors an app's run expects and the gates let pass, as the SPA's signed-out session check
+ * (GET /api/me answers 401, which Chromium logs). The Next app's run passes none, so it stays strict.
+ */
+export function defineLayoutGates({ allowedConsole: allowed = [] }: { allowedConsole?: RegExp[] } = {}) {
+  allowedConsole = allowed;
   test.describe.configure({ mode: "serial" });                       // one admin login for all, under nginx's limit
 
   for (const size of SIZES) {

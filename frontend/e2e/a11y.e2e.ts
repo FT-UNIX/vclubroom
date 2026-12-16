@@ -22,7 +22,12 @@ let studentSession: Session;
  * Serious and critical violations fail the test. One already on main that this branch doesn't fix goes here with its
  * issue, page by page, so the test passes on today's main and fails on anything new.
  */
-const KNOWN: { page: string; rule: string; issue: string }[] = [];
+const KNOWN: { page: string; rule: string; issue: string }[] = [
+  // #1816: the account menu trigger's name ("Account menu, Online") leaves out the initials it shows, on every page
+  ...["Home", "a club", "a channel", "Messages", "Settings"].map((page) => ({ page, rule: "label-content-name-mismatch", issue: "#1816" })),
+  // #1817: Home's "start a club" link is told apart by colour only
+  { page: "Home", rule: "link-in-text-block", issue: "#1817" },
+];
 
 test.beforeAll(async ({ baseURL }) => {
   base = baseURL!;
