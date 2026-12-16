@@ -141,8 +141,9 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
                          if (errors.items) setErrors((x) => ({ ...x, items: undefined }));
                        }} />
               </div>
-              <div className="flex items-end gap-2">
-                <div className="space-y-1">
+              {/* DF-2a (#1233): at 200% on a phone the field, its calendar button and ✕ wrap rather than squeeze the date */}
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-0 space-y-1">
                   <label htmlFor={`${id}-due-${item.key}`} className="text-xs text-muted-foreground">
                     <span className="sr-only">{kind === "MILESTONES" ? "Milestone" : "Item"} {i + 1} </span>Due
                   </label>

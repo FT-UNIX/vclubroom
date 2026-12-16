@@ -70,10 +70,11 @@ export function DateField({ value, onChange, min, max, outOfRange, words = true,
 
   return (
     <div className={cn("space-y-1", shared.className)}>
-      <div className="flex gap-2">
+      {/* DF-2a (#1233): the field keeps room for a whole date (11ch); with less, the calendar button wraps under it */}
+      <div className="flex flex-wrap gap-2">
         {/* PT-28 "Typed dates" (DF-5): letters welcome, never corrected, capitalised or spell-checked */}
         <Input ref={field} id={shared.id} inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
-               placeholder="dd/mm/yyyy" disabled={shared.disabled}
+               placeholder="dd/mm/yyyy" disabled={shared.disabled} className="min-w-[11ch] flex-1"
                aria-label={shared["aria-label"]} aria-invalid={shared.invalid || wrong || outside || undefined}
                aria-describedby={describedBy(shared["aria-describedby"], (words || problem !== null) && wordsId)}
                value={typed.text}
