@@ -8,7 +8,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { type CalendarRange, useCampusCalendar } from "./api";
 import { CalendarFeedButton } from "./CalendarFeedPanel";
-import { EventsCalendar } from "./EventsCalendar";
+import { EventsCalendar, PERIOD_HEADING } from "./EventsCalendar";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
@@ -31,7 +31,11 @@ export function CampusCalendarPage() {
   const { data: due = [] } = useGoalDeadlines(range ? { from: range.from.slice(0, 10), to: range.to.slice(0, 10) } : null);
   const deadlines = due.map((d) => ({ id: d.itemId ?? "", title: `${d.clubName} · ${d.goalTitle}: ${d.itemTitle}`, date: d.dueOn ?? "",
     link: `/c/${d.clubSlug}/goals/${d.goalId}` }));
-  const seeEverything = <Button variant="outline" size="sm" onClick={() => setScope("all")}>See everything</Button>;
+  // #1536: the button goes with the line it sat in, so focus goes to the calendar's heading
+  const seeEverything = <Button variant="outline" size="sm" onClick={() => {
+    setScope("all");
+    requestAnimationFrame(() => document.getElementById(PERIOD_HEADING)?.focus());
+  }}>See everything</Button>;
 
   return (
     <>
@@ -45,8 +49,9 @@ export function CampusCalendarPage() {
       <EventsCalendar items={items} loading={calendar.isPending} failed={failedLoad(calendar, "the events", { compact: true })} showClub
                       onRangeChange={setRange} deadlines={deadlines} next={{ scope }}
                       empty={scope !== "mine" ? undefined : noClubs
-                        ? { line: "You're not in any clubs yet.", actions: <><Link to="/clubs" className={buttonVariants({ variant: "outline", size: "sm" })}>Browse clubs</Link>{seeEverything}</> }
-                        : { actions: seeEverything }} />
+                        ? { line: () => "You're not in any clubs yet.", actions: <><Link to="/clubs" className={buttonVariants({ variant: "outline", size: "sm" })}>Browse clubs</Link>{seeEverything}</> }
+                        // #1536: the line names the tab; Everything keeps "No events in December." with what comes next
+                        : { line: (when) => `No events in your clubs ${when}.`, actions: seeEverything }} />
     </>
   );
 }

@@ -30,9 +30,11 @@ describe("CampusCalendarPage", () => {
     })) as never);
     render(<QueryClientProvider client={new QueryClient()}><TestRouter><CampusCalendarPage /></TestRouter></QueryClientProvider>);
 
-    const line = await screen.findByRole("status");
-    expect(line.textContent).toContain("No events in November. Next: Robot night, Tue 12 Jan.");
+    // #1536: My clubs names itself, with See everything; Everything says what comes next
+    expect((await screen.findByRole("status")).textContent).toContain("No events in your clubs in November.");
     expect(screen.getByRole("button", { name: "See everything" })).toBeTruthy();         // CA-2: My clubs offers the rest
+    fireEvent.click(screen.getByRole("tab", { name: "Everything" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("No events in November. Next: Robot night, Tue 12 Jan."));
     fireEvent.click(screen.getByRole("button", { name: "Go to January" }));
     expect(await screen.findByRole("heading", { name: "January 2027" })).toBeTruthy();
   });
@@ -60,5 +62,14 @@ describe("CampusCalendarPage", () => {
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
     fireEvent.click(screen.getByRole("button", { name: "See everything" }));
     await waitFor(() => expect(screen.getByRole("tab", { name: "Everything" }).getAttribute("aria-selected")).toBe("true"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "November 2026" })));   // #1536
+  });
+
+  it("says only that the events didn't load, never an empty month beside it (#1536)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/calendar" ? Promise.reject(new Error("down"))
+      : Promise.resolve({ data: path === "/api/me/memberships" ? [{ clubId: "chess", status: "ACTIVE" }] : [] })) as never);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><CampusCalendarPage /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText(/Couldn't load the events/)).toBeTruthy();
+    expect(screen.queryByText(/No events/)).toBeNull();
   });
 });
