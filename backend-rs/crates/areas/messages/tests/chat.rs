@@ -198,3 +198,41 @@ async fn unread_counts_this_era_from_others_and_reading_moves_forward_only() {
     reads::mark(&mut c, w.member, w.lounge, None).await.unwrap();
     assert_eq!(reads::unread(&mut c, w.member, w.club).await.unwrap()[0].unread, 0);
 }
+
+/// #1825: a system line ("finished Robot arm") in the club's main chat, as Java's `ChatService.announce` wrote it:
+/// once per nonce name, which names the nonce as Java's `UUID.nameUUIDFromBytes` does; nothing for a club with no chat.
+#[tokio::test]
+async fn an_announcement_is_said_once_with_java_s_nonce() {
+    let Some(w) = world().await else { return };
+    let name = "goal-finished:00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000002";
+    let line = m::Announcement {
+        club: w.club,
+        about: w.member.user,
+        kind: "GOAL_FINISHED",
+        body: "finished Robot arm".into(),
+        nonce_name: name.into(),
+    };
+    let mut c = w.pool.acquire().await.unwrap();
+    m::announce(&mut c, w.files(), &line, now()).await.unwrap();
+    m::announce(&mut c, w.files(), &line, now()).await.unwrap(); // a redelivery
+    let said: Vec<(Uuid, String, Option<String>, Uuid)> = sqlx::query_as(
+        "SELECT channel_id, body, system_kind, client_nonce FROM chat.messages WHERE club_id = $1 AND author_id = $2",
+    )
+    .bind(w.club)
+    .bind(w.member.user)
+    .fetch_all(&w.pool)
+    .await
+    .unwrap();
+    let java = Uuid::parse_str("2a494462-abd4-3602-a90b-0a9ba6c0095c").unwrap(); // UUID.nameUUIDFromBytes(name)
+    assert_eq!(said, [(w.lounge, "finished Robot arm".to_owned(), Some("GOAL_FINISHED".to_owned()), java)]);
+    assert_eq!(w.pushes("message.created").await.len(), 1);
+
+    let quiet = clubs::testing::club(&w.pool, w.owner.user, &[]).await;
+    m::announce(&mut c, w.files(), &m::Announcement { club: quiet, ..line }, now()).await.unwrap();
+    let none: i64 = sqlx::query_scalar("SELECT count(*) FROM chat.messages WHERE club_id = $1")
+        .bind(quiet)
+        .fetch_one(&w.pool)
+        .await
+        .unwrap();
+    assert_eq!(none, 0, "no chat room, no line");
+}
