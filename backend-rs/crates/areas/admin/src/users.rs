@@ -258,6 +258,8 @@ async fn update(
 struct RestoreBody {
     method: Option<String>,
     ticket: Option<String>,
+    /// #1525: recorded when given (B1a's review).
+    reason: Option<String>,
 }
 
 async fn restore(
@@ -267,11 +269,19 @@ async fn restore(
     Body(body): Body<RestoreBody>,
 ) -> Result<Json<Restored>, ApiProblem> {
     let now = now();
+    let reason = admin_users::optional_reason(body.reason.as_deref())?;
     let mut tx = state.pool.begin().await?;
-    let (restored, line) =
-        admin_users::restore(&mut tx, &state.redis, user, body.method.as_deref(), body.ticket.as_deref(), now)
-            .await
-            .map_err(problem)?;
+    let (restored, line) = admin_users::restore(
+        &mut tx,
+        &state.redis,
+        user,
+        body.method.as_deref(),
+        body.ticket.as_deref(),
+        reason.as_deref(),
+        now,
+    )
+    .await
+    .map_err(problem)?;
     write(&mut tx, me.0, line, now).await?;
     tx.commit().await?;
     Ok(Json(restored))

@@ -143,10 +143,36 @@ async fn disabling_ends_sessions_tells_java_and_is_audited() {
     let left: i64 = redis::cmd("EXISTS").arg(keys::java_session(&sid)).query_async(&mut r).await.unwrap();
     assert_eq!(left, 0, "their sessions ended");
 
-    // an admin disabled: the second audit line, and the other admins are told
+    // an admin disabled: the second audit line, and the other admins are told; #1720: their setup step goes too
+    sqlx::query("UPDATE identity.users SET admin_setup = 'TWO_FACTOR' WHERE id = $1")
+        .bind(other_admin)
+        .execute(&mut *c)
+        .await
+        .unwrap();
     let disable_admin = Update { status: Some("DISABLED"), reason: Some("Left"), ..Update::default() };
     let (view, lines) = admin_users::update(&mut c, &redis, me, other_admin, &disable_admin, now()).await.unwrap();
     assert!(view.disabled_as_admin && view.role == "USER");
+    let setup: Option<String> = sqlx::query_scalar("SELECT admin_setup FROM identity.users WHERE id = $1")
+        .bind(other_admin)
+        .fetch_one(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(setup, None, "#1720: a setup step is an admin's own");
+    // and an admin demoted (#1720, as Java's changeRole)
+    let demoted = admin(&pool).await;
+    sqlx::query("UPDATE identity.users SET admin_setup = 'ACCOUNT' WHERE id = $1")
+        .bind(demoted)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    let demote = Update { role: Some("USER"), reason: Some("Stepping back"), ..Update::default() };
+    admin_users::update(&mut c, &redis, me, demoted, &demote, now()).await.unwrap();
+    let setup: Option<String> = sqlx::query_scalar("SELECT admin_setup FROM identity.users WHERE id = $1")
+        .bind(demoted)
+        .fetch_one(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(setup, None);
     assert_eq!(lines.iter().map(|l| l.action).collect::<Vec<_>>(), ["ACCOUNT_DISABLED", "ADMIN_REMOVED"]);
     let enable = Update { status: Some("ACTIVE"), reason: Some("Back"), ..Update::default() };
     admin_users::update(&mut c, &redis, me, them, &enable, now()).await.unwrap();
@@ -170,15 +196,17 @@ async fn access_is_restored_with_a_temporary_password_and_never_for_an_admin() {
     let them = identity::test_person(&pool, "res", None).await;
     let mut c = pool.acquire().await.unwrap();
     assert_eq!(
-        refused(admin_users::restore(&mut c, &redis, me, Some("TEMPORARY_PASSWORD"), None, now()).await),
+        refused(admin_users::restore(&mut c, &redis, me, Some("TEMPORARY_PASSWORD"), None, None, now()).await),
         Refusal::AdminAccountRestore
     );
     assert_eq!(
-        refused(admin_users::restore(&mut c, &redis, them, Some("EMAIL"), None, now()).await),
+        refused(admin_users::restore(&mut c, &redis, them, Some("EMAIL"), None, None, now()).await),
         Refusal::RestoreMethod
     );
     let (restored, line) =
-        admin_users::restore(&mut c, &redis, them, Some("TEMPORARY_PASSWORD"), Some(" T-1 "), now()).await.unwrap();
+        admin_users::restore(&mut c, &redis, them, Some("TEMPORARY_PASSWORD"), Some(" T-1 "), None, now())
+            .await
+            .unwrap();
     let plain = restored.temporary_password.unwrap();
     assert_eq!(plain.len(), 14);
     let hash: String = sqlx::query_scalar("SELECT password_hash FROM identity.users WHERE id = $1")
@@ -191,7 +219,15 @@ async fn access_is_restored_with_a_temporary_password_and_never_for_an_admin() {
         (line.action, line.label.clone(), line.details["ticket"].as_str()),
         ("ACCESS_RESTORED", None, Some("T-1"))
     );
-    let by_email = admin_users::restore(&mut c, &redis, them, Some("SIGN_IN_LINK"), None, now()).await.unwrap().0;
+    assert_eq!(line.details.get("reason"), None, "no reason given, none recorded");
+    // B1a's review: the admin's reason, when given, is audited; tokens and app access end with the restore (#1399)
+    identity::tokens::create(&mut c, them, "Script", &["forum:read".to_owned()], None, now()).await.unwrap();
+    let (by_email, line) =
+        admin_users::restore(&mut c, &redis, them, Some("SIGN_IN_LINK"), None, Some("Lost phone"), now())
+            .await
+            .unwrap();
+    assert_eq!(line.details["reason"], "Lost phone");
+    assert!(!identity::credentials::kept(&mut c, them, now()).await.unwrap().any(), "no token or app access left");
     assert!(by_email.sent_to.is_some(), "the test person has an email");
     let links: i64 =
         sqlx::query_scalar("SELECT count(*) FROM identity.password_resets WHERE user_id = $1 AND purpose = 'SIGN_IN'")
@@ -200,6 +236,29 @@ async fn access_is_restored_with_a_temporary_password_and_never_for_an_admin() {
             .await
             .unwrap();
     assert_eq!(links, 1);
+
+    // the reason's rules (#1525): blank is none; over 500 characters is refused
+    assert_eq!(admin_users::optional_reason(None).unwrap(), None);
+    assert_eq!(admin_users::optional_reason(Some("   ")).unwrap(), None);
+    assert_eq!(admin_users::optional_reason(Some(" Why ")).unwrap().as_deref(), Some("Why"));
+    assert!(admin_users::optional_reason(Some(&"x".repeat(501))).is_err());
+}
+
+/// B1a's review: an admin's password reset ends the person's tokens and app access too (ADMIN_RESET, #1399).
+#[tokio::test]
+async fn an_admin_s_password_reset_ends_tokens_and_apps() {
+    let (Some(pool), Some(redis)) = (platform::testing::database().await, platform::testing::redis().await) else {
+        return;
+    };
+    let me = admin(&pool).await;
+    let them = identity::test_person(&pool, "rpw", None).await;
+    let mut c = pool.acquire().await.unwrap();
+    identity::tokens::create(&mut c, them, "Script", &["forum:read".to_owned()], None, now()).await.unwrap();
+    assert!(identity::credentials::kept(&mut c, them, now()).await.unwrap().any());
+    let line =
+        admin_users::reset_password(&mut c, &redis, me, them, Some("temporary-pass-1"), "Asked", now()).await.unwrap();
+    assert_eq!(line.details["reason"], "Asked");
+    assert!(!identity::credentials::kept(&mut c, them, now()).await.unwrap().any(), "no token or app access left");
 }
 
 #[tokio::test]

@@ -547,6 +547,18 @@ pub fn required_reason(raw: Option<&str>) -> Result<String, platform::http::ApiP
     Ok(reason.to_owned())
 }
 
+/// Java's `AuditReasons.optional` (#1525): a reason recorded when one is given; blank is none, and one over 500
+/// characters is refused (`REASON_TOO_LONG`).
+///
+/// # Errors
+/// `REASON_TOO_LONG`.
+pub fn optional_reason(raw: Option<&str>) -> Result<Option<String>, platform::http::ApiProblem> {
+    if raw.map(domain::text::java_strip).is_none_or(str::is_empty) {
+        return Ok(None);
+    }
+    required_reason(raw).map(Some)
+}
+
 /// PATCH: role and status (with a reason), the label, the 42 login's visibility and the expected 42 login, in Java's
 /// order, all or nothing; the audit lines in Java's order. Changing role or status ends every session of theirs.
 ///
@@ -599,9 +611,16 @@ pub async fn update(
     }
     let mut changed = false;
     if let Some(role) = u.role.filter(|r| *r != before.role) {
-        sqlx::query!("UPDATE identity.users SET platform_role = $2, updated_at = $3 WHERE id = $1", user, role, now)
-            .execute(&mut *conn)
-            .await?;
+        // #1720, as Java's changeRole: a setup step is an admin's own, so it goes with the role
+        sqlx::query!(
+            "UPDATE identity.users SET platform_role = $2, admin_setup = CASE WHEN $2 = 'ADMIN' THEN admin_setup END,
+                    updated_at = $3 WHERE id = $1",
+            user,
+            role,
+            now
+        )
+        .execute(&mut *conn)
+        .await?;
         changed = true;
     }
     if let Some(status) = u.status.filter(|s| *s != before.status) {
@@ -609,7 +628,7 @@ pub async fn update(
             let since = remove_posts_since(u.remove_posts, now)?;
             sqlx::query!(
                 "UPDATE identity.users SET disabled_as_admin = (platform_role = 'ADMIN'), status = 'DISABLED',
-                        platform_role = 'USER', updated_at = $2 WHERE id = $1",
+                        platform_role = 'USER', admin_setup = NULL, updated_at = $2 WHERE id = $1",
                 user,
                 now
             )
@@ -847,6 +866,7 @@ pub async fn restore(
     user: Uuid,
     method: Option<&str>,
     ticket: Option<&str>,
+    reason: Option<&str>,
     now: OffsetDateTime,
 ) -> Result<(Restored, AuditLine), Error> {
     let now = micros(now);
@@ -905,7 +925,11 @@ pub async fn restore(
         action: "ACCESS_RESTORED",
         target: user,
         label: None,
-        details: json!({ "method": restored.method, "ticket": ticket }),
+        details: match reason {
+            // #1525 (B1a's review): the admin's reason, when given ([`optional_reason`]), after method and ticket
+            Some(why) => json!({ "method": restored.method, "ticket": ticket, "reason": why }),
+            None => json!({ "method": restored.method, "ticket": ticket }),
+        },
     };
     Ok((restored, line))
 }
