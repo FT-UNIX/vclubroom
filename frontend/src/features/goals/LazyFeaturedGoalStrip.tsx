@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { onDemand } from "@/shared/ui/onDemand";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useClubGoals } from "./api";
+import { useClubGoals } from "./clubGoals";
 import type { FeaturedGoalStrip as Eager } from "./FeaturedGoalStrip";
 
 // #1556: the strip (check-in, the tick with Undo, faces, the bar) loads only for a club with a featured goal

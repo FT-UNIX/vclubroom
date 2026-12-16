@@ -86,7 +86,7 @@ export function OpsCard() {
               {trackerLate && <p className="text-destructive">The tracker hasn't answered for a while.</p>}
               {tickets.lastError && <p className="mt-1 break-words text-xs text-muted-foreground">Last error: {tickets.lastError}</p>}
               {tickets.trackerUrl && (
-                <a href={tickets.trackerUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-link underline-offset-4 hover:underline">
+                <a href={tickets.trackerUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-link underline-offset-4 hover:underline pointer-coarse:min-h-11">
                   Open the tracker <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
                 </a>
               )}

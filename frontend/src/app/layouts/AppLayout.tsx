@@ -109,9 +109,16 @@ export function AppLayout() {
                   {live && <NotificationBell />}
                   <UserMenu me={me} />
                 </>
+              ) : state === "unknown" ? (
+                // #1855 (CLS, design call): until we know who's here, the bell and the account at their own size, empty,
+                // so nothing slides when they arrive
+                <span aria-hidden="true" className="flex items-center gap-1 any-pointer-coarse:gap-2">
+                  <span className="inline-flex size-8 pointer-coarse:size-11" />
+                  <span className="size-8 rounded-full bg-muted" />
+                </span>
               ) : (
                 // Outline: the page's own action (Join, Browse clubs…) is the one primary in view
-                !onLogin && state !== "unknown" && <Link to={loginLink} className={buttonVariants({ variant: "outline", size: "sm" })}>Log in</Link>
+                !onLogin && <Link to={loginLink} className={buttonVariants({ variant: "outline", size: "sm" })}>Log in</Link>
               )}
             </div>
           </div>
@@ -127,7 +134,10 @@ export function AppLayout() {
         <UpdateBar />
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
-        <main id="main" data-app-main="" tabIndex={-1} className={cn("outline-hidden", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
+        {/* #1855 (CLS, design call): a page is at least a screen tall less the top bar, so the footer starts below the
+            first screen and never moves in view while the page loads */}
+        <main id="main" data-app-main="" tabIndex={-1} className={cn("outline-hidden", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]",
+          !chat && "min-h-[calc(100dvh-var(--header-offset))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
           <SessionEndedBanner />
           <SettleKeptForms />
           {/* Home places them among its cards (LY-8, #1208); every other page shows them on top. PW-B (#1074): never
