@@ -341,6 +341,9 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/goals/{goalId}/leaderboard", read),
             ("PUT", "/api/goals/{goalId}/leaderboard/hidden", write),
             ("DELETE", "/api/goals/{goalId}/leaderboard/hidden", write),
+            ("PUT", "/api/goals/{goalId}/announce-finishes", write), // #1097
+            ("DELETE", "/api/goals/{goalId}/announce-finishes", write),
+            ("POST", "/api/goals/{goalId}/finish/share", write),
             ("PUT", "/api/goals/{goalId}/checkin", write),
             ("DELETE", "/api/goals/{goalId}/checkin", write),
             ("PUT", "/api/goals/{goalId}/join", write),
