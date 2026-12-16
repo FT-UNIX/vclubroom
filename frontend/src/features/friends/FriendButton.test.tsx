@@ -26,6 +26,24 @@ describe("FriendButton (E26-S01)", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/friend-requests", { body: { userId: "u-bob" } }));
   });
 
+  it("stays focusable while it works, then puts focus on what replaced it (GP2-4, #1810)", async () => {
+    let answer = { status: "NONE" };
+    vi.mocked(api.GET).mockImplementation((() => Promise.resolve({ data: answer })) as never);
+    let finish!: () => void;
+    vi.mocked(api.POST).mockReturnValue(new Promise((resolve) => { finish = () => resolve({} as never); }) as never);
+    render(<QueryClientProvider client={new QueryClient()}><FriendButton userId="u-bob" name="Bob" /></QueryClientProvider>);
+    const add = await screen.findByRole("button", { name: "Add friend" });
+    add.focus();
+    fireEvent.click(add);
+    await waitFor(() => expect(add.getAttribute("aria-busy")).toBe("true"));
+    expect((add as HTMLButtonElement).disabled).toBe(false);                     // PT-30: busy, not disabled
+    answer = { status: "REQUESTED", requestId: "r1" } as typeof answer;
+    add.blur();                                                                   // the button leaves with its focus
+    finish();
+    const requested = await screen.findByRole("button", { name: "Requested · Cancel the friend request" });
+    await waitFor(() => expect(document.activeElement).toBe(requested));
+  });
+
   it("cancels a request I sent", async () => {
     renderWith({ status: "REQUESTED", requestId: "r1" });
     fireEvent.click(await screen.findByRole("button", { name: /Requested/ }));
@@ -40,11 +58,12 @@ describe("FriendButton (E26-S01)", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/friend-requests/{requestId}/accept", { params: { path: { requestId: "r2" } } }));
   });
 
-  it("unfriends only after a confirmation", async () => {
+  it("removes a friend only after a confirmation, in People's words (FB-1)", async () => {
     renderWith({ status: "FRIENDS" });
     fireEvent.click(await screen.findByRole("button", { name: "Friends" }));
     expect(api.DELETE).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole("button", { name: "Unfriend" }));
+    expect(await screen.findByRole("heading", { name: /as a friend\?$/ })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove friend" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/friends/{userId}", { params: { path: { userId: "u-bob" } } }));
   });
 

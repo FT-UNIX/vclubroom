@@ -29,6 +29,12 @@ pub enum Access {
     SessionOnly,
     /// An administrator's session (never a token), with their second factor set up.
     Admin,
+    /// As `Scope`, and also someone still on a temporary password (#597 C2: Java's `PasswordChangeFilter.allowed`:
+    /// GET /api/me, and the two routes that choose the new password).
+    ScopeWhileChangingPassword(Scope),
+    /// As `SessionOnly`, and also someone still on a temporary password (#597 C2: the two routes that choose the new
+    /// password are the gate's exits).
+    SessionWhileChangingPassword,
 }
 
 /// A stricter rate limit a route takes from on top of the usual ones.
@@ -284,20 +290,33 @@ impl Access {
     pub fn allows(self, caller: &Caller) -> Result<(), EdgeError> {
         match (self, caller) {
             (Access::Public, _)
-            | (Access::Scope(_) | Access::SessionOnly, Caller::Session { .. })
+            | (
+                Access::ScopeWhileChangingPassword(_) | Access::SessionWhileChangingPassword,
+                Caller::PasswordChangeRequired { .. },
+            )
+            | (
+                Access::Scope(_)
+                | Access::ScopeWhileChangingPassword(_)
+                | Access::SessionOnly
+                | Access::SessionWhileChangingPassword,
+                Caller::Session { .. },
+            )
             | (Access::Admin, Caller::Session { admin: true, .. }) => Ok(()),
             (_, Caller::Anonymous) => Err(EdgeError::Unauthenticated),
             (_, Caller::SecondFactorPending { .. }) => Err(EdgeError::SecondFactorPending),
             (_, Caller::PasswordChangeRequired { .. }) => Err(EdgeError::PasswordChangeRequired),
             (_, Caller::InvalidToken) => Err(EdgeError::TokenInvalid),
-            (Access::Scope(scope), Caller::Token { scopes, .. }) => {
+            (_, Caller::EndedByUpdate) => Err(EdgeError::SessionEndedByUpdate),
+            (Access::Scope(scope) | Access::ScopeWhileChangingPassword(scope), Caller::Token { scopes, .. }) => {
                 if scopes.contains(scope) {
                     Ok(())
                 } else {
                     Err(EdgeError::InsufficientScope(scope))
                 }
             }
-            (Access::SessionOnly | Access::Admin, Caller::Token { .. }) => Err(EdgeError::TokenNotAllowed),
+            (Access::SessionOnly | Access::SessionWhileChangingPassword | Access::Admin, Caller::Token { .. }) => {
+                Err(EdgeError::TokenNotAllowed)
+            }
             (Access::Admin, Caller::Session { admin_held_back: true, .. }) => Err(EdgeError::AdminHeldBack),
             (Access::Admin, Caller::Session { .. }) => Err(EdgeError::Forbidden),
         }
@@ -331,7 +350,7 @@ mod tests {
         let pending = Caller::SecondFactorPending { user: "8a7f8f62-0d3c-4bb2-9a3c-2f9c3ad1e0aa".parse().unwrap() };
         let scoped = Access::Scope(Scope::ClubsWrite);
         let changing = Caller::PasswordChangeRequired { user: "8a7f8f62-0d3c-4bb2-9a3c-2f9c3ad1e0aa".parse().unwrap() };
-        let cases: [(Access, Caller, Result<(), E>); 18] = [
+        let cases: [(Access, Caller, Result<(), E>); 20] = [
             (scoped, Caller::Anonymous, Err(E::Unauthenticated)),
             (scoped, pending.clone(), Err(E::SecondFactorPending)),
             (scoped, session(false, false), Ok(())),
@@ -347,6 +366,8 @@ mod tests {
             (Access::Admin, pending, Err(E::SecondFactorPending)),
             (Access::Public, Caller::Anonymous, Ok(())),
             (Access::Public, Caller::InvalidToken, Ok(())),
+            (Access::Public, Caller::EndedByUpdate, Ok(())),
+            (Access::SessionOnly, Caller::EndedByUpdate, Err(E::SessionEndedByUpdate)),
             (scoped, changing.clone(), Err(E::PasswordChangeRequired)),
             (Access::SessionOnly, changing.clone(), Err(E::PasswordChangeRequired)),
             (Access::Public, changing, Ok(())),
@@ -363,6 +384,7 @@ mod tests {
             bearer: false,
             limiter: crate::rate_limit::RateLimiter::off(),
             last_proof: None,
+            session: crate::http::edge::SessionFacts::default(),
         }
     }
 

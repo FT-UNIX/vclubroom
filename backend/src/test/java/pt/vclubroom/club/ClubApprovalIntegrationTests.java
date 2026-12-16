@@ -39,6 +39,9 @@ class ClubApprovalIntegrationTests {
     @Autowired
     ClubService clubs;
 
+    @Autowired
+    pt.vclubroom.membership.api.ClubAuthorization authorization;
+
     private ClubDetails pendingClub(UUID founder) {
         return clubs.requestCreation(new Actor(founder, false),
             new CreateClubCommand("Board Games " + suffix(), null, null, "Games", List.of()));
@@ -73,6 +76,22 @@ class ClubApprovalIntegrationTests {
         mvc.perform(post("/api/admin/clubs/{id}/approve", pending.id()).with(user(admin, true)).with(xsrf(mvc)))
             .andExpect(status().isUnprocessableEntity())
             .andExpect(jsonPath("$.code").value("CLUB_NOT_PENDING"));
+    }
+
+    /**
+     * #1857: the founder owns the club as soon as the approval answers, not a moment later; an owner's first request
+     * (an invite link, in the contract scenario) was refused while the ownership was still on its way.
+     */
+    @Test
+    void theFounderOwnsTheClubAsSoonAsItIsApproved() throws Exception {
+        UUID founder = UUID.randomUUID();
+        ClubDetails pending = pendingClub(founder);
+
+        mvc.perform(post("/api/admin/clubs/{id}/approve", pending.id()).with(user(admin, true)).with(xsrf(mvc)))
+            .andExpect(status().isOk());
+
+        org.assertj.core.api.Assertions.assertThat(authorization.isOwner(pending.id(), founder)).isTrue();  // no waiting
+        org.assertj.core.api.Assertions.assertThat(authorization.activeMemberIds(pending.id())).containsExactly(founder);
     }
 
     @Test

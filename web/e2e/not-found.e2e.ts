@@ -16,10 +16,11 @@ let member: APIRequestContext;
 
 /** [address, what the page says, the tab's title] */
 const MISSING: [string, string, string][] = [
-  [`/c/no-club-${suffix}`, "This club isn't available.", "Club isn't available · Clubroom"],
-  [`/c/no-club-${suffix}/members`, "This club isn't available.", "Club isn't available · Clubroom"],
-  [`/u/no-one-${suffix}`, "Nobody by that name", "Nobody by that name · Clubroom"],
-  [`/u/no-one-${suffix}/followers`, "Nobody by that name", "Nobody by that name · Clubroom"],
+  [`/c/no-club-${suffix}`, "This page isn't available.", "Page isn't available · Clubroom"],
+  [`/c/no-club-${suffix}/members`, "This page isn't available.", "Page isn't available · Clubroom"],
+  // PF-1 (#1630, NX-3): one line for unknown, deleted and merged-away people, never confirming who exists
+  [`/u/no-one-${suffix}`, "This profile isn't available.", "Profile isn't available · Clubroom"],
+  [`/u/no-one-${suffix}/followers`, "This profile isn't available.", "Profile isn't available · Clubroom"],
   [`/posts/${NO_ID}`, "Post not found", "Post not found · Clubroom"],
   [`/events/${NO_ID}`, "Event not found", "Event not found · Clubroom"],
   [`/messages/${NO_ID}`, "Conversation not found", "Conversation not found · Messages · Clubroom"],

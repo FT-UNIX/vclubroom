@@ -2,6 +2,7 @@ import { Button } from "@/shared/ui/button";
 import { formatDayLabel } from "@/shared/lib/dates";
 import { busyUntilText, useMyStatus, useSaveStatus } from "./api";
 import { toastError } from "@/shared/ui/toastError";
+import { useLisbonNote } from "@/shared/lib/useLisbonNote";
 
 /**
  * While I'm Busy, where notifications live (Notifications, Settings › Notifications): what Busy holds back, what
@@ -11,12 +12,13 @@ export function BusyBanner({ admin = false }: { admin?: boolean }) {
   const { data: status } = useMyStatus();
                        // disappears by itself when Busy runs out: MyStatusLive is in the app shell (E44-S01)
   const save = useSaveStatus();
+  const lisbon = useLisbonNote();                                   // PT-28: "(Lisbon time)" once per screen
   if (status?.mode !== "BUSY") return null;
   return (
     <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm">
       {/* BB-2, status-feedback.md (2026-12-13): health alerts for admins only */}
-      <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> Notifications aren't emailed or pushed.
-        A few things still come through: security alerts, changes and reminders for events you're going to, things waiting
+      <p><span className="font-semibold">You're Busy {busyUntilText(status)}{status.busyUntil ? lisbon : ""}.</span> Notifications aren't emailed or pushed.
+        A few things still come through: security notices, changes and reminders for events you're going to, things waiting
         on your decision{admin ? ", health alerts" : ""}, and Help &amp; feedback replies.</p>
       <Button variant="outline" size="sm" busy={save.isPending}
               onClick={() => save.mutate({ mode: "AUTO", text: status.text, emoji: status.emoji, expiresAt: status.expiresAt }, { onError: (e) => toastError(e, "change your status") })}>
@@ -67,10 +69,11 @@ export function BusyHomeCard({ now = Date.now() }: { now?: number }) {
   const { data: status } = useMyStatus();
   const save = useSaveStatus();
   const kind = status ? homeStatusCard(status, now) : null;
+  const lisbon = useLisbonNote();
   if (!status || !kind) return null;
   return (
     <section aria-label={kind === "invisibleSince" ? "Invisible" : "Busy"} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
-      {kind === "busyUntil" && <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> Notifications wait until then.</p>}
+      {kind === "busyUntil" && <p><span className="font-semibold">You're Busy {busyUntilText(status)}{lisbon}.</span> Notifications wait until then.</p>}
       {kind === "busySince" && (
         <p><span className="font-semibold">You've been Busy since {sinceDay(status.modeSince!, now)}.</span> Notifications wait until you turn it off.</p>
       )}

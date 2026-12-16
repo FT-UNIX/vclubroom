@@ -9,6 +9,7 @@ export const BANNER_RANK = {
   offline: 1,                 // You're offline (PT-9)
   logoutFailed: 2,            // We couldn't log you out (SD-3)
   trouble: 3,                 // Clubroom is having problems (EF-1)
+  reconnecting: 3.5,          // Reconnecting… / Back. (PD-1, #1358): live updates only, so after problems (TO REVIEW)
   sessionEnd: 4,              // Planned re-login (AN-1)
   update: 5,                  // Update available (UP-1)
 } as const;
@@ -54,6 +55,21 @@ export function AppBanner({ rank, children }: { rank: number; children: ReactNod
   const shown = useTopBanner(rank, true);
   if (!shown) return null;
   return <div data-app-banner={rank} className="[&>*]:pl-[max(1rem,var(--sa-left))] [&>*]:pr-[max(1rem,var(--sa-right))]">{children}</div>;
+}
+
+/**
+ * WG-4 (#1748, as FUB-4 for the update bar): a one-line banner whose status region is always there, empty and hidden
+ * while it isn't the top one, so a screen reader hears its words when they arrive. A region created with its text is
+ * often not read at all.
+ */
+export function StatusBanner({ rank, wants, className, children }: { rank: number; wants: boolean; className: string; children: ReactNode }) {
+  const top = useTopBanner(rank, wants);
+  return (
+    <p role="status" data-app-banner={top ? rank : undefined}
+       className={top ? `${className} pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]` : "sr-only"}>
+      {top ? children : ""}
+    </p>
+  );
 }
 
 /** For tests. */

@@ -40,12 +40,15 @@ public class ClubService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final pt.vclubroom.club.persistence.RevivalRequestRepository revivals;
+    private final pt.vclubroom.identity.api.UserDirectory users;
 
     public ClubService(ClubRepository clubs, ClubManagementGuard managementGuard, MediaCatalog mediaCatalog,
                        ClubDetailsAssembler assembler, ClubProperties properties, ApplicationEventPublisher events,
                        Clock clock, org.springframework.jdbc.core.JdbcTemplate aliases,
-                       pt.vclubroom.club.persistence.RevivalRequestRepository revivals) {
+                       pt.vclubroom.club.persistence.RevivalRequestRepository revivals,
+                       pt.vclubroom.identity.api.UserDirectory users) {
         this.revivals = revivals;
+        this.users = users;
         this.aliases = aliases;
         this.clubs = clubs;
         this.managementGuard = managementGuard;
@@ -58,6 +61,7 @@ public class ClubService {
 
     @Transactional
     public ClubDetails requestCreation(Actor actor, CreateClubCommand cmd) {
+        requireNotGuest(actor.userId());                                                 // #1767
         properties.requireValidCategory(cmd.category());
         long pending = clubs.countByFounderIdAndStatus(actor.userId(), ClubStatus.PENDING_APPROVAL);
         if (pending >= properties.maxPendingRequestsPerUser()) {
@@ -77,6 +81,9 @@ public class ClubService {
     public ClubDetails approve(Actor actor, UUID clubId) {
         requireAdmin(actor);
         Club club = load(clubId);
+        if (club.status() == ClubStatus.PENDING_APPROVAL) {          // CLUB_NOT_PENDING first, as before
+            requireCanOwn(users, club.founderId());                  // approving names the founder owner
+        }
         Instant now = clock.instant();
         club.approve(actor.userId(), now);
         events.publishEvent(new ClubApproved(club.id(), club.slug(), club.name(), club.founderId(),
@@ -92,8 +99,9 @@ public class ClubService {
     @Transactional
     public ClubDetails changeSlug(Actor actor, UUID clubId, String requested) {
         Club club = load(clubId);
-        if (club.status() != ClubStatus.ACTIVE || !managementGuard.canManageSettings(clubId, actor)) {
-            throw new ForbiddenException("PERMISSION_DENIED", "You cannot change this club's address.");
+        requireEditor(club, actor);
+        if (club.status() != ClubStatus.ACTIVE) {          // pending: only its founder or an admin gets here, so it's named
+            throw new BusinessRuleException("CLUB_NOT_ACTIVE", "You can change " + club.name() + "'s address once it's approved.");
         }
         Slug slug = new Slug(requested == null ? "" : requested.strip().toLowerCase(java.util.Locale.ROOT));    // INVALID_SLUG
         if (slug.value().equals(club.slug())) {
@@ -201,14 +209,7 @@ public class ClubService {
     @Transactional
     public ClubDetails updateProfile(Actor actor, UUID clubId, UpdateClubCommand cmd) {
         Club club = load(clubId);
-        boolean allowed = switch (club.status()) {
-            case PENDING_APPROVAL -> actor.admin() || club.founderId().equals(actor.userId());
-            case ACTIVE -> managementGuard.canManageSettings(clubId, actor);
-            default -> false;
-        };
-        if (!allowed) {
-            throw new ForbiddenException("PERMISSION_DENIED", "You cannot edit this club.");
-        }
+        requireEditor(club, actor);
         properties.requireValidCategory(cmd.category());
 
         if (cmd.avatarMediaId() != null && !cmd.avatarMediaId().equals(club.avatarMediaId())) {
@@ -222,6 +223,9 @@ public class ClubService {
         club.updateProfile(cmd.name(), cmd.tagline(), cmd.description(), cmd.category(), cmd.tags(),
             cmd.avatarMediaId(), cmd.bannerMediaId(), now);
         if (cmd.joinPolicy() != null && cmd.joinPolicy() != club.joinPolicy()) {
+            if (club.status() == ClubStatus.PENDING_APPROVAL) {            // #1768: only its founder or an admin gets here
+                throw new BusinessRuleException("CLUB_NOT_ACTIVE", "You can change how people join once " + club.name() + " is approved.");
+            }
             club.changeJoinPolicy(cmd.joinPolicy(), now);                  // CLUB_NOT_ACTIVE unless ACTIVE
         }
         events.publishEvent(profileUpdated(club, now));                    // discovery; membership on OPEN
@@ -246,13 +250,68 @@ public class ClubService {
 
     private Club load(UUID clubId) {
         return clubs.findWithErasById(clubId)
-            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+            .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
     }
 
     /** /api/admin/** already requires ROLE_ADMIN; the service checks again so no other caller can skip it. */
     private static void requireAdmin(Actor actor) {
         if (!actor.admin()) {
             throw new ForbiddenException("ADMIN_ONLY", "Only admins can do this.");
+        }
+    }
+
+    /**
+     * #1768: who may edit a club, its status first. Archived or rejected: CLUB_NOT_ACTIVE in its words (never "you need
+     * a permission" its owner has). Pending: its founder, or an admin; anyone else NOT_CLUB_FOUNDER, which names it only
+     * to an admin (who may see it, and edits it anyway), so "this club". Active: CLUB_SETTINGS_MANAGE.
+     */
+    private void requireEditor(Club club, Actor actor) {
+        switch (club.status()) {
+            case ACTIVE -> {
+                if (!managementGuard.canManageSettings(club.id(), actor)) {
+                    throw editTheClub(club.name());
+                }
+            }
+            case PENDING_APPROVAL -> {
+                if (!actor.admin() && !club.founderId().equals(actor.userId())) {
+                    throw new ForbiddenException("NOT_CLUB_FOUNDER",
+                        "Only the person who asked for this club can edit it until it's approved.");
+                }
+            }
+            default -> throw new BusinessRuleException("CLUB_NOT_ACTIVE", club.status().readOnly());
+        }
+    }
+
+    /**
+     * PERMISSION_DENIED for editing a club, in the person's words (#1768, failure-copy): the role editor's "Edit the club"
+     * (CLUB_SETTINGS_MANAGE, membership's catalogue), as every other club permission says it.
+     */
+    private static ForbiddenException editTheClub(String club) {
+        return new ForbiddenException("PERMISSION_DENIED", "You need the “Edit the club” permission in " + club + " for this.",
+            java.util.Map.of("permission", "CLUB_SETTINGS_MANAGE"));
+    }
+
+    static final String GUEST_CANNOT_START_CLUB = "GUEST_CANNOT_START_CLUB";
+
+    /** #1194 (U-191 A, FD-13), #1767: a guest from another campus can't start a club, nor ask to revive one. */
+    void requireNotGuest(UUID userId) {
+        if (users.isGuest(userId)) {
+            throw new pt.vclubroom.shared.error.ForbiddenException(GUEST_CANNOT_START_CLUB,
+                "Starting a club is for 42 Lisboa students and staff.");
+        }
+    }
+
+    /**
+     * #1194 (FD-13b G-4): an admin's approval makes the founder (a club request) or the requester (a revival) an owner,
+     * so it's refused when they've become a guest since they asked: requested before the rule, or their campus changed.
+     * The admin turns the request down instead (the queue's button says Turn down). The name is isolated (U+2068 … U+2069), so a right-to-left one can't reorder
+     * the sentence around it.
+     */
+    static void requireCanOwn(pt.vclubroom.identity.api.UserDirectory users, UUID userId) {
+        if (users.isGuest(userId)) {
+            String name = users.findById(userId).map(pt.vclubroom.identity.api.UserSummary::displayName).orElse("This person");
+            throw new pt.vclubroom.shared.error.ForbiddenException("GUEST_CANNOT_OWN_CLUB",
+                "\u2068" + name + "\u2069 is a guest from another campus, so they can't own a club. Turn down the request instead.");
         }
     }
 }

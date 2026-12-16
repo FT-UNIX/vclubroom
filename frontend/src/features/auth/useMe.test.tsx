@@ -40,12 +40,29 @@ function renderGate() {
 }
 
 describe("who am I during a deploy (EF-1, #1136)", () => {
-  it("a 502 with nobody known says Clubroom is updating, never Log in", async () => {
-    vi.mocked(api.GET).mockRejectedValue(new ApiError(502, null));
+  it("a 503 with nobody known says Clubroom is updating, never Log in", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(503, { status: 503, code: "SERVICE_UNAVAILABLE" }));
     renderGate();
     expect(await screen.findByText("Clubroom is updating", {}, { timeout: 4000 })).toBeTruthy();
     expect(screen.getByRole("link", { name: "See Clubroom's status" }).getAttribute("href")).toBe("/status");   // F432-3
     expect(screen.queryByText(/login page/)).toBeNull();
+  });
+
+  it("any other failure says Clubroom is having trouble, not updating (WG-12, #1748)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(502, null));
+    renderGate();
+    expect(await screen.findByText("Clubroom is having trouble", {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByText("This page keeps trying by itself.")).toBeTruthy();
+    expect(screen.queryByText("Clubroom is updating")).toBeNull();
+  });
+
+  it("offline, says so in the offline page's words (WG-12, #1748)", async () => {
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    vi.mocked(api.GET).mockRejectedValue(new TypeError("Failed to fetch"));
+    renderGate();
+    expect(await screen.findByText("You're offline.", {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.queryByText("Clubroom is updating")).toBeNull();
+    onLine.mockRestore();
   });
 
   it("keeps the tab's last known person while the server is away, and says it's retrying", async () => {

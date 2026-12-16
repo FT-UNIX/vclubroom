@@ -5,4 +5,5 @@ export { ClubCard } from "./ClubCard";
 export { directoryQuery, discoveryKeys, type PublicClub, readFilters, usePublicClub } from "./api";
 
 export { LandingPage } from "./LandingPage";
+export { CLUB_NOT_FOUND_TITLE, ClubNotFoundPage } from "./ClubNotFoundPage";
 

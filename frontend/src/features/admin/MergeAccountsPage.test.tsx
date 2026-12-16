@@ -67,10 +67,13 @@ describe("MergeAccountsPage", () => {
     expect(screen.getByText(/can't be undone/)).toBeTruthy();
 
     const merge = screen.getByRole("button", { name: "Merge @alopes into @ana" });
-    expect(merge.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(merge);                                                 // #1702: what's missing, at its field
+    expect(screen.getByText("Fill this in.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reason (only admins see it)"), { target: { value: "T-12" } });
     fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: "alopes" } });
-    expect(merge.hasAttribute("disabled")).toBe(true);                       // the other account's name doesn't do
+    fireEvent.click(merge);                                                 // the other account's name doesn't do
+    expect(screen.getByText("Type @ana to confirm.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalledWith("/api/admin/users/{userId}/merge", expect.anything());
     fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: "ana" } });
     fireEvent.click(merge);
 

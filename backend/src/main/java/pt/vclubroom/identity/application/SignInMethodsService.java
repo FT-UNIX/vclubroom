@@ -43,9 +43,12 @@ public class SignInMethodsService {
 
     private final ClubroomNameService names;
 
+    private final TwoFactorService twoFactor;
+
     SignInMethodsService(UserRepository users, PasswordEncoder passwords, LocalAccountService accounts,
                          SessionRevocationService sessions, CredentialRevocation revocation, ApplicationEventPublisher events,
-                         Clock clock, PasswordCheck passwordCheck, ClubroomNameService names) {
+                         Clock clock, PasswordCheck passwordCheck, ClubroomNameService names, TwoFactorService twoFactor) {
+        this.twoFactor = twoFactor;
         this.names = names;
         this.passwordCheck = passwordCheck;
         this.users = users;
@@ -64,12 +67,12 @@ public class SignInMethodsService {
 
     /** Before the round trip to 42: proof now, as the link itself happens on the way back. */
     @Transactional(readOnly = true)
-    public void checkCanLink(UUID userId, String password, Instant signedInAt) {
+    public void checkCanLink(UUID userId, String password, Instant lastProof) {
         User user = load(userId);
         if (user.fortyTwoLinked()) {
             throw new ConflictException("FORTY_TWO_ALREADY_LINKED", "This account is already linked to 42.");
         }
-        prove(user, password, signedInAt);
+        proveOrConfirmed(user, password, lastProof);                       // #1372
     }
 
     /**
@@ -93,12 +96,12 @@ public class SignInMethodsService {
     }
 
     @Transactional
-    public SignInMethods unlinkFortyTwo(UUID userId, String password, Instant signedInAt) {
+    public SignInMethods unlinkFortyTwo(UUID userId, String password, Instant lastProof) {
         User user = load(userId);
         if (!user.fortyTwoLinked()) {
             throw new ConflictException("FORTY_TWO_NOT_LINKED", "This account isn't linked to 42.");
         }
-        prove(user, password, signedInAt);
+        proveOrConfirmed(user, password, lastProof);                       // #1372
         String was = user.ftLogin();
         Instant now = clock.instant();
         user.unlinkFortyTwo(now);                                           // LAST_SIGN_IN_METHOD
@@ -136,9 +139,9 @@ public class SignInMethodsService {
     }
 
     @Transactional
-    public SignInMethods removePassword(UUID userId, String password, Instant signedInAt) {
+    public SignInMethods removePassword(UUID userId, String password, Instant lastProof) {
         User user = load(userId);
-        prove(user, password, signedInAt);
+        proveOrConfirmed(user, password, lastProof);                       // #1372
         Instant now = clock.instant();
         user.removePassword(now);                                           // LAST_SIGN_IN_METHOD
         events.publishEvent(new SignInMethodChanged(userId, "PASSWORD_REMOVED", user.ftLogin(), now));
@@ -153,8 +156,25 @@ public class SignInMethodsService {
         }
     }
 
+    /**
+     * #1372: the actions that take a way to log in away (linking 42 too) take a "Confirm it's you" from the last 10
+     * minutes (lastProof: the later of the session's sign-in and confirmation) in place of a password, and ask for one
+     * without it (403 SIGN_IN_AGAIN, which opens the app's Confirm it's you dialog). A password in the body still does
+     * without two-factor on; with it on, only the dialog (password and code) does.
+     */
+    private void proveOrConfirmed(User user, String password, Instant lastProof) {
+        if (lastProof != null && !lastProof.isBefore(clock.instant().minus(FRESH_SIGN_IN))) {
+            return;
+        }
+        if (password != null && !password.isEmpty() && user.passwordHash() != null && !twoFactor.isOn(user.id())) {
+            passwordCheck.check(user, password);
+            return;
+        }
+        throw new ForbiddenException("SIGN_IN_AGAIN", "Confirm it's you first.");
+    }
+
     private User load(UUID userId) {
-        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 
     private static SignInMethods view(User user) {

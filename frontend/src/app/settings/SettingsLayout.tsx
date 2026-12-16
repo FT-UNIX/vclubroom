@@ -1,4 +1,5 @@
 import { ChevronLeftIcon } from "lucide-react";
+import { CURRENT_ROW } from "@/shared/ui/currentMark";
 import { BackLink } from "@/shared/ui/BackLink";
 import { useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "@/shared/navigation";
@@ -32,7 +33,7 @@ export function SettingsLayout() {
                   <NavLink to={`/settings/${path}`}
                            className={({ isActive }) => cn(
                              "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-semibold hover:bg-muted pointer-coarse:min-h-11",
-                             isActive ? "bg-muted text-foreground" : "text-muted-foreground",
+                             isActive ? CURRENT_ROW : "text-muted-foreground",          // UXW-41
                            )}>
                     <Icon aria-hidden="true" className="size-4" />{title}
                   </NavLink>

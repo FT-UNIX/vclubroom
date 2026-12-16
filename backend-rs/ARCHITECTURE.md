@@ -54,7 +54,7 @@ Each crate is one cohesive part of the product:
 | `history` | the timeline | history |
 | `media` | uploads (slots and completion), object storage (`platform::objects`: rusty-s3 signs, reqwest sends), the orphan cleanup, attaching an upload and public files' addresses. Private files' signed download addresses go with their callers: the forum's attachments since S09 (`media::views`) | media |
 | `notify` | notifications and email | notification |
-| `realtime` | the WebSocket gateway | realtime |
+| `gateway` | the WebSocket gateway (`/ws`): STOMP, the subscribe checks and the fan-out of Redis's realtime channel to sockets (#598 F5) | realtime |
 | `ops` | the public status page, the changelog, the operators' report | ops |
 | `admin` | the admin console, support tickets, the audit log, account merging (from S06: writing audit entries) | admin parts of several, support, audit |
 
@@ -71,15 +71,20 @@ Rules for the graph:
   | Area | May call | Why |
   |---|---|---|
   | every area | `identity` | account lookups (names, avatars, existence) |
-  | `posts`, `messages`, `calendar`, `goals`, `moderation`, `discovery` | `clubs` | membership and role checks |
+  | `posts`, `messages`, `calendar`, `goals`, `moderation`, `discovery`, `social` | `clubs` | membership and role checks; for `social`, the activity feed's clubs and readable spaces (#1320) |
   | `posts`, `messages`, `social` | `media`, `emoji` | attachments, emoji in text |
   | `moderation` | `posts`, `messages` | removing reported content |
   | `admin` | any area | it administers them, and runs account merging by calling each area's `merge_accounts(tx, from, into)` |
 
-  `notify`, `realtime`, `history` and `discovery`'s club cards are fed **through the outbox (§8), not through crate
-  edges**: an area writes a typed outbox row, and the consumer crate reads it. Nothing depends on `realtime`, and an
+  `notify`, `history` and `discovery`'s club cards are fed **through the outbox (§8), not through crate
+  edges**: an area writes a typed outbox row, and the consumer crate reads it. Pushes go the same way to Redis's
+  realtime channel, which the `gateway` reads: no area depends on `gateway`, and an
   area depends on `notify` only for its request type and `notify::request`, which writes the `notify.requested` row
-  (S08). The outbox payload types live in `platform::outbox`.
+  (S08), or `notify::request_rewrite` (`notify.rewrite`: a notice said again under its key, #1125). One exception:
+  `notify::settle::settle` marks notices whose matter is settled read and says so, in the caller's transaction (#1125;
+  its live news still goes through the outbox). The outbox payload types live in `platform::outbox`. `social` can't
+  depend on `notify` (which reads its statuses for Busy), so it writes its friend notices' `notify.requested` rows
+  itself, and a test in `notify` reads them back as its `Request` (#1320).
 - No area crate depends on `server`. Area crates compile in parallel.
 - Inside a crate, modules are cut by concept (`invites.rs`, `roles.rs`), not by layer. There is no
   `controller/`, `service/`, `repository/` or `dto/` tree and no `application/domain/infrastructure` packages. A small area
@@ -241,18 +246,18 @@ both backends share them) and applies the route's access rule.
 
 ## 8. Events and background work: no event bus
 
-Java has 72 event listeners, most of them `@ApplicationModuleListener`s over Spring Modulith's event registry. Every
+Java has 110 event listener methods (18 of them bridges between the backends, 4 STOMP hooks, 2 start-up hooks), most of them `@ApplicationModuleListener`s over Spring Modulith's event registry. Every
 one of those already runs **after commit, asynchronously, in its own transaction**. Rust has no bus. What each listener
-does becomes one of three things (Appendix A.2 lists all 72):
+does becomes one of three things (Appendix A.2 lists all 110, with the hooks that have no annotation):
 
 1. **A direct call in the same transaction**, when producer and consumer are in the same crate (an approved club gets
-   its owner membership and default spaces). The caller calls the function with the same `&mut tx`. 8 listeners
-   become this. It is stronger than Java, where these could half-happen, and the PR that ports each one says so.
+   its owner membership and default spaces). The caller calls the function with the same `&mut tx`. 20
+   listeners become this. It is stronger than Java, where these could half-happen, and the PR that ports each one says so.
 2. **An outbox consumer** (`platform::outbox`, S03), when the consumer is in another crate, or the effect leaves the
    database. This covers notifications, the timeline, club cards, activity, email, realtime fan-out on `vclubroom:rt`,
    and events for the Java side while it still runs. The producer writes a typed row in its transaction and never
    depends on the consumer. A tokio task delivers the row after commit, woken by `LISTEN/NOTIFY` with a polling
-   fallback, at least once. That is Java's semantics today, made explicit. 59 listeners become this. Each consumer
+   fallback, at least once. That is Java's semantics today, made explicit. 66 listeners become this. Each consumer
    crate has a `match` on the kinds it handles, and `server` wires them: there are no registrations and no
    reflection.
 3. **A tokio task**, for periodic work (media cleanup, digests). It runs under a PostgreSQL advisory lock so only one
@@ -306,6 +311,24 @@ wire format, so Java delivers them to browsers until the gateway moves (S10):
 - typing indicators and presence pings use `realtime::publish_ephemeral`: straight to Redis, may be lost, never rolled
   back. Never for a state change.
 
+**The gateway** (`gateway`, #598 F5) reads a socket's messages up to 16,640 UTF-16 units, whatever their bytes, and
+closes a longer one with 1009 and Tomcat's words, as Java does. Java sets no limit: 16,640 is what its /ws reads,
+measured with 1-, 2-, 3- and 4-byte characters (Spring's STOMP handler takes no partial messages, so Spring's 64 KiB
+`messageSizeLimit` is never reached). The gateway's transport reads 64 KiB, more than any message Java reads; past it,
+the same 1009. Pinned on both sides: `RealtimeIntegrationTests` (16,640 read, 16,641 closed) and the gateway's
+`a_message_past_16640_units_closes_the_socket_with_1009`. A frame before CONNECT gets Spring's ERROR ("Unknown
+session: …") and a close with 1002, pinned the same way (`aFrameBeforeConnectGetsAnErrorAndCloses`,
+`a_frame_before_connect_gets_an_error_and_closes`).
+
+Additions to Java (#598 F5b): at most 20 sockets per person and 100 subscriptions per socket; SUBSCRIBEs at 100 at
+once, then 5 a second, past which the socket gets an ERROR and is closed (each asks the database); and an
+administrator's rights are checked again with every access check (a SUBSCRIBE, or a push past the 10 s recheck), so a
+demoted administrator loses the probe and the channels only administrators read on the same socket.
+
+nginx sends `/ws` to the gateway (`backend-rs-gateway`), or to Java with `BACKEND_RS_WS=java` (the rollback:
+`docker compose up -d proxy`, no rebuild; the contract harness's Java-only run too). Pushes reach the sockets of
+either, since both read the realtime channel.
+
 **The probe** (until S12): `POST /api/v2-probe/events` (administrators) raises `probe.ping` for Java; Java's
 `BridgeProbe` pushes it to `/topic/probe` and answers `probe.pong`; Rust pushes that. The harness watches the topic
 over STOMP, which proves both directions and both realtime paths.
@@ -318,9 +341,9 @@ event the moved area needs (`MemberLeft`) and writes a row for Rust (`membership
 `server::events`. The event records and the bridge stay when the rest of the area's Java code goes, until the last
 listener moves.
 
-Goals' events (S06): `goals.milestone_reached` (forum's marker in the goal's thread), `goals.finished` (chat's
-announcement); taken: `membership.member_left`. The reminder of an item due tomorrow goes to `notify` since S08. Moderation's
-(S06): `moderation.community_rules_published` (notification's notice to everyone, when the admin asks for one).
+Goals' events (S06): `goals.finished`, for this backend's worker since #1825 (`messages::chat` says the chat's
+announcement); taken: `membership.member_left`. The reminder of an item due today (#617) goes to `notify` since S08. Moderation's
+(S06): none since #1825 (the rules' notice to everyone is `moderation::rules`' own, in the publishing transaction).
 Calendar's (S07): `calendar.event_scheduled`, `calendar.event_updated`, `calendar.event_cancelled`,
 `calendar.event_reminder_due` (notification's, and the activity feed's for a scheduled event); taken:
 `membership.member_left` (the same row goals takes: one consumer runs both) and `club.archived`. An archival cancels
@@ -332,12 +355,12 @@ are built from, each row the whole Java record: `club.profile_updated`, `club.ap
 `HistoryBridge`); and the rows above, `membership.member_left` (discovery recounts) and `club.archived` (now the whole
 record, for the timeline; an older `{clubId}` row is left to Java's projector). Forum's (S09): `forum.post_published` and `forum.comment_added` (notification's, the activity feed's and the
 operators' counters; Java's `ForumBridge`), for Java only: discovery still gets `forum.post_published` from Java's
-`DiscoveryBridge`, so a post reaches Rust's club cards once. A goal's milestone marker in its thread is still written
-by Java (`GoalThreadMarkers`), in the same tables. Java's projectors write the same
+`DiscoveryBridge`, so a post reaches Rust's club cards once. A goal's milestone marker in its thread is not written
+since #1825 (Java's `GoalThreadMarkers` did; no screen links a thread yet, #1103). Java's projectors write the same
 tables during the overlap: profiles are guarded by `updated_at`, counts recounted, activity only moves forward, and
 timeline rows keep Java's dedup keys, whose instants `platform::instant::format` writes as `Instant.toString` does.
 
-**Periodic jobs Java also runs.** Goals' 18:00 reminder runs in the worker (`goals::calendar::remind_periodically`)
+**Periodic jobs Java also runs.** Goals' 09:00 reminder (Lisbon, items due today, #617) runs in the worker (`goals::calendar::remind_periodically`)
 without a lock, like Java's job ran on every Java replica: notification's dedup key (`GOAL_DUE_SOON:<item>`, unique
 per person) makes a second run a no-op. While Java's code is kept for its release, Java's job runs too, with the same
 effect.
@@ -462,9 +485,15 @@ use a `Secret<String>` type whose `Debug` prints `<redacted>`.
 ## 12. OpenAPI
 
 The OpenAPI document is generated from the Rust types with `utoipa`. Wire types derive `ToSchema`, and handlers are
-annotated through `ApiRoutes`, which also feeds the scope test (§7). While both backends run, the published
-`/v3/api-docs` is Java's with the Rust paths merged in. Once an area moves, the frontend's `schema.d.ts` is generated
-from the Rust document, and a CI diff against the committed file catches an accidental contract change.
+annotated through `ApiRoutes`, which also feeds the scope test (§7). Once an area moves, the frontend's `schema.d.ts`
+is generated from the Rust document, and a CI diff against the committed file catches an accidental contract change.
+
+The published `/v3/api-docs` and `/v3/api-docs.yaml` (#1766, U-328 B) are served by Rust (`ops::api_docs`, public
+role) from the saved description, `routes/java-openapi.json`: without `/api/admin/**`, as Java's production profile
+published it, with OpenApiConfig's introduction and the rate limits Rust applies. While Java runs, its snapshot test
+keeps the file equal to its live document; after Java is off, the contract scenarios' schema checks and the route
+inventory (§13) keep it true to what's served. Swagger UI is removed (owner, 2026-12-16): nginx sends
+`/swagger-ui.html` and `/swagger-ui/…` to `/developers/api` (301), and Java's production profile no longer serves it.
 
 ## 13. Nothing gets lost: the route inventory
 
@@ -534,7 +563,7 @@ compose service per role (`backend-rs-<role>`), each with its own memory limit, 
 | `api` | every request/response route (`server::api()`), and the same-transaction calls inside them; the public routes too, as their fallback | the modular core | `backend-rs-api` (S13) |
 | `public` | reads that need no session and are the same for everyone (`server::public()`, `Access::Public` only): the changelog now; the iCal feeds, the public status page, the public directory and landing as they move | calendar polling and scrapers can't starve signed-in people | `backend-rs-public` (S13) |
 | `worker` | the outbox consumers (§8) and the periodic tasks | background work never competes with requests | `backend-rs-worker` (S13) |
-| `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections | from S10 |
+| `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections | `backend-rs-gateway` (#598 F5b) |
 | `media` | the link-icon fetch, orphan media cleanup, measuring uploads (the `rust_media` outbox consumer, E62-S03), and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) | from S07 |
 | `mail` | the email outbox (`notify::email`), over SMTP to the configured server only (`platform::mail`) | it needs a way out, and keeps the worker without one | in `backend-rs-media` (S08) |
 | `push` | the push outbox (`notify::push`), posted to browsers' push services only (`platform::egress::PushClient`) | the same as mail | in `backend-rs-media` (E46-S01) |
@@ -699,12 +728,73 @@ No sixth role is proposed now.
 plan here before it (a table, a `stopping` flag, Updating guessed from restarts) gave way to Redis beats and deploy.sh's
 window: a beat expires by itself, and a stop by hand must show as Not working, not as an update.
 
+## 16. Sessions: the record both backends read (#597 §1, #1610 FP-2)
+
+Fixed in the bridge release, before Rust signs anyone in, so a rollback during the cut-over week (to the bridge
+release, whose Java reads these) never logs people out. Java reads the records straight from Redis, never by calling
+Rust (a rollback usually means Rust is broken).
+
+- **Cookie:** `__Host-vc_session` = base64url (no padding) of 32 random bytes. `Secure; HttpOnly; SameSite=Lax; Path=/`,
+  no Domain.
+- **Key:** `vclubroom:rs:session:<hash>`, where hash is the lowercase hex SHA-256 of the cookie's value as sent (its
+  ASCII characters, not the decoded bytes), as Java's `SessionRevocationService.hash` and push's `session_hash` do.
+- **Record:** a Redis HASH, one field per item, every value a string; a missing field means "none":
+  `v` (`1`), `userId` (lowercase UUID), `factor` (`done` | `pending`), `started`, `lastActive`, `authTime`, `amr`
+  (exactly `pwd`, `ext`, `pwd otp` or `ext otp`), `lastProof` (the instant `X-Vc-Last-Proof` gives), `userAgent` (up to
+  300 characters). Instants are RFC 3339 UTC with exactly three decimals and `Z` (`2026-12-20T10:00:00.000Z`), so they
+  compare as strings. Unknown fields are ignored; `v` other than `1` is refused. Nothing about the account is stored:
+  its status, a password it must change and an admin held back for the second factor come from the database on every
+  request.
+- **Index:** `vclubroom:rs:user:<userId>`, a SET of the user's session hashes.
+- **Create:** `MULTI; HSET record …; PEXPIRE record ttl; SADD index hash; EXEC`.
+- **Revoke:** `MULTI; DEL record; SREM index hash; EXEC`; revoking everyone's: `SMEMBERS index`, then each as above.
+- **Update:** only through `contracts/rust-session-touch.lua` (one script; Java keeps a byte-identical copy and a test
+  fails if they drift). `KEYS = [record, index]`, `ARGV = [nowMillis, idleMillis, absoluteMillis, field, value, …]`.
+  It returns 0 without writing when the record is gone (a revoke is never undone), sets only the fields given
+  (`lastActive` only moves forward), then sets the TTL to `min(lastActive + idle, started + absolute) − now`, or
+  deletes the record and its index entry when that's not positive.
+- **Accepted when:** the record exists, `v = 1`, `factor = done`, `now < lastActive + idle` and
+  `now < started + absolute` (`app.session.idle` / `absolute`, U-175), and the account is active. A `factor = pending`
+  record is whoami's `second-factor-pending` with its user id.
+- **CSRF (for the port):** the same double-submit as Java: an `XSRF-TOKEN` cookie with Java's attributes exactly
+  (`Path=/; SameSite=Strict; Secure`, readable by scripts, no Domain), compared raw and in constant time with
+  `X-XSRF-TOKEN`; requests with a bearer token are exempt.
+- **Test vector:** `contracts/rust-session-v1.json`: a cookie, its hash, a record and the verdicts each clock gives.
+  Both stacks' tests read it.
+- **Carried over (#597 C1):** a login started before the cut-over (`CLUBROOM_CUTOVER_AT`) ends with its 7 days in both
+  backends (Rust's whoami says `ended-update`; Java refuses the record), so a rollback can't stretch it.
+- **Turning Java's logins over (#597 C1)**, once Rust answers the sign-in check (`BACKEND_RS_WHOAMI=rust`): a request
+  with only Java's `SESSION` whose session Java handed off (`sessionAttr:vc:handoff`, a serialized `java.lang.String`
+  holding JSON; Rust reads exactly `AC ED 00 05 74`, a big-endian length equal to what follows, and ASCII, and nothing
+  else of Java's) becomes a Rust session through `contracts/rust-session-convert.lua`, one atomic script:
+  `KEYS = [mapping, record, index, javaExpires, converted]`, `ARGV = [cookie, hash, recordTtlMillis, mappingTtlMillis,
+  field, value, …]`. If `vclubroom:rs:handoff:<java id>` exists it returns that cookie (the rest of a page's burst gets
+  the same session); if Spring has let the Java session go (`vclubroom:session:sessions:expires:<id>` gone), or the
+  login was converted before (the mark below exists: #1793 B, **once**), it returns nothing; otherwise it writes the record (its `started` is the Java login's, so the carry still counts from it), indexes
+  it, and sets the mapping, which **holds the raw new cookie for 120 s**, and the mark Java reads,
+  `vclubroom:rs:converted:<java id>` = the record's hash, for as long as the Java session could live. The caller never
+  converts a login past idle, absolute or its carry. nginx gives the browser the cookie (`X-Vc-Set-Cookie`). Java,
+  seeing both cookies with the mark naming that browser's good Rust session, drops its own session without the
+  signed-out cleanup; the browser's push devices move to the Rust session's hash (`identity.session_converted`). A
+  converted login lives on only as its Rust session (#1793 B): once the record the mark names has ended or gone, Java
+  drops the Java session too, whatever cookies come with it, Rust's whoami answers `anonymous` for it, and
+  `session_alive` calls it dead.
+
 ## Appendix A. Coverage map: every Java entry point and its Rust home
 
-Generated on 2026-12-08 from `origin/main` (08a56bd1). It lists every controller, every scheduled job, and every event
-listener, including the 14 classes whose names don't end in Controller, Job, Listener or Scheduler. Routes are counted
+Refreshed on 2026-12-15 from `origin/main` (fb9d4e64b); first generated on 2026-12-08 from 08a56bd1. It lists every
+controller, every scheduled job, every event listener and every start-up hook. Routes are counted
 separately by the route inventory (§13). A port updates the rows it moves. A row with no Rust home is a bug in this
 document.
+
+A Rust home is a module that exists today, "none yet (Fn)" for the slice of #598 that ports it, or "dropped" with
+the reason. The slices (plan of 2026-12-15): F1 admin, audit and ops; F2 support; F3 reports; F4 invite links; F5
+the realtime gateway; F6 Java's background work; F7 Java off, after the bridge week. Status in A.2 and A.3 is one of:
+- **Rust (since …)**: Rust does the work. Java's code may still exist, but it is off in production or never called.
+- **both run (F6 deletes Java's)**: both backends do it. It is safe because rows are claimed with `SKIP LOCKED`, a
+  dedup key is shared, or the work is idempotent.
+- **Java only: port in Fn**: no Rust code yet.
+- **dropped at F7**: Java's glue or Java's own plumbing. It goes with Java.
 
 ### A.0 `shared/` and the cross-cutting pieces
 
@@ -713,7 +803,7 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | Java | Rust home | Note |
 |---|---|---|
 | shared/config: ClockConfig | `platform` `Clock` seam (§3) | |
-| shared/config: OpenApiConfig | `platform` OpenAPI (§12) | utoipa document, merged with Java's while both run |
+| shared/config: OpenApiConfig | `ops::api_docs` (§12) | the saved description, published with its introduction (#1766) |
 | shared/config: EventPublicationMaintenance | dropped | Spring Modulith's registry; the outbox retries (§8) |
 | shared/error: GlobalExceptionHandler and the exception types | `platform::http` `ApiError`, plus per-area error enums (§6) | W1, W2, W4 |
 | shared/merge: AccountMergeStep, MergeSql, MergeCount, and the 18 `*MergeStep`s | each area's `merge_accounts(tx, from, into) -> MergeCount`; SQL helpers in `platform::merge`; orchestration in `admin` | one transaction for the whole merge |
@@ -729,11 +819,11 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | shared/demo: DemoData and the 9 `*DemoSeeder`/`*Demo*` classes | `backend-rs seed-demo`: an idempotent subcommand. `server` runs each area's `demo::seed(tx)` in Java's order, and delivers the outbox between steps instead of polling for 30 s | Java seeds while it owns the areas; the command takes over area by area, and entirely in S12 |
 | identity: the 42 profile sync, campus groups | sync in `identity`; groups in `clubs` (a consumer of `UserProfileSynced`) | campus groups are platform-wide groups of the same type as club groups, used as audiences of space rules, so they stay with groups |
 
-### A.1 Controllers (76)
+### A.1 Controllers (80)
 
 | Java | Rust crate | Role | Note |
 |---|---|---|---|
-| audit/AuditController | `admin` | api |  |
+| audit/AuditController | `admin` | api | Rust since #598 F1 (`admin::audit_log`) |
 | calendar/CalendarController | `calendar` | api |  |
 | calendar/ClubEventController | `calendar` | api |  |
 | calendar/FeedTokenController | `calendar` | api |  |
@@ -772,6 +862,7 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | identity/AuthorizedAppController | `identity` | api |  |
 | identity/BlockController | `social` | api | blocks are people-to-people, with the rest of `social` |
 | identity/ClubroomNameController | `identity` | api |  |
+| identity/IdentityConfirmationController | `identity` | api |  |
 | identity/MeController | `identity` | api |  |
 | identity/OAuthAppController | `identity` | api |  |
 | identity/OAuthConsentController | `identity` | api |  |
@@ -781,9 +872,11 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | identity/TokenController | `identity` | api |  |
 | identity/TwoFactorController | `identity` | api |  |
 | identity/UserController | `identity` | api |  |
+| identity/WhoAmIController | `identity` | api | nginx's sign-in check |
 | media/MediaController | `media` | api |  |
 | membership/AdminOwnershipController | `clubs` | api |  |
-| membership/InviteLinkController | `clubs` | api |  |
+| membership/InviteLinkController | `clubs` | api, public | ported (#598 F4): the logged-out page `/api/public/invites/{token}` in `public` |
+| membership/InvitePreviewController | `clubs` | public | ported (#598 F4): the head link-preview bots read |
 | membership/JoinRequestController | `clubs` | api |  |
 | membership/MemberController | `clubs` | api |  |
 | membership/MembershipController | `clubs` | api |  |
@@ -793,7 +886,8 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | notification/NotificationController | `notify` | api |  |
 | notification/PreferenceController | `notify` | api |  |
 | ops/ChangelogController | `ops` | public | Rust since S05 |
-| ops/OpsController | `ops` | api | admin scope |
+| ops/NeedsYouController | `admin` | api | Rust since #598 F1 (`admin::needs_you`) |
+| ops/OpsController | `ops` | api | admin scope. Rust since #598 F1 (`ops::report`) |
 | ops/PublicStatusController | `ops` | public |  |
 | report/CommunityRulesController | `moderation` | api |  |
 | report/ReportController | `moderation` | api |  |
@@ -807,105 +901,195 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | social/ProfileLookController | `social` | api |  |
 | space/ChannelController | `clubs` | api |  |
 | space/SpaceController | `clubs` | api |  |
-| support/CantLogInController | `admin` | api | public, rate-limited by IP |
-| support/SupportController | `admin` | api |  |
+| support/CantLogInController | `support` | api | public, rate-limited by IP (F2) |
+| support/SupportController | `support` | api | F2 |
 
-### A.2 Listeners (72)
+### A.2 Listeners and start-up hooks (110 + 5)
 
-The §8 column: **same tx** (a direct call in the producer's transaction: producer and consumer share a crate), **outbox** (a consumer of the producer's outbox row, after commit: what Java does today for every listener), or a non-event hook. Role: a same-tx call runs in the request's process (api); outbox consumers run in worker.
+110 annotated listener methods (`@ApplicationModuleListener`, `@EventListener`), then 5 rows for start-up and Redis
+hooks that have no annotation. The §8 column says what the listener becomes:
+- **same tx**: a direct call in the producer's transaction, when producer and consumer share a crate;
+- **outbox**: a consumer of the producer's outbox row, after commit;
+- **bridge**: Java glue between the backends (§8). It turns a Rust row into a Spring event, or a Spring event into a
+  row for Rust. It has no Rust counterpart: the Rust home names the work at the other end;
+- **start-up**, **gateway**: not a domain event.
 
-| Java listener | Event | Rust crate | §8 | Role |
+Role is where the Rust home runs: same-tx calls in `api`, outbox consumers in `worker`.
+
+"Delivery is Rust's" means that the Java listener only builds the notice. `NotificationDispatcher` hands it to Rust
+as a `notify.requested` row, and `notify::dispatch` stores, emails and pushes it (since S08).
+
+| Java listener | Event | Rust home | §8 | Role | Status | Note |
+|---|---|---|---|---|---|---|
+| calendar/MemberLeftListener.on | MemberLeft (`clubs`) | `calendar::bridge::member_left`, on the `membership.member_left` row (`server::events`) | outbox | worker | both run (F6 deletes Java's) | the row comes from GoalsBridge |
+| calendar/bridge/CalendarBridge.on | BridgeEvent `calendar.*` (A.4) | dropped (glue: its listeners move in F6) | bridge | — | dropped at F7 | |
+| calendar/bridge/CalendarBridge.on | ClubArchived (`clubs`) | writes `club.archived`: `calendar::bridge::club_archived` cancels the future events, `history::timeline::archived` adds the line (Rust since S07) | bridge | — | dropped at F7 | replaced calendar/ClubArchivedListener, which is gone. The bridge stays until clubs raise the event in Rust |
+| chat/ChatDisabledAccountListener.on | AccountDisabled (`identity`) | none yet (F6). `server::events`' `identity.account_disabled` arm covers forum posts and hosted events only | outbox | worker | Java only: port in F6 | removes the account's chat messages since a date, when asked. Chat is Rust's since S09b |
+| chat/GoalChatAnnouncements.on | GoalFinished (`goals`) | `messages::chat::messages::announce`, on the `goals.finished` row (`server::events`) | outbox | worker | Rust since #1825 | Java's words and nonce (`UUID.nameUUIDFromBytes`), so either backend's line is found again |
+| community/CommunityDisabledAccountListener.on | AccountDisabled (`identity`) | `moderation::removals::account_disabled` | outbox | worker | ported (#1773): Java's listener deleted | community posts and messages since a date, their open reports decided |
+| discovery/ClubCardProjector.on | ClubProfileUpdated (`clubs`) | `discovery::cards::profile_updated` (`club.profile_updated`) | outbox | worker | both run (F6 deletes Java's) | Java's projector writes the same tables |
+| discovery/ClubCardProjector.on | ClubApproved (`clubs`) | `discovery::cards::approved` (`club.approved`) | outbox | worker | both run (F6 deletes Java's) | |
+| discovery/ClubCardProjector.on | MemberJoined (`clubs`) | `discovery::cards::recount` (`membership.member_joined`) | outbox | worker | both run (F6 deletes Java's) | |
+| discovery/ClubCardProjector.on | MemberLeft (`clubs`) | `discovery::cards::recount` (`membership.member_left`) | outbox | worker | both run (F6 deletes Java's) | |
+| discovery/ClubCardProjector.on | PostPublished (`posts`) | `discovery::cards::post_published` (`forum.post_published`, target rust) | outbox | worker | both run (F6 deletes Java's) | Java gets the event from Rust's row through ForumBridge |
+| discovery/bridge/DiscoveryBridge.on | ClubProfileUpdated (`clubs`) | writes `club.profile_updated` for `discovery::cards` | bridge | — | dropped at F7 | |
+| discovery/bridge/DiscoveryBridge.on | ClubApproved (`clubs`) | writes `club.approved` for `discovery::cards` and `history::timeline` | bridge | — | dropped at F7 | |
+| discovery/bridge/DiscoveryBridge.on | MemberJoined (`clubs`) | writes `membership.member_joined` for `discovery::cards` | bridge | — | dropped at F7 | |
+| discovery/bridge/DiscoveryBridge.on | PostPublished (`posts`) | writes `forum.post_published` (target rust) for `discovery::cards` | bridge | — | dropped at F7 | the event started as Rust's own row (A.4) and comes back, so a post reaches the cards once |
+| forum/GoalThreadMarkers.on | GoalMilestoneReached (`goals`) | dropped at #1825: built with "Link a thread" (#1103) | — | — | not fed since #1825 | no screen links a goal's thread, so it never ran |
+| forum/bridge/ForumBridge.on | BridgeEvent `forum.*` (A.4) | dropped (glue: its listeners move in F6) | bridge | — | dropped at F7 | |
+| goals/GoalsMemberLeftListener.on | MemberLeft (`clubs`) | `goals::events::member_left` (`membership.member_left`) | outbox | worker | both run (F6 deletes Java's) | |
+| goals/bridge/GoalsBridge.on | BridgeEvent `goals.*` (A.4) | dropped (glue: its listeners move in F6) | bridge | — | dropped at F7 | |
+| goals/bridge/GoalsBridge.on | MemberLeft (`clubs`) | writes `membership.member_left`: `goals::events::member_left`, `calendar::bridge::member_left`, `discovery::cards::recount` | bridge | — | dropped at F7 | one row for every Rust area |
+| group/CampusGroupSyncListener.on | UserProfileSynced (`identity`) | none yet (F6), for `clubs` | outbox | worker | Java only: port in F6 | |
+| group/MembershipEndedListener.on | MemberLeft (`clubs`) | none yet (F6), for `clubs` | same tx | api | Java only: port in F6 | |
+| history/TimelineProjector.on | ClubCreationRequested (`clubs`) | `history::timeline::creation_requested` (`club.creation_requested`) | outbox | worker | both run (F6 deletes Java's) | Java's projector writes the same rows, with the same dedup keys |
+| history/TimelineProjector.on | ClubApproved (`clubs`) | `history::timeline::approved` (`club.approved`) | outbox | worker | both run (F6 deletes Java's) | |
+| history/TimelineProjector.on | ClubArchived (`clubs`) | `history::timeline::archived` (`club.archived`) | outbox | worker | both run (F6 deletes Java's) | |
+| history/TimelineProjector.on | ClubRestored (`clubs`) | none yet (F6). `server::events` has no arm for `club.restored` | outbox | worker | Java only: port in F6 | HistoryBridge writes `club.restored` for Rust, so each one ends as a dead letter ("no handler for club.restored"). Rust needs the handler before F6 deletes Java's projector |
+| history/TimelineProjector.on | ClubRevived (`clubs`) | `history::timeline::revived` (`club.revived`) | outbox | worker | both run (F6 deletes Java's) | |
+| history/TimelineProjector.on | OwnerAdded (`clubs`) | `history::timeline::owner_added` (`membership.owner_added`) | outbox | worker | both run (F6 deletes Java's) | |
+| history/TimelineProjector.on | OwnerSteppedDown (`clubs`) | `history::timeline::owner_stepped_down` (`membership.owner_stepped_down`) | outbox | worker | both run (F6 deletes Java's) | |
+| history/TimelineProjector.on | OwnerRemoved (`clubs`) | `history::timeline::owner_removed` (`membership.owner_removed`) | outbox | worker | both run (F6 deletes Java's) | |
+| history/bridge/HistoryBridge.on | ClubCreationRequested (`clubs`) | writes `club.creation_requested` for `history::timeline` | bridge | — | dropped at F7 | |
+| history/bridge/HistoryBridge.on | ClubRevived (`clubs`) | writes `club.revived` for `history::timeline` | bridge | — | dropped at F7 | |
+| history/bridge/HistoryBridge.on | ClubRestored (`clubs`) | writes `club.restored`, which no Rust handler takes (see TimelineProjector) | bridge | — | dropped at F7 | |
+| history/bridge/HistoryBridge.on | OwnerAdded (`clubs`) | writes `membership.owner_added` for `history::timeline` | bridge | — | dropped at F7 | |
+| history/bridge/HistoryBridge.on | OwnerSteppedDown (`clubs`) | writes `membership.owner_stepped_down` for `history::timeline` | bridge | — | dropped at F7 | |
+| history/bridge/HistoryBridge.on | OwnerRemoved (`clubs`) | writes `membership.owner_removed` for `history::timeline` | bridge | — | dropped at F7 | |
+| identity/bridge/IdentityBridge.on | AccountDisabled (`identity`) | writes `identity.account_disabled`: `posts::bridge::account_disabled`, `calendar::bridge::account_disabled` (Rust since #1215) | bridge | — | dropped at F7 | |
+| identity/FirstPartyClients.register | ApplicationReadyEvent | none yet. Planned as a function `server` calls at start-up | start-up | api | Java only: slice not named (unverified) | registers the first-party OAuth clients |
+| membership/AccountStatusListener.on | AccountDisabled (`identity`) | none yet (F6), for `clubs` | outbox | worker | Java only: port in F6 | a disabled account's roles stop counting, and its invite links are revoked |
+| membership/AccountStatusListener.on | AccountEnabled (`identity`) | none yet (F6), for `clubs` | outbox | worker | Java only: port in F6 | the roles count again |
+| membership/ClubLifecycleListener.on | ClubApproved (`clubs`) | none yet (F6), for `clubs` | same tx | api | Java only: port in F6 | |
+| membership/ClubLifecycleListener.on | ClubArchived (`clubs`) | none yet (F6), for `clubs` | same tx | api | Java only: port in F6 | |
+| membership/ClubLifecycleListener.on | ClubRevived (`clubs`) | none yet (F6), for `clubs` | same tx | api | Java only: port in F6 | |
+| membership/ClubLifecycleListener.on | ClubProfileUpdated (`clubs`) | none yet (F6), for `clubs` | same tx | api | Java only: port in F6 | |
+| membership/MembershipChangePushes.on | MemberRolesChanged (`clubs`) | none yet (F6), for `clubs`, pushing through `platform::realtime::queue` | same tx | api | Java only: port in F6 | |
+| membership/MembershipChangePushes.on | RolePermissionsChanged (`clubs`) | none yet (F6), for `clubs`, pushing through `platform::realtime::queue` | same tx | api | Java only: port in F6 | |
+| membership/MembershipChangePushes.on | MemberLeft (`clubs`) | none yet (F6), for `clubs` | same tx | api | Java only: port in F6 | also revokes a pending ownership invitation |
+| notification/CalendarNotificationListener.on | EventScheduled (`calendar`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | fed by Rust's `calendar.*` rows (A.4) |
+| notification/CalendarNotificationListener.on | EventUpdated (`calendar`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | same |
+| notification/CalendarNotificationListener.on | EventReminderDue (`calendar`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | same |
+| notification/CalendarNotificationListener.on | EventCancelled (`calendar`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | same |
+| notification/ClubNotificationListener.on | MemberRemoved (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/ClubNotificationListener.on | ClubCreationRequested (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/ClubNotificationListener.on | ClubApproved (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/ClubNotificationListener.on | ClubRejected (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/ClubNotificationListener.on | ClubArchived (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/ClubNotificationListener.on | ClubRestored (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/ClubNotificationListener.on | PendingClosedByArchive (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/ClubNotificationListener.on | ClubRevivalRequested (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/ClubNotificationListener.on | ClubRevived (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/CommunityNotificationListener.on | CommunityContentRemoved (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/DirectMessageNotificationListener.on | DirectMessageSent (`messages`) | `messages::notices::sent`, in the message's transaction | same tx | api | Rust (since S09a) | Java's listener is idle: only Java's ConversationService raises the event, and its routes are all Rust's |
+| notification/FortyTwoAppNotificationListener.on | FortyTwoAppRefused (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | raised by FortyTwoAppCheck (A.3) |
+| notification/FortyTwoAppNotificationListener.on | FortyTwoAppRecovered (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | same |
+| notification/ForumNotificationListener.on | PostPublished (`posts`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | fed by Rust's `forum.post_published` (A.4) |
+| notification/ForumNotificationListener.on | CommentAdded (`posts`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | fed by Rust's `forum.comment_added` (A.4) |
+| notification/FriendNotificationListener.on | FriendRequestSent (`social`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/FriendNotificationListener.on | FriendRequestAccepted (`social`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/GoalNotificationListener.on | GoalItemDueSoon (`goals`) | `goals::calendar` builds the same notice (dedup key `GOAL_DUE_SOON:<item>`) | same tx | worker | both run (F6 deletes Java's) | only Java's GoalCalendar job raises the event. Redundant once that job goes |
+| notification/GroupInviteNotificationListener.on | GroupInvited (`messages`) | `messages::notices::invited`, in the change's transaction | same tx | api | Rust (since S09a) | Java's is idle, as for DirectMessageSent |
+| notification/GroupInviteNotificationListener.on | GroupRemoved (`messages`) | `messages::notices::removed`, in the change's transaction | same tx | api | Rust (since S09a) | same |
+| notification/IdentityNotificationListener.on | LoginPaused (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/IdentityNotificationListener.on | AccessTokenExpiring (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | raised by TokenExpiryReminderJob (A.3) |
+| notification/IdentityNotificationListener.on | TwoFactorReset (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/IdentityNotificationListener.on | AccessRemoved (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/IdentityNotificationListener.on | AccessRestored (`identity`) | none yet (F6); delivery is Rust's | same tx | api | Java only: port in F6 | #1543: a plain `@EventListener`, in the publishing transaction, because the event carries a sign-in link's token. The link goes as its own `SIGN_IN_LINK` notice, whose outbox row `server::events` deletes once handled |
+| notification/IdentityNotificationListener.on | AccountMerged (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/IdentityNotificationListener.on | PasswordResetRequested (`identity`) | none yet (F6); delivery is Rust's | same tx | api | Java only: port in F6 | #1543, as AccessRestored: the reset link's token, in a `PASSWORD_RESET_LINK` notice |
+| notification/IdentityNotificationListener.on | SignInMethodChanged (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | a new calendar feed link already sends its notice of this type from Rust (`calendar`, same tx) |
+| notification/IdentityNotificationListener.on | SecurityActionTaken (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/IdentityNotificationListener.on | ClubroomNameNotice (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/IdentityNotificationListener.on | ProfilePictureRemovedByAdmin (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/IdentityNotificationListener.on | AdminRightsChanged (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/IdentityNotificationListener.on | TwoFactorLockedOutRepeatedly (`identity`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/MembershipNotificationListener.on | JoinRequested (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/MembershipNotificationListener.on | JoinRequestDecided (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/MembershipNotificationListener.on | OwnershipInvitationSent (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/MembershipNotificationListener.on | OwnerAdded (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/MembershipNotificationListener.on | OwnerRemoved (`clubs`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | |
+| notification/ReportNotificationListener.on | CommunityRulesPublished (`moderation`) | `moderation::rules::publish` requests the notice in its transaction | same tx | api | Rust since #1825 | Java's is no longer fed |
+| notification/ReportNotificationListener.on | ReportFiled (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | F3 (reports) may take it with the area: unverified |
+| notification/ReportNotificationListener.on | ReportSentToAdmins (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | same |
+| notification/ReportNotificationListener.on | ReportHandled (`moderation`) | none yet (F6); delivery is Rust's | outbox | worker | Java only: port in F6 | same |
+| notification/SupportNotificationListener.on | TicketSubmitted (`support`) | none yet (F2): `support` requests the notice in the ticket's transaction | same tx | api | Java only: port in F2 | HR-8's words; Java's listener gets the same words in F2, for the overlap |
+| notification/SupportNotificationListener.on | TicketReplied (`support`) | none yet (F2): the tracker sync requests the notice in its transaction | same tx | worker | Java only: port in F2 | same |
+| notification/SupportNotificationListener.on | TicketStatusChanged (`support`) | none yet (F2): the tracker sync requests the notice in its transaction | same tx | worker | Java only: port in F2 | same |
+| realtime/BridgeProbe.on | BridgeEvent `probe.ping` (A.4) | dropped with the probe: `POST /api/v2-probe/events` and `server::events`' `probe.pong` arm go too | bridge | — | dropped at F7 | |
+| realtime/LiveAccessInterceptor.connected | SessionConnectEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
+| realtime/LiveAccessInterceptor.disconnected | SessionDisconnectEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
+| realtime/LiveConnectionLog.opened | SessionConnectedEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
+| realtime/LiveConnectionLog.closed | SessionDisconnectEvent (STOMP) | `gateway::server` (F5a: the connection's hooks and log) | gateway | gateway | Java only until F5b sends /ws to the gateway | |
+| report/bridge/CommunityRulesBridge.on | BridgeEvent `moderation.community_rules_published` (A.4) | dropped (glue: its listener moves in F6) | bridge | — | dropped at F7 | |
+| social/ActivityRecorder.on | MemberJoined (`clubs`) | none yet (F6), for `social` | outbox | worker | Java only: port in F6 | |
+| social/ActivityRecorder.on | PostPublished (`posts`) | none yet (F6), for `social` | outbox | worker | Java only: port in F6 | fed by Rust's `forum.post_published` (A.4) |
+| social/ActivityRecorder.on | EventScheduled (`calendar`) | none yet (F6), for `social` | outbox | worker | Java only: port in F6 | fed by Rust's `calendar.event_scheduled` (A.4) |
+| social/ActivityRecorder.on | ClubApproved (`clubs`) | none yet (F6), for `social` | outbox | worker | Java only: port in F6 | |
+| social/BlockListener.on | UserBlocked (`social`) | none yet (F6), for `social` | same tx | api | Java only: port in F6 | |
+| social/LinkIcons.seedCommon | ApplicationReadyEvent | `social::link_icons::seed`, at the start of `run_periodically` | start-up | media | Rust (since S07) | Java's is off in production (`APP_SOCIAL_LINK_ICONS_FETCH=false`) |
+| space/DefaultSpaceProvisioner.on | ClubApproved (`clubs`) | none yet (F6), for `clubs` | same tx | api | Java only: port in F6 | |
+| space/GroupDeletedListener.on | GroupDeleted (`clubs`) | none yet (F6), for `clubs` | same tx | api | Java only: port in F6 | |
+| identity/AdminBootstrap.run | ApplicationRunner | none yet | start-up | api | Java only: slice not named (unverified) | makes the first local admin from `APP_BOOTSTRAP_ADMIN_*`, only on a system with no admin |
+| media/BucketInitializer.run | ApplicationRunner | `platform::objects::ObjectStore::ensure_bucket`, called first by `media::uploads::clean_up_periodically` | start-up | media | both run (F6 deletes Java's) | both are safe on several instances (a 409 counts as made) |
+| ops/JavaHeartbeat.start, stop | SmartLifecycle | dropped: Rust's processes beat with `platform::heartbeat` | start-up | — | dropped at F7 | see JavaHeartbeat.beat (A.3) |
+| realtime/RedisRealtimeRelay.onMessage | Redis channel `vclubroom:rt` | none yet (planned: F5, the gateway). Rust writes to the channel through `platform::realtime` | gateway | gateway | Java only: port in F5 | runs on every Java instance: Redis to the local STOMP broker |
+| shared/demo: the 9 `*DemoSeeder`/`*Demo*` ApplicationRunners | ApplicationRunner (profile `demo`) | none yet (planned: F7, an idempotent `seed-demo` subcommand; A.0) | start-up | — | Java only: port in F7 (planned) | |
+
+### A.3 Scheduled jobs (20)
+
+19 `@Scheduled` methods, plus the STOMP heartbeat scheduler (`realtime/WebSocketConfig`), which has no annotation.
+
+| Java job | Rust home | Becomes | Role | Status | Note |
+|---|---|---|---|---|---|
+| audit/AuditService.prune | `admin::audit_log::prune_periodically` | periodic task | worker | both run (F6 deletes Java's) | F1: first after 10 min, then every 24 h. Deletes entries older than a year, as Java's daily 04:37 job. Idempotent |
+| calendar/ReminderScheduler.sendDueReminders | `calendar::reminders::remind_periodically` | periodic task, every minute | worker | both run (F6 deletes Java's) | Rust since S07. Each backend claims due rows with `SKIP LOCKED` and sets `sent_at` in the same transaction, so each reminder goes out once. Rust's write `calendar.event_reminder_due` for Java (A.4) |
+| goals/GoalCalendar.remindDueToday | `goals::calendar::remind_periodically` | periodic task, 09:00 Lisbon | worker | both run (F6 deletes Java's) | Rust since S06. Items due today (#617; it was remindDueTomorrow). Notification's dedup key `GOAL_DUE_SOON:<item>` makes the second run a no-op |
+| identity/TokenExpiryReminderJob.remind | none yet (F6), for `identity` | periodic task, hourly | worker | Java only: port in F6 | raises AccessTokenExpiring, whose notice Java builds |
+| identity/FortyTwoAppCheck.scheduledCheck | none yet. F1's `ops::report` only reads its state from the Redis hash `fortytwo-app` | periodic task, every 5 min | unverified: it calls 42's token endpoint, and only `api` may reach 42 (§15) | Java only: slice not named (unverified) | raises FortyTwoAppRefused and FortyTwoAppRecovered |
+| media/OrphanMediaCleanupJob.cleanUp | `media::uploads::clean_up_periodically` | periodic task, hourly | media | both run (F6 deletes Java's) | Rust since S07. Rows claimed with `SKIP LOCKED` |
+| membership/InvitationExpiryJob.expire | none yet (F6), for `clubs` | periodic task, hourly | worker | Java only: port in F6 | expires ownership invitations |
+| notification/EmailDispatchJob.sendPendingEmails | `notify::email::send_periodically` | outbox delivery | mail | Rust (since S08) | Java's is off in production (`APP_MAIL_DISPATCH=false`) |
+| ops/JavaHeartbeat.beat | dropped: Rust's processes beat with `platform::heartbeat::beat_periodically` | — | — | dropped at F7 | `ops::status` rows still need `Process("java")`. F7 changes them with Java's beat |
+| shared/EventPublicationMaintenance.resubmitStuckPublications | dropped | — | — | dropped at F7 | Spring Modulith's registry. The outbox's own retry replaces it |
+| shared/EventPublicationMaintenance.purgeCompletedPublications | dropped | — | — | dropped at F7 | same. `public.event_publication` goes at F7 |
+| shared/outbox/OutboxPoller.deliverDue | dropped | — | — | dropped at F7 | Java's consumer of `target = 'java'` rows (A.4). At F7, leftover java rows are deleted and never replayed |
+| social/ActivityRecorder.prune | none yet (F6), for `social` | periodic task, daily | worker | Java only: port in F6 | activity retention, and rows whose post, event or membership is gone (#1246) |
+| social/LinkIcons.fetchDue | `social::link_icons::run_periodically`, every 5 s | periodic task | media | Rust (since S07) | Java's is off in production (`APP_SOCIAL_LINK_ICONS_FETCH=false`) |
+| social/LinkIcons.prune | `social::link_icons::prune`, daily inside `run_periodically` | periodic task | media | Rust (since S07) | same |
+| social/PresenceService.endExpiredBusy | `social::status::end_expired_busy_periodically` | periodic task | worker | both run (F6 deletes Java's) | Rust since S05. One `UPDATE … RETURNING` each, so a Busy ends once. Its `status.changed` push goes through the outbox |
+| support/TrackerSyncJob.sendTickets | none yet (F2), for `support` | periodic task, every 30 s | worker | Java only: port in F2 | support tickets to the tracker (Forgejo). The worker reaches it on a network only the two share (`tickets`), and nothing else outside |
+| support/TrackerSyncJob.sendReplies | none yet (F2), for `support` | periodic task, every 30 s | worker | Java only: port in F2 | support replies to the tracker |
+| support/TrackerSyncJob.readTrackerChanges | none yet (F2), for `support` | periodic task, every 30 s | worker | Java only: port in F2 | tracker changes back into tickets |
+| realtime/WebSocketConfig.heartbeatScheduler | none yet (planned: F5, the gateway) | the gateway's own heartbeats | gateway | Java only: port in F5 | STOMP heartbeats every 10 s, both ways |
+
+Rust's periodic tasks with no Java job: `platform::outbox::clean_up_periodically`, `platform::heartbeat::beat_periodically`
+(every role), `discovery::cards::refresh_activity_periodically` (#1180), `media::uploads::report_storage_periodically`,
+`media::retention::purge_periodically` (#1227), `media::sizes::consume` (the `rust_media` outbox) and
+`notify::push::send_periodically`.
+
+### A.4 Outbox kinds only Java consumes (`Target::Java`)
+
+Rust writes these rows for Java's listeners that haven't moved. Java's `OutboxPoller` publishes each one as a
+`BridgeEvent`, and one bridge per area turns it back into the Spring event it always was. A kind goes when its last
+Java listener moves (F6). Its writer then calls `notify::request`, or the moved code, directly. At F7, leftover
+`target = 'java'` rows are deleted, never replayed.
+
+| Kind | Written by (Rust) | Java bridge | Java listeners | What Java does with it |
 |---|---|---|---|---|
-| calendar/ClubArchivedListener.on | ClubArchived (`clubs`) | `calendar` | outbox | worker |
-| calendar/MemberLeftListener.on | MemberLeft (`clubs`) | `calendar` | outbox | worker |
-| chat/GoalChatAnnouncements.on | GoalFinished (`goals`) | `messages` | outbox | worker |
-| discovery/ClubCardProjector.on | ClubProfileUpdated (`clubs`) | `discovery` | outbox | worker |
-| discovery/ClubCardProjector.on | ClubApproved (`clubs`) | `discovery` | outbox | worker |
-| discovery/ClubCardProjector.on | MemberJoined (`clubs`) | `discovery` | outbox | worker |
-| discovery/ClubCardProjector.on | MemberLeft (`clubs`) | `discovery` | outbox | worker |
-| discovery/ClubCardProjector.on | PostPublished (`posts`) | `discovery` | outbox | worker |
-| forum/GoalThreadMarkers.on | GoalMilestoneReached (`goals`) | `posts` | outbox | worker |
-| goals/GoalsMemberLeftListener.on | MemberLeft (`clubs`) | `goals` | outbox | worker |
-| group/CampusGroupSyncListener.on | UserProfileSynced (`identity`) | `clubs` | outbox | worker |
-| group/MembershipEndedListener.on | MemberLeft (`clubs`) | `clubs` | same tx | api |
-| history/TimelineProjector.on | ClubCreationRequested (`clubs`) | `history` | outbox | worker |
-| history/TimelineProjector.on | ClubApproved (`clubs`) | `history` | outbox | worker |
-| history/TimelineProjector.on | ClubArchived (`clubs`) | `history` | outbox | worker |
-| history/TimelineProjector.on | ClubRevived (`clubs`) | `history` | outbox | worker |
-| history/TimelineProjector.on | OwnerAdded (`clubs`) | `history` | outbox | worker |
-| history/TimelineProjector.on | OwnerSteppedDown (`clubs`) | `history` | outbox | worker |
-| history/TimelineProjector.on | OwnerRemoved (`clubs`) | `history` | outbox | worker |
-| identity/FirstPartyClients.register | — | `identity` | start-up step: registers the first-party OAuth clients when the app starts: a function `server` calls at start-up | api |
-| membership/ClubLifecycleListener.on | ClubApproved (`clubs`) | `clubs` | same tx | api |
-| membership/ClubLifecycleListener.on | ClubArchived (`clubs`) | `clubs` | same tx | api |
-| membership/ClubLifecycleListener.on | ClubRevived (`clubs`) | `clubs` | same tx | api |
-| membership/ClubLifecycleListener.on | ClubProfileUpdated (`clubs`) | `clubs` | same tx | api |
-| notification/CalendarNotificationListener.on | EventScheduled (`calendar`) | `notify` | outbox | worker |
-| notification/CalendarNotificationListener.on | EventUpdated (`calendar`) | `notify` | outbox | worker |
-| notification/CalendarNotificationListener.on | EventReminderDue (`calendar`) | `notify` | outbox | worker |
-| notification/CalendarNotificationListener.on | EventCancelled (`calendar`) | `notify` | outbox | worker |
-| notification/ClubNotificationListener.on | ClubCreationRequested (`clubs`) | `notify` | outbox | worker |
-| notification/ClubNotificationListener.on | ClubApproved (`clubs`) | `notify` | outbox | worker |
-| notification/ClubNotificationListener.on | ClubRejected (`clubs`) | `notify` | outbox | worker |
-| notification/ClubNotificationListener.on | ClubArchived (`clubs`) | `notify` | outbox | worker |
-| notification/ClubNotificationListener.on | ClubRevivalRequested (`clubs`) | `notify` | outbox | worker |
-| notification/ClubNotificationListener.on | ClubRevived (`clubs`) | `notify` | outbox | worker |
-| notification/CommunityNotificationListener.on | CommunityContentRemoved (`moderation`) | `notify` | outbox | worker |
-| notification/DirectMessageNotificationListener.on | DirectMessageSent (`messages`) | `notify` | outbox | worker |
-| notification/ForumNotificationListener.on | PostPublished (`posts`) | `notify` | outbox | worker |
-| notification/ForumNotificationListener.on | CommentAdded (`posts`) | `notify` | outbox | worker |
-| notification/FriendNotificationListener.on | FriendRequestSent (`social`) | `notify` | outbox | worker |
-| notification/FriendNotificationListener.on | FriendRequestAccepted (`social`) | `notify` | outbox | worker |
-| notification/GoalNotificationListener.on | GoalItemDueSoon (`goals`) | `notify` | outbox | worker |
-| notification/IdentityNotificationListener.on | AccessTokenExpiring (`identity`) | `notify` | outbox | worker |
-| notification/IdentityNotificationListener.on | TwoFactorReset (`identity`) | `notify` | outbox | worker |
-| notification/IdentityNotificationListener.on | AccessRestored (`identity`) | `notify` | outbox | worker |
-| notification/IdentityNotificationListener.on | AccountMerged (`identity`) | `notify` | outbox | worker |
-| notification/IdentityNotificationListener.on | PasswordResetRequested (`identity`) | `notify` | outbox | worker |
-| notification/IdentityNotificationListener.on | SignInMethodChanged (`identity`) | `notify` | outbox | worker |
-| notification/IdentityNotificationListener.on | ClubroomNameNotice (`identity`) | `notify` | outbox | worker |
-| notification/IdentityNotificationListener.on | ProfilePictureRemovedByAdmin (`identity`) | `notify` | outbox | worker |
-| notification/IdentityNotificationListener.on | TwoFactorLockedOutRepeatedly (`identity`) | `notify` | outbox | worker |
-| notification/MembershipNotificationListener.on | JoinRequested (`clubs`) | `notify` | outbox | worker |
-| notification/MembershipNotificationListener.on | JoinRequestDecided (`clubs`) | `notify` | outbox | worker |
-| notification/MembershipNotificationListener.on | OwnershipInvitationSent (`clubs`) | `notify` | outbox | worker |
-| notification/MembershipNotificationListener.on | OwnerAdded (`clubs`) | `notify` | outbox | worker |
-| notification/MembershipNotificationListener.on | OwnerRemoved (`clubs`) | `notify` | outbox | worker |
-| notification/ReportNotificationListener.on | CommunityRulesPublished (`moderation`) | `notify` | outbox | worker |
-| notification/ReportNotificationListener.on | ReportFiled (`moderation`) | `notify` | outbox | worker |
-| notification/ReportNotificationListener.on | ReportHandled (`moderation`) | `notify` | outbox | worker |
-| notification/SupportNotificationListener.on | TicketSubmitted (`admin`) | `notify` | outbox | worker |
-| notification/SupportNotificationListener.on | TicketReplied (`admin`) | `notify` | outbox | worker |
-| notification/SupportNotificationListener.on | TicketStatusChanged (`admin`) | `notify` | outbox | worker |
-| realtime/LiveAccessInterceptor.connected | — | `realtime` | gateway code: WebSocket connect hook, not a domain event: part of the gateway's connection handling | gateway |
-| realtime/LiveAccessInterceptor.disconnected | — | `realtime` | gateway code: WebSocket disconnect hook | gateway |
-| realtime/LiveConnectionLog.opened | — | `realtime` | gateway code: connection log | gateway |
-| realtime/LiveConnectionLog.closed | — | `realtime` | gateway code: connection log | gateway |
-| social/ActivityRecorder.on | MemberJoined (`clubs`) | `social` | outbox | worker |
-| social/ActivityRecorder.on | PostPublished (`posts`) | `social` | outbox | worker |
-| social/ActivityRecorder.on | EventScheduled (`calendar`) | `social` | outbox | worker |
-| social/ActivityRecorder.on | ClubApproved (`clubs`) | `social` | outbox | worker |
-| social/BlockListener.on | UserBlocked (`social`) | `social` | same tx | api |
-| space/DefaultSpaceProvisioner.on | ClubApproved (`clubs`) | `clubs` | same tx | api |
-| space/GroupDeletedListener.on | GroupDeleted (`clubs`) | `clubs` | same tx | api |
+| `calendar.event_scheduled` | `calendar::events`, through `calendar::bridge::raise` | CalendarBridge | CalendarNotificationListener, ActivityRecorder | the notice; the "scheduled an event" activity |
+| `calendar.event_updated` | `calendar::events` | CalendarBridge | CalendarNotificationListener | the notice |
+| `calendar.event_cancelled` | `calendar::events` (by hand) and `calendar::bridge::club_archived` (an archived club) | CalendarBridge | CalendarNotificationListener | the notice |
+| `calendar.event_reminder_due` | `calendar::reminders` | CalendarBridge | CalendarNotificationListener | the reminder |
+| `forum.post_published` | `posts::posts`, through `posts::bridge::raise` | ForumBridge | ForumNotificationListener, ActivityRecorder, ClubCardProjector, DiscoveryBridge | notices, the activity, Java's club card. DiscoveryBridge writes it back for Rust (target rust, same kind) for `discovery::cards::post_published` |
+| `forum.comment_added` | `posts::comments` | ForumBridge | ForumNotificationListener | notices |
+| `probe.ping` | `server::routes` (`POST /api/v2-probe/events`, administrators) | BridgeProbe (no Spring event) | — | pushes to `/topic/probe` and answers `probe.pong` for Rust |
 
-### A.3 Scheduled jobs (16)
-
-| Java job | Rust crate | Becomes | Role | Note |
-|---|---|---|---|---|
-| audit/AuditService.prune | `admin` | periodic task | worker | audit retention |
-| calendar/ReminderScheduler.sendDueReminders | `calendar` | periodic task | worker | writes `EventReminderDue` outbox rows |
-| goals/GoalCalendar.remindDueTomorrow | `goals` | periodic task | worker | writes `GoalItemDueSoon` outbox rows |
-| identity/TokenExpiryReminderJob.remind | `identity` | periodic task | worker | writes `AccessTokenExpiring` outbox rows |
-| media/OrphanMediaCleanupJob.cleanUp | `media` | periodic task | media | removes uploads never attached |
-| membership/InvitationExpiryJob.expire | `clubs` | periodic task | worker | expires ownership invitations |
-| notification/EmailDispatchJob.sendPendingEmails | `notify` | outbox delivery | worker | the email table is already an outbox: it becomes the `email` outbox kind's handler (§8) |
-| shared/EventPublicationMaintenance.resubmitStuckPublications | `—` | dropped | — | Spring Modulith's registry: the outbox's own retry replaces it |
-| shared/EventPublicationMaintenance.purgeCompletedPublications | `—` | dropped | — | same; `public.event_publication` goes in S12 |
-| social/ActivityRecorder.prune | `social` | periodic task | worker | activity retention |
-| social/LinkIcons.fetchDue | `social` | periodic task | media | fetches profile links' icons |
-| social/PresenceService.endExpiredBusy | `social` | periodic task | worker | Busy that ran out; its `status.changed` push goes through the outbox. Rust since S05 (`social::status`) |
-| social/LinkIcons.prune | `social` | periodic task | media | icon retention |
-| support/TrackerSyncJob.sendTickets | `admin` | periodic task | worker | support tickets to the tracker (Forgejo) |
-| support/TrackerSyncJob.sendReplies | `admin` | periodic task | worker | support replies to the tracker |
-| support/TrackerSyncJob.readTrackerChanges | `admin` | periodic task | worker | tracker changes back into tickets |
+The other direction, rows Java writes for Rust (`OutboxWriter.Target.RUST`): `club.profile_updated`,
+`club.approved`, `membership.member_joined`, `forum.post_published` (DiscoveryBridge); `club.creation_requested`,
+`club.revived`, `club.restored`, `membership.owner_added`, `membership.owner_stepped_down`,
+`membership.owner_removed` (HistoryBridge); `membership.member_left` (GoalsBridge); `club.archived` (CalendarBridge);
+`identity.account_disabled` (IdentityBridge); `identity.signed_out` (SessionRevocationService); `notify.requested`
+(NotificationDispatcher); `probe.pong` (BridgeProbe); and `media.ready` to `rust_media` (MediaUploadService). Each
+has an arm in `server::events` or `media::sizes`, except `club.restored` (A.2).

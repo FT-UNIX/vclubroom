@@ -1,3 +1,5 @@
+import { TriangleAlertIcon } from "lucide-react";
+import { useJumpToHash } from "@/shared/lib/useJumpToHash";
 import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { ServiceStateLabel } from "@/features/platform";
@@ -20,6 +22,8 @@ import { isolate } from "@/shared/lib/bidi";
 export function HealthPage() {
   const [paused, setPaused] = useState(false);
   const { data, isPending, isError, refetch, isRefetching } = usePlatformHealth(paused);
+  // HO-1 (#1388, UXW-60): Overview's lines open their row (#health-{id}, #background), scrolled to and focused
+  useJumpToHash(!!data, "health-", (data?.services ?? []).map((service) => `health-${service.id}`));
   return (
     <>
       <PageHeader title="Health" description="Each service and the processes behind it, then background jobs, emails and the issue tracker." />
@@ -35,7 +39,7 @@ export function HealthPage() {
         {isError && data && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive-ink">
             <span>Couldn't refresh. Showing what was checked at {formatTime(data.checkedAt)}.</span>
-            <Button variant="outline" size="sm" disabled={isRefetching} onClick={() => void refetch()}>{isRefetching ? "Trying again…" : "Try again"}</Button>
+            <Button variant="outline" size="sm" busy={isRefetching} onClick={() => void refetch()}>{isRefetching ? "Trying again…" : "Try again"}</Button>
           </div>
         )}
         {isPending ? <Loading label="Loading health checks…"><Skeleton className="h-64" /></Loading> : isError && !data ? (
@@ -80,7 +84,10 @@ function ServiceTable({ service, now }: { service: HealthService; now: number })
           {signals.map(([label, value, warn]) => (
             <div key={label} className="flex gap-1.5">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className={cn("font-mono text-xs leading-5 tabular-nums", warn && "text-warning-ink")}>{value}</dd>
+              {/* G-6/G-8: a value that needs a look has an icon too, never colour alone */}
+              <dd className={cn("flex items-center gap-1 font-mono text-xs leading-5 tabular-nums", warn && "text-warning-ink")}>
+                {warn && <TriangleAlertIcon aria-hidden="true" className="size-3.5" />}{value}
+              </dd>
             </div>
           ))}
         </dl>
@@ -137,6 +144,13 @@ function InstanceRow({ instance: i, now }: { instance: HealthInstance; now: numb
                 <span className={cn("block h-full rounded-full", share > 0.8 ? "bg-warning" : "bg-live")} style={{ width: `${Math.min(100, share * 100)}%` }} />
               </span>
             )}
+            {/* G-8 (#1612, status-page.md:75): the share as text, and over 80% an icon too, so it's never colour alone */}
+            {share != null && (
+              <span className="flex items-center gap-1 text-xs whitespace-nowrap">
+                {share > 0.8 && <TriangleAlertIcon aria-hidden="true" className="size-3.5 text-warning" />}
+                {Math.round(share * 100)}% used
+              </span>
+            )}
           </span>
         )}
       </td>
@@ -171,6 +185,9 @@ function signalLines(service: HealthService): [string, string, boolean][] {
       out.push(["Backlog", n("backlog") == null ? null : `${n("backlog")}${n("oldestSeconds") != null ? `, oldest ${secs(n("oldestSeconds"))}` : ""}`, (n("oldestSeconds") ?? 0) > 120]);
       out.push(["Failed in the last hour", n("failedLastHour")?.toString() ?? null, (n("failedLastHour") ?? 0) > 0]);
       out.push(["Emails given up", n("emailsGivenUp")?.toString() ?? null, (n("emailsGivenUp") ?? 0) > 0]);
+      // G-6 (#1612, status-page.md:79): the share of pushes the push services took in the last hour; under 90% needs a look
+      out.push(["Pushes accepted (last hour)", n("pushesAcceptedShare") == null ? null : `${Math.round(n("pushesAcceptedShare")! * 100)}%`,
+        (n("pushesAcceptedShare") ?? 1) < 0.9]);
       break;
     case "pictures":
       out.push(["Storage", typeof s.storageReachable === "boolean" ? (s.storageReachable ? "reachable" : "unreachable") : null, s.storageReachable === false]);

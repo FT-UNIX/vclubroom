@@ -37,28 +37,20 @@ public class UserDirectoryService implements UserDirectory {
     private final Clock clock;
     private final ClubroomNameService names;
 
-    /** #1236 (RD-5), UD-2: the 1.5.0 cut-over moment (CLUBROOM_CUTOVER_AT); null: none yet. Read once, at startup. */
-    private java.time.Instant cutoverAt;
+    /** #1610 (U-321): the release line whose first start shows the update card. */
+    static final String CARD_RELEASE = "1.5";
 
     @org.springframework.beans.factory.annotation.Autowired
-    void cutoverAt(@org.springframework.beans.factory.annotation.Value("${app.release.cutover-at:}") String raw) {
-        this.cutoverAt = cutover(raw);
-    }
+    private ReleaseStarts releases;
 
-    /**
-     * The code review on #1607: a malformed value stops the backend at startup, in words, so a deploy's health wait
-     * rolls it back; it's never parsed per request.
-     */
-    public static java.time.Instant cutover(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            return java.time.Instant.parse(raw.strip());
-        } catch (java.time.format.DateTimeParseException e) {
-            throw new IllegalStateException("CLUBROOM_CUTOVER_AT must be an instant like 2026-12-20T10:00:00Z, not \""
-                + raw.strip() + "\"", e);
-        }
+    /** #1194: the home campus, as UserProvisioningService reads it (42 Lisboa unless set). */
+    @org.springframework.beans.factory.annotation.Value("${app.forty-two.home-campus-id:"
+        + pt.vclubroom.identity.domain.FortyTwoProfile.LISBOA_CAMPUS_ID + "}")
+    private long homeCampusId = pt.vclubroom.identity.domain.FortyTwoProfile.LISBOA_CAMPUS_ID;
+
+    @Override
+    public boolean isGuest(UUID userId) {
+        return users.findById(userId).map(u -> u.guestFrom(homeCampusId)).orElse(false);
     }
 
     public UserDirectoryService(UserRepository users, TwoFactorService twoFactor, Clock clock, ClubroomNameService names) {
@@ -73,6 +65,13 @@ public class UserDirectoryService implements UserDirectory {
         boolean shows = names.platformShows();
         return users.findById(userId).map(u -> summary(u, shows));
     }
+
+    /** #1630: as {@link #findById}, but an account merged into another is none (GET /api/users/{id}). */
+    public Optional<UserSummary> findUnmergedById(UUID userId) {
+        boolean shows = names.platformShows();
+        return users.findById(userId).filter(u -> u.mergedInto() == null).map(u -> summary(u, shows));
+    }
+
 
     /** U-15: by Clubroom name, or (local accounts, demo data) the sign-in login. */
     @Override
@@ -127,13 +126,21 @@ public class UserDirectoryService implements UserDirectory {
      * Active users whose login starts with, or whose display name contains, the query (ownership invitations,
      * groups). Fewer than 2 characters finds nobody: a one-letter search would list half the campus.
      */
-    public List<UserSummary> search(String query, int limit) {
-        String q = query == null ? "" : query.strip();
+    /**
+     * #1629 (SE-1): people {@code me} may find, the exact person first; blocks either way, inactive accounts and hidden
+     * 42 logins are left out before the limit, so none of them takes a place.
+     */
+    public List<UserSummary> search(UUID me, String query, int limit) {
+        String q = query == null ? "" : query.strip().toLowerCase(java.util.Locale.ROOT);
+        if (q.startsWith("@")) {
+            q = q.substring(1);                                              // "@rui" finds rui
+        }
         if (q.length() < 2) {
             return List.of();
         }
+        String escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         boolean shows = names.platformShows();
-        return users.search(q, shows, Limit.of(Math.clamp(limit, 1, 20))).stream().map(u -> summary(u, shows)).toList();
+        return users.search(escaped, q, shows, me, Math.clamp(limit, 1, 20)).stream().map(u -> summary(u, shows)).toList();
     }
 
     @Override
@@ -153,18 +160,18 @@ public class UserDirectoryService implements UserDirectory {
         if (bio != null && bio.strip().length() > 500) {
             throw new InvalidRequestException("BIO_TOO_LONG", "A bio can be up to 500 characters.");
         }
-        users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"))
+        users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."))
             .changeBio(bio, clock.instant());
     }
 
     public MeResponse requireMe(UUID userId) {
         return users.findById(userId).map(this::me)
-            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 
     public MeResponse requireMeByLogin(String login) {
         return users.findLocalByLogin(login).map(this::me)
-            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 
     /** #1236 RD-5 (AN-3): the "Clubroom has been updated" card was dismissed; again changes nothing. */
@@ -175,7 +182,13 @@ public class UserDirectoryService implements UserDirectory {
 
     /** RD-5: made before the cut-over and not dismissed; false while no cut-over is set. */
     boolean updateCardDue(User u) {
-        return cutoverAt != null && u.createdAt().isBefore(cutoverAt) && u.updateCardDismissedAt() == null;
+        // U-321: Home changed when 1.5 first started (not when logins move over, CLUBROOM_CUTOVER_AT): accounts made
+        // before that moment, once it has passed (FP-1), until dismissed
+        if (releases == null || u.updateCardDismissedAt() != null) {
+            return false;
+        }
+        return releases.firstStarted(CARD_RELEASE)
+            .filter(at -> !clock.instant().isBefore(at) && u.createdAt().isBefore(at)).isPresent();
     }
 
     /** E37-S02: the welcome after an admin-prepared account's first Login with 42 was seen. */
@@ -196,8 +209,10 @@ public class UserDirectoryService implements UserDirectory {
 
     private MeResponse me(User u) {
         boolean setupRequired = u.isAdmin() && twoFactor.adminNeedsSetup(u.id());
+        boolean soleAdmin = u.isAdmin() && u.isActive() && users.findIdsByRole(PlatformRole.ADMIN).equals(List.of(u.id()));
         return new MeResponse(u.id(), u.handle(), u.displayName(), u.email(), u.avatarUrl(),
             u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin(), u.passwordMustChange(),
-            updateCardDue(u));
+            u.isAdmin() ? u.adminSetup() : null, soleAdmin,   // #1720: an admin's own setup, nobody else's
+            u.emailConfirmed(), updateCardDue(u), null);
     }
 }

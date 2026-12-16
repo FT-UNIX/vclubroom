@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, failureText } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
 import { safeReturnTo } from "@/shared/lib/safeReturnTo";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -66,7 +67,7 @@ export function SecondFactorPage() {
         <h1 className="text-xl font-semibold">Two-factor login</h1>
         <p role="alert" className="text-sm">
           Couldn't check your login.{" "}
-          <Button variant="link" className="h-auto p-0" aria-disabled={isRefetching || undefined}
+          <Button variant="link" className={`h-auto p-0 ${HIT_AREA_44}`} aria-disabled={isRefetching || undefined}
                   onClick={() => { if (!isRefetching) void refetch(); }}>Try again</Button>
         </p>
       </div>
@@ -106,7 +107,9 @@ export function SecondFactorPage() {
       }
       // FC2-7: never an exception's own message. A wrong or locked code is the server's own line (it counts the minutes)
       // SX-2 (#1676): the server's line only for a wrong code (it counts the tries); anything else in our words
-      setError(caught instanceof ApiError && WRONG_CODE.includes(caught.code ?? "") && caught.problem?.detail
+      // #1771: locked says how long to wait (failure-copy :332), never "That code didn't work" to someone who'd keep trying
+      setError(caught instanceof ApiError && caught.code === "TWO_FACTOR_LOCKED" ? failureText(caught, { action: "check the code" }).text
+        : caught instanceof ApiError && WRONG_CODE.includes(caught.code ?? "") && caught.problem?.detail
         ? caught.problem.detail : "That code didn't work. Try again.");
       // PW-C: what was typed stays, selected, so a typo is fixed and a new code typed straight over it
       requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
@@ -142,7 +145,7 @@ export function SecondFactorPage() {
             </Button>
           </form>
           <div className="mt-2 text-sm">
-            <Button variant="link" className="h-auto min-h-11 px-0 text-muted-foreground" onClick={signOut}>Log out</Button>
+            <Button variant="link" className="h-auto min-h-11 px-0 pointer-coarse:px-0 text-muted-foreground" onClick={signOut}>Log out</Button>
           </div>
         </CardContent>
       </Card>

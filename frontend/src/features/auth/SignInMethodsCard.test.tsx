@@ -34,8 +34,9 @@ describe("Sign-in methods (E37-S01)", () => {
     vi.stubGlobal("location", { ...window.location, assign });
     wrap();
     expect(await screen.findByText("Not linked")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Remove" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Link 42 first, so you can still log in.")).toBeTruthy();
+    const remove = screen.getByRole("button", { name: "Remove" });       // AS-4: focusable, with its reason
+    expect(remove.getAttribute("aria-disabled")).toBe("true");
+    expect(document.getElementById(remove.getAttribute("aria-describedby")!)!.textContent).toBe("Link 42 first, so you can still log in.");
     fireEvent.click(screen.getByRole("button", { name: "Link 42" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));                                  // #404: empty, stopped here
     expect((await screen.findByRole("alert")).textContent).toBe("Enter your password.");
@@ -52,8 +53,11 @@ describe("Sign-in methods (E37-S01)", () => {
     vi.mocked(api.PUT).mockRejectedValue(new ApiError(403, { code: "SIGN_IN_AGAIN", detail: "Sign in again first" } as never));
     wrap();
     expect(await screen.findByText("Linked as ana")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Unlink" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Add a password first, so you can still log in.")).toBeTruthy();
+    const unlink = screen.getByRole("button", { name: "Unlink" });
+    expect(unlink.getAttribute("aria-disabled")).toBe("true");
+    expect(document.getElementById(unlink.getAttribute("aria-describedby")!)!.textContent).toBe("Add a password first, so you can still log in.");
+    fireEvent.click(unlink);
+    expect(api.PUT).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "long-enough-1" } });
     fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "long-enough-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Set password" }));
@@ -73,5 +77,26 @@ describe("Sign-in methods (E37-S01)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Set password" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/sign-in-methods/password",
       { body: { newPassword: "long-enough-1", logOutOtherDevices: true } }));
+  });
+
+  it("says a password that's too long under the new password, which gets focus, never as a toast (SR-3, #1800)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { fortyTwoLinked: true, fortyTwoLogin: "ana", passwordSet: false, canUnlinkFortyTwo: false } } as never);
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(400, { status: 400, code: "PASSWORD_TOO_LONG", detail: "Password is too long." }));
+    wrap();
+    const field = await screen.findByLabelText("New password");
+    fireEvent.change(field, { target: { value: "long-enough-1" } });
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "long-enough-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Set password" }));
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toMatch(/^Use a shorter password/);
+    expect(document.activeElement).toBe(field);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("is never an empty card while it loads or after a failure (AS-2, #1708)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(500, { status: 500 }));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><SignInMethodsCard /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("Couldn't load your login methods.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 });

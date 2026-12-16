@@ -1,4 +1,5 @@
 import { PenSquareIcon } from "lucide-react";
+import { markOpened } from "./openedHere";
 import { useState } from "react";
 import { useNavigate } from "@/shared/navigation";
 import { useFriends } from "@/features/friends";
@@ -19,12 +20,16 @@ const MAX_PEOPLE = 20;
 export function NewMessageButton() {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
+  const [noOne, setNoOne] = useState(false);                     // #1702: pressed with nobody chosen
   const [title, setTitle] = useState("");
   const { data: friends } = useFriends();
   const start = useStartConversation();
   const navigate = useNavigate();
   const list = Array.isArray(friends) ? friends : [];
-  const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < MAX_PEOPLE - 1 ? [...c, id] : c));
+  const toggle = (id: string) => {
+    setNoOne(false);
+    setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < MAX_PEOPLE - 1 ? [...c, id] : c));
+  };
   const close = (next: boolean) => {
     setOpen(next);
     if (!next) { setChosen([]); setTitle(""); }
@@ -43,7 +48,7 @@ export function NewMessageButton() {
             </DialogDescription>
           </DialogHeader>
           {list.length === 0 ? <p className="text-sm text-muted-foreground">No friends yet. You can send a friend request from someone's profile.</p> : (
-            <ul aria-label="Friends" className="divide-y rounded-lg border [@media(min-height:500px)]:max-h-72 [@media(min-height:500px)]:overflow-y-auto">
+            <ul id="new-message-friends" aria-label="Friends" aria-describedby={noOne ? "new-message-none" : undefined} className="divide-y rounded-lg border [@media(min-height:500px)]:max-h-72 [@media(min-height:500px)]:overflow-y-auto">
               {list.map((f) => {
                 const id = f.person?.id ?? "";
                 return (
@@ -57,16 +62,22 @@ export function NewMessageButton() {
               })}
             </ul>
           )}
+          {noOne && <p id="new-message-none" role="alert" className="text-sm font-medium text-destructive-ink">Choose someone first.</p>}
           {chosen.length > 1 && (
             <Input aria-label="Group name (optional)" placeholder="Group name (optional)" maxLength={80} value={title}
                    onChange={(e) => setTitle(e.target.value)} />
           )}
           <DialogFooter>
-            <Button disabled={chosen.length === 0 || start.isPending}
-                    onClick={() => start.mutate({ userIds: chosen, title: chosen.length > 1 && title.trim() ? title.trim() : undefined }, {
-                      onSuccess: (c) => { close(false); navigate(`/messages/${c.id}`); },
+            {/* #1702 (PT-30): pressable; with nobody chosen it says so and goes to the list */}
+            <Button busy={start.isPending}
+                    onClick={() => {
+                      if (start.isPending) return;
+                      if (chosen.length === 0) { setNoOne(true); document.querySelector<HTMLElement>("#new-message-friends [role=checkbox], #new-message-friends button")?.focus(); return; }
+                      start.mutate({ userIds: chosen, title: chosen.length > 1 && title.trim() ? title.trim() : undefined }, {
+                      onSuccess: (c) => { close(false); markOpened(c.id); navigate(`/messages/${c.id}`); },
                       onError: (e) => toastError(e, "start the conversation"),
-                    })}>
+                    });
+                    }}>
               {chosen.length > 1 ? "Start group" : "Message"}
             </Button>
           </DialogFooter>

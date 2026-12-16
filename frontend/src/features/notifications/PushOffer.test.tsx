@@ -1,16 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mayOffer, notNow, PushOffer } from "./PushOffer";
 
-const state = vi.hoisted(() => ({ push: "off", presence: "ONLINE", keyboard: false }));
+const state = vi.hoisted(() => ({ push: "off", presence: "ONLINE", keyboard: false, outcome: null as string | null }));
 vi.mock("@/shared/lib/useOnScreenKeyboard", () => ({ useOnScreenKeyboard: () => state.keyboard }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "u1" } }) }));
 vi.mock("@/features/presence", () => ({ useMyPresence: () => ({ state: state.presence }) }));
 vi.mock("./push", () => ({
-  usePushState: () => ({ data: state.push }), useOnline: () => true, useTurnOnPush: () => ({ mutate: vi.fn(), isPending: false }),
+  usePushState: () => ({ data: state.push }), useOnline: () => true,
+  // FD-3a: an outcome answers later, as the browser's prompt does; none (null) leaves Turn on pending
+  useTurnOnPush: () => ({ isPending: false, mutate: (_: unknown, o?: { onSuccess?: (outcome: string) => void }) => {
+    if (state.outcome) setTimeout(() => o?.onSuccess?.(state.outcome!), 30);
+  } }),
 }));
 vi.mock("./PushSettings", () => ({ InstallGuide: () => <p>Add Clubroom to your Home Screen</p>, BlockedHelp: () => null, sayOutcome: vi.fn() }));
+vi.mock("./QuietHours", () => ({ useQuietHoursOffer: () => vi.fn() }));
 
 const DAY = 86_400_000;
 const offer = () => render(
@@ -53,6 +58,47 @@ describe("PushOffer (PU-1)", () => {
     }
     sessionStorage.setItem("clubroom.firstSession", "1");
     expect(mayOffer("u1", "events")).toBe(false);
+  });
+
+  it("Not now gives focus back to the composer, never the page (FD-3, #1833)", async () => {
+    render(<QueryClientProvider client={new QueryClient()}>
+      <PushOffer moment="messages" text="Get a notification when Carol replies?" />
+      <textarea data-composer="" aria-label="Message" />
+    </QueryClientProvider>);
+    const notNowButton = screen.getByRole("button", { name: "Not now" });
+    notNowButton.focus();
+    fireEvent.click(notNowButton);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" })));
+  });
+
+  it("Turn on with the browser's prompt dismissed gives focus back to the composer once the offer has gone (FD-3a, #1852)", async () => {
+    state.outcome = "dismissed";
+    try {
+      render(<QueryClientProvider client={new QueryClient()}>
+        <PushOffer moment="messages" text="Get a notification when Carol replies?" />
+        <textarea data-composer="" aria-label="Message" />
+      </QueryClientProvider>);
+      const turnOn = screen.getByRole("button", { name: "Turn on" });
+      turnOn.focus();
+      fireEvent.click(turnOn);
+      await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" })));
+    } finally {
+      state.outcome = null;
+    }
+  });
+
+  it("in an event, Not now gives focus back to the answer just pressed (FD-3, #1833)", async () => {
+    render(<QueryClientProvider client={new QueryClient()}>
+      <div>
+        <button type="button" aria-pressed="true">Going</button>
+        <PushOffer moment="events" text="Want a reminder on this device the day before?" />
+      </div>
+    </QueryClientProvider>);
+    const notNowButton = screen.getByRole("button", { name: "Not now" });
+    notNowButton.focus();
+    fireEvent.click(notNowButton);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Going" })));
   });
 
   it("Not now snoozes every card for 14 days, and the third stops them for good", () => {

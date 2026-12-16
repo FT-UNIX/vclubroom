@@ -35,7 +35,7 @@ describe("PasswordForm", () => {
     expect(screen.getByText("Use at least 10 characters.")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByLabelText("New password"));
     fill("New password", "my-own-secret");
-    expect(screen.getByText("The two passwords don't match.")).toBeTruthy();
+    expect(screen.getByText("The passwords don't match.")).toBeTruthy();
     fireEvent.click(submit());
     expect(document.activeElement).toBe(screen.getByLabelText("New password, again"));
     expect(api.PUT).not.toHaveBeenCalled();
@@ -54,7 +54,7 @@ describe("PasswordForm", () => {
     fill("New password", "my-own-secret");
     fill("New password, again", "my-own-secret");
     fireEvent.click(submit());
-    expect((await screen.findByRole("alert")).textContent).toBe("That's not your password.");
+    expect((await screen.findByRole("alert")).textContent).toBe("That's not your current password.");
     expect(document.activeElement).toBe(screen.getByLabelText("Current password"));   // #1146: focused
     expect(toast.error).not.toHaveBeenCalled();
   });

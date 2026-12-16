@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { FILL_IN, MISMATCH } from "./newPassword";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -66,7 +67,7 @@ export function PasswordForm() {
         <Input ref={currentRef} id="current-password" type="password" autoComplete="current-password" value={current}
                aria-invalid={shown || undefined} aria-describedby={shown ? "current-password-error" : undefined}
                onChange={(e) => { setCurrent(e.target.value); setEmpty(false); }} />
-        <PasswordLine id="current-password-error" empty={empty} error={change.error} />
+        <PasswordLine id="current-password-error" empty={empty} error={change.error} current />
       </Field>
       <Field data-invalid={!!newPasswordError}>
         <FieldLabel htmlFor="new-password">New password</FieldLabel>
@@ -83,7 +84,7 @@ export function PasswordForm() {
         <Input ref={againRef} id="new-password-again" type="password" autoComplete="new-password" value={again}
                aria-invalid={mismatch || undefined} aria-describedby={mismatch ? "new-password-again-error" : undefined}
                onChange={(e) => setAgain(e.target.value)} />
-        {mismatch && <p id="new-password-again-error" className="text-xs font-medium text-destructive-ink">The two passwords don't match.</p>}
+        {mismatch && <p id="new-password-again-error" className="text-xs font-medium text-destructive-ink">{again === "" ? FILL_IN : MISMATCH}</p>}
       </Field>
       <Button type="submit" busy={change.isPending}>Change password</Button>
     </form>

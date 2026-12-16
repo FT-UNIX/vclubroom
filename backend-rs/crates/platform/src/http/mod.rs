@@ -13,8 +13,8 @@ pub mod problem;
 pub mod routes;
 pub mod scope;
 
-pub use caller::{Caller, Me, RecentProof};
-pub use edge::{Edge, ProxySecret, RequestContext};
+pub use caller::{Caller, Me, MeChangingPassword, RecentProof, ThisSession};
+pub use edge::{Edge, ProxySecret, RequestContext, SessionFacts};
 pub use extract::{Body, Params, PathParam, bad_parameter};
 pub use problem::{ApiProblem, EdgeError};
 pub use routes::{Access, ApiRoutes, ExtraLimit, RouteInfo, Rule};

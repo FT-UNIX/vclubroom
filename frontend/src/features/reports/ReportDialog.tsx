@@ -1,4 +1,5 @@
 import { ExternalLinkIcon } from "lucide-react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
@@ -21,14 +22,17 @@ const REASONS: { value: ReportReason; label: string }[] = [
 ];
 
 /** The report form: a reason and optional details. Loaded when it first opens (ReportButton.tsx, E43-S03b). */
-export function ReportDialog({ targetType, targetId, toAdmins = false, open, onOpenChange: setOpen }: {
+export function ReportDialog({ targetType, targetId, toAdmins = false, open, onOpenChange: setOpen, finalFocus }: {
   targetType: ReportTarget; targetId: string; toAdmins?: boolean; open: boolean; onOpenChange: (open: boolean) => void;
+  /** A2-24 (#1778): where focus goes on close, when what opened it is gone (a menu item). */
+  finalFocus?: () => HTMLElement | null;
 }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
   const [noReason, setNoReason] = useState(false);
   const reasons = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);                 // FM-1: tried to send a text over the limit
+  useUnsaved("report", !!(reason || details.trim()));     // EF-1c (#1582): Log in opens in a new tab while it's filled in
   const file = useFileReport();
   const what = WHAT[targetType];
   // PT-33 (#1638): a reason picked or details typed aren't lost without asking
@@ -55,7 +59,7 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
   return (
     <>
       <Dialog open={open} onOpenChange={guard.onOpenChange}>
-        <DialogContent>
+        <DialogContent finalFocus={finalFocus}>
           <form onSubmit={submit} className="space-y-4">
             <DialogHeader>
               <DialogTitle>Report this {what}</DialogTitle>

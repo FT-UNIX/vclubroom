@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM social.friend_requests WHERE id = $1 AND sender_id = $2 AND declined_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c24f5ea299707b5601697468235704f93133e13d423414272c6387010347271c"
+}

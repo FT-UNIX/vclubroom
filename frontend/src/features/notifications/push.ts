@@ -189,31 +189,48 @@ export function useSendTest() {
   });
 }
 
-/** U-39: "Show message text in push", for every device. */
+export type QuietHours = components["schemas"]["QuietHours"];
+/** QH-1 (#1315, U-127 A): off by default; 23:00 to 08:00 until changed, Lisbon time in 1.5.0 (#1325 brings the device's). */
+export const DEFAULT_QUIET_HOURS: QuietHours = { enabled: false, from: "23:00", to: "08:00", timeZone: "Europe/Lisbon" };
+/** quietHours: absent until the server keeps them (#1315's backend), so nothing offers a setting that wouldn't hold. */
+type Settings = { showMessageText: boolean; quietHours?: QuietHours };
+const SETTINGS = ["push", "settings"] as const;
+
+/** The account's notification settings (U-39's message text, QH-1's quiet hours); the quiet hours offer reads it too. */
+export const pushSettingsQuery = {
+  queryKey: SETTINGS,
+  queryFn: async (): Promise<Settings> => {
+    const data = (await api.GET("/api/me/notification-settings")).data;
+    return { showMessageText: data?.showMessageText ?? true, quietHours: data?.quietHours ? { ...DEFAULT_QUIET_HOURS, ...data.quietHours } : undefined };
+  },
+};
+
 export function usePushSettings() {
-  return useQuery({
-    queryKey: ["push", "settings"],
-    queryFn: async () => (await api.GET("/api/me/notification-settings")).data ?? { showMessageText: true },
+  return useQuery(pushSettingsQuery);
+}
+
+/** Saves only what changed (a PUT keeps what it leaves out). F345-5: shown at once, put back if it fails, read again. */
+function useSaveSettings<T>(toBody: (value: T) => Partial<Settings>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (value: T) => {
+      await api.PUT("/api/me/notification-settings", { body: toBody(value) });
+    },
+    onMutate: async (value) => {
+      await queryClient.cancelQueries({ queryKey: SETTINGS });
+      const before = queryClient.getQueryData<Settings>(SETTINGS);
+      queryClient.setQueryData<Settings>(SETTINGS, (old) => ({ showMessageText: true, quietHours: DEFAULT_QUIET_HOURS, ...old, ...toBody(value) }));
+      return { before };
+    },
+    onError: (_error, _value, context) => queryClient.setQueryData(SETTINGS, context?.before),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SETTINGS }),
   });
 }
 
-export function useSavePushSettings() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (showMessageText: boolean) => {
-      await api.PUT("/api/me/notification-settings", { body: { showMessageText } });
-    },
-    // F345-5: shown at once, put back if the save fails, then read again either way
-    onMutate: async (showMessageText) => {
-      await queryClient.cancelQueries({ queryKey: ["push", "settings"] });
-      const before = queryClient.getQueryData(["push", "settings"]);
-      queryClient.setQueryData(["push", "settings"], { showMessageText });
-      return { before };
-    },
-    onError: (_error, _value, context) => queryClient.setQueryData(["push", "settings"], context?.before),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["push", "settings"] }),
-  });
-}
+/** U-39: "Show message text in push", for every device. */
+export const useSavePushSettings = () => useSaveSettings((showMessageText: boolean) => ({ showMessageText }));
+/** QH-1: always with the time zone (Lisbon in 1.5.0). */
+export const useSaveQuietHours = () => useSaveSettings((quietHours: QuietHours) => ({ quietHours: { ...quietHours, timeZone: "Europe/Lisbon" } }));
 
 /** "Chrome on Android", "Safari on iPhone (Home Screen)", "Firefox on Linux": a device's name from its user agent. */
 export function deviceName(device: Pick<PushDevice, "userAgent" | "platform">): string {

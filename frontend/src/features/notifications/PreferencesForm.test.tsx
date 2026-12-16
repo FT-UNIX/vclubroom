@@ -103,7 +103,7 @@ describe("PreferencesForm", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/notification-preferences",
       { body: [{ type: "NEW_POST", inApp: true, email: true }] }));
     expect(await screen.findByText("Changed")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("Saved.");                  // PU-4: said politely
+    expect(within(email.parentElement!).getByRole("status").textContent).toBe("Saved.");   // R7B-11: beside the switch, politely
   });
 
   it("says broadcasts reach the app only, with no email switch, until one-click unsubscribe (NT-7, #1178)", async () => {
@@ -119,13 +119,14 @@ describe("PreferencesForm", () => {
     expect(within(row).getByRole("switch", { name: "A club I'm in is archived: in-app" })).toBeTruthy();
   });
 
-  it("puts a switch back when the server refuses", async () => {
+  it("leaves a switch as it was when the server refuses, naming it, with Try again (R7B-11, SM-2)", async () => {
     renderForm({ refuse: true });
     await expandAll();
 
     const inApp = await toggle("Comments on my posts: in-app");
     fireEvent.click(inApp);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't save your preferences. Try again.", expect.anything()));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't save “Comments on my posts: in the app”.",
+      { action: expect.objectContaining({ label: "Try again" }) }));
     expect(inApp.getAttribute("aria-checked")).toBe("true");
   });
 
@@ -179,7 +180,7 @@ describe("PreferencesForm", () => {
     expect(shown).toEqual(["Clubs", "Events", "Messages", "Goals", "People", "Moderation", "Account", "Admin"]);
     expect(groups.filter((g) => g !== "BADGES").length).toBe(shown.length);
     expect(screen.getByText("Reports to review, and what happened to yours")).toBeTruthy();
-    expect(screen.getByText(/changes an admin makes to your account, and invitations to co-own a club\.$/)).toBeTruthy();   // F407-4
+    expect(screen.getByText(/email confirmations, changes an admin makes to your account, being removed from a club, and invitations to co-own a club\.$/)).toBeTruthy();   // F407-4
   });
 });
 

@@ -54,8 +54,9 @@ public class SupportService {
     public TicketView submit(Actor actor, NewTicket command) {
         Instant now = clock.instant();
         if (tickets.countByReporterIdAndCreatedAtAfter(actor.userId(), now.minus(Duration.ofDays(1))) >= dailyLimit) {
-            throw new BusinessRuleException("TICKET_LIMIT_REACHED",
-                "You have sent " + dailyLimit + " tickets in the last 24 hours. Please try again tomorrow.");
+            throw new BusinessRuleException("TICKET_LIMIT_REACHED",     // #598 F2: the limit as its own member, no "Please"
+                "You have sent " + dailyLimit + " tickets in the last 24 hours. Try again tomorrow.",
+                java.util.Map.of("limit", Integer.toString(dailyLimit)));
         }
         Ticket ticket = tickets.save(Ticket.open(tickets.nextNumber(), actor.userId(), command.type(), command.title().strip(),
             command.description().strip(), appPath(command.pageUrl()),
@@ -156,7 +157,7 @@ public class SupportService {
     public MessageView reply(Actor actor, long number, String body) {
         Ticket ticket = mine(actor, number);
         if (ticket.status().closed()) {
-            throw new BusinessRuleException("TICKET_CLOSED", "This ticket is closed. Send a new one if you need more help.");
+            throw new BusinessRuleException("TICKET_CLOSED", "This request is closed. If you still need help, send a new one.");
         }
         Instant now = clock.instant();
         ticket.reporterReplied(now);
@@ -165,7 +166,7 @@ public class SupportService {
 
     private Ticket mine(Actor actor, long number) {
         return tickets.findByNumberAndReporterId(number, actor.userId())
-            .orElseThrow(() -> new NotFoundException("TICKET_NOT_FOUND", "No such ticket."));
+            .orElseThrow(() -> new NotFoundException("TICKET_NOT_FOUND", "This request isn't available."));
     }
 
     /** Only a page of this app ("/c/chess?tab=x"): anything else is dropped rather than passed on to the team. */
@@ -173,7 +174,7 @@ public class SupportService {
         if (pageUrl == null || !pageUrl.startsWith("/") || pageUrl.startsWith("//")) {
             return null;
         }
-        return trim(pageUrl, 500);
+        return trim(IssueText.pageForReport(pageUrl), 500);   // #1486 (SI-3): never a token, whatever the client sent
     }
 
     private static String trim(String value, int max) {

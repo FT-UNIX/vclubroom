@@ -75,7 +75,7 @@ test("without JavaScript the public pages read fully, and joining is a link to l
   const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   await page.goto(`/clubs/${club.slug}/about`);
   await expect(page.getByRole("heading", { level: 1, name: club.name })).toBeVisible();
-  const join = page.getByRole("link", { name: /Join club|Request to join/ });
+  const join = page.getByRole("link", { name: /^Log in to (ask to )?join$/ });             // #1517: logged out, it says so
   expect(await join.getAttribute("href")).toBe(`/login?returnTo=${encodeURIComponent(`/c/${club.slug}?intent=join`)}`);
 
   await page.goto(`/clubs?q=${suffix}`);

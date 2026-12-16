@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, c.name AS \"club?\" FROM forum.comments m JOIN forum.posts p ON p.id = m.post_id\n           LEFT JOIN club.clubs c ON c.id = p.club_id WHERE m.id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "forum.comments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "club?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "club.clubs",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "32019e48abfec6fd158e06651f290ea9145cb04328d77d70d081875adb275a35"
+}

@@ -6,7 +6,12 @@
 #   scripts/contract-harness.sh up            start the stack (images ${IMAGE_REPO}-{backend,backend-rs,proxy}:${APP_VERSION})
 #   scripts/contract-harness.sh run java      every API path to Java (BACKEND_RS_ROUTE_ALL_TO_JAVA=1), then the harness
 #   scripts/contract-harness.sh run routed    the real routing, then the harness
+#   scripts/contract-harness.sh run whoami    as routed, with the Rust sign-in check (BACKEND_RS_WHOAMI=rust, #597 C1)
+#   scripts/contract-harness.sh run login     as routed, with signing in itself on Rust too (rust-login, #597 C2)
+#   scripts/contract-harness.sh carried       a login from before the cut-over, past it, on both backends (#1732;
+#                                             it sets the stack's cut-over, so it runs last)
 #   scripts/contract-harness.sh egress        only backend-rs-media (media and mail) gets out to the internet (E61-S07)
+#   scripts/contract-harness.sh logs [N]      the last N lines (default 300) of backend-rs-api, backend and proxy (#1839)
 #   scripts/contract-harness.sh down          stop it and delete its volumes
 #
 # It writes .env with throwaway secrets, so it refuses to run where a .env it didn't write exists. One Java instance,
@@ -15,9 +20,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PROJECT=${CONTRACT_PROJECT:-vclubroom-contract}
 MARK="# Written by scripts/contract-harness.sh: throwaway values for a test stack."
-SERVICES=(postgres redis seaweedfs mailpit backend backend-rs-api backend-rs-public backend-rs-worker backend-rs-media proxy)
+SERVICES=(postgres redis seaweedfs mailpit backend backend-rs-api backend-rs-public backend-rs-worker backend-rs-media backend-rs-gateway proxy)
 
-compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml "$@"; }
+# The harness's own override last: its object store's volume size (scripts/contract-harness.compose.yaml)
+compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml -f scripts/contract-harness.compose.yaml "$@"; }
 secret() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 env_value() { sed -n "s/^$1=//p" .env | tail -n 1; }
 
@@ -90,13 +96,20 @@ harness_env() {
     HARNESS_MAILPIT_URL
 }
 
+# The proxy routing as a pass wants it.
+proxy_for() {
+  case $1 in
+    java) BACKEND_RS_ROUTE_ALL_TO_JAVA=1 BACKEND_RS_WHOAMI='' compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
+    routed) BACKEND_RS_ROUTE_ALL_TO_JAVA='' BACKEND_RS_WHOAMI='' compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
+    whoami) BACKEND_RS_ROUTE_ALL_TO_JAVA='' BACKEND_RS_WHOAMI=rust compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
+    login) BACKEND_RS_ROUTE_ALL_TO_JAVA='' BACKEND_RS_WHOAMI=rust-login compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
+    *) echo "run java | run routed | run whoami | run login" >&2; exit 2 ;;
+  esac
+}
+
 run_harness() {
   local mode=$1 started=$SECONDS
-  case $mode in
-    java) BACKEND_RS_ROUTE_ALL_TO_JAVA=1 compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
-    routed) BACKEND_RS_ROUTE_ALL_TO_JAVA='' compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
-    *) echo "run java | run routed" >&2; exit 2 ;;
-  esac
+  proxy_for "$mode"
   export HARNESS_MODE=$mode
   harness_env
   # From backend-rs, so rustup picks its rust-toolchain.toml.
@@ -104,11 +117,38 @@ run_harness() {
   echo "The harness ($mode) took $((SECONDS - started)) s."
 }
 
+# #1732: a login made before the cut-over, once it has passed, says when it ends (the cut-over + 7 days) on GET /api/me,
+# the same from Java (routed) and from Rust (rust-login). Both backends read CLUBROOM_CUTOVER_AT once at start, so the
+# login comes first, then the cut-over is set to the next second and they restart (logins live in Redis and survive).
+# The stack keeps that cut-over: this goes after any other pass.
+carried() {
+  local started=$SECONDS cookie now mode
+  proxy_for routed
+  harness_env
+  cookie=$(cd backend-rs && cargo run -q -p contract --bin carried-login --locked)
+  sleep 1
+  now=$(date -u +%s)
+  { grep -v '^CLUBROOM_CUTOVER_AT=' .env; echo "CLUBROOM_CUTOVER_AT=$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%SZ)"; } > .env.tmp
+  mv .env.tmp .env
+  chmod 600 .env
+  compose up -d --no-build --no-deps --force-recreate --wait backend backend-rs-api backend-rs-public backend-rs-worker \
+    backend-rs-media backend-rs-gateway   # the gateway reads the cut-over too (session_alive)
+  HARNESS_CARRIED_COOKIE=$cookie
+  HARNESS_CARRIED_ENDS_AT=$(date -u -d "@$((now + 7 * 24 * 3600))" +%Y-%m-%dT%H:%M:%SZ)
+  export HARNESS_CARRIED_COOKIE HARNESS_CARRIED_ENDS_AT
+  for mode in routed login; do   # the proxy comes back after the backends either way: it finds their new addresses
+    proxy_for "$mode"
+    (cd backend-rs && HARNESS_MODE=$mode cargo test -q -p contract --test contract --locked -- --ignored --exact \
+      carried::a_login_from_before_the_cut_over_says_when_it_ends)
+  done
+  echo "The carried login took $((SECONDS - started)) s."
+}
+
 # A fetch to the internet from inside each backend-rs container's network (the images have no shell: a throwaway
 # container shares the namespace): refused from api, public and worker, working from media.
 egress() {
   local service id wanted got failed=0
-  for service in backend-rs-api backend-rs-public backend-rs-worker backend-rs-media; do
+  for service in backend-rs-api backend-rs-public backend-rs-worker backend-rs-media backend-rs-gateway; do
     id=$(compose ps -q "$service")
     [ "$service" = backend-rs-media ] && wanted=out || wanted=refused
     if docker run --rm --network "container:$id" "${EGRESS_PROBE_IMAGE:-redis:8.8-alpine}" \
@@ -123,7 +163,9 @@ case ${1:-} in
   up) up ;;
   egress) egress ;;
   run) run_harness "${2:-}" ;;
+  carried) carried ;;
+  logs) compose logs --no-color --tail="${2:-300}" backend-rs-api backend proxy ;;
   down) compose --profile demo down -v --remove-orphans;   # Mailpit is in the demo profile
         rm -f .env deploy/seaweedfs/s3.prod.json deploy/release-notes/changelog.json ;;
-  *) sed -n '2,14p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,18p' "$0" >&2; exit 2 ;;
 esac

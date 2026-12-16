@@ -34,6 +34,7 @@ export function CommunityRulesPage() {
   const history = historyQuery.data;
   const publish = usePublishRules();
   const [editing, setEditing] = useState<{ base: number; draft: string } | null>(null);
+  const [tried, setTried] = useState(false);
   const [tab, setTab] = useState<"write" | "preview">("write");
   const [note, setNote] = useState("");
   const [tell, setTell] = useState(false);
@@ -61,7 +62,9 @@ export function CommunityRulesPage() {
   const draft = editing?.draft ?? "";
   const tooLong = textLength(draft) > MAX_BODY;
   const unchanged = draft.trim() === current.body.trim();
-  const canPublish = !!editing && !!draft.trim() && !unchanged && (!tell || !!note.trim());
+  // #1702 (PT-30): Publish stays pressable; what's missing is said at its field once pressed
+  const emptyBody = tried && !draft.trim();
+  const noNote = tried && tell && !note.trim();
 
   function startEditing(body = current!.body) {
     setEditing({ base: current!.version, draft: body });
@@ -121,7 +124,7 @@ export function CommunityRulesPage() {
         <section aria-label="Edit the rules" className="max-w-prose space-y-4">
           {conflict && (
             <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
-              <span className="flex-1">Someone updated the rules since you opened them. Copy your text, then reload.</span>
+              <span className="flex-1">Another admin updated the rules since you opened them. Copy your text, then reload.</span>
               <Button size="sm" variant="outline" onClick={() => void copyText(draft, "Your text", { select: "rules-body" })}>Copy</Button>
               <Button size="sm" variant="outline" onClick={() => { stopEditing(); }}>Reload</Button>
             </div>
@@ -137,13 +140,14 @@ export function CommunityRulesPage() {
           {tab === "write" ? (
             <div className="grid gap-1">
               <label htmlFor="rules-body" className="sr-only">Rules, in Markdown</label>
-              <Textarea id="rules-body" rows={22} className="font-mono leading-relaxed md:text-sm" value={draft} aria-invalid={(long && tooLong) || !draft.trim()}
-                        aria-describedby={["rules-hint", counterShown(textLength(draft), MAX_BODY) && "rules-count", long && tooLong && "rules-error"].filter(Boolean).join(" ")}
+              <Textarea id="rules-body" rows={22} className="font-mono leading-relaxed md:text-sm" value={draft} aria-invalid={(long && tooLong) || emptyBody || undefined}
+                        aria-describedby={["rules-hint", counterShown(textLength(draft), MAX_BODY) && "rules-count", long && tooLong && "rules-error", emptyBody && "rules-empty"].filter(Boolean).join(" ")}
                         onChange={(e) => setEditing({ ...editing, draft: e.target.value })} />
               <p id="rules-hint" className="text-xs text-muted-foreground">Markdown: ## for a rule's heading, - for a list.</p>
               {/* F1355-3: the shared counter (PT-31), from 80 % of the limit */}
               <CharacterCount id="rules-count" length={textLength(draft)} limit={MAX_BODY} />
               {long && tooLong && <span id="rules-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(draft), MAX_BODY)}</span>}
+              {emptyBody && <span id="rules-empty" className="text-xs font-medium text-destructive-ink">Fill this in.</span>}
             </div>
           ) : (
             <div role="tabpanel" aria-label="Preview" className="rounded-xl border p-5">
@@ -153,7 +157,9 @@ export function CommunityRulesPage() {
           <div className="grid gap-1">
             <label htmlFor="rules-note" className="text-sm font-medium">What changed {tell ? "" : <span className="font-normal text-muted-foreground">(optional)</span>}</label>
             <Input id="rules-note" maxLength={MAX_NOTE} value={note} required={tell} onChange={(e) => setNote(e.target.value)}
+                   aria-invalid={noNote || undefined} aria-describedby={noNote ? "rules-note-error" : undefined}
                    placeholder="Shown under the date on /rules" />
+            {noNote && <span id="rules-note-error" className="text-xs font-medium text-destructive-ink">Say what changed, so the notice tells people something.</span>}
           </div>
           <label className="flex items-start gap-2 text-sm">
             <Checkbox className="mt-0.5" checked={tell} onCheckedChange={(checked) => setTell(checked)} />
@@ -167,15 +173,20 @@ export function CommunityRulesPage() {
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Button disabled={!canPublish || publish.isPending} onClick={() => {
-                if (tooLong) { setTab("write"); setLong(true); setTimeout(() => document.getElementById("rules-body")?.focus()); return; }
+              <Button busy={publish.isPending} onClick={() => {
+                if (publish.isPending || !editing || unchanged) return;            // unchanged: the line below says so
+                setTried(true);
+                if (!draft.trim() || tooLong) {
+                  if (tooLong) setLong(true);
+                  setTab("write"); setTimeout(() => document.getElementById("rules-body")?.focus()); return;
+                }
+                if (tell && !note.trim()) { document.getElementById("rules-note")?.focus(); return; }
                 setConfirming(true);
               }}>Publish</Button>
               <Button variant="ghost" onClick={() => (dirty ? setDiscarding(true) : stopEditing())}>Discard changes</Button>
             </div>
           )}
-          {unchanged && <p className="text-xs text-muted-foreground">Change the rules to publish a new version.</p>}
-          {tell && !note.trim() && <p className="text-xs text-muted-foreground">Say what changed to tell everyone.</p>}
+          {unchanged && <p className="text-xs text-muted-foreground">Nothing to publish: edit the rules first.</p>}
         </section>
       )}
 
@@ -188,7 +199,7 @@ export function CommunityRulesPage() {
                 <p><span className="font-medium">{formatDateTime(v.publishedAt)}</span>
                   <span className="text-muted-foreground"> · {v.publishedBy ? v.publishedBy.displayName ?? v.publishedBy.login : "The approved text"}</span>
                   {v.version === current.version && <span className="text-muted-foreground"> · current</span>}</p>
-                {v.note && <p className="text-muted-foreground">{v.note}</p>}
+                {v.note && <p dir="auto" className="text-muted-foreground">{v.note}</p>}
               </div>
               <Button size="sm" variant="ghost" onClick={() => void fetchRulesVersion(v.version).then(setViewing, () => toast.error(`Couldn't open version ${v.version}. Try again.`))}>View</Button>
               <Button size="sm" variant="ghost" onClick={() => copyToEditor(v.version)}>Copy to editor</Button>
@@ -207,7 +218,7 @@ export function CommunityRulesPage() {
             <>
               <DialogHeader>
                 <DialogTitle>Version {viewing.version} · {formatDateTime(viewing.publishedAt)}</DialogTitle>
-                <DialogDescription>{viewing.note ?? (viewing.publishedBy ? "No note." : "The approved text.")}</DialogDescription>
+                <DialogDescription dir="auto">{viewing.note ?? (viewing.publishedBy ? "No note." : "The approved text.")}</DialogDescription>
               </DialogHeader>
               <Markdown className={RULES_STYLE}>{viewing.body}</Markdown>
               <DialogFooter>

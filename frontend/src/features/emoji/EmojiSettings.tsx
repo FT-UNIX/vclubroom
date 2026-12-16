@@ -19,7 +19,7 @@ import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { emojiToken } from "@/shared/ui/customEmoji";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { isolate } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -76,7 +76,7 @@ export function EmojiSettings({ clubId, setName = "This club" }: { clubId: strin
                 <span className="block font-mono text-sm break-all">:{e.name}:</span>
                 {e.addedBy && (
                   <span className="block text-xs break-words text-muted-foreground">
-                    Added by {e.addedBy.displayName ?? e.addedBy.login}{e.addedAt && ` · ${formatDate(e.addedAt)}`}
+                    Added by {personName(e.addedBy)}{e.addedAt && ` · ${formatDate(e.addedAt)}`}
                   </span>
                 )}
               </span>
@@ -146,13 +146,13 @@ function AddEmojiForm({ clubId, owner }: { clubId: string | null; owner: string 
     try {
       // errors: caught below, inline or toastError
       await add.mutateAsync({ name, mediaId, posterId, animated: prepared.animated });
-      toast.success(`:${name}: added.`);
+      toast.success(`:${name}: added.`);   // rtl-ok: an emoji shortcode, ASCII only
       setPrepared(null);
       setName("");
       setFileKey((k) => k + 1);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
-      if (code === "EMOJI_NAME_TAKEN") setNameProblem(`${isolate(owner)} already has :${name}:.`);
+      if (code === "EMOJI_NAME_TAKEN") setNameProblem(`${isolate(owner)} already has :${name}:.`);   // rtl-ok: a shortcode
       else if (code === "EMOJI_NAME_INVALID") setNameProblem(NAME_LINE);
       // a full set (another admin added the last one): the refreshed set replaces this form with the limit line
       else toastError(e, "add the emoji", { refresh: { client, keys: [emojiKeys.set(clubId)] } });

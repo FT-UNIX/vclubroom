@@ -27,7 +27,7 @@ export function TodayStrip() {
                 : <>{e.goalTitle} <span className="text-muted-foreground">· <StreakCount value={e.currentStreak} /></span></>}
               <span className="ml-1 text-xs text-muted-foreground">{e.clubName}</span>
             </Link>
-            {!e.itemId && <CheckInButton goalId={e.goalId ?? ""} checkedIn={!!e.checkedIn} title={e.goalTitle} />}
+            {!e.itemId && <CheckInButton goalId={e.goalId ?? ""} checkedIn={!!e.checkedIn} title={e.goalTitle} club={e.clubName} />}
           </li>
         ))}
       </ul>

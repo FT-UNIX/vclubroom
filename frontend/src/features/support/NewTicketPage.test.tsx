@@ -1,19 +1,24 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
+import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { NewTicketPage } from "./NewTicketPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+// #1385: the request's draft is read once the person is known
+vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "ana" } }) }));
 
+let router: import("@/shared/navigation/testing").TestRouterHandle | undefined;
 function renderPage(url = "/support/new?from=%2Fc%2Fchess%3Ftab%3Devents") {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <TestRouter url={url} path="/support/new" routes={{ "/support/:number": <p>Ticket page</p> }}><NewTicketPage /></TestRouter>
+      <TestRouter url={url} path="/support/new" routes={{ "/support/:number": <p>Ticket page</p>, "/support": <p>Help hub</p> }}
+                  onReady={(handle) => { router = handle; }}><NewTicketPage /></TestRouter>
     </QueryClientProvider>,
   );
 }
@@ -51,7 +56,9 @@ describe("NewTicketPage", () => {
     vi.mocked(api.POST).mockResolvedValue({ data: { number: 17, ref: "T-17" } } as never);
     renderPage();
 
-    expect(send().disabled).toBe(true);
+    fireEvent.click(send());                                                            // #1702: what's missing, at its field
+    expect(screen.getByText("Choose what it's about.")).toBeTruthy();
+    expect(screen.getAllByText("Fill this in.")).toHaveLength(2);
     fireEvent.click(screen.getByRole("radio", { name: /Something doesn't work/ }));
     fill("Title", "The Join button does nothing");
     fill("Details", "I click it and nothing happens.");
@@ -138,5 +145,90 @@ describe("NewTicketPage", () => {
       type: "BUG", pageUrl: undefined, userAgent: navigator.userAgent,
       description: "I click it.\n\nTime: 2026-12-13T10:00:00.000Z\nError ID: 7f3a91",
     }) }));
+  });
+
+  it("keeps one draft per type, and never puts one into a request that came filled in (#1385)", async () => {
+    setSignedInAs("ana");
+    try {
+      renderPage("/support/new?type=BUG");
+      fill("Title", "Join does nothing");
+      cleanup();
+      renderPage("/support/new?type=SUGGESTION");                        // an idea: the bug's draft isn't here
+      await new Promise((done) => setTimeout(done, 20));
+      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+      cleanup();
+      renderPage("/support/new?type=BUG&errorId=7f3a91&at=2026-12-13T10%3A00%3A00Z");   // "Tell us about it": filled in
+      await new Promise((done) => setTimeout(done, 20));
+      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+      cleanup();
+      renderPage("/support/new?type=BUG");                                // the bug's own draft is still there
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Join does nothing"));
+    } finally {
+      sessionStorage.clear();
+      setSignedInAs(undefined);
+    }
+  });
+
+  it("switching the type keeps each type's own draft, never one written over by the other (HW-4, #1842)", async () => {
+    setSignedInAs("ana");
+    try {
+      renderPage("/support/new?type=BUG");
+      await new Promise((done) => setTimeout(done, 20));
+      fill("Title", "Join does nothing");
+      fireEvent.click(screen.getByRole("radio", { name: /An idea/ }));            // the bug's text stays with the bug
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(""));
+      fill("Title", "Dark mode for the calendar");
+      fireEvent.click(screen.getByRole("radio", { name: /Something doesn't work/ }));
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Join does nothing"));
+      fireEvent.click(screen.getByRole("radio", { name: /An idea/ }));
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Dark mode for the calendar"));
+    } finally {
+      sessionStorage.clear();
+      setSignedInAs(undefined);
+    }
+  });
+
+  it("text written before a type is chosen goes with the first type picked (HW-4)", async () => {
+    setSignedInAs("ana");
+    try {
+      renderPage("/support/new");
+      await new Promise((done) => setTimeout(done, 20));
+      fill("Title", "Not sure where this goes");
+      fireEvent.click(screen.getByRole("radio", { name: /A question/ }));
+      await new Promise((done) => setTimeout(done, 20));
+      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Not sure where this goes");
+    } finally {
+      sessionStorage.clear();
+      setSignedInAs(undefined);
+    }
+  });
+
+  it("keeps what's written on this device, and leaving asks Discard this request?, which drops it (RQ-4, #1464, HR-3)", async () => {
+    setSignedInAs("ana");
+    try {
+      renderPage("/support/new");
+      fill("Title", "Dark mode");
+      fill("Details", "A darker theme for the evening.");
+      cleanup();
+      renderPage("/support/new");                                         // back later: it's still there
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Dark mode"));
+      expect((screen.getByLabelText("Details") as HTMLTextAreaElement).value).toBe("A darker theme for the evening.");
+      cleanup();
+
+      renderPage("/support/new");                                         // one page, start to leave
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Dark mode"));
+      const page = router!;
+      await act(async () => { void page.navigate("/support"); });
+      expect(await screen.findByRole("heading", { name: "Discard this request?" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+      expect(await screen.findByText("Help hub")).toBeTruthy();
+      cleanup();
+      renderPage("/support/new");                                         // discarded: an empty form
+      await new Promise((done) => setTimeout(done, 20));
+      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+    } finally {
+      sessionStorage.clear();
+      setSignedInAs(undefined);
+    }
   });
 });

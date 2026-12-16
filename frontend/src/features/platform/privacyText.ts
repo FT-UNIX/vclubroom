@@ -3,9 +3,15 @@
  * something merges carries `needs`; it shows only when every one of those is in SHIPPED, or else its `otherwise` wording
  * shows (or nothing). Nothing here promises what Clubroom doesn't do yet.
  *
- * At the tag: add what merged to SHIPPED, and set LAST_UPDATED to the release's date.
+ * At the tag: set LAST_UPDATED to the release's date.
  */
-export const SHIPPED: readonly string[] = [];
+/**
+ * #1737 (SU-3): what has shipped, set from main by scripts/check-shipped.mjs (--write) with What's new's, never by hand.
+ * CI checks it on every push to main; the release lead runs it with --strict at the tag.
+ */
+export const SHIPPED: readonly string[] = [
+  "#1468", "#1436", "#1080", "#1531", "PV-2", "#1422",
+];
 
 /** "Last updated" under the text; the release's date at the tag. */
 export const LAST_UPDATED = "2026-12-14";
@@ -66,6 +72,11 @@ export const PRIVACY: readonly Section[] = [
       li("**Your account:** until you ask us to delete it. We delete it by hand within 30 days of your request; answer \"Keep my account\" on the request before then to stop it. Then your profile, settings, friends, follows, blocks, emails, sessions and 42 link are erased, and your account becomes \"Deleted account\"."),
       li({ md: "**After deletion:** we keep a one-way fingerprint of your 42 account for 1 year, only so an account that was disabled can't come straight back as a new one, and your Clubroom name stays reserved for 90 days so nobody can pose as you.", needs: ["PV-5"] }),
       li("**What you wrote:** your messages and posts stay after deletion, shown as from \"Deleted account\". You can delete any of them yourself first."),
+      // #1850 (owner 2026-12-16, with #1226): names that stay after deletion; "1 year" is true once PV-2's purge runs
+      li({ md: "**Clubroom's admin log:** entries made before your account was deleted keep your name, so what admins did stays traceable. They're kept for 1 year, then deleted.",
+           needs: ["PV-2"],
+           otherwise: "**Clubroom's admin log:** entries made before your account was deleted keep your name, so what admins did stays traceable. They're kept until the log's own retention deletes them." }),
+      li("**Notifications other people already got:** if one names you (for example \"Ana Silva commented on your post\"), it keeps your name until it's removed, 90 days after it was sent."),
       li("**Deleted messages, posts and comments:** kept 30 days for moderation, then erased."),
       li({ md: "**Content a moderator removed:** kept 90 days after the removal, so the removal can be reviewed or undone, and longer while a report about it is open; then erased.", needs: ["#1080", "#1531"] }),
       // PV-2: true once the 1-year purge runs on the Rust backend too (Java-off is in 1.5.0)

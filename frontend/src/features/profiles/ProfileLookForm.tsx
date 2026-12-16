@@ -1,4 +1,6 @@
+import { CheckIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { toast } from "sonner";
 import { MediaPicker } from "@/features/media";
 import { cn } from "@/shared/lib/utils";
@@ -19,6 +21,8 @@ export function ProfileLookForm({ userId }: { userId: string }) {
   const undo = useUndoable();                                   // E57-S03: removing the banner offers Undo
   const removing = undo.isHidden("banner");
   const saved = useRef(look);                                   // what the delayed removal saves alongside
+  // IV17-3 (#1385): Settings › Profile asks before leaving with an unsaved accent or banner
+  useUnsaved("look", !!look && (accent !== (look.accent ?? DEFAULT_ACCENT) || (removing ? undefined : banner) !== look.bannerMediaId));
   useEffect(() => { saved.current = look; }, [look]);
 
   const filled = useRef(false);
@@ -30,6 +34,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
   }, [look]);
 
   function submit(next: Partial<ProfileLook> = {}) {
+    if (save.isPending || uploading) return;            // M-8: busy keeps focus, so Enter can still ask
     save.mutate({ accent, links: look?.links ?? [], bannerMediaId: removing ? undefined : banner, ...next }, {   // links as saved
       onSuccess: () => { toast.success("Look saved."); setPickerKey((k) => k + 1); },          // SM-2
       onError: (e) => toastError(e, "save the look"),
@@ -42,9 +47,15 @@ export function ProfileLookForm({ userId }: { userId: string }) {
         <legend className="text-sm font-medium">Accent colour</legend>
         <div className="flex flex-wrap gap-2">
           {(Object.keys(ACCENTS) as AccentName[]).map((name) => (
+            // #1814 (FC-3): the chosen one says so without colour too, a check and a border, which forced colours keep
+            // (the ring is a box-shadow, which they drop); every fill holds white at 4.5:1 or more
             <button key={name} type="button" aria-pressed={accent === name} aria-label={ACCENTS[name].label} title={ACCENTS[name].label}
                     onClick={() => setAccent(name)} style={{ backgroundColor: ACCENTS[name].fill }}
-                    className={cn("size-8 rounded-full ring-offset-2 ring-offset-background", accent === name && "ring-2 ring-foreground")} />
+                    // #1848 (LY-5): 44 px on touch; a hit box round a 32 px swatch would reach over its neighbours across the 8 px gap
+                    className={cn("inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-background",
+                      accent === name && "border-2 border-foreground ring-2 ring-foreground")}>
+              {accent === name && <CheckIcon aria-hidden="true" className="size-4" />}
+            </button>
           ))}
         </div>
       </fieldset>
@@ -68,7 +79,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
         <p className="text-xs text-muted-foreground">Without a banner, your profile's header uses your accent colour.</p>
       </fieldset>
       {/* R7B-6: only when the accent or banner differs from what's saved */}
-      <Button type="submit" disabled={save.isPending || uploading || (accent === (look?.accent ?? DEFAULT_ACCENT) && (removing ? undefined : banner) === look?.bannerMediaId)}>{uploading ? "Uploading…" : "Save look"}</Button>
+      <Button type="submit" disabled={!save.isPending && !uploading && accent === (look?.accent ?? DEFAULT_ACCENT) && (removing ? undefined : banner) === look?.bannerMediaId} busy={save.isPending || uploading}>{uploading ? "Uploading…" : "Save look"}</Button>
     </form>
   );
 }

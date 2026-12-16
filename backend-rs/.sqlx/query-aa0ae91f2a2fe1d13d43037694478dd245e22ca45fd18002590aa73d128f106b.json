@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO membership.invite_link_uses (link_id, user_id, joined_at) VALUES ($1, $2, $3)\n         ON CONFLICT (link_id, user_id) DO UPDATE SET joined_at = excluded.joined_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa0ae91f2a2fe1d13d43037694478dd245e22ca45fd18002590aa73d128f106b"
+}

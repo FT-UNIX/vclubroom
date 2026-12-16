@@ -1,4 +1,7 @@
 import { CircleCheckIcon } from "lucide-react";
+import { useLeaveConfirm } from "@/shared/ui/LeaveConfirm";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Link } from "@/shared/navigation";
@@ -13,7 +16,7 @@ import { Markdown } from "@/shared/ui/Markdown";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { StatusBadge, type ClubStatus } from "@/shared/ui/StatusBadge";
 import { Textarea } from "@/shared/ui/textarea";
-import { type Club, useCategories, useRequestClub } from "./api";
+import { type Club, useCategories, useMyClubRequests, useRequestClub } from "./api";
 import { clubFormResolver, emptyClubForm, parseTags, toCreateClubRequest, type ClubFormValues } from "./clubForm";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { isolate } from "@/shared/lib/bidi";
@@ -34,13 +37,27 @@ const JOIN_CHOICES: { value: JoinPolicy; label: string; line: string }[] = [
 ];
 const JOIN_STEP = 2;
 
+/** OC-2 (#1475): how many requests may wait at once; the server checks it too (TOO_MANY_PENDING_REQUESTS). */
+const PENDING_CAP = 3;
+const AT_CAP = "You already have 3 clubs waiting for approval. You can ask for another once one is decided.";
+
 /** 08-frontend §9.3: basics → description and tags → how people join → preview → "submitted for review". */
 export function CreateClubWizard() {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState<Club | null>(null);
   const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onSubmit" });
+  // EF-1c (#1582): the club being described survives logging back in
+  useUnsaved("create-club", form.formState.isDirty && !submitted, {
+    snapshot: () => form.getValues(),
+    restore: (value) => form.reset(value as ClubFormValues, { keepDefaultValues: true }),
+  });
   const requestClub = useRequestClub();
+  const waiting = useMyClubRequests().data?.filter((club) => club.status === "PENDING_APPROVAL").length ?? 0;
+  const atCap = waiting >= PENDING_CAP;
   const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("APPROVAL");      // D-10: Ask to join unless chosen
+  // IV17-3 (#1385, PT-33): leaving a club half described asks first, "how people join" included
+  const leave = useLeaveConfirm(() => (form.formState.isDirty || joinPolicy !== "APPROVAL") && !submitted,
+    "The club you're describing won't be sent for review.");
   // OJ-1 (#1392): a step change moves focus to the new step's heading, so it's heard ("Step 2 of 4, Description and
   // tags"); not on the first load, where focus stays where the page put it
   const heading = useRef<HTMLHeadingElement>(null);
@@ -51,7 +68,7 @@ export function CreateClubWizard() {
     moved.current = false;
     heading.current?.focus();
   }, [step, submitted]);
-  // WZ-1: once sent, focus goes to "Request sent", so it's heard and Tab reaches its links next
+  // WZ-1: once sent, focus goes to "Club sent for review", so it's heard and Tab reaches its links next
   useEffect(() => { if (submitted) document.getElementById("request-sent-title")?.focus(); }, [submitted]);
 
   async function next() {
@@ -65,10 +82,7 @@ export function CreateClubWizard() {
     } catch (error) {
       // FR-D1, failure-copy: never the server's detail
       form.setError("root", {
-        message: error instanceof ApiError && error.code === "TOO_MANY_PENDING_REQUESTS"
-          ? "You already have 3 clubs waiting for approval. You can ask for another once one is decided."
-          // KC-2: never the server's raw text; #1222's failureText takes over the rest
-          : "Couldn't send your club. Try again.",
+        message: error instanceof ApiError && error.code === "TOO_MANY_PENDING_REQUESTS" ? AT_CAP : "Couldn't send your club. Try again.",
       });
     }
   });
@@ -77,23 +91,32 @@ export function CreateClubWizard() {
     return (
       <EmptyState
         icon={CircleCheckIcon}
-        title="Request sent"
+        title="Club sent for review"                                   // OC-3 (first-run.md)
         titleId="request-sent-title"
-        description={`${isolate(submitted.name)} is waiting for an admin's approval. Until then only you and the admins can see it. You'll get a notice when an admin decides. Follow it in My requests below.`}
+        description={`${isolate(submitted.name)} is waiting for an admin's approval. Until then only you and the admins can see it. You'll get a notice when an admin decides. Follow it in Clubs you asked for below.`}
         action={
           <div className="flex flex-col items-center gap-3">
             <StatusBadge status={submitted.status as ClubStatus} />
             <div className="flex gap-2">
               {/* R3E-1, MD-5: the pending club is the one place to go next */}
               <Link to={`/c/${submitted.slug}`} className={buttonVariants()}>See your request</Link>
-              <Button variant="outline" onClick={() => { form.reset(emptyClubForm); setJoinPolicy("APPROVAL"); goTo(0); setSubmitted(null); }}>
-                Request another club
-              </Button>
+              {/* OC-2: not at the cap, where the wizard couldn't send it */}
+              {!atCap && (
+                <Button variant="outline" onClick={() => { form.reset(emptyClubForm); setJoinPolicy("APPROVAL"); goTo(0); setSubmitted(null); }}>
+                  Start another club
+                </Button>
+              )}
             </div>
           </div>
         }
       />
     );
+  }
+
+  // OC-2: at the cap the line shows before anything is typed, in place of the wizard (Clubs you asked for stays beside it); a
+  // wizard already started stays, and Send says it
+  if (atCap && step === 0 && !form.formState.isDirty) {
+    return <Card><CardContent><p>{AT_CAP}</p></CardContent></Card>;
   }
 
   return (
@@ -127,6 +150,7 @@ export function CreateClubWizard() {
           </div>
         </form>
       </CardContent>
+      {leave.confirm}
     </Card>
   );
 }
@@ -145,7 +169,7 @@ function BasicsStep({ form }: { form: WizardForm }) {
         <FieldError errors={[errors.name]} />
       </Field>
       <Field data-invalid={!!errors.tagline}>
-        <FieldLabel htmlFor="tagline">Tagline</FieldLabel>
+        <FieldLabel htmlFor="tagline">Tagline (optional)</FieldLabel>
         <Input id="tagline" placeholder="Blitz every Friday at 18:00" aria-invalid={!!errors.tagline} {...form.register("tagline")} />
         <FieldDescription>One sentence shown on the club card. Optional.</FieldDescription>
         <FieldError errors={[errors.tagline]} />
@@ -182,14 +206,14 @@ function DescriptionStep({ form }: { form: WizardForm }) {
   return (
     <FieldGroup>
       <Field data-invalid={!!errors.description}>
-        <FieldLabel htmlFor="description">Description</FieldLabel>
+        <FieldLabel htmlFor="description">Description (optional)</FieldLabel>
         <Textarea id="description" rows={8} placeholder="What do you do, when do you meet, who is it for?"
           aria-invalid={!!errors.description} {...form.register("description")} />
         <FieldDescription>Markdown works: **bold**, lists, [links](https://…). Optional.</FieldDescription>
         <FieldError errors={[errors.description]} />
       </Field>
       <Field data-invalid={!!errors.tags}>
-        <FieldLabel htmlFor="tags">Tags</FieldLabel>
+        <FieldLabel htmlFor="tags">Tags (optional)</FieldLabel>
         <Input id="tags" placeholder="chess, board-games, beginners" aria-invalid={!!errors.tags} {...form.register("tags")} />
         <FieldDescription>Up to 10, separated by commas or spaces. They help people find the club.</FieldDescription>
         {tags.length > 0 && <div className="flex flex-wrap gap-1">{tags.map((tag) => <Badge key={tag} variant="secondary">#{tag}</Badge>)}</div>}
@@ -222,7 +246,7 @@ function PreviewStep({ values, joinPolicy, onEditJoin }: { values: ClubFormValue
     <div className="space-y-4">
       <div className="space-y-1">
         <h2 className="text-xl font-semibold">{values.name.trim()}</h2>
-        {values.tagline.trim() && <p className="text-muted-foreground">{values.tagline.trim()}</p>}
+        {values.tagline.trim() && <p dir="auto" className="text-muted-foreground">{values.tagline.trim()}</p>}
       </div>
       <div className="flex flex-wrap gap-1">
         <Badge>{values.category}</Badge>
@@ -233,7 +257,7 @@ function PreviewStep({ values, joinPolicy, onEditJoin }: { values: ClubFormValue
         : <p className="text-sm text-muted-foreground">No description yet.</p>}
       <div className="flex items-center justify-between gap-2 text-sm">
         <span>Join: {join}</span>
-        <Button type="button" variant="link" className="h-auto p-0" aria-label="Edit how people join" onClick={onEditJoin}>Edit</Button>
+        <Button type="button" variant="link" className={`h-auto p-0 ${HIT_AREA_44}`} aria-label="Edit how people join" onClick={onEditJoin}>Edit</Button>
       </div>
       <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
         An admin reviews every new club. Until it is approved, only you and the admins can see it.

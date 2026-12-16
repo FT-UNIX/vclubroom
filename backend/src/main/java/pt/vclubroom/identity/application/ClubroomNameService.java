@@ -117,7 +117,7 @@ public class ClubroomNameService {
     public int switchTo(String rawMode) {
         String target = rawMode == null ? "" : rawMode.strip().toUpperCase(Locale.ROOT);
         if (!SHOWN.equals(target) && !HIDDEN.equals(target)) {
-            throw new InvalidRequestException("INVALID_MODE", "Use SHOWN or HIDDEN.");
+            throw new InvalidRequestException("INVALID_MODE", "Choose whether the 42 login shows: SHOWN or HIDDEN.");
         }
         String current = mode();
         if (target.equals(current)) {
@@ -152,7 +152,7 @@ public class ClubroomNameService {
     public User overrideFortyTwoLogin(UUID userId, String raw) {
         String value = raw == null || raw.isBlank() ? null : raw.strip().toUpperCase(Locale.ROOT);
         if (value != null && !SHOWN.equals(value) && !HIDDEN.equals(value)) {
-            throw new InvalidRequestException("INVALID_VISIBILITY", "Use SHOWN, HIDDEN or nothing.");
+            throw new InvalidRequestException("INVALID_VISIBILITY", "Choose whether their 42 login shows: SHOWN or HIDDEN, or null to follow Clubroom's setting.");
         }
         User user = load(userId);
         if (user.ftLogin() == null) {
@@ -300,7 +300,7 @@ public class ClubroomNameService {
     }
 
     private User load(UUID userId) {
-        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 
     List<User> linked() {

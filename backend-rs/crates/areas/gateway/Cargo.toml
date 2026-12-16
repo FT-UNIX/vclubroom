@@ -1,0 +1,33 @@
+[package]
+name = "gateway"
+description = "The realtime gateway: /ws (STOMP 1.2 over WebSocket), its subscribe checks and the Redis fan-out to sockets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true, features = ["ws", "tokio", "http1"] }
+clubs.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["sink", "alloc"] }
+platform.workspace = true
+redis = { workspace = true, features = ["tokio-comp"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true, features = ["raw_value"] }
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tracing.workspace = true
+uuid = { workspace = true, features = ["serde", "v4"] }   # v4: the session id an ERROR before CONNECT names
+
+[dev-dependencies]
+clubs = { workspace = true, features = ["testing"] }
+identity = { workspace = true, features = ["testing"] }
+platform = { workspace = true, features = ["testing"] }
+time.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net"] }
+tokio-tungstenite = { workspace = true, features = ["connect", "handshake"] }
+
+[lints]
+workspace = true

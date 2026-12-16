@@ -3,13 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, failureLine } from "@/shared/api/errors";
 import { cn } from "cn";
 import { Button } from "@/shared/ui/button";
-import { ANY_ACCEPT, ANY_HINT, IMAGE_ACCEPT, kindOf, PICTURE_HINT, problemWith, tooBig, wrongType } from "./limits";
+import { ANY_ACCEPT, ANY_HINT, IMAGE_ACCEPT, IMAGE_ONLY, kindOf, PICTURE_HINT, problemWith, tooBig, wrongType } from "./limits";
 import { isAborted, type MediaPurpose, uploadMedia, UploadTooLarge } from "./uploadMedia";
 import { isolate } from "@/shared/lib/bidi";
 
 export { kindOf } from "./limits";
 
-const IMAGE_ONLY: MediaPurpose[] = ["CLUB_AVATAR", "CLUB_BANNER", "EVENT_COVER", "PROFILE_BANNER", "GROUP_PICTURE", "EMOJI"];
 
 export interface Item {
   key: string;
@@ -81,7 +80,7 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
 
   const [leftOut, setLeftOut] = useState<string | null>(null);
 
-  function addFiles(files: FileList | null) {
+  function addFiles(files: FileList | File[] | null) {
     const chosen = Array.from(files ?? []);
     const room = Math.max(max - items.length, 0);
     // #963 (phone-tasks.md:187): never drop files silently; say how many didn't fit
@@ -145,7 +144,7 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
  * onChange receives the IDs of the files that are ready, and whether uploads are still running
  * (a form should wait for them before submitting).
  */
-export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, compact = false }: {
+export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, compact = false, initialFiles }: {
   purpose: MediaPurpose;
   onChange: (mediaIds: string[], uploading: boolean) => void;
   max?: number;
@@ -153,13 +152,23 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
   picturesOnly?: boolean;
   /** In a toolbar (the Community composer): on phones the button shows only its paperclip (E57-S07). */
   compact?: boolean;
+  /** #1692: files chosen before this code was here (MediaPickerOnDemand), added once as it appears. */
+  initialFiles?: File[];
 }) {
   const picturesOnly = only ?? IMAGE_ONLY.includes(purpose);
   const { items, addFiles, remove, retry, leftOut } = useMediaUploads({ purpose, onChange, max, picturesOnly });
   const input = useRef<HTMLInputElement>(null);
+  const handedOver = useRef(false);
+  useEffect(() => {
+    if (handedOver.current || !initialFiles?.length) return;
+    handedOver.current = true;
+    addFiles(initialFiles);
+    input.current?.parentElement?.querySelector<HTMLButtonElement>("button")?.focus();   // focus stays on the button
+  }, [initialFiles, addFiles]);
 
   return (
-    <div className="space-y-2">
+    // VS-4 (#1758): never wider than its place, so its button and hint wrap there at large text
+    <div className="min-w-0 max-w-full space-y-2">
       <input
         ref={input}
         type="file"
@@ -173,7 +182,8 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
           event.target.value = "";                    // choosing the same file again fires onChange again
         }}
       />
-      <Button type="button" variant="outline" size="sm" disabled={items.length >= max} onClick={() => input.current?.click()}>
+      {/* MD-4, VS-4 (#1758): its words wrap at large text instead of running past the card */}
+      <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal text-left" disabled={items.length >= max} onClick={() => input.current?.click()}>
         <PaperclipIcon aria-hidden="true" />
         <span className={compact ? "max-sm:sr-only" : undefined}>{picturesOnly ? "Choose an image" : "Add photos, videos or audio"}</span>
       </Button>

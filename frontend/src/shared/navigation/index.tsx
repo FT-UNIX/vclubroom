@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { layersLeaveByNavigation } from "@/shared/ui/backLayer";
+import { registerDirtyCheck } from "@/shared/lib/unsaved";
 import {
   Link as RouterLink, NavLink as RouterNavLink, Navigate as RouterNavigate, Outlet as RouterOutlet, useBlocker,
   useLocation as useRouterLocation, useNavigate as useRouterNavigate, useOutletContext as useRouterOutletContext,
@@ -17,7 +19,11 @@ export type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavL
 export const routerAnnounces = false;
 
 export function Link(props: LinkProps) {
-  return <RouterLink {...props} />;
+  // #1867: a link followed from inside a dialog ends it by navigating (see layersLeaveByNavigation)
+  return <RouterLink {...props} onClick={(event) => {
+    props.onClick?.(event);
+    if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) layersLeaveByNavigation();
+  }} />;
 }
 
 /** A link that knows when its page is the current one: aria-current="page", and `isActive` for its class or children. */
@@ -37,7 +43,7 @@ export function Outlet({ context }: { context?: unknown }) {
 
 export function useNavigate(): NavigateFn {
   const navigate = useRouterNavigate();
-  return useCallback((to, options) => { void navigate(to, options); }, [navigate]);
+  return useCallback((to, options) => { layersLeaveByNavigation(); void navigate(to, options); }, [navigate]);   // #1867
 }
 
 export function useLocation(): Location {
@@ -67,7 +73,8 @@ export function useLeaveGuard(when: (next?: Location) => boolean): LeaveGuard {
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => { if (latest.current()) event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    const unregister = registerDirtyCheck(() => latest.current());   // EF-1c: the session-ended banner knows too
+    return () => { window.removeEventListener("beforeunload", warn); unregister(); };
   }, []);
   return { blocked: blocker.state === "blocked", proceed: () => blocker.proceed?.(), stay: () => blocker.reset?.() };
 }
@@ -75,4 +82,13 @@ export function useLeaveGuard(when: (next?: Location) => boolean): LeaveGuard {
 /** Whether a page is on its way: a route's code or data loading (E57-S08, the loading bar). */
 export function useNavigationPending(): boolean {
   return useNavigation().state === "loading";
+}
+
+/** P1699-1: goes again to the page on its way (not the one being left), or nothing when no page is on its way. */
+export function useNavigationRetry(): (() => void) | undefined {
+  const navigation = useNavigation();
+  const navigate = useRouterNavigate();
+  const to = navigation.state === "loading" ? navigation.location : undefined;
+  const href = to ? `${to.pathname}${to.search}${to.hash}` : undefined;
+  return useMemo(() => (href ? () => { void navigate(href); } : undefined), [href, navigate]);
 }

@@ -1,18 +1,26 @@
 import { PlayIcon } from "lucide-react";
-import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { lazyDialog } from "@/shared/ui/lazyDialog";
 import { cn } from "@/shared/lib/utils";
 import { markdownImages } from "@/shared/ui/Markdown";
 import { altFor, type MediaItem, MediaView } from "./MediaView";
+import { groupWidth, isVisual, layoutFor, singleBox } from "./galleryLayout";
 
 /** The viewer loads on the first click only (the first-visit size budget). */
-const MediaViewer = lazy(() => import("./MediaViewer"));
+type ViewerProps = { items: ViewerItem[]; index: number; onIndex: (index: number) => void; onClose: () => void };
+// LZ-5 (#1697): through lazyDialog, so a viewer that doesn't load never takes the page down (the update bar after a
+// deploy, else a toast)
+const Viewer = lazyDialog<ViewerProps & { open: boolean }>(() => import("./MediaViewer").then((m) =>
+  function ViewerWhenOpen({ open, ...props }: ViewerProps & { open: boolean }) {
+    return open ? <m.default {...props} /> : null;
+  }));
 
 /** What a viewer session steps through: the pictures and videos of one post or message (MV-4). */
 export type ViewerItem = MediaItem & { alt: string };
 
-const visual = (m: MediaItem) => m.kind !== "AUDIO";
-export const toViewerItem = (m: MediaItem): ViewerItem => ({ ...m, alt: altFor(m) });
+const visual = isVisual;
+export const toViewerItem = (m: MediaItem, from?: string): ViewerItem => ({ ...m, alt: altFor(m, from) });
 
 /**
  * One viewer for one post or message (MV-2, MV-4): `open(i)` shows item i; `element` is the viewer to render. When the
@@ -57,21 +65,12 @@ export function useMediaViewer(items: ViewerItem[]) {
     toast("This post was deleted.");
     if (pushed.current && window.history.state?.mediaViewer) window.history.back();   // its history entry goes too
   }, []);
-  const element = index !== null && items.length > 0 ? (
-    <Suspense fallback={null}>
-      <MediaViewer items={items} index={Math.min(index, items.length - 1)} onIndex={setIndex} onClose={close} />
-    </Suspense>
-  ) : null;
+  const element = items.length > 0
+    ? <Viewer.Dialog open={index !== null} items={items} index={Math.min(index ?? 0, items.length - 1)} onIndex={setIndex} onClose={close} />
+    : null;
   return { open, close, element, isOpen: index !== null };
 }
 
-type Layout = { cols: string; aspect: number; tiles: number };
-/** MV-1: by count, so a post never grows taller than one picture's worth. */
-function layoutFor(n: number): Layout {
-  if (n === 2) return { cols: "grid-cols-2 grid-rows-1", aspect: 2, tiles: 2 };
-  if (n === 3) return { cols: "grid-cols-2 grid-rows-2 [&>*:first-child]:row-span-2", aspect: 4 / 3, tiles: 3 };
-  return { cols: "grid-cols-2 grid-rows-2", aspect: 1, tiles: 4 };
-}
 
 /**
  * The media of one post or message (MV-1): pictures and videos as a gallery whose layout depends on the count (1 at its
@@ -79,30 +78,31 @@ function layoutFor(n: number): Layout {
  * it. Every tile opens the viewer at itself. `compact` is for chat: 20rem high and 400 px wide at most. `extra` are
  * pictures from the body (Markdown) that join the viewer after these.
  */
-export function MediaGallery({ media, compact = false, extra = [], viewer: shared, className }: {
+export function MediaGallery({ media, compact = false, extra = [], viewer: shared, className, from }: {
   media: MediaItem[]; compact?: boolean; extra?: ViewerItem[];
+  /** MD-1 (#1678): who sent them, for "Picture from {name}" (isolated: personName). */
+  from?: string;
   /** A viewer made by the caller with useMediaViewer, when the body's pictures share it. */
   viewer?: ReturnType<typeof useMediaViewer>;
   className?: string;
 }) {
   const shown = media.filter(visual);
   const audio = media.filter((m) => !visual(m));
-  const own = useMediaViewer(shared ? [] : [...shown.map(toViewerItem), ...extra]);
+  const own = useMediaViewer(shared ? [] : [...shown.map((m) => toViewerItem(m, from)), ...extra]);
   const viewer = shared ?? own;
-  const maxH = compact ? 20 : 28;                                             // rem
   return (
     <div className={cn("space-y-2", className)}>
-      {shown.length === 1 && <Single item={shown[0]!} maxH={maxH} compact={compact} onOpen={() => viewer.open(0)} />}
+      {shown.length === 1 && <Single item={shown[0]!} compact={compact} onOpen={() => viewer.open(0)} from={from} />}
       {shown.length > 1 && (() => {
         const layout = layoutFor(shown.length);
         const more = shown.length - layout.tiles;
         // as wide as fits the height cap at this shape, and 400 px in chat
-        const width = compact ? `min(100%, 400px, ${maxH * layout.aspect}rem)` : `min(100%, ${maxH * layout.aspect}rem)`;
+        const width = groupWidth(layout, compact);
         return (
           <div role="group" aria-label={`${shown.length} attachments`} style={{ aspectRatio: layout.aspect, width }}
                className={cn("grid gap-1 overflow-hidden rounded-lg", layout.cols)}>
             {shown.slice(0, layout.tiles).map((m, i) => (
-              <Tile key={m.id ?? m.url ?? i} item={m} index={i} count={shown.length} onOpen={() => viewer.open(i)}
+              <Tile key={m.id ?? m.url ?? i} item={m} index={i} count={shown.length} onOpen={() => viewer.open(i)} from={from}
                     more={i === layout.tiles - 1 && more > 0 ? more : 0} />
             ))}
           </div>
@@ -114,16 +114,16 @@ export function MediaGallery({ media, compact = false, extra = [], viewer: share
   );
 }
 
-function label(item: MediaItem, index: number, count: number) {
-  return `Open ${item.kind === "VIDEO" ? "video" : "picture"} ${index + 1} of ${count}: ${altFor(item)}`;
+function label(item: MediaItem, index: number, count: number, from?: string) {
+  return `Open ${item.kind === "VIDEO" ? "video" : "picture"} ${index + 1} of ${count}: ${altFor(item, from)}`;
 }
 
 const tileButton = "relative block size-full cursor-zoom-in overflow-hidden bg-muted outline-hidden focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-inset";
 
 /** One tile of a gallery: cropped to fill (the viewer shows it whole), a play badge on videos, "+N" on the last. */
-function Tile({ item, index, count, more, onOpen }: { item: MediaItem; index: number; count: number; more: number; onOpen: () => void }) {
+function Tile({ item, index, count, more, onOpen, from }: { item: MediaItem; index: number; count: number; more: number; onOpen: () => void; from?: string }) {
   return (
-    <button type="button" onClick={onOpen} aria-label={more > 0 ? `Open picture ${index + 1} of ${count}, ${more} more` : label(item, index, count)} className={tileButton}>
+    <button type="button" onClick={onOpen} aria-label={more > 0 ? `Open picture ${index + 1} of ${count}, ${more} more` : label(item, index, count, from)} className={tileButton}>
       <Visual item={item} className="size-full object-cover" />
       {more > 0 && (
         <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-[rgb(5_6_14/0.6)] text-[1.75rem] font-bold text-white">+{more}</span>
@@ -133,16 +133,12 @@ function Tile({ item, index, count, more, onOpen }: { item: MediaItem; index: nu
 }
 
 /** A lone picture at its own shape, never upscaled: a square until it has loaded when the size isn't known (MV-6). */
-function Single({ item, maxH, compact, onOpen }: { item: MediaItem; maxH: number; compact: boolean; onOpen: () => void }) {
+function Single({ item, compact, onOpen, from }: { item: MediaItem; compact: boolean; onOpen: () => void; from?: string }) {
   const known = item.width && item.height ? { w: item.width, h: item.height } : null;
   const [size, setSize] = useState(known);
-  const ratio = size ? size.w / size.h : 1;
-  const style: CSSProperties = {
-    aspectRatio: ratio,
-    width: `min(100%, ${maxH * ratio}rem${size ? `, ${size.w}px` : ""}${compact ? ", 400px" : ""})`,
-  };
+  const style: CSSProperties = singleBox(size, compact);
   return (
-    <button type="button" onClick={onOpen} aria-label={label(item, 0, 1)} style={style} className={cn(tileButton, "rounded-lg")}>
+    <button type="button" onClick={onOpen} aria-label={label(item, 0, 1, from)} style={style} className={cn(tileButton, "rounded-lg")}>
       <Visual item={item} className="size-full object-contain" onSize={(w, h) => { if (!known) setSize({ w, h }); }} />
     </button>
   );
@@ -179,11 +175,12 @@ export function clock(seconds: number) {
  * A post's one viewer session (MV-4): its attached pictures and videos, then the pictures in its Markdown body, in
  * order. Pass `viewer` to MediaGallery and `onImage` to Markdown, and render `viewer.element` once.
  */
-export function usePostViewer(media: MediaItem[] | undefined, body: string | undefined, gone = false) {
+export function usePostViewer(media: MediaItem[] | undefined, body: string | undefined, gone = false, from?: string) {
   const items = useMemo(() => [
-    ...(media ?? []).filter(visual).map(toViewerItem),
-    ...markdownImages(body).map((image): ViewerItem => ({ kind: "IMAGE", url: image.src, alt: image.alt || "Picture in the post" })),
-  ], [media, body]);
+    ...(media ?? []).filter(visual).map((m) => toViewerItem(m, from)),
+    // MD-1 (#1678): a picture in the text without alt is the author's too, where the author is known
+    ...markdownImages(body).map((image): ViewerItem => ({ kind: "IMAGE", url: image.src, alt: image.alt || (from ? `Picture from ${from}` : "Picture in the post") })),
+  ], [media, body, from]);
   const viewer = useMediaViewer(items);
   const attached = (media ?? []).filter(visual).length;
   const onImage = useCallback((src: string) => {

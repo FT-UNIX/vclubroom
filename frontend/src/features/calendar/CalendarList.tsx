@@ -2,7 +2,7 @@ import { CheckIcon, ChevronUpIcon } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { clubHueStyle } from "@/shared/lib/clubHue";
-import { formatTime, lisbonDay } from "@/shared/lib/dates";
+import { dateNow, formatDate, formatMonthName, formatMonthTitle, formatTime, lisbonDay, lisbonNoon } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { CalendarItem } from "./api";
@@ -36,13 +36,15 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
     <div className="space-y-4">
       {hiddenCount > 0 && (
         // PT-15: a ghost button 44 px tall, its text in line with the day headings
-        <Button variant="ghost" className="-ml-2.5 h-11" onClick={() => setEarlier(true)}>
+        // VS-1 (#1758): its words wrap at large text instead of widening the page
+        <Button variant="ghost" className="-ml-2.5 h-auto min-h-11 max-w-full text-left whitespace-normal" onClick={() => setEarlier(true)}>
           <ChevronUpIcon aria-hidden="true" /> Show earlier this month ({hiddenCount})
         </Button>
       )}
       {shown.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">
-          {hiddenCount > 0 ? "No more events this month." : "No events in this period."}
+          {/* EV-3 (#1432): the month by name */}
+          {hiddenCount > 0 ? "No more events this month." : `No events in ${monthName(month)}.`}
         </p>
       ) : shown.map(([day, rows]) => (
         <section key={day} aria-labelledby={`day-${day}`}>
@@ -79,7 +81,7 @@ function Row({ row, showClub }: { row: Row; showClub: boolean }) {
             className={cn("my-2 w-[3px] shrink-0 rounded-full", row.clubId ? "bg-(--club-hue-light) dark:bg-(--club-hue-dark)" : "bg-muted-foreground/50")} />
       <span className="min-w-0 flex-1 self-center py-2">
         <span className="block font-mono text-xs tabular-nums text-muted-foreground min-[25rem]:hidden">{row.time}</span>
-        <span className={cn("block truncate text-[0.9375rem] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
+        <span className={cn("line-clamp-2 break-words text-[0.9375rem] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
         {second && <span className="block truncate text-[0.8125rem] text-muted-foreground">{second}</span>}
       </span>
       {(row.cancelled || row.rsvp) && (
@@ -135,9 +137,14 @@ function daysBetween(first: string, last: string): string[] {
   return days;
 }
 
-const dayFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
 
 /** "Thu 12 Dec". */
 function dayLabel(day: string): string {
-  return dayFormat.format(new Date(`${day}T12:00:00Z`)).replace(",", "");
+  return formatDate(lisbonNoon(day));
+}
+
+/** "2026-12" as "December", with its year when it isn't this year's ("January 2027"); PT-28's one door. */
+function monthName(month: string, now = dateNow()): string {
+  const day = lisbonNoon(`${month}-15`);
+  return lisbonDay(now).slice(0, 4) === month.slice(0, 4) ? formatMonthName(day) : formatMonthTitle(day);
 }

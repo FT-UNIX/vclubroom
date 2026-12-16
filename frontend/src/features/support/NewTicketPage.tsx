@@ -1,4 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
+import { useHydrated } from "@/shared/lib/useHydrated";
+import { readPerson, writePerson } from "@/shared/lib/personStorage";
+import { signedInAs } from "@/shared/lib/signedInAs";
+import { useMe } from "@/features/auth";
+import { useLeaveConfirm } from "@/shared/ui/LeaveConfirm";
+import { useUnsaved } from "@/shared/lib/unsaved";
 import { Link, useNavigate, useSearchParams } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -63,12 +71,16 @@ function appPath(value: string | null): string | null {
 const FOLLOWS_KEPT = false;
 
 /** /support/new (E17-S02): what it's about, a title and the details; the page it came from, if wanted. */
+/** RQ-4 (#1464): the request being written, kept for this person on this device (personStorage). */
+const DRAFT = "draft.support-new";                        // kept on logging out, as chat drafts (U-142 A)
+
 export function NewTicketPage() {
   const [params] = useSearchParams();
   const from = appPath(params.get("from"));
   // "New request" on a closed request (HR-7): the new one follows it
   const follows = Number(params.get("follows")) || undefined;
   const navigate = useNavigate();
+  usePageTitle(PAGE_TITLES.newRequest, PAGE_TITLES.support);         // RQ-6 (#1464)
   const submit = useSubmitTicket();
   // HR-6: "Tell us about it" chose the type and sends what happened: the time and the error ID
   const errorId = params.get("errorId")?.slice(0, 64) || undefined;
@@ -79,13 +91,68 @@ export function NewTicketPage() {
   const [type, setType] = useState<TicketType | null>(initialType);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  // RQ-4 (#1464, HR-3): what's written is kept on this device, this person's, until it's sent, as chat drafts are.
+  // #1385: one draft per type (a bug report's never turns up in an idea), none for a request that came filled in ("Tell us
+  // about it", a follow-up), and read only once the person is known (their key), never written before it's read
+  const hydrated = useHydrated();
+  const { data: me } = useMe();
+  const prefilled = reported || !!follows;
+  const draftKey = `${DRAFT}.${type ?? "none"}`;
+  const [readFor, setReadFor] = useState<string | null>(null);   // the draft key already read
+  const [typeRead, setTypeRead] = useState(false);
+  useEffect(() => {
+    if (!hydrated || !me?.id || !signedInAs() || prefilled) return;
+    if (!typeRead) {                                           // the type last written in, unless the link chose one
+      setTypeRead(true);
+      const last = readPerson("session", DRAFT) as TicketType | null;
+      if (!initialType && last && TICKET_TYPES.some((t) => t.type === last)) { setType(last); return; }
+    }
+    if (readFor === draftKey) return;
+    setReadFor(draftKey);
+    if (title.trim() || description.trim()) return;             // never over what's written
+    try {
+      const kept = JSON.parse(readPerson("session", draftKey) ?? "null") as { title?: string; description?: string } | null;
+      if (kept) { setTitle(kept.title ?? ""); setDescription(kept.description ?? ""); }
+    } catch { /* an unreadable draft is none */ }
+  }, [hydrated, me?.id, prefilled, typeRead, initialType, readFor, draftKey, title, description]);
+  const written = !!(title.trim() || description.trim());
+  // HW-4 (#1842, #1385's per-type drafts): the text stayed in the fields on a switch and was then saved as the new type's
+  // draft. Now what's written stays with its type (already saved), and the other type's draft, or nothing, comes up; text
+  // written before any type was chosen goes with the first one
+  const switchType = (next: TicketType | null) => {
+    if (next === type) return;
+    if (!prefilled && type) { setTitle(""); setDescription(""); }
+    else if (!prefilled) writePerson("session", `${DRAFT}.none`, null);
+    setType(next);
+  };
+  useEffect(() => {
+    if (prefilled || readFor !== draftKey) return;
+    writePerson("session", draftKey, written ? JSON.stringify({ title, description }) : null);
+    if (written && type) writePerson("session", DRAFT, type);
+  }, [prefilled, readFor, draftKey, written, type, title, description]);
   const [long, setLong] = useState(false);                 // FM-1: tried to send details over the limit
+  const [tried, setTried] = useState(false);
   const [includePage, setIncludePage] = useState(true);
+  // EF-1c (#1582): a help request being written survives logging back in
+  // IV17-3 (#1385, PT-33): leaving with a request half written asks first
+  const leave = useLeaveConfirm(() => !!(title.trim() || description.trim()), "Your request won't be sent.",
+    { title: "Discard this request?", leave: "Discard", onLeave: () => writePerson("session", draftKey, null) });   // HR-3's words
+  useUnsaved("new-request", !!(title.trim() || description.trim()), {
+    snapshot: () => ({ title, description }),
+    restore: (value) => { const kept = value as { title?: string; description?: string }; setTitle(kept.title ?? ""); setDescription(kept.description ?? ""); },   // rtl-ok: a type
+  });
   const chosen = TICKET_TYPES.find((t) => t.type === type);
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!type || submit.isPending) return;                   // F399-9: aria-disabled while it sends
+    if (submit.isPending) return;                            // F399-9: aria-disabled while it sends
+    // #1702 (PT-30): Send request stays pressable; what's missing is said at its field, the first one focused
+    if (!type || !title.trim() || !description.trim()) {
+      setTried(true);
+      if (!type) document.querySelector<HTMLElement>("#ticket-type [role=radio]")?.focus();
+      else document.getElementById(!title.trim() ? "ticket-title" : "ticket-description")?.focus();
+      return;
+    }
     if (textLength(description) > 5000) { setLong(true); document.getElementById("ticket-description")?.focus(); return; }   // FM-1
     // what happened goes at the end of the details: the request has no fields for the time and the error ID
     const context = reported ? [
@@ -100,7 +167,7 @@ export function NewTicketPage() {
       follows,
     }, {
       // HR-3: the request's page says it was sent, in a status line there, not a toast
-      onSuccess: (ticket) => navigate(`/support/${ticket.number}?sent=1`),
+      onSuccess: (ticket) => { leave.allow(); writePerson("session", draftKey, null); void navigate(`/support/${ticket.number}?sent=1`); },
       onError: (error) => { if (!limitReached(error)) toastError(error, "send your request"); },   // the limit is said by the button (EF-7)
     });
   }
@@ -108,13 +175,14 @@ export function NewTicketPage() {
 
   return (
     <>
-      <PageHeader title="New request" description="Tell the team what's going on. You'll get their answers here and by email."
+      <PageHeader title={PAGE_TITLES.newRequest} description="Tell the team what's going on. You'll get their answers here and by email."
                   actions={<Link to="/support" className={buttonVariants({ variant: "outline" })}>Your requests</Link>} />
       <form onSubmit={onSubmit} className="max-w-3xl space-y-6">
         {/* #1463: no backend keeps the link yet, so the line waits for it (the request is still sent with it) */}
         {FOLLOWS_KEPT && follows && <p className="text-sm text-muted-foreground">Follows <Link to={`/support/${follows}`} className="text-link underline underline-offset-4">{requestRef(follows)}</Link></p>}
-        <RadioFieldset legend="What is it about?" legendClassName="mb-3" groupClassName="grid gap-2 sm:grid-cols-2"
-                       value={type} onValueChange={(next) => setType(next as typeof type)}>
+        <RadioFieldset id="ticket-type" legend="What is it about?" legendClassName="mb-3" groupClassName="grid gap-2 sm:grid-cols-2"
+                       aria-invalid={(tried && !type) || undefined} aria-describedby={tried && !type ? "ticket-type-error" : undefined}
+                       value={type} onValueChange={(next) => switchType(next as typeof type)}>
             {TICKET_TYPES.map(({ type: value, label, description: hint, icon: Icon }) => (
               <label key={value} className={cn("flex gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50",
                 "has-data-checked:border-primary has-data-checked:bg-muted/50")}>
@@ -127,6 +195,7 @@ export function NewTicketPage() {
               </label>
             ))}
         </RadioFieldset>
+        {tried && !type && <p id="ticket-type-error" className="text-xs font-medium text-destructive-ink">Choose what it's about.</p>}
         {/* U-273 A: the approved 30-day promise for privacy requests; HQ-3: no account-deletion link in 1.5.0 */}
         {type === "PRIVACY" && (
           <p className="text-sm text-muted-foreground">
@@ -136,13 +205,17 @@ export function NewTicketPage() {
         )}
         <Field>
           <FieldLabel htmlFor="ticket-title">Title</FieldLabel>
-          <Input id="ticket-title" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Input id="ticket-title" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)}
+                 aria-invalid={(tried && !title.trim()) || undefined} aria-describedby={tried && !title.trim() ? "ticket-title-error" : undefined} />
+          {tried && !title.trim() && <p id="ticket-title-error" className="text-xs font-medium text-destructive-ink">Fill this in.</p>}
           <FieldDescription>One line, for example “The Join button does nothing”.</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="ticket-description">Details</FieldLabel>
           <Textarea id="ticket-description" rows={7} value={description} onChange={(e) => setDescription(e.target.value)}
-                    aria-invalid={(long && textLength(description) > 5000) || undefined} aria-describedby={long && textLength(description) > 5000 ? "ticket-description-count ticket-description-error" : "ticket-description-count"} />
+                    aria-invalid={(long && textLength(description) > 5000) || (tried && !description.trim()) || undefined}
+                    aria-describedby={tried && !description.trim() ? "ticket-description-missing" : long && textLength(description) > 5000 ? "ticket-description-count ticket-description-error" : "ticket-description-count"} />
+          {tried && !description.trim() && <p id="ticket-description-missing" className="text-xs font-medium text-destructive-ink">Fill this in.</p>}
           <CharacterCount id="ticket-description-count" length={textLength(description)} limit={5000} />
           {long && textLength(description) > 5000 && <span id="ticket-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 5000)}</span>}
           <FieldDescription>
@@ -169,10 +242,11 @@ export function NewTicketPage() {
             {limit} <Link to="/support" className="text-link underline underline-offset-4">Your requests</Link>
           </p>
         )}
-        <Button type="submit" disabled={!type || !title.trim() || !description.trim()} aria-disabled={submit.isPending || undefined}>
+        <Button type="submit" aria-disabled={submit.isPending || undefined}>
           {submit.isPending ? "Sending…" : "Send request"}
         </Button>
       </form>
+      {leave.confirm}
     </>
   );
 }

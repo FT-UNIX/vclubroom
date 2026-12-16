@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT page_url AS \"page!\" FROM support.tickets\n           WHERE page_url ILIKE '%/invite/%' OR page_url ILIKE '%\\%2Finvite\\%2F%' OR page_url ILIKE '%token=%'\n              OR page_url ILIKE '%token\\%3D%'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "page!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "support.tickets",
+            "name": "page_url"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "93d083bf74bd8ee0d65db4d0e1a5205bfcbb0b3695fc5a7825ea6a98af8a4998"
+}

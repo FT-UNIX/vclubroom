@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT target_type, target_id, club_id, target_author_id, status, picture_ref, picture_url, decided_by,\n                  sent_to_admins_by\n           FROM report.reports WHERE id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "target_type",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "target_type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "target_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "club_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "club_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "target_author_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "target_author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "picture_ref",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "picture_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "picture_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "picture_url"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "decided_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "decided_by"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "sent_to_admins_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "report.reports",
+            "name": "sent_to_admins_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "6c5c0676e98d9a5f89daf47a06742497f022768ca8ca2338ab3f5e26fdbcbabd"
+}

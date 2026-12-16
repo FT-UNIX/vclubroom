@@ -3,7 +3,7 @@ import { isolate } from "@/shared/lib/bidi";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { rememberReturnTo, useMe } from "@/features/auth";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, notTakingMembers } from "@/shared/api/errors";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
@@ -41,7 +41,7 @@ export function InviteLinkPage() {
 function VisitorInvite({ token }: { token: string }) {
   const { data: invite, isPending, isError, refetch, isRefetching } = usePublicInvite(token, true);
   const dead = !isPending && !isError && (invite.state === "UNAVAILABLE" || !invite.club);
-  usePageTitle(isPending || isError || dead || !invite.club ? "Invite link" : `Join ${invite.club.name}`);
+  usePageTitle(isPending || isError || dead || !invite.club ? "Invite link" : `Join ${isolate(invite.club.name)}`);
   if (isPending) return <FullPageSpinner />;
   if (isError) return <CouldNotOpen onRetry={() => void refetch()} retrying={isRefetching} />;
   if (invite.state === "UNAVAILABLE" || !invite.club) return <DeadLink />;
@@ -52,7 +52,7 @@ function VisitorInvite({ token }: { token: string }) {
   };
   return (
     <InviteCard club={club} lead="You're invited to">
-      {invite.state === "PENDING" ? <p><bdi>{club.name}</bdi> opens soon. We'll let you in when it's approved.</p>
+      {invite.state === "PENDING" ? <p><bdi translate="no">{club.name}</bdi> opens soon. We'll let you in when it's approved.</p>
         : invite.state === "ARCHIVED" ? <Archived club={club} />
         : (
           <>
@@ -77,7 +77,7 @@ function MemberInvite({ token }: { token: string }) {
   const state = invite?.state ?? "ACTIVE";
   // G-1: a member is told they're in whatever the link's state, so an old pinned link never reads as "dead" to them
   const dead = diedMeanwhile || (!invite?.alreadyMember && DEAD.includes(state)) || !invite?.clubName;
-  usePageTitle(isPending || error || dead ? "Invite link" : `Join ${invite?.clubName}`);
+  usePageTitle(isPending || error || dead ? "Invite link" : `Join ${isolate(invite?.clubName)}`);
   if (isPending) return <FullPageSpinner />;
   if (error || !invite) {
     if (error instanceof ApiError && error.status === 404) return <DeadLink />;
@@ -87,20 +87,20 @@ function MemberInvite({ token }: { token: string }) {
   const club: ShownClub = { name: invite.clubName, slug: invite.clubSlug, pictureUrl: invite.pictureUrl, tagline: invite.tagline, memberCount: invite.memberCount };
   const clubPage = `/c/${invite.clubSlug}`;
   return (
-    <InviteCard club={club} lead={invite.inviterName ? `${invite.inviterName} invited you to` : "You're invited to"}>
+    <InviteCard club={club} lead={invite.inviterName ? `${isolate(invite.inviterName)} invited you to` : "You're invited to"}>
       {invite.alreadyMember ? (
         <>
           <p>You're already a member.</p>
-          <Link to={clubPage} className={buttonVariants({ className: "w-full" })}>Open <bdi>{club.name}</bdi></Link>
+          <Link to={clubPage} className={buttonVariants({ className: "w-full" })}>Open <bdi translate="no">{club.name}</bdi></Link>
         </>
-      ) : state === "PENDING" ? <p><bdi>{club.name}</bdi> opens soon. We'll let you in when it's approved.</p>
+      ) : state === "PENDING" ? <p><bdi translate="no">{club.name}</bdi> opens soon. We'll let you in when it's approved.</p>
         : state === "ARCHIVED" ? <Archived club={club} />
-        : state === "BLOCKED" ? <><p>You can't join <bdi>{club.name}</bdi>.</p><BrowseClubs /></>          // G-5: a way on
+        : state === "BLOCKED" ? <><p>You can't join <bdi translate="no">{club.name}</bdi>.</p><BrowseClubs /></>          // G-5: a way on
         : state === "REMOVED" ? (
           <>
             <p>You were removed from this club, so an invite link can't bring you back. You can ask to join from its page.</p>
             {/* G-4: only with an address, as Archived does */}
-            {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See <bdi>{club.name}</bdi></Link>}
+            {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See <bdi translate="no">{club.name}</bdi></Link>}
           </>
         )
         : state === "SUSPENDED" ? (
@@ -126,7 +126,8 @@ function MemberInvite({ token }: { token: string }) {
                   if (DEAD_CODES.includes(code)) setDiedMeanwhile(true);
                   else if (code === "ALREADY_MEMBER") navigate(clubPage, { replace: true });
                   // AM-8 (#1142): an invite link doesn't let someone blocked from the club back in
-                  else setJoinFailed(code === "CLUB_BLOCKED" ? `You can't join ${isolate(club.name ?? "this club")}.` : "Couldn't join. Try again.");
+                  else setJoinFailed(code === "CLUB_BLOCKED" ? `You can't join ${isolate(club.name ?? "this club")}.`
+                    : code === "CLUB_NOT_ACTIVE" ? notTakingMembers(e as ApiError) : "Couldn't join. Try again.");
                 },
               });
             }}>{join.isPending || join.isSuccess ? "Joining…" : `Join ${isolate(club.name)}`}</Button>
@@ -159,8 +160,8 @@ function InviteCard({ club, lead, children }: { club: ShownClub; lead: string; c
 function Archived({ club }: { club: ShownClub }) {
   return (
     <>
-      <p><bdi>{club.name}</bdi> is archived, so nobody can join right now.</p>
-      {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See <bdi>{club.name}</bdi></Link>}
+      <p><bdi translate="no">{club.name}</bdi> is archived, so nobody can join right now.</p>
+      {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See <bdi translate="no">{club.name}</bdi></Link>}
     </>
   );
 }

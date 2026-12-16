@@ -4,15 +4,18 @@
 //! - `EARLY_BIRD`: finishing (your part of) a goal at least 3 days before its last due date;
 //! - `STREAK_7`/`_30`/`_100`: a challenge's current streak reaching that many periods.
 //!
-//! Shared goals credit everyone who ticked one of their items. Runs in the caller's transaction, and raises its events
-//! there (the outbox), so they're sent only if the tick is kept.
+//! Shared goals credit everyone who ticked one of their items. Runs in the caller's transaction, and queues the chat's
+//! announcement there (the outbox), so it's said only if the tick is kept.
+//!
+//! A milestone's mark is recorded, as ever; its marker in the goal's linked thread is not written since #1825 (Java
+//! wrote it, and no screen links a thread yet: #1103 builds both).
 
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::days;
-use crate::events::{self, Finished, MilestoneReached};
+use crate::events::{self, Finished};
 use crate::goals::{Goal, Item};
 
 const FINISHER_GOALS: i64 = 5;
@@ -30,29 +33,14 @@ pub(crate) async fn item_done(
     let shared = goal.progress == "SHARED";
     if goal.kind == "MILESTONES" {
         let mark_for = if shared { Uuid::nil() } else { by }; // shared: once for the club
-        let marked = sqlx::query!(
+        sqlx::query!(
             "INSERT INTO goals.milestone_marks (item_id, user_id, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
             item.id,
             mark_for,
             now
         )
         .execute(&mut *conn)
-        .await?
-        .rows_affected();
-        if marked == 1 {
-            let event = MilestoneReached {
-                club_id: goal.club_id,
-                goal_id: goal.id,
-                goal_title: goal.title.clone(),
-                thread_post_id: goal.thread_post_id,
-                item_id: item.id,
-                item_title: item.title.clone(),
-                by,
-                shared,
-                at: now,
-            };
-            events::raise(conn, events::MILESTONE_REACHED, &event).await?;
-        }
+        .await?;
     }
     let finished = if shared {
         sqlx::query_scalar!("SELECT bool_and(done_at IS NOT NULL) FROM goals.items WHERE goal_id = $1", goal.id)
@@ -115,14 +103,37 @@ pub(crate) async fn item_done(
         if last_due.is_some_and(|due| days::days_between(today, due) >= EARLY_DAYS) {
             award(conn, person, goal.club_id, "EARLY_BIRD", goal.id, now).await?;
         }
-        if goal.announce_finish && !shared {
-            events::raise(conn, events::FINISHED, &finished_event(goal, person, false, now)).await?;
+        if goal.announce_finish && !shared && chose_to_announce(conn, goal.id, person).await? {
+            announce(conn, goal, person, false, now).await?;
         }
     }
-    if goal.announce_finish && shared && any_new {
-        events::raise(conn, events::FINISHED, &finished_event(goal, by, true, now)).await?;
+    if goal.announce_finish && shared && any_new && chose_to_announce(conn, goal.id, by).await? {
+        announce(conn, goal, by, true, now).await?;
     }
     Ok(())
+}
+
+/// #1097 (CG-6): whether this member turned on "Announce my finishes" for the goal. The goal's own switch only allows.
+async fn chose_to_announce(conn: &mut PgConnection, goal: Uuid, person: Uuid) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT announce_finishes FROM goals.joins WHERE goal_id = $1 AND user_id = $2",
+        goal,
+        person
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    .unwrap_or(false))
+}
+
+/// A finish for the club's chat, once per goal and person (`events::FINISHED`, said by `messages::chat`).
+pub(crate) async fn announce(
+    conn: &mut PgConnection,
+    goal: &Goal,
+    by: Uuid,
+    shared: bool,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    events::raise(conn, events::FINISHED, &finished_event(goal, by, shared, now)).await
 }
 
 fn finished_event(goal: &Goal, by: Uuid, shared: bool, at: OffsetDateTime) -> Finished {

@@ -94,6 +94,7 @@ export function AdminClubsPage() {
               <div className="flex items-center gap-2">
                 {club.ownerless && <Badge variant="destructive">No owner</Badge>}
                 <StatusBadge status={club.status as ClubStatusFilter} />
+                {club.status === "ARCHIVED" && club.archivedBy === "OWNERS" && <span className="text-xs text-muted-foreground">Archived by its owners</span>}
                 {club.status === "ACTIVE" && club.ownerless && (
                   <Button size="sm" onClick={() => setRescuing(club)}>Find an owner</Button>
                 )}
@@ -151,7 +152,7 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
                    onConfirm={(reason) => {
                      const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
                      return archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                       .then(() => { toast.success(`${name} was archived.`); });
+                       .then(() => { toast.success(`${isolate(name)} was archived.`); });
                    }} />
   );
 }
@@ -197,7 +198,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
     <Dialog open={club !== null} onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Find an owner for <bdi>{club?.name}</bdi></DialogTitle>
+          <DialogTitle>Find an owner for <bdi translate="no">{club?.name}</bdi></DialogTitle>
           <DialogDescription>
             Nobody owns this club, so nobody can manage it. Pick one of its members (a moderator is a good choice). They
             become an owner straight away, and the change goes in the audit log.
@@ -206,7 +207,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
         {club?.id && <UserPicker id="new-owner" label="Search the club's members" clubId={club.id} includeOwners value={person}
                                      onChange={(user) => { setPerson(user); setNobody(false); }} error={nobody && !person ? "Choose someone first." : null} />}
         {person && (
-          <p className="text-sm">They get every power in the club. {(person.displayName ?? person.login ?? "They").split(" ")[0]} and <bdi>{club?.name}</bdi>'s owners are told.</p>
+          <p className="text-sm">They get every power in the club. {isolate((person.displayName ?? person.login ?? "They").split(" ")[0])} and <bdi translate="no">{club?.name}</bdi>'s owners are told.</p>
         )}
         <Field>
           <FieldLabel htmlFor="owner-reason">{AUDIT_REASON.label} (required)</FieldLabel>

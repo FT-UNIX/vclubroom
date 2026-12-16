@@ -73,7 +73,7 @@ describe("MessagesPage (E27-S02)", () => {
     const link = within(list).getByRole("link");
     expect(link.getAttribute("href")).toBe("/messages/c1");
     expect(within(link).getByText("Bob")).toBeTruthy();
-    expect(within(link).getByText("are you coming?")).toBeTruthy();
+    expect(within(link).getByText("are you coming?").tagName).toBe("BDI");     // 36-3: its own direction
     expect(within(link).getByLabelText("2 unread")).toBeTruthy();
   });
 
@@ -87,7 +87,11 @@ describe("MessagesPage (E27-S02)", () => {
     const list = await screen.findByRole("list", { name: "Chats" });
     const group = within(list).getAllByRole("link")[0]!;
     expect(within(group).getByText("Bob and Cy")).toBeTruthy();
-    expect(within(group).getByText("Cy: row 3 again")).toBeTruthy();
+    // 36-3 (#1847): {who}: <bdi>{text}</bdi>, the sender's name isolated too
+    const said = within(group).getByText("row 3 again");
+    expect(said.tagName).toBe("BDI");
+    expect(said.parentElement!.textContent).toBe("Cy: row 3 again");
+    expect(within(group).getByText("Cy").tagName).toBe("BDI");
     fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "person 3" } });
     expect(within(screen.getByRole("list", { name: "Chats" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/messages/d3"]);
     fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "nobody" } });
@@ -114,7 +118,11 @@ describe("MessagesPage (E27-S02)", () => {
     expect(screen.getByRole("link", { name: "Find people" }).getAttribute("href")).toBe("/people/discover");
     expect(screen.queryByText("Chats")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New message" }));
-    fireEvent.click(within(await screen.findByRole("list", { name: "Friends" })).getByRole("checkbox", { name: "Bob" }));
+    const friends = await screen.findByRole("list", { name: "Friends" });
+    fireEvent.click(screen.getByRole("button", { name: "Message" }));                              // #1702: nobody chosen yet
+    expect(screen.getByRole("alert").textContent).toBe("Choose someone first.");
+    fireEvent.click(within(friends).getByRole("checkbox", { name: "Bob" }));
+    expect(screen.queryByText("Choose someone first.")).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Group name (optional)" })).toBeNull();             // one person: direct
     fireEvent.click(screen.getByRole("button", { name: "Message" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations", { body: { userIds: ["u-bob"], title: undefined } }));
@@ -294,7 +302,7 @@ describe("ConversationPage (E27-S02)", () => {
     const list = await screen.findByRole("list", { name: "Messages" });
     expect(list.querySelector("img")?.getAttribute("src")).toBe("https://files.example/p.png");
     // the file name names it (E62-S01: on the tile that opens the viewer; the picture inside is decorative)
-    expect(within(list).getByRole("button", { name: "Open picture 1 of 1: Beach day" })).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Open picture 1 of 1: Picture from Bob" })).toBeTruthy();
     cleanup();
     backend({ "/api/conversations": [{ ...conversation, lastMessage: { ...conversation.lastMessage, body: "", media: [photo] } }], "/api/me/friends": [] });
     renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
@@ -349,11 +357,33 @@ describe("ConversationPage (E27-S02)", () => {
     const theirs = within(list).getAllByRole("toolbar", { name: /^Actions for message from Bob/ });
     expect(theirs).toHaveLength(2);                                                                // Bob's two
     fireEvent.click(within(within(list).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Report" })).toBeNull();                         // not mine
+    expect(screen.queryByRole("menuitem", { name: "Report…" })).toBeNull();                         // not mine
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     fireEvent.click(within(theirs[0]!).getByRole("button", { name: "More actions" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Report" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Report…" }));
     expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
+  });
+
+  it("opens on its composer when I open it from here, and like any page on a cold load (FV-3, #1741)", async () => {
+    backend(answers);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const box = await screen.findByRole("textbox", { name: "Write a message" });
+    await screen.findByText("are you coming?");
+    expect(document.activeElement).not.toBe(box);                                    // a cold load: the skip links come first
+    cleanup();
+    const { markOpened } = await import("./openedHere");
+    markOpened("c1");                                                                // a row, New message, Message
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const opened = await screen.findByRole("textbox", { name: "Write a message" });
+    await waitFor(() => expect(document.activeElement).toBe(opened));
+  });
+
+  it("says the account was deleted when the other person's summary says so (DM-2, #1455, DB-10)", async () => {
+    const people = (conversation.people ?? []).map((p) => p.id === "u1" ? p : { id: p.id, login: "", displayName: "", deleted: true });
+    backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, people, canWrite: false } });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText("This account was deleted.")).toBeTruthy();
+    expect(screen.getAllByText("Deleted account").length).toBeGreaterThan(0);
   });
 
   it("says when I can't write any more, instead of a composer", async () => {
@@ -361,6 +391,48 @@ describe("ConversationPage (E27-S02)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText(/You can't send messages here any more/)).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unblock" })).toBeNull();          // not blocked: the general note
+  });
+
+  it("says I blocked them, with Unblock, when that's why I can't write (DP-1, #1739)", async () => {
+    backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false },
+      "/api/me/blocks": [{ person: bob, blockedAt: "2026-12-01T08:00:00Z" }] });
+    let unblocked!: () => void;
+    vi.mocked(api.DELETE).mockReturnValue(new Promise((resolve) => { unblocked = () => resolve({ data: undefined } as never); }) as never);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText(/You blocked Bob\. They can't message you or add you to groups\./)).toBeTruthy();
+    expect(screen.queryByText(/You can't send messages here any more/)).toBeNull();
+    const unblock = screen.getByRole("button", { name: "Unblock" });
+    fireEvent.click(unblock);
+    await waitFor(() => expect(unblock.getAttribute("aria-busy")).toBe("true"));       // busy, and it keeps focus
+    expect(api.DELETE).toHaveBeenCalledWith("/api/me/blocks/{userId}", { params: { path: { userId: "u-bob" } } });
+    const asked = vi.mocked(api.GET).mock.calls.length;
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/blocks" ? []
+      : path === "/api/conversations/{conversationId}" ? conversation : (answers as Record<string, unknown>)[path] })) as never);
+    unblocked();
+    await waitFor(() => expect(vi.mocked(api.GET).mock.calls.length).toBeGreaterThan(asked));   // the conversation is asked again
+    const box = await screen.findByRole("textbox", { name: "Write a message" });               // and can be written to
+    await waitFor(() => expect(document.activeElement).toBe(box));                              // MD-1 (#1761): focus there
+    const askedAfter = vi.mocked(api.GET).mock.calls.slice(asked).map((call) => (call as unknown[])[0]);
+    expect(askedAfter).toContain("/api/conversations/{conversationId}/messages");              // MD-2: the collapsed ones refresh
+  });
+
+  it("after Unblock, says their messaging setting if that still stops me, focused, with Add friend (MD-1, MD-3, #1761)", async () => {
+    backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false },
+      "/api/me/blocks": [{ person: bob, blockedAt: "2026-12-01T08:00:00Z" }] });
+    vi.mocked(api.DELETE).mockResolvedValue({ data: undefined } as never);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const unblock = await screen.findByRole("button", { name: "Unblock" });
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/blocks" ? []
+      : path === "/api/conversations/{conversationId}" ? { ...conversation, canWrite: false }
+      : path === "/api/users/{userId}/can-message" ? { allowed: false, reason: "FRIENDS_ONLY" }
+      : path === "/api/users/{userId}/friendship" ? { status: "NONE" }
+      : (answers as Record<string, unknown>)[path] })) as never);
+    fireEvent.click(unblock);
+    const line = await screen.findByText(/Bob only gets messages from friends\./);
+    expect(screen.queryByText(/You can't send messages here any more/)).toBeNull();
+    expect(await screen.findByRole("button", { name: /Add friend/ })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.contains(line)).toBe(true));           // the note, not the page
   });
 });
 
@@ -419,7 +491,7 @@ describe("groups (E27-S03)", () => {
     expect(await screen.findByText("Ada added Cy")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     const people = await screen.findByRole("list", { name: "People" });
-    fireEvent.click(within(people).getAllByRole("button", { name: "Remove" })[1]);
+    fireEvent.click(within(people).getByRole("button", { name: "Remove from group: Cy" }));          // GC-1
     const removed = lastUndoToast(toast);                                                            // DC-1: Undo first
     expect(removed.message).toBe("Cy was removed.");
     expect(api.DELETE).not.toHaveBeenCalled();
@@ -492,6 +564,8 @@ describe("groups (E27-S03)", () => {
     expect(await screen.findByText(/Sunday walks/)).toBeTruthy();                                   // under the name, after "3 people"
     fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     const box = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(box, { target: { value: "Sundays\nat 10\nfrom the gate\nbring water" } });
+    expect(box.getAttribute("rows")).toBe("4");                  // #1389 L: the fallback height counts line breaks
     fireEvent.change(box, { target: { value: "Sunday hikes" } });
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/description",
@@ -509,7 +583,7 @@ describe("groups (E27-S03)", () => {
       "/api/me": me, "/api/me/friends": [] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }, { path: "/messages", element: <p>all messages</p> }]);
     fireEvent.click(await screen.findByRole("button", { description: /Opens the group.s people/ }));
-    expect(within(await screen.findByRole("list", { name: "People" })).queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(within(await screen.findByRole("list", { name: "People" })).queryByRole("button", { name: /^Remove/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Leave group" }));
     fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversations/{conversationId}/participants/{userId}",
@@ -529,6 +603,24 @@ describe("MessageButton and Settings › Messaging (E27-S02)", () => {
     renderAt("/u/bob", [{ path: "/u/:login", element: <MessageButton userId="u-bob" /> }]);
     await waitFor(() => expect(api.GET).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Message" })).toBeNull();
+  });
+
+  it("on a profile, names the setting that stops my message, and says nothing across a block (FD-5, #1833)", async () => {
+    const at = (answer: object) => {
+      cleanup();
+      backend({ "/api/users/{userId}/can-message": answer });
+      renderAt("/u/bob", [{ path: "/u/:login", element: <MessageButton userId="u-bob" name="Bob" explain /> }]);
+    };
+    at({ allowed: false, reason: "FRIENDS_ONLY" });
+    expect(await screen.findByText("Bob only gets messages from friends.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Message/ }).getAttribute("aria-disabled")).toBe("true");
+    at({ allowed: false, reason: "NO_SHARED_CLUB" });
+    expect(await screen.findByText("Bob only gets messages from friends and people in their clubs.")).toBeTruthy();
+    at({ allowed: false, reason: null });                                   // they blocked me: no button, no line
+    await waitFor(() => expect(api.GET).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("button", { name: /Message/ })).toBeNull();
+    expect(screen.queryByText(/gets messages|can't get messages/)).toBeNull();
   });
 
   it("turns on messages from club members", async () => {

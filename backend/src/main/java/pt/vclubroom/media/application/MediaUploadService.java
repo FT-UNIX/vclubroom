@@ -65,7 +65,7 @@ public class MediaUploadService {
     public MediaObject complete(Actor actor, UUID mediaId) {
         MediaObject object = media.findById(mediaId)
             .filter(m -> m.ownerId().equals(actor.userId()))
-            .orElseThrow(() -> new NotFoundException("MEDIA_NOT_FOUND", "Media not found"));
+            .orElseThrow(() -> new NotFoundException("MEDIA_NOT_FOUND", "This picture isn't available."));
         StoredObject stored = storage.head(object.bucket(), object.storageKey())
             .orElseThrow(() -> new BusinessRuleException("MEDIA_NOT_UPLOADED", "The file was not uploaded."));
         MediaProperties.Limit limit = properties.limits().get(object.kind());
@@ -73,7 +73,7 @@ public class MediaUploadService {
         if (stored.sizeBytes() > object.purpose().maxBytes(limit.maxBytes()) || !typeOk) {
             storage.delete(object.bucket(), object.storageKey());
             object.markDeleted();
-            throw new BusinessRuleException("MEDIA_REJECTED", "The uploaded file does not match the declared type or size.");
+            throw new BusinessRuleException("MEDIA_REJECTED", "This file can't be used. Try a different one.");
         }
         object.markReady(stored.sizeBytes(), stored.contentType());
         // The Rust backend's media role measures images and videos (E62-S03), after this commits.

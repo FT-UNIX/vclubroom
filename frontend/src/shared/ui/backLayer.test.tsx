@@ -1,7 +1,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { resetBackLayers, useBackLayer } from "./backLayer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { layersLeaveByNavigation, resetBackLayers, useBackLayer } from "./backLayer";
 
 /** A layer as the shared Dialog drives it: open, and closed by its onClose unless it refuses (unsaved input). */
 let controls: Record<string, { open: () => void; close: () => void }> = {};
@@ -33,6 +33,30 @@ describe("Back closes the top layer before it navigates (PT-33, #1614)", () => {
     await settle();
     expect(window.history.state?.clubroomLayers ?? []).toHaveLength(0);
     expect(queryByText("sheet open")).toBeNull();
+  });
+
+  it("never undoes a navigation the app started from inside it: closing then leaves its entry (#1867)", async () => {
+    render(<Layer name="confirm" />);
+    act(() => controls.confirm!.open());
+    const back = vi.spyOn(window.history, "back");
+    // Go to Ownership: the app navigates, but the router moves only once the page's code has loaded, so the address
+    // hasn't changed yet when the dialog closes
+    act(() => layersLeaveByNavigation());
+    act(() => controls.confirm!.close());
+    await settle();
+    expect(back).not.toHaveBeenCalled();                                      // would have popped the navigation away
+    expect(window.history.state.clubroomLayers).toHaveLength(1);              // its entry stays, for Back to skip
+    back.mockRestore();
+    act(() => window.history.back());                                         // this test's history, put back
+    await settle();
+  });
+
+  it("still takes its entry away on an ordinary close afterwards (#1867)", async () => {
+    render(<Layer name="sheet" />);
+    act(() => controls.sheet!.open());
+    act(() => controls.sheet!.close());
+    await settle();
+    expect(window.history.state?.clubroomLayers ?? []).toHaveLength(0);
   });
 
   it("closes the layer on Back, the top one only when layers are nested", async () => {

@@ -44,13 +44,12 @@ public class ArchivePreviewService {
     /** For an admin, or one of the club's owners. Only an active club can be archived, so only its preview is asked for. */
     @Transactional(readOnly = true)
     public ArchivePreview preview(Actor actor, UUID clubId) {
-        var club = clubs.findById(clubId).orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
+        var club = clubs.findById(clubId).orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "This club isn't available."));
         if (!actor.admin() && !guard.isOwner(clubId, actor.userId())) {
             throw new ForbiddenException("NOT_CLUB_OWNER", "Only the club's owners can do this.");
         }
         if (club.status() != ClubStatus.ACTIVE) {
-            throw new pt.vclubroom.shared.error.BusinessRuleException("CLUB_NOT_ACTIVE",
-                "Club is " + club.status() + ", expected ACTIVE.");
+            throw new pt.vclubroom.shared.error.BusinessRuleException("CLUB_NOT_ACTIVE", club.status().readOnly());
         }
         var p = new MapSqlParameterSource("club", clubId).addValue("me", actor.userId())
             .addValue("now", Timestamp.from(clock.instant()));

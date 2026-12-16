@@ -72,6 +72,26 @@ impl World {
         post
     }
 
+    /// The milestone marks recorded on this goal's items.
+    async fn marks(&self, goal: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM goals.milestone_marks m JOIN goals.items i ON i.id = m.item_id WHERE i.goal_id = $1",
+        )
+        .bind(goal)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// Whom the newest row of this kind is for.
+    async fn target(&self, kind: &str) -> String {
+        sqlx::query_scalar("SELECT target FROM outbox.messages WHERE kind = $1 ORDER BY id DESC LIMIT 1")
+            .bind(kind)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
     async fn events(&self, kind: &str) -> Vec<Value> {
         sqlx::query_scalar::<_, Value>("SELECT payload FROM outbox.messages WHERE kind = $1 ORDER BY id")
             .bind(kind)
@@ -92,6 +112,14 @@ async fn world() -> Option<World> {
     Some(World { pool, club, owner, ana, rui })
 }
 
+/// #1768: Manage goals is missing; the club named.
+fn denied<T: std::fmt::Debug>(r: Result<T, Error>) -> String {
+    match r {
+        Err(Error::PermissionDenied(club)) => club,
+        other => panic!("expected PERMISSION_DENIED, got {other:?}"),
+    }
+}
+
 fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
     match r {
         Err(Error::Refused(why)) => why,
@@ -104,7 +132,7 @@ async fn personal_goals_count_joiners_and_show_only_finishers() {
     let Some(w) = world().await else { return };
     let new = NewGoal { title: Some("x".into()), items: Some(vec![Some(NewItem::default())]), ..NewGoal::default() };
     let mut c = w.conn().await;
-    assert_eq!(refused(g::create(&mut c, w.ana, w.club, new, NOW).await), Refusal::PermissionDenied);
+    denied(g::create(&mut c, w.ana, w.club, new, NOW).await);
     let outsider = Actor { user: identity::test_person(&w.pool, "out", None).await, admin: false };
     assert_eq!(refused(g::of_club(&mut c, outsider, w.club, false, NOW).await), Refusal::MembersOnly);
 
@@ -151,18 +179,17 @@ async fn one_featured_goal_per_club_and_ended_goals_are_read_only() {
     assert_eq!(listed[0].id, b.id);
     assert!(listed[0].featured && !listed[1].featured, "featuring B un-features A");
 
+    // #1097 (CG-5): due dates are targets, so a late finisher can still tick; only End goal ends a goal.
     let past = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 09))]).await;
-    assert!(past.ended);
-    assert_eq!(refused(g::tick(&mut c, w.ana, past.items[0].id, true, NOW).await), Refusal::Ended);
-    let today = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 10))]).await;
-    assert!(!today.ended, "the last due day still counts");
+    assert!(!past.ended);
+    g::tick(&mut c, w.ana, past.items[0].id, true, NOW).await.unwrap();
 
     let archived =
         g::change(&mut c, w.owner, b.id, GoalChange { archived: Some(true), ..GoalChange::default() }, NOW).await;
     let archived = archived.unwrap();
     assert!(archived.ended && archived.archived && !archived.featured);
     assert_eq!(g::of_club(&mut c, w.ana, w.club, true, NOW).await.unwrap().len(), 1);
-    assert_eq!(refused(g::delete(&mut c, w.ana, a.id).await), Refusal::PermissionDenied);
+    denied(g::delete(&mut c, w.ana, a.id).await);
     g::delete(&mut c, w.owner, a.id).await.unwrap();
     assert_eq!(refused(g::get(&mut c, w.ana, a.id, NOW).await), Refusal::GoalNotFound);
 }
@@ -265,13 +292,13 @@ async fn leaderboards_are_opt_in_and_hideable() {
     let goal = g::create(&mut c, w.owner, w.club, new, NOW).await.unwrap();
     assert_eq!(refused(g::leaderboard(&mut c, w.ana, goal.id, NOW).await), Refusal::LeaderboardOff);
     let on = GoalChange { leaderboard: Some(true), ..GoalChange::default() };
-    assert_eq!(refused(g::change(&mut c, w.ana, goal.id, on.clone(), NOW).await), Refusal::PermissionDenied);
+    denied(g::change(&mut c, w.ana, goal.id, on.clone(), NOW).await);
     g::change(&mut c, w.owner, goal.id, on.clone(), NOW).await.unwrap();
     g::join(&mut c, w.rui, goal.id, true, NOW).await.unwrap();
     g::check_in(&mut c, w.ana, goal.id, true, NOW).await.unwrap();
     let board = g::leaderboard(&mut c, w.rui, goal.id, NOW).await.unwrap();
-    assert_eq!(board.top.iter().map(|e| e.current_streak).collect::<Vec<_>>(), [1, 0]);
-    assert!(board.me.is_none(), "I'm in the top");
+    assert_eq!(board.top.iter().map(|e| e.current_streak).collect::<Vec<_>>(), [1], "#1097: nobody at 0 is ranked");
+    assert_eq!(board.me.as_ref().map(|m| m.rank), Some(None), "my own line, unranked at 0");
     let hidden = g::hide_from_leaderboard(&mut c, w.rui, goal.id, true, NOW).await.unwrap();
     assert!(hidden.hidden);
     assert_eq!(hidden.top.len(), 1, "hidden people are left out before ranking");
@@ -363,7 +390,7 @@ async fn a_goals_thread_is_one_of_its_clubs_posts_its_manager_reads() {
 }
 
 #[tokio::test]
-async fn finishing_marks_the_thread_announces_and_earns_badges() {
+async fn finishing_marks_milestones_announces_and_earns_badges() {
     let Some(w) = world().await else { return };
     let goal = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 14)), Some(date!(2026 - 12 - 20))]).await;
     let thread = w.post(w.club, "CLUB_MEMBERS", 1).await;
@@ -372,16 +399,18 @@ async fn finishing_marks_the_thread_announces_and_earns_badges() {
         .await
         .unwrap();
     let (first, second) = (goal.items[0].id, goal.items[1].id);
+    g::join(&mut c, w.ana, goal.id, true, NOW).await.unwrap();
+    g::announce_finishes(&mut c, w.ana, goal.id, true, NOW).await.unwrap(); // #1097: her choice
     g::tick(&mut c, w.ana, first, true, NOW).await.unwrap();
     g::tick(&mut c, w.ana, second, true, NOW).await.unwrap();
     g::tick(&mut c, w.ana, second, false, NOW).await.unwrap();
     g::tick(&mut c, w.ana, second, true, NOW).await.unwrap(); // an undo and redo repeats nothing
-    let marks = w.events(events::MILESTONE_REACHED).await;
-    assert_eq!(marks.len(), 2);
-    assert_eq!(marks[0]["threadPostId"], thread.to_string());
-    assert_eq!((marks[0]["itemTitle"].as_str(), marks[0]["shared"].as_bool()), (Some("Part 1"), Some(false)));
+    // #1825: each milestone marked once; no marker for Java in the thread any more (#1103 builds it)
+    assert_eq!(w.marks(goal.id).await, 2);
+    assert_eq!(w.events("goals.milestone_reached").await.len(), 0);
     let finished = w.events(events::FINISHED).await;
     assert_eq!(finished.len(), 1);
+    assert_eq!(w.target(events::FINISHED).await, "rust", "the chat line is this backend's");
     assert_eq!(finished[0]["by"], w.ana.user.to_string());
     assert_eq!(finished[0]["at"], "2026-12-10T12:00:00Z");
 
@@ -432,6 +461,7 @@ async fn shared_goals_announce_once_and_credit_every_ticker() {
     for who in [w.ana, w.rui] {
         g::join(&mut c, who, goal.id, true, NOW).await.unwrap();
     }
+    g::announce_finishes(&mut c, w.rui, goal.id, true, NOW).await.unwrap(); // #1097: the last ticker chose to
     g::tick(&mut c, w.ana, goal.items[0].id, true, NOW).await.unwrap();
     g::tick(&mut c, w.rui, goal.items[1].id, true, NOW).await.unwrap();
     let finished = w.events(events::FINISHED).await;
@@ -440,9 +470,147 @@ async fn shared_goals_announce_once_and_credit_every_ticker() {
         (finished[0]["by"].as_str(), finished[0]["shared"].as_bool()),
         (Some(w.rui.user.to_string().as_str()), Some(true))
     );
-    let marks = w.events(events::MILESTONE_REACHED).await;
-    assert_eq!(marks.len(), 2, "once per milestone for the club");
+    assert_eq!(w.marks(goal.id).await, 2, "once per milestone for the club");
     for who in [w.ana, w.rui] {
         assert_eq!(badges::of(&mut c, who.user, who.user).await.unwrap().badges[0].kind, "FIRST_FINISH");
     }
+}
+
+/// #1768 review: Manage goals' refusal names the club only when it's active. Someone who has only the id of a pending
+/// (or rejected) club never learns its name from it.
+#[tokio::test]
+async fn a_club_that_isnt_active_is_never_named_in_a_refusal() {
+    let Some(w) = world().await else { return };
+    let new = || NewGoal { title: Some("x".into()), items: Some(vec![Some(NewItem::default())]), ..NewGoal::default() };
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(w.club).fetch_one(&w.pool).await.unwrap();
+    let mut c = w.conn().await;
+    assert_eq!(denied(g::create(&mut c, w.ana, w.club, new(), NOW).await), name, "active: named");
+    let outsider = Actor { user: identity::test_person(&w.pool, "unnamed", None).await, admin: false };
+    for status in ["PENDING_APPROVAL", "REJECTED"] {
+        sqlx::query("UPDATE club.clubs SET status = $2 WHERE id = $1")
+            .bind(w.club)
+            .bind(status)
+            .execute(&w.pool)
+            .await
+            .unwrap();
+        assert_eq!(denied(g::create(&mut c, outsider, w.club, new(), NOW).await), "this club", "{status}");
+    }
+}
+
+/// #1097 (CG-6): a finish reaches the chat only by its member's choice, Share or "Announce my finishes", and only if
+/// the managers allow it.
+#[tokio::test]
+async fn finishes_are_announced_only_by_choice() {
+    let Some(w) = world().await else { return };
+    let goal = w.goal("PERSONAL", &[None]).await;
+    let mut c = w.conn().await;
+    let not_yet = refused(g::share_finish(&mut c, w.rui, goal.id, NOW).await);
+    assert_eq!(not_yet, Refusal::NotFinished);
+    let p = not_yet.problem();
+    assert_eq!(
+        (p.code.as_str(), p.detail.as_deref()),
+        ("GOAL_NOT_FINISHED", Some("You haven't finished this goal yet."))
+    );
+    g::tick(&mut c, w.rui, goal.items[0].id, true, NOW).await.unwrap();
+    assert!(w.events(events::FINISHED).await.is_empty(), "finished, but nobody chose to say so");
+    assert!(!g::get(&mut c, w.rui, goal.id, NOW).await.unwrap().announce_my_finishes);
+    g::share_finish(&mut c, w.rui, goal.id, NOW).await.unwrap();
+    let shared = w.events(events::FINISHED).await;
+    assert_eq!((shared.len(), shared[0]["by"].as_str()), (1, Some(w.rui.user.to_string().as_str())));
+    let on = g::announce_finishes(&mut c, w.rui, goal.id, true, NOW).await.unwrap();
+    assert!(on.announce_my_finishes);
+    let off = GoalChange { announce_finish: Some(false), ..GoalChange::default() };
+    g::change(&mut c, w.owner, goal.id, off, NOW).await.unwrap();
+    let club: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(w.club).fetch_one(&w.pool).await.unwrap();
+    let off = refused(g::share_finish(&mut c, w.rui, goal.id, NOW).await);
+    assert_eq!(off, Refusal::AnnounceOff(club.clone()));
+    let p = off.problem();
+    let words = format!("{club} doesn't share finishes in chat any more.");
+    assert_eq!((p.code.as_str(), p.detail.as_deref()), ("GOAL_ANNOUNCE_OFF", Some(words.as_str())));
+    let outsider = Actor { user: identity::test_person(&w.pool, "nf", None).await, admin: false };
+    assert_eq!(refused(g::share_finish(&mut c, outsider, goal.id, NOW).await), Refusal::MembersOnly);
+}
+
+/// #1097 (R2CG-42, GA-2): ties share a rank; someone blocked either way isn't shown, and ranks stay as others see them.
+#[tokio::test]
+async fn leaderboard_ranks_ties_and_leaves_out_people_across_a_block() {
+    let Some(w) = world().await else { return };
+    let new = NewGoal { title: Some("Daily".into()), kind: Some("CHALLENGE".into()), ..NewGoal::default() };
+    let mut c = w.conn().await;
+    let goal = g::create(&mut c, w.owner, w.club, new, NOW).await.unwrap();
+    let on = GoalChange { leaderboard: Some(true), ..GoalChange::default() };
+    g::change(&mut c, w.owner, goal.id, on, NOW).await.unwrap();
+    for who in [w.ana, w.rui, w.owner] {
+        g::check_in(&mut c, who, goal.id, true, NOW).await.unwrap();
+    }
+    sqlx::query("INSERT INTO goals.checkins (goal_id, user_id, period, at) VALUES ($1, $2, $3, $4)")
+        .bind(goal.id)
+        .bind(w.ana.user)
+        .bind(date!(2026 - 12 - 09))
+        .bind(NOW - time::Duration::days(1))
+        .execute(&w.pool)
+        .await
+        .unwrap(); // Ana's streak is 2, the others' 1
+    let board = g::leaderboard(&mut c, w.rui, goal.id, NOW).await.unwrap();
+    assert_eq!(board.top.iter().map(|e| e.rank).collect::<Vec<_>>(), [Some(1), Some(2), Some(2)], "a tie shares 2");
+    assert_eq!(board.not_checked_in, 0);
+    sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
+        .bind(w.ana.user)
+        .bind(w.rui.user)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let theirs = g::leaderboard(&mut c, w.rui, goal.id, NOW).await.unwrap();
+    assert!(theirs.top.iter().all(|e| e.person.as_ref().is_none_or(|p| p.id != w.ana.user)), "Ana isn't shown to Rui");
+    assert_eq!(theirs.top.iter().map(|e| e.rank).collect::<Vec<_>>(), [Some(2), Some(2)], "rank 1 skipped, not reused");
+    // #1750: Rui takes his check-in back, so he has no streak: off the board, counted ("1 person hasn't checked in yet")
+    g::check_in(&mut c, w.rui, goal.id, false, NOW).await.unwrap();
+    let owners = g::leaderboard(&mut c, w.owner, goal.id, NOW).await.unwrap();
+    assert_eq!((owners.top.len(), owners.not_checked_in), (2, 1));
+    let his = g::leaderboard(&mut c, w.rui, goal.id, NOW).await.unwrap();
+    assert_eq!(his.not_checked_in, 0, "his own row says it for him");
+}
+
+/// #1750: the switch joins a goal that isn't a challenge before its first tick; Share always says "<name> finished
+/// <goal>" (never a shared goal's "ticked the last item"), for anyone credited; an archived club shares nothing.
+#[tokio::test]
+async fn the_switch_joins_before_the_first_tick_and_share_says_who_finished() {
+    let Some(w) = world().await else { return };
+    let mut c = w.conn().await;
+    let personal = w.goal("PERSONAL", &[None]).await;
+    let off = refused(g::announce_finishes(&mut c, w.ana, personal.id, false, NOW).await);
+    let p = off.problem();
+    assert_eq!((p.code.as_str(), p.detail.as_deref()), ("GOAL_NOT_JOINED", Some("Join this goal first.")));
+    let on = g::announce_finishes(&mut c, w.ana, personal.id, true, NOW).await.unwrap();
+    assert!(on.joined && on.announce_my_finishes, "joined quietly, with the switch on");
+    g::tick(&mut c, w.ana, personal.items[0].id, true, NOW).await.unwrap();
+    let said = w.events(events::FINISHED).await;
+    assert_eq!(said.len(), 1, "announced by her choice, made before");
+    assert_eq!(
+        (said[0]["by"].as_str(), &said[0]["shared"]),
+        (Some(w.ana.user.to_string().as_str()), &Value::Bool(false))
+    );
+
+    let shared = w.goal("SHARED", &[None, None]).await;
+    let unjoined = refused(g::announce_finishes(&mut c, w.ana, shared.id, true, NOW).await);
+    assert_eq!(unjoined, Refusal::GoalNotJoined, "a shared goal is joined on purpose, never by the switch");
+    for who in [w.ana, w.rui] {
+        g::join(&mut c, who, shared.id, true, NOW).await.unwrap();
+    }
+    g::tick(&mut c, w.ana, shared.items[0].id, true, NOW).await.unwrap();
+    g::tick(&mut c, w.rui, shared.items[1].id, true, NOW).await.unwrap();
+    let of = |all: Vec<Value>| all.into_iter().filter(|e| e["goalId"] == shared.id.to_string()).collect::<Vec<_>>();
+    assert!(of(w.events(events::FINISHED).await).is_empty(), "finished together; nobody chose to say so");
+    g::share_finish(&mut c, w.ana, shared.id, NOW).await.unwrap(); // credited, though Rui ticked the last item
+    let told = of(w.events(events::FINISHED).await);
+    assert_eq!(told.len(), 1);
+    assert_eq!(
+        (told[0]["by"].as_str(), &told[0]["shared"]),
+        (Some(w.ana.user.to_string().as_str()), &Value::Bool(false))
+    );
+
+    sqlx::query("UPDATE club.clubs SET status = 'ARCHIVED' WHERE id = $1").bind(w.club).execute(&w.pool).await.unwrap();
+    assert_eq!(refused(g::share_finish(&mut c, w.rui, shared.id, NOW).await), Refusal::Ended, "an archived club");
 }

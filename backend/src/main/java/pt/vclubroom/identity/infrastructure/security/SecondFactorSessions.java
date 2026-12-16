@@ -64,6 +64,7 @@ public class SecondFactorSessions {
         UUID userId = ((AuthenticatedUser) full.getPrincipal()).userId();
         if (twoFactor.isOn(userId)) {
             save(new SecondFactorPending(userId, full, clock.instant()), request, response);
+            SessionClockFilter.handOff(request.getSession());                // #1610: waiting for a code: none
             return true;
         }
         save(full, request, response);
@@ -78,6 +79,10 @@ public class SecondFactorSessions {
     public void discard(HttpServletRequest request, HttpServletResponse response) {
         holder.clearContext();
         repository.saveContext(holder.createEmptyContext(), request, response);
+        jakarta.servlet.http.HttpSession session = request.getSession(false);
+        if (session != null) {
+            SessionClockFilter.handOff(session);                             // #1610: nobody's: none
+        }
     }
 
     /** The session's waiting sign-in, if there is one and it hasn't timed out. */
@@ -106,10 +111,12 @@ public class SecondFactorSessions {
         session.setAttribute(AUTH_TIME, now);
         session.setAttribute(AMR, amr);
         session.setAttribute(SessionClockFilter.STARTED, now);
+        session.removeAttribute(SessionClockFilter.CLOCK_FROM);        // a new sign-in: one clock again (#618)
         session.setAttribute(SessionClockFilter.LAST_ACTIVE, now);
         String agent = request.getHeader("User-Agent");
         session.setAttribute(pt.vclubroom.identity.application.SessionRevocationService.USER_AGENT,
             agent == null ? null : agent.substring(0, Math.min(agent.length(), 300)));
+        SessionClockFilter.handOff(session);                                 // #1610: each sign-in hands itself off
     }
 
     /** RFC 8176: "ext" for Login with 42 (another provider), "pwd" for a password. */

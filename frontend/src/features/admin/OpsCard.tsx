@@ -1,12 +1,12 @@
 import { ActivityIcon, CircleAlertIcon, CircleCheckIcon, ExternalLinkIcon } from "lucide-react";
-import { formatRelative } from "@/shared/lib/dates";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { useOps, useServicesDown } from "./api";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /** A listener whose oldest unfinished event is older than this is shown as stuck. */
-const STUCK_AFTER_MS = 5 * 60_000;
+export const STUCK_AFTER_MS = 5 * 60_000;
 /** The tracker is late when a ticket waits this long for it, or its changes weren't read for this long (E17-S04). */
-const TRACKER_LATE_MS = 10 * 60_000;
+export const TRACKER_LATE_MS = 10 * 60_000;
 
 /**
  * The admin home's health card (E15-S04): events listeners haven't finished (06-messaging §8), the email outbox (R-27)
@@ -42,7 +42,7 @@ export function OpsCard() {
   const retrying = !!emails?.retrying;
 
   return (
-    <Card size="sm">
+    <Card size="sm" id="background">{/* HO-1 (#1388): Overview's late-work lines open here */}
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><ActivityIcon className="size-4" aria-hidden="true" /> Platform health</CardTitle>
         <CardDescription className="flex items-center gap-1.5">
@@ -62,7 +62,7 @@ export function OpsCard() {
               <ul aria-label="Stuck listeners" className="mt-1 space-y-0.5">
                 {stuck.map((l) => (
                   <li key={`${l.listener}-${l.eventType}`} className="text-destructive">
-                    {l.listener} ({l.eventType}): {l.count}, oldest <span suppressHydrationWarning>{formatRelative(l.oldest!)}</span>
+                    {l.listener} ({l.eventType}): {l.count}, oldest <RelativeTime value={l.oldest!} />
                   </li>
                 ))}
               </ul>
@@ -81,7 +81,7 @@ export function OpsCard() {
               <p className="font-medium">Requests</p>
               <p className="text-muted-foreground">
                 {waitingForTracker === 0 ? "The tracker has every request." : `${waitingForTracker} waiting for the tracker.`}
-                {tickets.lastRead && <> Read <span suppressHydrationWarning>{formatRelative(tickets.lastRead)}</span>.</>}
+                {tickets.lastRead && <> Read <RelativeTime value={tickets.lastRead} />.</>}
               </p>
               {trackerLate && <p className="text-destructive">The tracker hasn't answered for a while.</p>}
               {tickets.lastError && <p className="mt-1 break-words text-xs text-muted-foreground">Last error: {tickets.lastError}</p>}

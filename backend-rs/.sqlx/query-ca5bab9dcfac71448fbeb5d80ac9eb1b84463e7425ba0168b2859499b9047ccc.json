@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET handle = $2, handle_auto = $3,\n                handle_changed_at = CASE WHEN $3 THEN handle_changed_at ELSE $4 END, updated_at = $4, version = version + 1\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ca5bab9dcfac71448fbeb5d80ac9eb1b84463e7425ba0168b2859499b9047ccc"
+}

@@ -1,5 +1,32 @@
-//! Accounts (ARCHITECTURE.md §1): for now, what every area needs from them. Each person as lists show them, and who
-//! blocked whom. Sign-in, sessions and the rest move here later (S11).
+//! Accounts (ARCHITECTURE.md §1): what every area needs from them (each person as lists show them, and who blocked
+//! whom), and since #597 A people's own profile settings: finding people, profiles, pictures and Clubroom
+//! names. Sign-in, sessions and the rest move here in #597's later slices.
+
+pub mod admin_users;
+pub mod auth_http;
+pub mod credentials;
+pub mod http;
+pub mod login;
+pub mod me;
+pub mod my_sessions;
+pub mod names;
+pub mod notices;
+pub mod password_check;
+pub mod people;
+pub mod pictures;
+pub mod revocation;
+pub mod secrets;
+pub mod security_http;
+pub mod sessions;
+pub mod sign_in_methods;
+pub mod tokens;
+pub mod two_factor;
+pub mod whoami;
+
+pub use http::routes;
+
+pub mod picture_removal;
+pub mod two_factor_off;
 
 use std::collections::{HashMap, HashSet};
 
@@ -44,15 +71,15 @@ impl Label {
 
 /// What decides the label: an admin's override (`NONE`: no label), else STAFF or ALUMNI from 42 for linked accounts
 /// (students: none), else the label picked when an admin created the local account.
-struct LabelFacts<'a> {
-    label_override: Option<&'a str>,
-    linked_to_42: bool,
-    ft_staff: bool,
-    ft_alumni: bool,
-    local_label: &'a str,
+pub(crate) struct LabelFacts<'a> {
+    pub(crate) label_override: Option<&'a str>,
+    pub(crate) linked_to_42: bool,
+    pub(crate) ft_staff: bool,
+    pub(crate) ft_alumni: bool,
+    pub(crate) local_label: &'a str,
 }
 
-fn label(f: &LabelFacts<'_>) -> Option<Label> {
+pub(crate) fn label(f: &LabelFacts<'_>) -> Option<Label> {
     if let Some(chosen) = f.label_override {
         return Label::parse(chosen);
     }
@@ -136,6 +163,35 @@ pub async fn find_by_login(db: &mut sqlx::PgConnection, login: &str) -> Result<O
     Ok(summaries(&mut *db, &[id]).await?.remove(&id))
 }
 
+/// #1338 (FA-2): turns someone's two-factor login off (their app and recovery codes), so they set it up again at their
+/// next login. Whether it was on.
+///
+/// # Errors
+/// The database's.
+pub async fn reset_two_factor(db: &mut sqlx::PgConnection, user: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query!("DELETE FROM identity.two_factor_recovery_codes WHERE user_id = $1", user).execute(&mut *db).await?;
+    let removed = sqlx::query!("DELETE FROM identity.two_factor WHERE user_id = $1", user)
+        .execute(&mut *db)
+        .await?
+        .rows_affected();
+    Ok(removed > 0)
+}
+
+/// #1630 (PF-1, NX-3; Java's `ProfileAccess`): whether `person`'s profile, or a part of it fetched by their id, isn't
+/// `viewer`'s to see: missing, or merged into another account; both answer 404 `USER_NOT_FOUND` "This profile isn't
+/// available.". Not a block (U-152 A): across one, both still see the other's profile; the viewer no longer matters.
+///
+/// # Errors
+/// The database's.
+pub async fn profile_unavailable(db: impl PgExecutor<'_>, _viewer: Uuid, person: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT NOT EXISTS (SELECT 1 FROM identity.users WHERE id = $1 AND merged_into IS NULL) AS "unavailable!""#,
+        person
+    )
+    .fetch_one(db)
+    .await
+}
+
 /// Everyone across a block from `me`, either way: those I blocked and those who blocked me. Nothing about them shows.
 pub async fn blocked_either_way(db: impl PgExecutor<'_>, me: Uuid) -> Result<HashSet<Uuid>, sqlx::Error> {
     let rows = sqlx::query_scalar!(
@@ -147,6 +203,28 @@ pub async fn blocked_either_way(db: impl PgExecutor<'_>, me: Uuid) -> Result<Has
     .fetch_all(db)
     .await?;
     Ok(rows.into_iter().collect())
+}
+
+/// 42 Lisboa's campus id at 42: the home campus. Java reads `app.forty-two.home-campus-id`, which nothing sets, so
+/// production runs on this same default (`FortyTwoProfile.LISBOA_CAMPUS_ID`).
+pub const HOME_CAMPUS_ID: i64 = 38;
+
+/// #1194 (U-191 A, FD-13b G-1): a guest from another campus, whose 42 primary campus as last seen isn't the home one
+/// (staff and alumni included). The stored campus alone decides, so setting a password and unlinking 42 doesn't end
+/// it; local accounts and prepared students never linked have none. The campus is stored at each 42 login (#1323):
+/// someone who hasn't logged in with 42 since reads as no guest until they do. Unknown ids aren't guests.
+///
+/// # Errors
+/// The database's.
+pub async fn is_guest(db: impl PgExecutor<'_>, user: Uuid) -> Result<bool, sqlx::Error> {
+    let guest = sqlx::query_scalar!(
+        r#"SELECT ft_campus_id IS NOT NULL AND ft_campus_id <> $2 AS "guest!" FROM identity.users WHERE id = $1"#,
+        user,
+        HOME_CAMPUS_ID
+    )
+    .fetch_optional(db)
+    .await?;
+    Ok(guest.unwrap_or(false))
 }
 
 /// A local account for tests: its id. `handle`, with a unique suffix, is also its login.
@@ -234,5 +312,20 @@ mod tests {
         .unwrap();
         assert_eq!(blocked_either_way(&pool, ana).await.unwrap(), HashSet::from([rui, eva]));
         assert_eq!(blocked_either_way(&pool, rui).await.unwrap(), HashSet::from([ana]));
+
+        // #1630 (PF-1): a missing person and one merged into another account answer the same; ana blocked rui, and
+        // that hides neither profile (U-152 A)
+        assert!(!profile_unavailable(&pool, rui, ana).await.unwrap());
+        assert!(!profile_unavailable(&pool, ana, rui).await.unwrap());
+        assert!(profile_unavailable(&pool, rui, Uuid::now_v7()).await.unwrap());
+        let old = test_person(&pool, "old", None).await;
+        sqlx::query("UPDATE identity.users SET merged_into = $1 WHERE id = $2")
+            .bind(eva)
+            .bind(old)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(profile_unavailable(&pool, rui, old).await.unwrap());
+        assert!(!profile_unavailable(&pool, rui, eva).await.unwrap());
     }
 }

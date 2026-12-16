@@ -4,7 +4,13 @@
  * Not yet: "Running a club" for owners (OW-5) and "More in the guide", both linking to /help pages that don't exist yet
  * (HS-11). Brackets in the source that wait on other work are resolved to their "until" text.
  */
-export const COMMON_QUESTIONS: { question: string; answer: string[] }[] = [
+/**
+ * HP-2 (#1694): a line that's only true once something ships carries `needs`, keys from What's new's GUARDS, and shows
+ * once all are in its SHIPPED (kept from main by scripts/check-shipped.mjs), as What's new's lines do.
+ */
+export type AnswerLine = string | { text: string; needs: readonly string[] };
+
+export const COMMON_QUESTIONS: { question: string; answer: AnswerLine[] }[] = [
   {
     question: "How do I start a group conversation?",
     answer: [
@@ -16,13 +22,14 @@ export const COMMON_QUESTIONS: { question: string; answer: string[] }[] = [
     question: "How do I find a club?",
     answer: [
       "Tap Clubs. Search by name, topic or tag, or pick a category. Open a club to see what it's about, then tap Join club, or Request to join if the club approves new members.",
-      "Got an invite link? Open it and you join at once.",
+      "Got an invite link? Open it and tap Join.",
     ],
   },
   {
     question: "How do I change which notifications I get?",
     answer: [
       "Go to Settings › Notifications. Each kind of news has its own switches. Changes save as you go.",
+      { text: "To pause phone notifications at night, turn on Quiet hours on the same page.", needs: ["#1315"] },   // HP-2
       "To quiet everything for a while, use Busy instead.",
     ],
   },
@@ -30,7 +37,7 @@ export const COMMON_QUESTIONS: { question: string; answer: string[] }[] = [
     question: "What does Busy do?",
     answer: [
       "Busy stops notifications from being emailed or pushed while it's on. They wait in the bell for when you're back.",
-      "A few things still come through, like security notices and changes to events you're going to.",
+      "A few things still come through: security notices, reminders and changes for events you're going to, things waiting on your decision, Help & feedback replies, and the friends you pick.",
       "Pick how long from your status menu: For 1 hour, For 4 hours, Until 04:00, Until tomorrow at 18:00, Choose a date…, or Until I turn it off.",
     ],
   },
@@ -43,3 +50,8 @@ export const COMMON_QUESTIONS: { question: string; answer: string[] }[] = [
     ],
   },
 ];
+
+/** The answer's lines that are true with what has shipped. */
+export function linesFor(answer: readonly AnswerLine[], shipped: readonly string[]): string[] {
+  return answer.flatMap((line) => typeof line === "string" ? [line] : line.needs.every((key) => shipped.includes(key)) ? [line.text] : []);
+}

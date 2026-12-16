@@ -6,7 +6,8 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/figtree";
 @import "@fontsource-variable/martian-mono";
-@import "@fontsource/jersey-10";
+/* Jersey 10 (--font-display) comes with each app: the SPA from @fontsource (main.tsx), the Next app through next/font
+   (web/app/fonts.ts, NS-3), so neither downloads it twice */
 
 /* Night shift design system (E34). Source of truth for values and usage:
    the "Clubroom Night shift" design system, tokens.json. Change values there first. */
@@ -253,6 +254,18 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* 34-2, 36-1 (#1847): what people write on several lines (a bio, the rules note, a pinned post, a comment) takes
+     each line's direction from that line, not the whole block's from its first: a right-to-left second line after a
+     left-to-right first keeps its punctuation where it belongs */
+  [dir="auto"]:is(.whitespace-pre-wrap, .whitespace-pre-line) {
+    unicode-bidi: plaintext;
+  }
+  /* 17-1 (#1814, with #1002): an inline text link reached by keyboard gets the app's 2 px ring, not the faint 1 px
+     default (2.1:1 on light); in the base layer, so a link with its own focus classes keeps them */
+  :is(a, button).text-link:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   /* TW-2 (#1354): Tailwind 4 dropped preflight's pointer on buttons. One rule for what can be pressed, instead of
      one-off cursor-pointer classes: buttons, button roles and options, summaries, and labels around a live checkbox or radio (not the search boxes' wrappers) */
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), summary,
@@ -407,9 +420,14 @@ html {
 html[data-short] {
   --header-offset: var(--sa-top, 0px);
 }
+/* VS-9 (#1758): what really covers the bottom, as last measured on focus (shared/lib/focusInView.ts): the tab bar and,
+   on a short screen, a stuck composer; until then, the tab bar's height */
+html {
+  scroll-padding-bottom: calc(var(--covered-bottom, 0px) + 0.5rem);
+}
 @media (max-width: 1023.98px) {                       /* while the bottom tabs show (U-151 A) */
   html {
-    scroll-padding-bottom: calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px) + 0.5rem);
+    scroll-padding-bottom: calc(var(--covered-bottom, calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px))) + 0.5rem);
   }
 }
 
@@ -469,6 +487,13 @@ html[data-short]:not([data-keyboard="open"]) {
   }
   /* FC-5 anything that focuses with a ring (a box-shadow) */
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  /* VS-13 (#1111): a tab in a row that scrolls sideways draws its ring inside, as outside of forced colours: outside,
+     the row's edges cut it to two side lines */
+  .focus-visible\:-outline-offset-2:focus-visible { outline-offset: -2px; }
+  /* MK-2 (#1111): Tailwind's outline-hidden is a transparent 2 px outline here, and forced colours paint it: every
+     button and row had a permanent outline, and the focused one barely differed. Only the focused control draws one
+     (and the item a link jumped to, PT-14) */
+  .outline-hidden:not(:focus-visible, [data-jump-target]) { outline: none; }
 }
 
 /* MC-1 (#1111): asked for more contrast, the quiet text is full strength and borders are darker */
@@ -478,4 +503,123 @@ html[data-short]:not([data-keyboard="open"]) {
     --border: color-mix(in oklab, var(--foreground) 55%, var(--background));
     --input: color-mix(in oklab, var(--foreground) 55%, var(--background));
   }
+}
+
+/*
+ * SM-2, SG-3 (#1697): a menu's, select's or dialog's trigger pressed while its code still loads, past 300 ms
+ * (shared/ui/lightTrigger.tsx): a spinner over it, whatever its shape, and its content dimmed. SG-4: a busy Button
+ * (aria-busy) shows a spinner before its label (the label says what it's doing). P1697-2: with reduced motion the
+ * global rule above stops them (shared-patterns: the busy label carries the meaning). P1697-3: the dimmed content at 0.5,
+ * so an icon or initials keep 3:1 (WCAG 1.4.11).
+ */
+@keyframes busy-spin {
+  to { transform: rotate(360deg); }
+}
+[data-light-busy] {
+  position: relative;
+}
+[data-light-busy] > * {
+  opacity: 0.5;
+}
+[data-light-busy]::before {               /* ::after is HIT_AREA_44's touch target */
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1rem;
+  height: 1rem;
+  margin: -0.5rem 0 0 -0.5rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: busy-spin 0.8s linear infinite;
+}
+[data-slot="button"][aria-busy="true"] > svg:only-child {
+  display: none;                           /* an icon-only button: the spinner takes the icon's place */
+}
+[data-slot="button"][aria-busy="true"]::before {
+  content: "";
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: busy-spin 0.8s linear infinite;
+}
+
+/*
+ * NS-1 (#1728): a chat in the server's HTML (and the first paint, before React runs its effects) already gets the
+ * full-height frame: the composer at the bottom from the start, not under the header and then jumping down. These
+ * mirror the classes AppLayout and ClubLayout give a chat (useInChatLayout), which take over once React runs; keep
+ * them together.
+ */
+[data-app-frame]:has([data-chat-frame]) {
+  height: var(--vv-height, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+}
+@media (max-height: 32.5rem) {
+  [data-app-frame]:has([data-chat-frame]) { height: auto; min-height: var(--vv-height, 100dvh); overflow: visible; }
+}
+html[data-short] [data-app-frame]:has([data-chat-frame]) {
+  height: auto;
+  min-height: var(--vv-height, 100dvh);
+  overflow: visible;
+}
+[data-app-frame]:has([data-chat-frame]) [data-app-main] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-block: 0;
+}
+@media (min-width: 40rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-app-main] { padding-block: 0.75rem; }
+}
+/* P1728-1: on a short screen the page scrolls and the chat grows with it; at least a screen tall from the start, the same
+   before React runs and after, so the messages don't grow (412 px to 682 at 200% text) under the reader */
+@media (max-height: 32.5rem) {
+  [data-app-frame] [data-chat-frame] { min-height: var(--vv-height, 100dvh); }
+}
+html[data-short] [data-app-frame] [data-chat-frame] {
+  min-height: var(--vv-height, 100dvh);
+}
+[data-app-frame]:has([data-chat-frame]) :is([data-site-footer], [data-chat-hide]) {
+  display: none;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill] {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill="gap"] {
+  gap: 0.5rem;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill="gap"] > * {
+  margin-block: 0;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-fill="room"] {
+  width: 100%;
+}
+/* Community's title gives a room its height on phones and short screens (screen readers keep it) */
+@media (max-width: 39.99rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-chat-sr] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0; }
+}
+@media (max-height: 32.5rem) {
+  [data-app-frame]:has([data-chat-frame]) [data-chat-sr] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0; }
+}
+html[data-short] [data-app-frame]:has([data-chat-frame]) [data-chat-sr] {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border-width: 0;
+}
+[data-app-frame]:has([data-chat-frame]) [data-chat-grid] {
+  flex: 1 1 0%;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* #1816 (WCAG 2.5.3): initials drawn as decoration, with an empty alternative (the "/" part), so a control's
+   accessible name, "Account menu, Online", isn't contradicted by text it shows (ClubAvatar's decorativeInitials) */
+[data-initials]::before {
+  content: attr(data-initials) / "";
 }

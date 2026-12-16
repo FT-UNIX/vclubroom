@@ -63,7 +63,7 @@ describe("People (E59-S01)", () => {
     backend({ "/api/me/friends": [{ person: carol }], "/api/presence": [], "/api/me/friend-requests": { received: [], sent: [] } });
     renderAt("/people");
     fireEvent.click(await screen.findByRole("button", { name: "More for Carol Silva" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove friend" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove friend…" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove friend" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/friends/{userId}", { params: { path: { userId: "u-carol" } } }));
   });
@@ -81,6 +81,32 @@ describe("People (E59-S01)", () => {
     const sent = screen.getByRole("region", { name: "You sent · 1" });
     fireEvent.click(within(sent).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/friend-requests/{requestId}", { params: { path: { requestId: "r2" } } }));
+  });
+
+  it("puts focus on the request now in an accepted one's place, and keeps Accept focusable while it works (GP2-4, #1810)", async () => {
+    const answers: Record<string, unknown> = { "/api/me/friends": [], "/api/presence": [], "/api/me/friend-requests": requests };
+    backend(answers);
+    renderAt("/people/requests");
+    const forYou = await screen.findByRole("region", { name: "For you · 1" });
+    const accept = within(forYou).getByRole("button", { name: "Accept" });
+    accept.focus();
+    answers["/api/me/friend-requests"] = { received: [], sent: requests.sent };      // the server's next answer
+    fireEvent.click(accept);
+    expect((accept as HTMLButtonElement).disabled).toBe(false);                        // PT-30: busy, not disabled
+    await waitFor(() => expect(screen.queryByRole("region", { name: "For you · 1" })).toBeNull());
+    await waitFor(() => expect(document.activeElement?.closest("li")?.textContent).toContain("João Lima"));
+  });
+
+  it("puts focus on No friend requests when the last one is answered (GP2-4a, #1810)", async () => {
+    const answers: Record<string, unknown> = { "/api/me/friends": [], "/api/presence": [], "/api/me/friend-requests": { received: requests.received, sent: [] } };
+    backend(answers);
+    renderAt("/people/requests");
+    const accept = within(await screen.findByRole("region", { name: "For you · 1" })).getByRole("button", { name: "Accept" });
+    accept.focus();
+    answers["/api/me/friend-requests"] = { received: [], sent: [] };
+    fireEvent.click(accept);
+    const empty = await screen.findByRole("heading", { name: "No friend requests" });
+    await waitFor(() => expect(document.activeElement).toBe(empty));
   });
 
   it("searches from 10 friends", async () => {

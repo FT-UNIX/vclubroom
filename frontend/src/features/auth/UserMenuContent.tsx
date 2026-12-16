@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useHelpWaiting } from "@/features/support";
 import { DownloadIcon, LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserIcon } from "lucide-react";
 import { useState } from "react";
-import { useLocation, useNavigate } from "@/shared/navigation";
+import { Link } from "@/shared/navigation";
 import { BusyDateDialog, CustomStatusDialog, StatusMenuItems, useMyPresence } from "@/features/presence";
 import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
 import {
@@ -13,7 +14,6 @@ import { showLogoutFailed } from "./logoutFailed";
 import { endSessionHere } from "./sessionEnd";
 import type { Me } from "./useMe";
 import { ACCOUNT_TRIGGER_CLASS, AccountAvatar } from "./UserMenu";
-import { pageForReport } from "@/shared/lib/pageForReport";
 import { LogoutChoice } from "./LogoutChoice";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { confirmed } from "@/shared/lib/confirmIdentity";
@@ -27,8 +27,7 @@ import { hasPushHere } from "@/shared/lib/forgetPushDevice";
  * Loaded on first use (UserMenu.tsx, E43-S03b); `defaultOpen` opens it at once when that use was a click.
  */
 export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boolean }) {
-  const navigate = useNavigate();
-  const location = useLocation();
+  const helpWaiting = useHelpWaiting();
   const queryClient = useQueryClient();
   const name = me.displayName || me.login || "Me";
   const [editingStatus, setEditingStatus] = useState(false);
@@ -93,7 +92,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger
         data-account-menu=""                    // F378-5: where focus goes back when a dialog opened from the menu closes
-        aria-label={`Account menu, ${presence.label}`}
+        aria-label={`Account menu, ${"name" in presence ? presence.name : presence.label}`}
         // the avatar is the visible target; on touch its hit area is 44 px (E57-S04), centred on it
         className={ACCOUNT_TRIGGER_CLASS}
       >
@@ -110,18 +109,21 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
         <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} onChooseBusyDate={() => setChoosingBusyDate(true)} admin={!!me.admin} />
         <DropdownMenuSeparator />
         {me.login && (
-          <DropdownMenuItem onClick={() => navigate(`/u/${encodeURIComponent(me.login ?? "")}`)}>
+          // IV10-1 (#1386): the items that go somewhere are links
+          <DropdownMenuItem render={<Link to={`/u/${encodeURIComponent(me.login ?? "")}`} />}>
             <UserIcon /> My profile
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onClick={() => navigate("/settings")}>
+        <DropdownMenuItem render={<Link to="/settings" />}>
           <SettingsIcon /> Settings
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => navigate(`/support/new?from=${encodeURIComponent(pageForReport(location.pathname, location.search))}`)}>
+        {/* RQ-1 (#1464, HR-1): the hub, whose common questions answer most things before a request; a dot when one waits */}
+        <DropdownMenuItem render={<Link to="/support" />} aria-label={helpWaiting ? "Help & feedback, new answer" : undefined}>
           <LifeBuoyIcon /> Help & feedback
+          {helpWaiting && <span aria-hidden="true" className="ml-auto size-2 rounded-full bg-primary forced-colors:bg-[CanvasText]" />}
         </DropdownMenuItem>
         {me.admin && (
-          <DropdownMenuItem onClick={() => navigate("/admin")}>
+          <DropdownMenuItem render={<Link to="/admin" />}>
             <ShieldIcon /> Admin
           </DropdownMenuItem>
         )}

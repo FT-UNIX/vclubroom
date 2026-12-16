@@ -1,9 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDateClock } from "@/shared/lib/dates";
 import { api } from "@/shared/api/client";
 import { TokensPanel } from "./TokensPanel";
 import { TestRouter } from "@/shared/navigation/testing";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));   // PT-28: "this year" is 2026 here
+afterEach(() => setDateClock(null));
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -37,31 +41,54 @@ describe("TokensPanel", () => {
     const [first, second, third] = within(list).getAllByRole("listitem");
     expect(first.textContent).toContain("vcr_pat_…a1b2");
     expect(first.textContent).toContain("Profile: read · Forum: read, write");
-    expect(first.textContent).toContain("Expires 1 Dec 2026");
-    expect(first.textContent).toContain("Last used 29 Oct 2026");
+    expect(first.textContent).toContain("Expires Tue 1 Dec");
+    expect(first.textContent).toContain("Last used Thu 29 Oct");
     expect(within(second).getByText("Never expires")).toBeTruthy();
     expect(second.textContent).toContain("Never used");
     expect(within(third).getByText("Expired")).toBeTruthy();
   });
 
-  it("creates a token, warns about one that never expires, and shows its value once", async () => {
+  it("creates a token that expires in 30 days by default, and shows its value once, focused (#1140)", async () => {
     renderPanel([]);
     fireEvent.click(await screen.findByRole("button", { name: /New token/ }, { timeout: 3000 }));
     const dialog = await screen.findByRole("dialog");
     const create = within(dialog).getByRole("button", { name: "Create token" }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
+    fireEvent.click(create);                                                          // #1702: says what's missing at the fields
+    expect(within(dialog).getByText("Give the token a name.")).toBeTruthy();                    // DC-1 (P1140-1)
+    expect(within(dialog).getByText("Tick at least one scope.")).toBeTruthy();
+    expect(within(dialog).getByPlaceholderText("What uses it, like My Discord bot")).toBeTruthy();
+    expect(within(dialog).queryByRole("radio", { name: "Never" })).toBeNull();                  // #1140: tokens expire
+    expect(within(dialog).getByRole("radio", { name: "30 days" }).getAttribute("aria-checked")).toBe("true");
 
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "  Discord bot " } });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Events: write" }));                 // ticks read too
     expect(within(dialog).getByRole("checkbox", { name: "Events: read" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Never" }));
-    expect(within(dialog).getByRole("note").textContent).toContain("works until you revoke it");
     fireEvent.click(create);
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/tokens",
-      { body: { name: "Discord bot", scopes: ["events:write", "events:read"], expiresAt: undefined } }));
-    expect(((await screen.findByLabelText("New token")) as HTMLInputElement).value).toBe(TOKEN);
+      { body: { name: "Discord bot", scopes: ["events:write", "events:read"], expiresAt: expect.any(String) } }));
+    const sent = (vi.mocked(api.POST).mock.calls[0]![1] as { body: { expiresAt: string } }).body.expiresAt;
+    expect(Math.round((Date.parse(sent) - Date.now()) / 86_400_000)).toBe(30);
+    const field = (await screen.findByLabelText("New token")) as HTMLInputElement;
+    expect(field.value).toBe(TOKEN);
+    await waitFor(() => expect(document.activeElement).toBe(field));                          // DT-2
     expect(screen.getByText(/Copy it now: it won't be shown again/)).toBeTruthy();
+  });
+
+  it("brings the expiry date into view when A date is chosen, not under the dialog's footer (DF-6, #1815)", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      renderPanel([]);
+      fireEvent.click(await screen.findByRole("button", { name: /New token/ }, { timeout: 3000 }));
+      const dialog = await screen.findByRole("dialog");
+      expect(scrolled).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole("radio", { name: "A date" }));
+      await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ block: "nearest" }));
+      expect(scrolled.mock.contexts[0]).toBe(within(dialog).getByLabelText("Expiry date"));
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 
   it("stops at five active tokens; expired ones don't count", async () => {
@@ -69,8 +96,15 @@ describe("TokensPanel", () => {
     renderPanel([...five, old]);
 
     await screen.findByText("Token 5", {}, { timeout: 3000 });
-    expect((screen.getByRole("button", { name: /New token/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/You have 5 active tokens/)).toBeTruthy();
+    // SR-6 (#1800, PT-30): still in the tab order, tied to why, and a press opens nothing
+    const button = screen.getByRole("button", { name: /New token/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toBe("You have 5 tokens. Revoke one to make another.");
+    button.focus();
+    fireEvent.click(button);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(button);                 // focus stays, so its description (why) is read
   });
 
   it("revokes a token after confirming", async () => {

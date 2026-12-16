@@ -81,7 +81,7 @@ public class SpaceQueryService {
         var channelAccess = access.forChannel(channelId, actor).requireRead();
         Channel channel = channels.findById(channelId).orElseThrow();
         Space space = spaces.findById(channel.spaceId())
-            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
+            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "This space isn't available."));
         return new ChannelView(channel.id(), space.id(), space.slug(), space.name(), channel.type(), channel.name(),
             channel.slug(), channel.position(), channel.isArchived(), channelAccess.canWrite(),
             channelAccess.canModerate(), channelAccess.currentEra());

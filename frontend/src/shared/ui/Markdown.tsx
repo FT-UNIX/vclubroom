@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { onDemand } from "./onDemand";
 import { cn } from "@/shared/lib/utils";
 import { EmojiText } from "./customEmoji";
 
@@ -8,8 +8,9 @@ import { EmojiText } from "./customEmoji";
  * renders here as the renderer would render it, one paragraph with the place's custom emoji drawn.
  */
 const load = () => import("./MarkdownRenderer");
-const Renderer = lazy(() => load().then((m) => ({ default: m.Markdown })));
-const WordsRenderer = lazy(() => load().then((m) => ({ default: m.MarkdownWords })));
+// LZ-4 (#1697): a renderer that can't load leaves the text as written (its loading look), never the page's error
+const Renderer = onDemand(() => load().then((m) => m.Markdown));
+const WordsRenderer = onDemand(() => load().then((m) => m.MarkdownWords));
 
 /**
  * Starts loading the renderer as soon as data holding Markdown arrives (a feed page), before it renders, so the
@@ -66,7 +67,7 @@ export function markdownImages(body: string | undefined): { src: string; alt: st
 /** A Markdown excerpt as its words only (no ** or _), with the place's custom emoji drawn (E39-S02: feed excerpts). */
 export function MarkdownWords({ children }: { children: string }) {
   if (isPlainText(children)) return <EmojiText>{children.trim()}</EmojiText>;
-  return <Suspense fallback={children}><WordsRenderer>{children}</WordsRenderer></Suspense>;
+  return <WordsRenderer loading={children} failed={() => children}>{children}</WordsRenderer>;
 }
 
 /**
@@ -74,8 +75,10 @@ export function MarkdownWords({ children }: { children: string }) {
  * and strikethrough. Raw HTML is never rendered, and rehype-sanitize strips anything unsafe that Markdown itself can
  * express (e.g. javascript: links). Until the renderer arrives, the text shows as it was written.
  */
-export function Markdown({ children, className, onImage, headingsBelow }: {
+export function Markdown({ children, className, onImage, headingsBelow, pictureAlt }: {
   children: string; className?: string;
+  /** #1678 (MD-1): a picture in the text without its own alt says this ("Picture from Ana Silva"). */
+  pictureAlt?: string;
   /** E62-S01 (MV-4): this site's pictures become buttons that open the post's viewer at the src. */
   onImage?: (src: string) => void;
   /** The level of the heading the text sits under (2 under a card's h2): its # renders a level below that. */
@@ -83,17 +86,13 @@ export function Markdown({ children, className, onImage, headingsBelow }: {
 }) {
   if (isPlainText(children)) {
     const text = children.trim();
-    return <div dir="auto" className={cn(MARKDOWN_CLASS, className)}>{text && <p><EmojiText>{text}</EmojiText></p>}</div>;
+    return <div dir="auto" className={cn(MARKDOWN_CLASS, className)}>{text && <p dir="auto"><EmojiText>{text}</EmojiText></p>}</div>;
   }
   // Until the renderer arrives: the text as written, in the same style and paragraphs, so only the syntax changes
   const fallback = (
     <div dir="auto" className={cn(MARKDOWN_CLASS, className)}>
-      {children.trim().split(/\n\s*\n/).map((paragraph, i) => <p key={i} className="whitespace-pre-wrap">{paragraph}</p>)}
+      {children.trim().split(/\n\s*\n/).map((paragraph, i) => <p key={i} dir="auto" className="whitespace-pre-wrap">{paragraph}</p>)}
     </div>
   );
-  return (
-    <Suspense fallback={fallback}>
-      <Renderer className={className} onImage={onImage} headingsBelow={headingsBelow}>{children}</Renderer>
-    </Suspense>
-  );
+  return <Renderer className={className} onImage={onImage} headingsBelow={headingsBelow} pictureAlt={pictureAlt} loading={fallback} failed={() => fallback}>{children}</Renderer>;
 }

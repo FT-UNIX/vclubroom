@@ -96,7 +96,7 @@ async fn require_manage(conn: &mut PgConnection, club: Uuid, actor: Actor) -> Re
         return Err(Error::ClubNotActive(club.status));
     }
     if !clubs::has_permission(&mut *conn, club.id, actor, Permission::EventManage).await? {
-        return Err(Refusal::PermissionDenied.into());
+        return Err(Error::PermissionDenied(club.name));
     }
     Ok(())
 }
@@ -222,6 +222,23 @@ pub async fn schedule(
         occurred_at: now,
     };
     bridge::raise(tx, bridge::SCHEDULED, &scheduled).await?;
+    // #1634: the feed's SCHEDULED_EVENT row (Java's ActivityRecorder took it from EventScheduled)
+    platform::activity::queue(
+        tx,
+        &platform::activity::Activity {
+            kind: "SCHEDULED_EVENT".into(),
+            actor_id: actor.user,
+            club_id: event.club_id,
+            space_id: Some(event.space_id),
+            target_id: event.id,
+            title: Some(event.title.clone()),
+            excerpt: None,
+            at: now,
+            private_join: false,
+            closed_join: false,
+        },
+    )
+    .await?;
     view(tx, files, &event, actor, now).await
 }
 

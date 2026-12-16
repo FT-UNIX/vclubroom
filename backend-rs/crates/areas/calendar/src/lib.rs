@@ -31,7 +31,6 @@ pub enum Refusal {
     SpaceNotFound,
     SpaceNotInClub,
     SpaceReadDenied,
-    PermissionDenied,
     InvalidTimes,
     Cancelled,
     RsvpClosed,
@@ -44,14 +43,13 @@ impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         let (status, code, detail) = match self {
-            Self::EventNotFound => (404, "EVENT_NOT_FOUND", "Event not found"),
-            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found"),
-            Self::SpaceNotFound => (404, "SPACE_NOT_FOUND", "Space not found"),
+            Self::EventNotFound => (404, "EVENT_NOT_FOUND", "This event isn't available."),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "This club isn't available."),
+            Self::SpaceNotFound => (404, "SPACE_NOT_FOUND", "This space isn't available."),
             Self::SpaceNotInClub => (422, "SPACE_NOT_IN_CLUB", "The space belongs to another club."),
             Self::SpaceReadDenied => {
                 (403, "SPACE_READ_DENIED", "You don't have access to this space. Ask an owner if you need it.")
             }
-            Self::PermissionDenied => (403, "PERMISSION_DENIED", "Missing club permission EVENT_MANAGE."),
             Self::InvalidTimes => (400, "INVALID_EVENT_TIMES", "The event must end after it starts."),
             Self::Cancelled => (422, "EVENT_CANCELLED", "This event was cancelled."),
             Self::RsvpClosed => (422, "RSVP_CLOSED", "This event is over or cancelled."),
@@ -66,8 +64,10 @@ impl Refusal {
 pub enum Error {
     Db(sqlx::Error),
     Refused(Refusal),
-    /// 422 `CLUB_NOT_ACTIVE`, naming the club's status as Java does.
+    /// 422 `CLUB_NOT_ACTIVE`: the club's status, never said (#1768: what it means).
     ClubNotActive(String),
+    /// 403 `PERMISSION_DENIED` without Manage events, in the person's words (#1768): the club's name.
+    PermissionDenied(String),
     /// 422 `MEDIA_NOT_ATTACHABLE`, with Java's words.
     Media(String),
 }
@@ -98,9 +98,8 @@ impl From<Error> for ApiProblem {
         match e {
             Error::Db(e) => e.into(),
             Error::Refused(r) => r.problem().into(),
-            Error::ClubNotActive(status) => {
-                Problem::new(422, "CLUB_NOT_ACTIVE", format!("This club is {status} and is read-only.")).into()
-            }
+            Error::ClubNotActive(status) => Problem::new(422, "CLUB_NOT_ACTIVE", clubs::read_only(&status)).into(),
+            Error::PermissionDenied(club) => clubs::denied("EVENT_MANAGE", &club).into(),
             Error::Media(words) => Problem::new(422, "MEDIA_NOT_ATTACHABLE", words).into(),
         }
     }
@@ -345,7 +344,8 @@ async fn drop_feed(State(state): State<AppState>, Me(me): Me) -> Result<StatusCo
 /// An unknown, replaced or revoked secret: a 404 problem (W14, as link icons), never kept by a cache, so a new secret
 /// works and a revoked one stops at once.
 fn no_feed() -> Response {
-    let mut response = ApiProblem::from(Problem::new(404, "NOT_FOUND", "No such feed.")).into_response();
+    let mut response =
+        ApiProblem::from(Problem::new(404, "NOT_FOUND", "This calendar link isn't available.")).into_response();
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }

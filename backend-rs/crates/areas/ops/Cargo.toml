@@ -11,6 +11,7 @@ publish.workspace = true
 axum = { workspace = true, features = ["json"] }
 notify.workspace = true
 platform.workspace = true
+redis.workspace = true   # the ops report reads the 42 app check's state (Java's Redis hash)
 serde.workspace = true
 serde_json.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "macros", "postgres", "time"] }
@@ -19,6 +20,8 @@ tokio = { workspace = true, features = ["sync", "time"] }
 tracing.workspace = true
 
 [dev-dependencies]
+platform = { workspace = true, features = ["testing"] }
+yaml_serde = "0.10"   # #1766: reads the served YAML back (serde_yaml, maintained by the YAML organization)
 time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 

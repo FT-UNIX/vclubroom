@@ -4,6 +4,7 @@ import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
+import { toast } from "sonner";
 import { answerConfirm, confirmAsked } from "@/shared/lib/confirmIdentity";
 import { ConfirmIdentityDialog } from "./ConfirmIdentityDialog";
 import { TwoFactorPanel } from "./TwoFactorPanel";
@@ -109,20 +110,53 @@ describe("TwoFactorPanel", () => {
     expect((await screen.findByRole("img", { name: "QR code for your authenticator app" })).getAttribute("src"))
       .toBe("data:image/png;base64,QR");
     expect(screen.getByText("JBSW Y3DP EHPK 3PXP")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Scan this QR code with your authenticator app."));   // A2-26
 
     const turnOn = screen.getByRole("button", { name: "Turn on" });
     fireEvent.change(screen.getByLabelText("Enter the 6-digit code it shows"), { target: { value: "12345" } });
-    expect(turnOn.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(turnOn);                                          // AS-3: pressable, and says why at the field
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter the 6-digit code from your app.");
+    expect(document.activeElement).toBe(screen.getByLabelText("Enter the 6-digit code it shows"));   // P1708-1
+    expect(api.POST).not.toHaveBeenCalledWith("/api/me/two-factor/confirm", expect.anything());
     fireEvent.change(screen.getByLabelText("Enter the 6-digit code it shows"), { target: { value: "123 456" } });
     fireEvent.click(turnOn);
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/confirm", { body: { code: "123456" } }));
     expect(within(await screen.findByRole("list", { name: "Recovery codes" })).getAllByRole("listitem").map((li) => li.textContent))
       .toEqual(CODES);
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Save these recovery codes/));   // A2-26: heard at once
     fireEvent.click(screen.getByRole("button", { name: "I've saved them" }));
     expect(await screen.findByText(/On since/)).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^On since/));
     expect(screen.getByText("10 recovery codes left.")).toBeTruthy();
     expect(screen.queryByText(CODES[0])).toBeNull();
+  });
+
+  it("goes back to Turn on, with focus, when the setup is cancelled (A2-27, #1778)", async () => {
+    status = { available: true, enabled: false, recoveryCodesLeft: 0 };
+    backend();
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor login" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Turn on two-factor login" })));
+  });
+
+  it("says a wrong code under the code field, which gets focus, never as a toast (SR-3, #1800)", async () => {
+    status = { available: true, enabled: false, recoveryCodesLeft: 0 };
+    backend();
+    const setupAnswer = vi.mocked(api.POST).getMockImplementation()!;
+    vi.mocked(api.POST).mockImplementation(((path: string, ...rest: unknown[]) => path === "/api/me/two-factor/confirm"
+      ? Promise.reject(new ApiError(400, { status: 400, code: "TWO_FACTOR_CODE_WRONG", detail: "That code isn't right. Check the time on your phone, or wait for the next code." }))
+      : (setupAnswer as (...a: unknown[]) => unknown)(path, ...rest)) as never);
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor login" }));
+    const field = await screen.findByLabelText("Enter the 6-digit code it shows");
+    fireEvent.change(field, { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("That code isn't right. Check the time on your phone, or wait for the next code.");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("sends the start step's password with the first code (#1188)", async () => {
@@ -206,5 +240,13 @@ describe("TwoFactorPanel", () => {
 
     expect(await screen.findByText("Two-factor login isn't available yet.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("says it couldn't load, with Try again, never that two-factor isn't available (AS-1, #1708)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(500, { status: 500 }));
+    renderPanel();
+    expect(await screen.findByText("Couldn't load your two-factor login.", {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByText(/isn't available/)).toBeNull();
   });
 });

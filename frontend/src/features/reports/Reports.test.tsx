@@ -85,6 +85,27 @@ describe("reports (E25-S02)", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. Everyone who reported it is told no rule was broken."));
   });
 
+  it("puts focus on the report that takes a decided one's place, then on No open reports (AD-4, #1803)", async () => {
+    vi.mocked(api.POST).mockResolvedValue({ data: { id: "r1" } } as never);
+    const r1: Report = { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } };
+    const r2: Report = { id: "r2", targetType: "USER", reason: "HARASSMENT", targetAuthor: { displayName: "Maria Costa" } };
+    const client = new QueryClient();
+    const view = (list: Report[]) => <QueryClientProvider client={client}><TestRouter><ReportQueue query={loaded(list)} /></TestRouter></QueryClientProvider>;
+    const { rerender } = render(view([r1, r2]));
+    // AD-5: a person report names the person, never "by" them
+    const person = within(screen.getByRole("list", { name: "Reports" })).getAllByRole("listitem")[1]!;
+    expect(person.textContent?.replace(/[\u2066-\u2069]/g, "")).toContain("Maria Costa's profile");   // the notice's noun
+    expect(person.textContent).not.toMatch(/by .*Maria/);
+    fireEvent.click(screen.getAllByRole("button", { name: "Mark handled" })[0]!);
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    rerender(view([r2]));                                                    // the queue read again, r1 gone
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-report-ids")).toBe("r2"));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
+    rerender(view([]));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("No open reports"));
+  });
+
   it("says when someone else already decided a report, or it's about me, and reads the queue again (RQ-1, #1448)", async () => {
     const client = new QueryClient();
     const invalidate = vi.spyOn(client, "invalidateQueries");
@@ -100,6 +121,56 @@ describe("reports (E25-S02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This report is about you, so someone else will decide it.", expect.anything()));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["reports"] });
+  });
+
+  it("opens at a notice's report: in view, marked and focused; one it can't show says so (NM-3, #1673)", async () => {
+    const two: Report[] = [{ id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } },
+      { id: "r2", targetType: "POST", reason: "HARASSMENT", excerpt: "Go away", targetAuthor: { displayName: "Zé" } }];
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/reports?report=r2"><ReportQueue query={loaded(two)} /></TestRouter></QueryClientProvider>);
+    const card = (await screen.findByText("Go away")).closest("li")!;
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    expect(card.hasAttribute("data-jump-target")).toBe(true);
+    expect(screen.queryByText("This report isn't available.")).toBeNull();
+    cleanup();
+
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/reports?report=gone"><ReportQueue query={loaded(two)} /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("This report isn't available.")).toBeTruthy();
+    cleanup();
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/reports?report=gone"><ReportQueue query={loaded([])} /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("This report isn't available.")).toBeTruthy();
+    expect(screen.getByText("No open reports")).toBeTruthy();
+  });
+
+  it("shows a thing reported several times as one row: how many, why, every note, since when; one decision (MO-13, G-6)", async () => {
+    const now = new Date();
+    const grouped: Report = { id: "r3", targetType: "COMMUNITY_POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" },
+      details: "newest", group: { reportIds: ["r3", "r2", "r1"], reporters: 3, notes: ["newest", "older"], firstReportedAt: now.toISOString(),
+        reasons: [{ reason: "SPAM", count: 2 }, { reason: "HARASSMENT", count: 1 }] } };
+    renderWith(<ReportQueue query={loaded([grouped])} />);
+    const row = within(screen.getByRole("list", { name: "Reports" })).getByRole("listitem");
+    expect(within(row).getByText("3 reports · Spam (2), Harassment (1)")).toBeTruthy();
+    expect(row.textContent).toContain(`reported first ${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Europe/Lisbon" }).format(now)}`);
+    expect(within(row).getAllByText(/^“/).map((p) => p.textContent)).toEqual(["“newest”", "“older”"]);
+    expect(within(row).queryByText("Spam")).toBeNull();                 // the reasons are on the count line, no single badge
+    fireEvent.click(within(row).getByRole("button", { name: "Mark handled" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r3" } } }));
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens at a grouped row from any of its reports' notices (G-7)", async () => {
+    const grouped: Report = { id: "r3", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" },
+      group: { reportIds: ["r3", "r1"], reporters: 2, notes: [], firstReportedAt: "2026-12-15T14:05:00Z", reasons: [{ reason: "SPAM", count: 2 }] } };
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/reports?report=r1"><ReportQueue query={loaded([grouped])} /></TestRouter></QueryClientProvider>);
+    const card = (await screen.findByText("Buy now")).closest("li")!;
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    expect(screen.queryByText("This report isn't available.")).toBeNull();
+  });
+
+  it("says who already sent a report to the admins, in the server's words (RQ-1, #1673)", async () => {
+    renderWith(<ReportQueue query={loaded([{ id: "r1", targetType: "POST", reason: "SPAM", clubId: "c1", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } }])} />);
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "REPORT_ALREADY_SENT", detail: "Marta already sent this to admins." }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send to admins" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Marta already sent this to admins.", expect.anything()));
   });
 
   it("keeps the general words, with Try again, when the server fails, and Dismiss and Handled stay focusable while it works", async () => {

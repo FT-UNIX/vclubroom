@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clock, MediaGallery } from "./MediaGallery";
-import type { MediaItem } from "./MediaView";
+import { altFor, type MediaItem } from "./MediaView";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -10,6 +10,12 @@ const pic = (n: number): MediaItem => ({ id: `m${n}`, kind: "IMAGE", url: `/file
 afterEach(cleanup);
 
 describe("MediaGallery (E62-S01)", () => {
+  it("says a video is one, and whose (#1678)", () => {
+    expect(altFor({ kind: "VIDEO" } as MediaItem, "Ana Silva")).toBe("Video from Ana Silva");
+    expect(altFor({ kind: "IMAGE" } as MediaItem, "Ana Silva")).toBe("Picture from Ana Silva");
+    expect(altFor({ kind: "VIDEO" } as MediaItem)).toBe("Video");
+  });
+
   it("lays out by count: 4 tiles at most, the last saying how many more", () => {
     render(<MediaGallery media={[1, 2, 3, 4, 5, 6, 7].map(pic)} />);
     const tiles = within(screen.getByRole("group", { name: "7 attachments" })).getAllByRole("button");
@@ -36,7 +42,7 @@ describe("MediaGallery (E62-S01)", () => {
 
   it("opens the viewer at the tile, steps with the keys, hides Next at the end, and gives focus back on Esc", async () => {
     render(<MediaGallery media={[1, 2, 3, 4].map(pic)} />);
-    const third = screen.getByRole("button", { name: "Open picture 3 of 4: photo 3" });
+    const third = screen.getByRole("button", { name: "Open picture 3 of 4: Picture" });
     third.focus();
     fireEvent.click(third);
     const viewer = await screen.findByRole("dialog", { name: "Picture viewer" });
@@ -48,7 +54,7 @@ describe("MediaGallery (E62-S01)", () => {
     fireEvent.keyDown(viewer, { key: "Home" });
     expect(within(viewer).getByText("Picture 1 of 4")).toBeTruthy();
     expect(within(viewer).queryByRole("button", { name: "Previous picture" })).toBeNull();
-    fireEvent.click(within(viewer).getByRole("button", { name: "Picture 2: photo 2" }));   // the thumbnail strip
+    fireEvent.click(within(viewer).getByRole("button", { name: "Picture 2" }));   // the thumbnail strip
     expect(within(viewer).getByText("Picture 2 of 4")).toBeTruthy();
     fireEvent.keyDown(viewer, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -66,12 +72,12 @@ describe("MediaGallery (E62-S01)", () => {
 
   it("says when a picture couldn't load, with Retry", async () => {
     render(<MediaGallery media={[pic(1)]} />);
-    fireEvent.click(screen.getByRole("button", { name: "Open picture 1 of 1: photo 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open picture 1 of 1: Picture" }));
     const viewer = await screen.findByRole("dialog");
-    fireEvent.error(within(viewer).getByRole("img", { name: "photo 1" }));
+    fireEvent.error(within(viewer).getByRole("img", { name: "Picture" }));
     expect(within(viewer).getByRole("alert").textContent).toContain("This picture couldn't load.");
     fireEvent.click(within(viewer).getByRole("button", { name: "Try again" }));
-    expect(within(viewer).getByRole("img", { name: "photo 1" })).toBeTruthy();
+    expect(within(viewer).getByRole("img", { name: "Picture" })).toBeTruthy();
   });
 
   it("closes on Back instead of leaving the page, and takes its history entry away when closed (E62-S02)", async () => {
@@ -79,7 +85,7 @@ describe("MediaGallery (E62-S01)", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     window.history.replaceState(null, "");
     render(<MediaGallery media={[1, 2].map(pic)} />);
-    const first = screen.getByRole("button", { name: "Open picture 1 of 2: photo 1" });
+    const first = screen.getByRole("button", { name: "Open picture 1 of 2: Picture" });
     first.focus();
     fireEvent.click(first);
     await screen.findByRole("dialog", { name: "Picture viewer" });
@@ -99,5 +105,11 @@ describe("MediaGallery (E62-S01)", () => {
   it("writes a video's length as a clock", () => {
     expect(clock(42)).toBe("0:42");
     expect(clock(725)).toBe("12:05");
+  });
+
+  it("names a picture by who sent it, never by its file's name (MD-1, #1678)", async () => {
+    render(<MediaGallery media={[{ id: "m1", kind: "IMAGE", url: "/media/m1", name: "IMG_20261214_2041.jpg" }]} from="Ana Lopes" />);
+    expect(screen.getByRole("button", { name: "Open picture 1 of 1: Picture from Ana Lopes" })).toBeTruthy();
+    expect(screen.queryByText(/IMG_2026/)).toBeNull();
   });
 });

@@ -1,8 +1,39 @@
+import { useEffect } from "react";
+import { type Me, useMe } from "@/features/auth";
+import { existedBefore, forgetExistedBefore, rememberExistedBefore } from "@/shared/lib/switchNote";
 import { useChangelog } from "./api";
 import { loggedOutOnceShows, sessionsEndAt } from "./releaseNotes";
 
-/** SW-7, SWW-5 (#1611): the 14 days after carried-over logins ended, when Help explains the one-off log in again. */
+/**
+ * FD-1 (#1832): whether the switch's one log in again concerns whoever is looking. Only within the 14 days (SW-7), and
+ * only for an account that existed before the switch: the Home card's rule (updateCardDue, which the server works out
+ * from when the account was made). Logged out it can't be told, and the people the switch logged out are who it's
+ * for, so it shows; while who's looking is still unknown, it doesn't.
+ * WN-2 (#1861): or one this browser saw before the switch for the person logged in, so dismissing Home's card (which ends
+ * updateCardDue) doesn't hide it.
+ */
+export function switchConcerns(me: Me | null | undefined, inWindow: boolean, existedBefore = false): boolean {
+  if (!inWindow || me === undefined) return false;
+  return me === null || !!me.updateCardDue || existedBefore;
+}
+
+/**
+ * WN-2 (#1861): dismissing Home's update card ends updateCardDue, which also hid "Logged out once?" for good. So when
+ * updateCardDue is seen true for the person logged in, this browser remembers that their account existed before the
+ * switch (per person: another person here never inherits it, and logging out here wipes it), until the 14 days end.
+ */
+const WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** SW-7, SWW-5 (#1611), FD-1 (#1832), WN-2 (#1861): the 14 days after carried-over logins ended, for those it concerns. */
 export function useJustAfterTheSwitch(now = Date.now()): boolean {
   const { data } = useChangelog();
-  return loggedOutOnceShows(now, sessionsEndAt(data));
+  const { data: me } = useMe();
+  const from = sessionsEndAt(data);
+  const over = !!from && now >= Date.parse(from) + WINDOW_MS;
+  useEffect(() => {
+    if (!me?.id) return;                                              // only for someone logged in
+    if (over) forgetExistedBefore();                                  // the window has ended: nothing left to say
+    else rememberExistedBefore(me);
+  }, [me, over]);
+  return switchConcerns(me, loggedOutOnceShows(now, from), existedBefore(me));
 }

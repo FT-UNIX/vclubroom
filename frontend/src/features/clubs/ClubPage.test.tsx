@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDateClock } from "@/shared/lib/dates";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { ClubAboutPage } from "./ClubAboutPage";
@@ -8,6 +9,9 @@ import { ClubChannelsPage } from "./ClubChannelsPage";
 import { ClubHome } from "./ClubHome";
 import { ClubLayout } from "./ClubLayout";
 import { TestRouter } from "@/shared/navigation/testing";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));   // PT-28: "this year" is 2026 here
+afterEach(() => setDateClock(null));
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
@@ -122,6 +126,33 @@ describe("club page", () => {
     expect(screen.getByRole("link", { name: /^History/ }).getAttribute("href")).toBe("/c/chess-club/history");
   });
 
+  it("lets the founder edit a club waiting for approval: its profile only (OC-1, #1475)", async () => {
+    backend({ ...chess, status: "PENDING_APPROVAL", eras: [] }, owner);
+    renderClubPage();
+    const edit = await screen.findByRole("link", { name: "Edit your request" });
+    expect(edit.getAttribute("href")).toBe("/c/chess-club/settings/profile");
+    expect(screen.getByRole("link", { name: "Club settings" })).toBeTruthy();                 // the gear, for its founder
+    cleanup();
+    backend({ ...chess, status: "PENDING_APPROVAL", eras: [] }, visitor);
+    renderClubPage();
+    await screen.findByText("Waiting for approval");
+    expect(screen.queryByRole("link", { name: "Edit your request" })).toBeNull();
+  });
+
+  it("lets the founder reach a pending club's profile with what the server really says: not a member yet (#1876, CL-1)", async () => {
+    // membership/me before approval: no membership at all; the club's founderId is who's looking (/api/me says u9)
+    backend({ ...chess, status: "PENDING_APPROVAL", founderId: "u9", eras: [] }, visitor);
+    renderClubPage();
+    const edit = await screen.findByRole("link", { name: "Edit your request" });
+    expect(edit.getAttribute("href")).toBe("/c/chess-club/settings/profile");
+    expect(screen.getByRole("link", { name: "Club settings" })).toBeTruthy();
+    cleanup();
+    backend({ ...chess, status: "PENDING_APPROVAL", founderId: "someone-else", eras: [] }, visitor);
+    renderClubPage();
+    await screen.findByText("Waiting for approval");
+    expect(screen.queryByRole("link", { name: "Edit your request" })).toBeNull();
+  });
+
   it("tells the founder that a new club is waiting for approval", async () => {
     backend({ ...chess, status: "PENDING_APPROVAL", eras: [] });
     renderClubPage();
@@ -147,9 +178,9 @@ describe("club page", () => {
     }, owner);
     renderClubPage();
 
-    expect(await screen.findByText("This club is archived since 19 Oct 2026")).toBeTruthy();
+    expect(await screen.findByText("This club is archived since Mon 19 Oct")).toBeTruthy();
     expect(screen.getByText("Inactive for a year.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Request a revival" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ask to revive…" })).toBeTruthy();   // P648-1: loads into the notice
     expect(screen.getByText("Archived")).toBeTruthy();
     expect(await within(screen.getByRole("navigation", { name: "Club" })).findByRole("link", { name: "Goals" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Club settings" })).toBeNull();
@@ -161,7 +192,7 @@ describe("club page", () => {
     backend(new ApiError(404, { status: 404, code: "CLUB_NOT_FOUND" }));
     renderClubPage();
 
-    expect(await screen.findByText("This club isn't available.")).toBeTruthy();
+    expect(await screen.findByText("This page isn't available.")).toBeTruthy();       // UXW-69: the one page
     expect(document.body.textContent).not.toMatch(/does not exist|waiting for approval/);   // AP-1: nothing shows through
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
   });

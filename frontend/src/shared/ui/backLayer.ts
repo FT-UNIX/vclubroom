@@ -18,6 +18,7 @@ type Layer = { id: number; close: () => void; isOpen: () => boolean };
 const KEY = "clubroomLayers";
 const stack: Layer[] = [];
 const finished = new Set<number>();                 // layers that ended without popping their entry (they navigated)
+const navigating = new Set<number>();               // #1867: open when the app started a navigation, so they end by it
 let nextId = 1;
 let listening = false;
 
@@ -71,6 +72,9 @@ export function useBackLayer(open: boolean, onClose: () => void) {
       const at = stack.indexOf(layer);
       if (at === -1) return;                                       // Back already took it
       stack.splice(at, 1);
+      // #1867: the app is navigating away (a confirm's Go to…, a link in the dialog). The router moves only once the
+      // page's code has loaded, so the address may not have changed yet; history.back() now would undo that navigation
+      if (navigating.delete(id)) { finished.add(id); return; }
       const here = entryLayers();
       if (here[here.length - 1] === id && window.location.pathname + window.location.search === opened) window.history.back();
       else finished.add(id);                                       // it navigated, or a newer entry sits on top
@@ -78,8 +82,17 @@ export function useBackLayer(open: boolean, onClose: () => void) {
   }, [open]);
 }
 
+/**
+ * #1867: the app starts a navigation (the shared navigate and Link call this): every open layer ends by it, so when it
+ * closes it leaves its entry (Back skips it, as for any layer that navigated) instead of taking it with history.back().
+ */
+export function layersLeaveByNavigation() {
+  for (const layer of stack) navigating.add(layer.id);
+}
+
 /** For tests. */
 export function resetBackLayers() {
   stack.length = 0;
   finished.clear();
+  navigating.clear();
 }

@@ -47,6 +47,12 @@ afterEach(() => {
 });
 
 describe("ClubDirectoryPage", () => {
+  it("says the count in one status region that stays there, \"0 clubs\" too (D6, #1517)", async () => {
+    backend(0);
+    renderDirectory("/clubs?q=nothing");
+    await waitFor(() => expect(screen.getAllByRole("status").some((region) => region.textContent === "0 clubs")).toBe(true));
+  });
+
   it("offers members \"Start a club\" (E47-S04)", async () => {
     backend();
     renderDirectory();
@@ -71,7 +77,7 @@ describe("ClubDirectoryPage", () => {
     expect(lastQuery()).toMatchObject({ category: "Games", sort: "new", tag: "chess", status: "ACTIVE", page: 0, size: 12 });
     expect((await screen.findByRole("button", { name: "Games" })).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("tab", { name: "Newest" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("button", { name: "Remove the tag filter chess" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove filter: #chess" })).toBeTruthy();
   });
 
   it("searches once the user pauses typing", async () => {

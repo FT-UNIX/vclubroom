@@ -1,7 +1,6 @@
 package pt.vclubroom.identity.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -29,12 +28,14 @@ class IdentityConfirmationController {
 
     private final IdentityConfirmation confirmation;
     private final SessionRevocationService sessions;
+    private final pt.vclubroom.identity.application.RustSessions rustSessions;
     private final Clock clock;
 
     IdentityConfirmationController(IdentityConfirmation confirmation, SessionRevocationService sessions,
-                                   Clock clock) {
+                                   pt.vclubroom.identity.application.RustSessions rustSessions, Clock clock) {
         this.confirmation = confirmation;
         this.sessions = sessions;
+        this.rustSessions = rustSessions;
         this.clock = clock;
     }
 
@@ -42,9 +43,8 @@ class IdentityConfirmationController {
 
     /** When this session logged in with 42, or null when it didn't: a 42 login stands in for a password (SD-2b). */
     public static Instant fortyTwoAt(HttpServletRequest http) {
-        HttpSession session = http.getSession(false);
-        return session != null && session.getAttribute(SecondFactorSessions.AMR) instanceof String amr
-            && amr.startsWith("ext") && session.getAttribute(SecondFactorSessions.AUTH_TIME) instanceof Instant at ? at : null;
+        String amr = pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.amr(http);   // #1610 B: either session
+        return amr != null && amr.startsWith("ext") ? pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.authTime(http) : null;
     }
 
     @PostMapping("/api/me/confirm-identity")
@@ -52,7 +52,19 @@ class IdentityConfirmationController {
     void confirm(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody Proof proof, HttpServletRequest http) {
         confirmation.confirm(me.userId(), proof == null ? null : proof.password(), proof == null ? null : proof.code(),
             fortyTwoAt(http));
-        http.getSession().setAttribute(SecondFactorSessions.CONFIRMED_AT, clock.instant());
+        Instant now = clock.instant();
+        // #1882: a request signed by a Rust session (a Rust login, or a Java one the sign-in check converted) reads its
+        // proof from that record, in both backends: the confirmation goes there, or it's lost after the first 10 minutes
+        Object record = http.getAttribute(pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.RECORD);
+        if (record instanceof pt.vclubroom.identity.application.RustSessions.Record r) {
+            rustSessions.touch(r, now, java.util.Map.of("lastProof", pt.vclubroom.identity.application.RustSessions.INSTANT.format(now)));
+        }
+        // the Java login too, when there is one; a request signed by a Rust session alone starts none
+        jakarta.servlet.http.HttpSession session = http.getSession(!(record instanceof pt.vclubroom.identity.application.RustSessions.Record));
+        if (session != null) {
+            session.setAttribute(SecondFactorSessions.CONFIRMED_AT, now);
+            pt.vclubroom.identity.infrastructure.security.SessionClockFilter.handOff(session);   // #1610: a new proof
+        }
     }
 
     record LoggedOut(int loggedOut) { }
@@ -92,12 +104,11 @@ class IdentityConfirmationController {
     }
 
     private static String currentId(HttpServletRequest http) {
-        HttpSession session = http.getSession(false);
-        return session == null ? null : session.getId();
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.currentSessionId(http);   // #1610 B: a Rust session too
     }
 
     /** The later of this session's sign-in and its last confirmation. */
     static Instant lastProof(HttpServletRequest http) {
-        return SecondFactorSessions.lastProof(http.getSession(false));
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.lastProof(http);   // #1610 B
     }
 }

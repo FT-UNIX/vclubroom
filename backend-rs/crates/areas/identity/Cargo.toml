@@ -8,15 +8,33 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+axum = { workspace = true, features = ["json"] }
+base64.workspace = true
+bcrypt.workspace = true
+domain = { workspace = true, features = ["serde"] }   # picture_removal (#598 F3)
+jiff.workspace = true
+media.workspace = true
+platform.workspace = true
+redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
+ring.workspace = true
 serde.workspace = true
-sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid"] }
-uuid = { workspace = true, features = ["serde", "v7"] }
+serde_json.workspace = true
+sha2.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
+subtle.workspace = true
+thiserror.workspace = true
+time = { workspace = true, features = ["macros"] }   # picture_removal (#598 F3) too
+tracing.workspace = true
+unicode-normalization.workspace = true
+uuid = { workspace = true, features = ["serde", "v4", "v7"] }
 
 [features]
 # test_person, for other areas' tests.
 testing = []
 
 [dev-dependencies]
+# this crate's own fixtures (test_person), for its integration tests
+identity = { path = ".", features = ["testing"] }
 platform = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 uuid = { workspace = true, features = ["v7"] }

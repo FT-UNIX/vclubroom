@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.vclubroom.TestRequests.user;
@@ -71,6 +72,17 @@ class SupportIntegrationTests {
         assertThat(browserOf(idea)).isNull();
     }
 
+    /** #1486 (SI-3), the code review: a page stored before the fix shows without its keys in our own pages too. */
+    @Test
+    void anOlderTicketsPageShowsWithoutItsKeys() throws Exception {
+        UUID ada = UUID.randomUUID();
+        long ticket = number(ada, "BUG", "The invite didn't open");
+        jdbc.update("update support.tickets set page_url = ? where number = ?",
+            "/invite/AbCdEfGhIjKlMnOpQrStUvWx?token=s3cret&tab=members#frag", ticket);
+        mvc.perform(get("/api/support/tickets/{n}", ticket).with(user(ada, false)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pageUrl").value("/invite/…?tab=members"));
+    }
+
     @Test
     void anAddressOutsideTheAppIsNotKept() throws Exception {
         UUID ada = UUID.randomUUID();
@@ -128,7 +140,8 @@ class SupportIntegrationTests {
 
         mvc.perform(get("/api/support/tickets/{n}", ticket).with(user(ada, false))).andExpect(jsonPath("$.canReply").value(false));
         reply(ada, ticket, "One more thing").andExpect(status().isUnprocessableEntity())
-            .andExpect(jsonPath("$.code").value("TICKET_CLOSED"));
+            .andExpect(jsonPath("$.code").value("TICKET_CLOSED"))
+            .andExpect(jsonPath("$.detail").value("This request is closed. If you still need help, send a new one."));
     }
 
     @Test
@@ -142,12 +155,14 @@ class SupportIntegrationTests {
             (?, 301, 'Pinned posts disappear after a reload', 'DONE', null, false, now())""", id, id);
 
         mvc.perform(get("/api/support/tickets/{n}", ticket).with(user(ada, false)))
-            .andExpect(jsonPath("$.linkedWork[0].ref").value("E09-S04"))
-            .andExpect(jsonPath("$.linkedWork[0].title").value("Edit, delete, pin and moderate"))
             .andExpect(jsonPath("$.linkedWork[0].state").value("IN_PROGRESS"))
             .andExpect(jsonPath("$.linkedWork[0].milestone").value("v1.2.0"))
-            .andExpect(jsonPath("$.linkedWork[1].ref").value("#301"))               // not a backlog item: its number
-            .andExpect(jsonPath("$.linkedWork[1].state").value("DONE"));
+            .andExpect(jsonPath("$.linkedWork[1].state").value("DONE"))
+            // #1823: never the private tracker's issue reference or title
+            .andExpect(jsonPath("$.linkedWork[*].ref").isEmpty())
+            .andExpect(jsonPath("$.linkedWork[*].title").isEmpty())
+            .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Pinned posts disappear"))))
+            .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("E09-S04"))));
     }
 
     @Test
@@ -158,6 +173,8 @@ class SupportIntegrationTests {
         }
         submit(busy, "{\"type\":\"OTHER\",\"title\":\"One more\",\"description\":\"Again\"}")
             .andExpect(status().isUnprocessableEntity())
-            .andExpect(jsonPath("$.code").value("TICKET_LIMIT_REACHED"));
+            .andExpect(jsonPath("$.code").value("TICKET_LIMIT_REACHED"))
+            .andExpect(jsonPath("$.limit").value("10"))                 // #598 F2: its own member, a string as in Rust
+            .andExpect(jsonPath("$.detail").value("You have sent 10 tickets in the last 24 hours. Try again tomorrow."));
     }
 }

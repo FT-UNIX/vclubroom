@@ -256,7 +256,8 @@ public class Club {
 
     private void requireStatus(ClubStatus expected, String code) {
         if (status != expected) {
-            throw new BusinessRuleException(code, "Club is " + status + ", expected " + expected + ".");
+            throw new BusinessRuleException(code, "CLUB_NOT_ACTIVE".equals(code) ? status.readOnly()     // #1768
+                : "Club is " + status + ", expected " + expected + ".");
         }
     }
 

@@ -23,13 +23,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import pt.vclubroom.TestRequests;
 import pt.vclubroom.TestcontainersConfiguration;
 import pt.vclubroom.identity.api.PlatformRole;
-import pt.vclubroom.identity.application.UserDirectoryService;
 import pt.vclubroom.identity.domain.User;
 import pt.vclubroom.identity.persistence.UserRepository;
 
 /**
- * #1236 RD-5 (AN-3): "Clubroom has been updated" shows once to accounts made before the 1.5.0 cut-over, until its
- * Dismiss; never without a cut-over or to newer accounts. And #1603's one-off migration.
+ * #1236 RD-5 (AN-3), #1610 (U-321): "Clubroom has been updated" shows once to accounts made before 1.5 first started, until its
+ * Dismiss; never before that moment or to newer accounts. And #1603's one-off migration.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -43,14 +42,23 @@ class UpdateCardIntegrationTests {
     UserRepository users;
 
     @Autowired
-    UserDirectoryService directory;
+    pt.vclubroom.identity.application.ReleaseStarts releases;
 
     @Autowired
     JdbcTemplate jdbc;
 
     @AfterEach
-    void noCutover() {
-        ReflectionTestUtils.setField(directory, "cutoverAt", null);
+    void noRelease() {
+        started(null);
+    }
+
+    /** As if 1.5 had first started then (null: not yet). */
+    private void started(Instant at) {
+        jdbc.update("delete from identity.release_starts where release = '1.5'");
+        if (at != null) {
+            jdbc.update("insert into identity.release_starts (release, first_started_at) values ('1.5', ?)", java.sql.Timestamp.from(at));
+        }
+        ((java.util.Map<?, ?>) ReflectionTestUtils.getField(releases, "known")).clear();
     }
 
     private User account(Instant created) {
@@ -59,13 +67,15 @@ class UpdateCardIntegrationTests {
     }
 
     @Test
-    void theUpdateCardShowsOnceToAccountsFromBeforeTheCutover() throws Exception {
-        Instant cutover = Instant.now().minus(Duration.ofHours(1));
-        User older = account(cutover.minus(Duration.ofDays(30)));
+    void theUpdateCardShowsOnceToAccountsFromBeforeTheRelease() throws Exception {
+        Instant release = Instant.now().minus(Duration.ofHours(1));
+        User older = account(release.minus(Duration.ofDays(30)));
         User newer = account(Instant.now());
-        mvc.perform(get("/api/me").with(user(older.id(), false))).andExpect(jsonPath("$.updateCardDue").value(false));   // unset
+        mvc.perform(get("/api/me").with(user(older.id(), false))).andExpect(jsonPath("$.updateCardDue").value(false));   // not yet
 
-        ReflectionTestUtils.setField(directory, "cutoverAt", cutover);
+        started(Instant.now().plus(Duration.ofHours(1)));                              // FP-1: a moment still ahead
+        mvc.perform(get("/api/me").with(user(older.id(), false))).andExpect(jsonPath("$.updateCardDue").value(false));
+        started(release);
         mvc.perform(get("/api/me").with(user(older.id(), false))).andExpect(jsonPath("$.updateCardDue").value(true));
         mvc.perform(get("/api/me").with(user(newer.id(), false))).andExpect(jsonPath("$.updateCardDue").value(false));
         for (int i = 0; i < 2; i++) {                                                   // dismissing again changes nothing
@@ -78,11 +88,11 @@ class UpdateCardIntegrationTests {
     /** The code review on #1607: a malformed value stops the backend at startup, in words; blank means none. */
     @Test
     void aMalformedCutoverStopsTheStartInWords() {
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> UserDirectoryService.cutover("next friday"))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> pt.vclubroom.shared.config.Cutover.parse("next friday"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("CLUBROOM_CUTOVER_AT must be an instant like 2026-12-20T10:00:00Z, not \"next friday\"");
-        assertThat(UserDirectoryService.cutover("  ")).isNull();
-        assertThat(UserDirectoryService.cutover(" 2026-12-20T10:00:00Z ")).isEqualTo(Instant.parse("2026-12-20T10:00:00Z"));
+        assertThat(pt.vclubroom.shared.config.Cutover.parse("  ")).isNull();
+        assertThat(pt.vclubroom.shared.config.Cutover.parse(" 2026-12-20T10:00:00Z ")).isEqualTo(Instant.parse("2026-12-20T10:00:00Z"));
     }
 
     /** #1603 (owner): admins disabled before U-242 become members, disabled as admins, with a "Clubroom setup" entry. */

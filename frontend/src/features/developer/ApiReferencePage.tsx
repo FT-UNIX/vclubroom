@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { AREAS } from "./scopes";
 import { RotateCwIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useMe } from "@/features/auth";
 import { Link } from "@/shared/navigation";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -8,6 +9,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { limitsLine } from "./limits";
+import { byName as byNameCollated } from "@/shared/lib/collate";
 
 /** The parts of an OpenAPI 3 document this page reads. */
 type Parameter = { name?: string; in?: string; required?: boolean; description?: string; schema?: { type?: string; $ref?: string; format?: string } };
@@ -15,7 +17,30 @@ type Operation = {
   operationId?: string; summary?: string; description?: string; tags?: string[]; parameters?: Parameter[];
   requestBody?: { content?: Record<string, { schema?: { $ref?: string; type?: string } }> };
   responses?: Record<string, { description?: string }>;
+  /** Who may call it: the session (and CSRF), and for most, a token with a scope ({ bearer: ["forum:write"] }). */
+  security?: Record<string, string[]>[];
 };
+
+/**
+ * AP-1 (#1700): who can call an operation, in words. A token scope (the backend's OpenApiConfig.tokenScopes) with what
+ * it covers, several joined with "or"; an /api/public operation needs no login; anything else is the app's own.
+ */
+export function accessOf(path: string, op: Operation): { scopes: string[]; line: ReactNode } {
+  const scopes = [...new Set((op.security ?? []).flatMap((requirement) => requirement.bearer ?? []))];
+  if (scopes.length) {
+    const words = scopes.map((scope) => AREAS.find((area) => area.id === scope.split(":")[0])?.description).filter(Boolean);
+    return {
+      scopes,
+      line: <>Token scope: {scopes.map((scope, i) => <span key={scope}>{i > 0 && " or "}<strong className="font-mono">{scope}</strong></span>)}
+        {words.length > 0 && <span className="text-muted-foreground"> ({[...new Set(words)].join(" or ")})</span>}</>,
+    };
+  }
+  if (path.startsWith("/api/public") || (op.security && op.security.length === 0)) return { scopes, line: "No login needed." };
+  return { scopes, line: "Only from Clubroom itself: personal tokens can't call this." };
+}
+
+/** The description without the "Token scope: `…`." note the backend appends: the access line says it in words. */
+const withoutScopeNote = (text?: string) => text?.replace(/\n*Token scope: `[^`]+`\.\s*$/, "").trim() || undefined;
 type OpenApi = { tags?: { name: string; description?: string }[]; paths?: Record<string, Record<string, Operation>> };
 type Row = { method: string; path: string; op: Operation };
 
@@ -73,7 +98,7 @@ export function areasOf(doc: OpenApi) {
   const described = new Map((doc.tags ?? []).map((t) => [t.name, t.description]));
   return [...rows].filter(([, list]) => list.length > 0)
     .map(([tag, list]) => ({ tag, name: areaName(tag), description: described.get(tag), rows: list }))
-    .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));            // F1368-1: A to Z by the name shown
+    .sort((a, b) => byNameCollated(a.name, b.name));            // F1368-1: A to Z by the name shown
 }
 
 /**
@@ -171,6 +196,8 @@ function AreaLinks({ areas, className }: { areas: { tag: string; name: string }[
 }
 
 function OperationRow({ method, path, op }: Row) {
+  const access = accessOf(path, op);
+  const description = withoutScopeNote(op.description);
   const body = Object.values(op.requestBody?.content ?? {})[0]?.schema;
   const responses = Object.entries(op.responses ?? {});
   return (
@@ -179,9 +206,12 @@ function OperationRow({ method, path, op }: Row) {
         <span className={cn("w-16 shrink-0 font-mono text-xs font-semibold", CHIP[method])}>{method.toUpperCase()}</span>
         <code className="min-w-0 break-all rounded bg-muted px-1 font-mono text-sm text-foreground">{path}</code>
         {op.summary && <span className="text-sm"><span className="sr-only">, </span>{op.summary}</span>}
+        {/* AP-1: wide screens repeat the scope at the end of the row (the open row says it in words) */}
+        {access.scopes.length > 0 && <span aria-hidden="true" className="ml-auto hidden font-mono text-xs text-muted-foreground lg:inline">{access.scopes.join(" · ")}</span>}
       </summary>
       <div className="space-y-3 px-3 pb-3 text-sm">
-        {op.description && <p>{op.description}</p>}
+        <p>{access.line}</p>
+        {description && <p>{description}</p>}
         {!!op.parameters?.length && (
           <div className="space-y-1">
             <h3 className="font-medium">Parameters</h3>

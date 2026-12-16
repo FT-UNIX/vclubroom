@@ -2,7 +2,7 @@ import { InboxIcon, LockIcon } from "lucide-react";
 import { useJumpToParam } from "@/shared/lib/useJumpToParam";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatDate, formatRelative } from "@/shared/lib/dates";
+import {formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -13,7 +13,8 @@ import { type JoinRequest, useDecideJoinRequest, useJoinRequests, useMyMembershi
 import { can } from "./can";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { personName } from "@/shared/lib/bidi";
+import { isolate, personName } from "@/shared/lib/bidi";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /**
  * Club settings › Join requests (MEMBER_APPROVE). The club frame passes the club down as outlet context; this page
@@ -52,12 +53,12 @@ export function JoinRequestsPage() {
     const name = personName(request.requester);                 // PD-1
     if (!approve) {
       undo.run(request.id ?? "", { action: "decline the request",
-        message: `Request from ${name} declined.`, commit: () => decide.mutateAsync({ requestId: request.id ?? "", approve: false }),
+        message: `Request from ${isolate(name)} declined.`, commit: () => decide.mutateAsync({ requestId: request.id ?? "", approve: false }),
       });
       return;
     }
     decide.mutate({ requestId: request.id ?? "", approve }, {
-      onSuccess: () => toast.success(`${name} is now a member.`),
+      onSuccess: () => toast.success(`${isolate(name)} is now a member.`),
       onError: (error) => toastError(error, "answer the request"),
     });
   }
@@ -74,7 +75,9 @@ export function JoinRequestsPage() {
           <ul className="space-y-3">
             {waiting.map((request) => (
               <li key={request.id} id={requestRowId(request.id ?? "")}>
-                <RequestCard request={request} busy={decide.isPending} onDecide={(approve) => onDecide(request, approve)} />
+                {/* RM-2 (#1702): only the card being decided waits; the others stay as they are */}
+                <RequestCard request={request} onDecide={(approve) => onDecide(request, approve)}
+                             deciding={decide.isPending && decide.variables?.requestId === request.id ? decide.variables.approve : null} />
               </li>
             ))}
           </ul>
@@ -83,7 +86,8 @@ export function JoinRequestsPage() {
   );
 }
 
-function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: boolean; onDecide: (approve: boolean) => void }) {
+function RequestCard({ request, deciding, onDecide }: { request: JoinRequest; deciding: boolean | null; onDecide: (approve: boolean) => void }) {
+  const waiting = deciding !== null;
   const name = personName(request.requester);
   return (
     <Card size="sm">
@@ -94,7 +98,7 @@ function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: 
             <span className="font-medium">{name}</span>
             {request.requester?.login && <span className="text-muted-foreground"> @{request.requester.login}</span>}
           </p>
-          {request.createdAt && <p className="text-xs text-muted-foreground">Asked <span suppressHydrationWarning>{formatRelative(request.createdAt)}</span></p>}
+          {request.createdAt && <p className="text-xs text-muted-foreground">Asked <RelativeTime value={request.createdAt} /></p>}
           {/* #1519 (CM2-10, JR-1): removed before, with why for approvers who moderate: "Removed on 3 Dec: broke the club's rules" */}
           {request.removedAt && (
             <p className="text-xs text-muted-foreground">
@@ -104,8 +108,10 @@ function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: 
           {request.message && <blockquote className="border-l-2 pl-3 text-sm text-muted-foreground">{request.message}</blockquote>}
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => onDecide(false)}>Decline</Button>
-          <Button disabled={busy} onClick={() => onDecide(true)}>Approve</Button>
+          <Button variant="outline" busy={deciding === false} aria-disabled={deciding === true || undefined}
+                  onClick={() => { if (!waiting) onDecide(false); }}>Decline</Button>
+          <Button busy={deciding === true} aria-disabled={deciding === false || undefined}
+                  onClick={() => { if (!waiting) onDecide(true); }}>Approve</Button>
         </div>
       </CardContent>
     </Card>

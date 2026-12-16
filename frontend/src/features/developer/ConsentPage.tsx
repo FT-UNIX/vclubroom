@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isolate } from "@/shared/lib/bidi";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useSearchParams } from "@/shared/navigation";
@@ -94,7 +95,7 @@ export function ConsentPage() {
           </h1></CardTitle>
           <CardDescription>
             {/* DV-37: the maker's Clubroom name, which an app's free-text maker name can't fake */}
-            Made by {request.ownerName}{request.ownerHandle && <> (@{request.ownerHandle})</>}
+            Made by {isolate(request.ownerName)}{request.ownerHandle && <> (@{request.ownerHandle})</>}
             {request.homepageUrl && (
               <> · <a href={request.homepageUrl} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
                 {hostOf(request.homepageUrl)}</a></>
@@ -109,10 +110,10 @@ export function ConsentPage() {
           )}
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
-          {request.description && <p>{request.description}</p>}
+          {request.description && <p dir="auto">{request.description}</p>}
           <div>
             {/* DV-38: asking for more leads with what's new; what you already allowed is marked as such */}
-            <p className="mb-2 font-medium"><bdi>{request.name}</bdi>{allowedBefore.length > 0 ? " now also wants to:" : " wants to:"}</p>
+            <p className="mb-2 font-medium"><bdi translate="no">{request.name}</bdi>{allowedBefore.length > 0 ? " now also wants to:" : " wants to:"}</p>
             <ul id="consent-scopes" className="space-y-2" aria-describedby={nothing ? "consent-nothing" : undefined}>
               {[...newScopes, ...allowedBefore].map((scope) => (
                 <li key={scope} className="flex items-start gap-2">

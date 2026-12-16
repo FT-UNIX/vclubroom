@@ -22,6 +22,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   NEW_REPLY: { label: "Replies to my comments" },
   REPORT_RECEIVED: { label: "A report comes in for a club I moderate (or for admins)" },
   REPORT_HANDLED: { label: "A report I made is dealt with" },
+  REPORT_DISMISSED: { label: "A report I made is closed with no action" },   // #598 F3b
   EVENT_SCHEDULED: { label: "New events in my clubs" },
   EVENT_UPDATED: { label: "An event I answered changes" },
   EVENT_CANCELLED: { label: "An event I answered is cancelled" },
@@ -34,6 +35,8 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
   FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
   COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
+  COMMUNITY_REPLY: { label: "Someone replies to or quotes my Community post" },   // #1096 (CG-1, UXW-90)
+  COMMUNITY_REPOST: { label: "Someone reposts my Community post" },
   COMMUNITY_RULES_UPDATED: { label: "The Community rules change" },
   PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
   GOAL_DUE_SOON: { label: "Something in a goal I joined is due today" },
@@ -55,9 +58,12 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   FT_LOGIN_SHOWN_BY_ADMIN: { label: "An admin shows my 42 login again" },
   TWO_FACTOR_RESET: { label: "An admin resets my two-factor login" },
   SIGN_IN_METHOD_CHANGED: { label: "My login methods change" },
+  CALENDAR_LINK_CHANGED: { label: "My calendar link changes" },   // R9V-6 (#1246): Clubroom replaced a link an app might have made
   SIGN_IN_PAUSED: { label: "Password logins to my account are paused after wrong tries" },
   PASSWORD_RESET_LINK: { label: "I ask to reset my password" },
   SIGN_IN_LINK: { label: "An admin sends me a login link" },
+  EMAIL_CONFIRMATION_LINK: { label: "I add or change my email address" },   // #1338 (AE-1)
+  EMAIL_ADDRESS_IN_USE: { label: "Someone tries to use my email address for another account" },   // #1338 (AE-2)
   ACCESS_RESTORED: { label: "I get back into my account" },
   ACCOUNT_MERGED: { label: "Two of my accounts become one" },
   ACCESS_REMOVED: { label: "My tokens and app access are removed after a password reset or a restore" },   // #1399

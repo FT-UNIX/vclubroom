@@ -15,7 +15,7 @@ import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 /** E37-S06: after logging in with an admin's temporary password, the person picks their own before anything else. */
 export function ChooseNewPasswordGate({ me }: { me: Me }) {
   const queryClient = useQueryClient();
-  usePageTitle(PAGE_TITLES.setPassword);                              // #958, PW-1: as the reset page
+  usePageTitle(PAGE_TITLES.chooseNewPassword);                        // #958; FD-6 (#1833): the tab says what the heading says
   const pw = useNewPassword({ next: "own-new", again: "own-again" });
   // #958: a way out, as the two-factor setup has (#1188: every tab, then a full load of Log in)
   async function signOut() {
@@ -30,7 +30,7 @@ export function ChooseNewPasswordGate({ me }: { me: Me }) {
     <div className="mx-auto max-w-sm py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Choose a new password</CardTitle>
+          <CardTitle className="text-xl"><h1>Choose a new password</h1></CardTitle>   {/* FD-6: a real heading, as A2-39 */}
           <CardDescription>You logged in with a temporary password. Pick your own to continue.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -48,7 +48,7 @@ export function ChooseNewPasswordGate({ me }: { me: Me }) {
             {save.isError && <p role="alert" className="text-sm text-destructive-ink">{failureLine(save.error, "save your password")}</p>}
             <Button type="submit" className="w-full" busy={save.isPending}>Save password</Button>
           </form>
-          <Button variant="link" className="mt-3 h-auto px-0 text-muted-foreground" onClick={() => void signOut()}>Log out</Button>
+          <Button variant="link" className="mt-3 h-auto px-0 pointer-coarse:px-0 text-muted-foreground" onClick={() => void signOut()}>Log out</Button>
         </CardContent>
       </Card>
     </div>

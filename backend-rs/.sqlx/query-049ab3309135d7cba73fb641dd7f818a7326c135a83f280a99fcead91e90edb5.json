@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification.notifications\n               (id, recipient_id, type, title, body, link, data, dedup_key, in_app, email_requested, created_at)\n           SELECT u.id, u.recipient, $5, $6, $7, $8, $9, $10, u.in_app, u.email, $11\n           FROM UNNEST($1::uuid[], $2::uuid[], $3::bool[], $4::bool[]) AS u(id, recipient, in_app, email)\n           ON CONFLICT (recipient_id, dedup_key) DO UPDATE\n               SET title = EXCLUDED.title, body = EXCLUDED.body, link = EXCLUDED.link, data = EXCLUDED.data, read_at = NULL\n               WHERE $12 AND notification.notifications.type = EXCLUDED.type\n           RETURNING id, recipient_id, in_app, email_requested, created_at, (xmax = 0) AS \"inserted!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "recipient_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "recipient_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "in_app",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "in_app"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "email_requested",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "email_requested"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "inserted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "BoolArray",
+        "BoolArray",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Varchar",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "049ab3309135d7cba73fb641dd7f818a7326c135a83f280a99fcead91e90edb5"
+}

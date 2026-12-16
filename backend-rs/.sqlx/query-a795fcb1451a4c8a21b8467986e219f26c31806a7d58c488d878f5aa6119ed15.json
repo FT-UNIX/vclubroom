@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rc.client_name AS \"client_name!\" FROM identity.oauth_consents c\n           JOIN identity.oauth_clients rc ON rc.id = c.registered_client_id\n          WHERE c.principal_name = $1 ORDER BY rc.client_name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "client_name!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "identity.oauth_clients",
+            "name": "client_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a795fcb1451a4c8a21b8467986e219f26c31806a7d58c488d878f5aa6119ed15"
+}

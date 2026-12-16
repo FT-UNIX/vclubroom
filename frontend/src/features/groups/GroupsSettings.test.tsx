@@ -57,11 +57,13 @@ describe("GroupsSettings", () => {
     renderPage();
 
     const card = (await screen.findByText("Board", {}, { timeout: 3000 })).closest('[data-slot="card"]') as HTMLElement;
-    expect(within(card).getByText("1 member · Runs the club")).toBeTruthy();
+    // #1836: the description keeps its own direction, in its own span
+    expect(within(card).getByText((_, el) => el?.getAttribute("data-slot") === "card-description" && el.textContent === "1 member · Runs the club")).toBeTruthy();
+    expect(within(card).getByText("Runs the club").getAttribute("dir")).toBe("auto");
     fireEvent.click(within(card).getByRole("button", { name: "Members" }));
     expect(await within(card).findByText("Ada Lopes")).toBeTruthy();
 
-    fireEvent.click(within(card).getByRole("button", { name: "Remove Ada Lopes from the group" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Remove from group: Ada Lopes" }));
     expect(within(card).queryByText("Ada Lopes")).toBeNull();                                  // gone at once, with Undo
     const shown = lastUndoToast(toast);
     expect(shown.message).toBe("Ada Lopes removed from Board.");
@@ -142,5 +144,18 @@ describe("GroupsSettings", () => {
     expect(screen.getByText("Give the group a name.")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByLabelText("New group name"));
     expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("says a taken name at the field, keeping it, never \"Someone changed this\" (#1674 RG-1, #1704)", async () => {
+    backend(["GROUP_MANAGE"]);
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "GROUP_NAME_TAKEN", detail: "A group with this name already exists." }));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("New group name", {}, { timeout: 3000 }), { target: { value: "Board" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+    expect(await screen.findByText("There's already a group with this name.")).toBeTruthy();
+    const field = screen.getByLabelText("New group name") as HTMLInputElement;
+    expect(field.value).toBe("Board");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

@@ -91,6 +91,16 @@ async fn reminders_go_out_once_with_two_backends_claiming() {
     .unwrap();
     assert_eq!(raised.len(), 1);
     assert_eq!(raised[0]["kind"], "DAY_BEFORE");
+    // #1634: scheduling it queued the feed's row, once
+    let logged: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox.messages WHERE target = 'rust' AND kind = 'social.activity'
+           AND payload->>'targetId' = $1 AND payload->>'kind' = 'SCHEDULED_EVENT'",
+    )
+    .bind(event.to_string())
+    .fetch_one(&w.pool)
+    .await
+    .unwrap();
+    assert_eq!(logged, 1);
 
     // A cancelled event's reminders go without a word.
     let mut tx = w.pool.begin().await.unwrap();
@@ -450,7 +460,8 @@ async fn attendees_across_a_block_are_left_out_but_still_counted() {
     assert_eq!(events::get(&mut conn, &files(), w.owner, event, now).await.unwrap().going, 1, "the count stays");
 }
 
-/// #985 (LC-1): leaving says which upcoming events I host, answered or not, and marks my answers to them.
+/// #985 (LC-1): leaving says which upcoming events I host, answered or not. #1549 (LM-3): my answers to them aren't
+/// among the RSVPs it counts and lists, wherever they fall (a 4th one hosted, past the first 3, isn't counted either).
 #[tokio::test]
 async fn leaving_lists_the_events_i_host() {
     let Some(w) = world().await else { return };
@@ -461,11 +472,33 @@ async fn leaving_lists_the_events_i_host() {
     rsvps::answer(&mut tx, w.owner, hosted, Some(Answer::Going), now).await.unwrap();
     rsvps::answer(&mut tx, w.member, hosted, Some(Answer::Going), now).await.unwrap();
     let mine = rsvps::upcoming_in_club(&mut tx, w.owner.user, w.club, now).await.unwrap();
-    assert_eq!((mine.count, mine.first.len(), mine.first[0].hosting), (1, 1, true));
+    assert_eq!((mine.count, mine.first.len()), (0, 0), "my own event isn't an RSVP leaving removes");
     assert_eq!(mine.hosted_count, 2, "answered or not");
     assert_eq!(mine.hosted.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Mine", "Also mine"]);
     let theirs = rsvps::upcoming_in_club(&mut tx, w.member.user, w.club, now).await.unwrap();
-    assert_eq!((theirs.first[0].hosting, theirs.hosted_count), (false, 0));
+    assert_eq!((theirs.count, theirs.first[0].hosting, theirs.hosted_count), (1, false, 0));
+    tx.commit().await.unwrap();
+
+    // three of the member's answers, then one to an event they host (the 4th): 3 RSVPs counted, the hosted one apart
+    let mut tx = w.pool.begin().await.unwrap();
+    for (title, hours) in [("A", 60), ("B", 70)] {
+        let other = schedule(&w, title, now + Duration::hours(hours), now).await;
+        rsvps::answer(&mut tx, w.member, other, Some(Answer::Interested), now).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    // hosted by the member (a host handed on, say)
+    let theirs_too = schedule(&w, "Their own", now + Duration::hours(80), now).await;
+    sqlx::query("UPDATE calendar.events SET created_by = $1 WHERE id = $2")
+        .bind(w.member.user)
+        .bind(theirs_too)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let mut tx = w.pool.begin().await.unwrap();
+    rsvps::answer(&mut tx, w.member, theirs_too, Some(Answer::Going), now).await.unwrap();
+    let four = rsvps::upcoming_in_club(&mut tx, w.member.user, w.club, now).await.unwrap();
+    assert_eq!((four.count, four.first.len(), four.hosted_count), (3, 3, 1));
+    assert!(four.first.iter().all(|r| !r.hosting && r.event_id != theirs_too));
 }
 
 /// #1142: someone blocked from a club can't answer its events or write in it, even where anyone may; taking an answer

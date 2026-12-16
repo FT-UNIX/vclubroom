@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { isolate } from "@/shared/lib/bidi";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -31,6 +32,9 @@ export function AppDialog({ app, onClose, onRegistered }: {
   const [confidential, setConfidential] = useState(app?.confidential ?? true);
   const uris = redirectUris.split("\n").map((u) => u.trim()).filter(Boolean);
   const busy = register.isPending || update.isPending;
+  const [tried, setTried] = useState(false);                         // #1702 (PT-30): what's missing, at its field
+  const noName = tried && name.trim() === "";
+  const noUris = tried && uris.length === 0;
   // PT-33 (#1638): changes to the app aren't dropped without asking
   const [opened] = useState(() => ({ name, description, homepageUrl, redirectUris, confidential }));
   const guard = useDiscardGuard({ changed: differs({ name, description, homepageUrl, redirectUris, confidential }, opened),
@@ -38,6 +42,12 @@ export function AppDialog({ app, onClose, onRegistered }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
+    if (name.trim() === "" || uris.length === 0) {
+      setTried(true);
+      document.getElementById(name.trim() === "" ? "app-name" : "app-redirects")?.focus();
+      return;
+    }
     if (textLength(description) > 500) { setLong(true); document.getElementById("app-description")?.focus(); return; }   // FM-1
     const input = { name: name.trim(), description, homepageUrl, redirectUris: uris, confidential };
     try {
@@ -57,29 +67,33 @@ export function AppDialog({ app, onClose, onRegistered }: {
     <Dialog open onOpenChange={guard.onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{app ? `Edit ${app.name}` : "Register an app"}</DialogTitle>
+          <DialogTitle>{app ? `Edit ${isolate(app.name)}` : "Register an app"}</DialogTitle>
           <DialogDescription>People see these when your app asks to use Clubroom as them.</DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => void submit(e)} className="space-y-4">
           <Field>
             <FieldLabel htmlFor="app-name">Name</FieldLabel>
-            <Input id="app-name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+            <Input id="app-name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)}
+                   aria-invalid={noName || undefined} aria-describedby={noName ? "app-name-error" : undefined} />
+            {noName && <p id="app-name-error" className="text-xs font-medium text-destructive-ink">Give the app a name.</p>}
           </Field>
           <Field>
-            <FieldLabel htmlFor="app-description">What it does</FieldLabel>
+            <FieldLabel htmlFor="app-description">What it does (optional)</FieldLabel>
             <Textarea id="app-description" rows={2} value={description} onChange={(e) => setDescription(e.target.value)}
                       aria-invalid={(long && textLength(description) > 500) || undefined} aria-describedby={long && textLength(description) > 500 ? "app-description-count app-description-error" : "app-description-count"} />
             <CharacterCount id="app-description-count" length={textLength(description)} limit={500} />
             {long && textLength(description) > 500 && <span id="app-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 500)}</span>}
           </Field>
           <Field>
-            <FieldLabel htmlFor="app-homepage">Homepage</FieldLabel>
+            <FieldLabel htmlFor="app-homepage">Homepage (optional)</FieldLabel>
             <Input id="app-homepage" type="url" placeholder="https://" value={homepageUrl} onChange={(e) => setHomepageUrl(e.target.value)} />
           </Field>
           <Field>
             <FieldLabel htmlFor="app-redirects">Redirect URIs</FieldLabel>
             <Textarea id="app-redirects" rows={3} className="font-mono text-base sm:pointer-fine:text-xs" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={redirectUris}
-                      placeholder="https://myapp.example/callback" onChange={(e) => setRedirectUris(e.target.value)} />
+                      placeholder="https://myapp.example/callback" onChange={(e) => setRedirectUris(e.target.value)}
+                      aria-invalid={noUris || undefined} aria-describedby={noUris ? "app-redirects-error" : undefined} />
+            {noUris && <p id="app-redirects-error" className="text-xs font-medium text-destructive-ink">Add at least one redirect URI.</p>}
             <FieldDescription>
               One per line, up to five: where people come back after logging in. https://, http://localhost while you
               develop, or your mobile app's own scheme (com.example.app:/callback).
@@ -93,7 +107,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
           )}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={guard.requestClose}>Cancel</Button>
-            <Button type="submit" disabled={name.trim() === "" || uris.length === 0 || busy}>{app ? "Save" : "Register"}</Button>
+            <Button type="submit" busy={busy}>{app ? "Save" : "Register"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

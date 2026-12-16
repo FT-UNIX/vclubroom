@@ -59,8 +59,26 @@ function Scrollable({ as: Tag, label, className, children }: { as: "pre" | "div"
   );
 }
 
+/**
+ * #1836 (R8C-23): each paragraph, item, quote and heading takes its own direction from its first letters, so an Arabic
+ * paragraph after an English one reads right to left (the wrapper's dir="auto" decides only from the first).
+ */
+function ownDirection<T extends "p" | "li" | "blockquote" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6">(Tag: T) {
+  // react-markdown also passes its syntax-tree node: not an attribute, so it stays off the element (as nestedHeadings)
+  return (props: React.ComponentProps<T> & { node?: unknown }) => {
+    const { node, ...rest } = props;
+    void node;
+    const Element = Tag as React.ElementType;
+    return <Element dir="auto" {...rest} />;
+  };
+}
+
 const components: Components & { "emoji-text"?: (props: { children?: React.ReactNode }) => React.ReactNode } = {
   "emoji-text": ({ children }) => <EmojiText>{String(children ?? "")}</EmojiText>,
+  p: ownDirection("p"),
+  li: ownDirection("li"),
+  blockquote: ownDirection("blockquote"),
+  h1: ownDirection("h1"), h2: ownDirection("h2"), h3: ownDirection("h3"), h4: ownDirection("h4"), h5: ownDirection("h5"), h6: ownDirection("h6"),
   a: ({ href, children }) => {
     const own = typeof href === "string" ? ownPage(href) : null;
     if (own) return <Link to={own} className={linkClass}>{children}</Link>;
@@ -73,6 +91,8 @@ const components: Components & { "emoji-text"?: (props: { children?: React.React
   img: ({ src, alt }) => <PostImage src={src} alt={alt} />,
   // PH-2 (#1360): wide code and tables scroll sideways; a keyboard (Safari) can only scroll what takes focus
   pre: ({ children }) => <Scrollable as="pre" label="Code">{children}</Scrollable>,
+  // PT-28: code is never translated
+  code: ({ children, className }) => <code translate="no" className={className}>{children}</code>,
   table: ({ children }) => <Scrollable as="div" label="Table" className="max-w-full overflow-x-auto rounded"><table>{children}</table></Scrollable>,
 };
 
@@ -119,7 +139,7 @@ function nestedHeadings(by: number) {
     // react-markdown also passes its syntax-tree node: not an attribute, so it stays off the element
     return [`h${level}`, ({ className, ...props }: React.ComponentProps<"h1"> & { node?: unknown }) => {
       delete props.node;
-      return <Tag className={cn(size, className)} {...props} />;
+      return <Tag dir="auto" className={cn(size, className)} {...props} />;   // #1836: its own direction
     }];
   }));
 }
@@ -129,17 +149,20 @@ function nestedHeadings(by: number) {
  * and strikethrough. Raw HTML is never rendered, and rehype-sanitize strips anything unsafe that Markdown itself can
  * express (e.g. javascript: links).
  */
-export function Markdown({ children, className, onImage, headingsBelow = 0 }: {
+export function Markdown({ children, className, onImage, headingsBelow = 0, pictureAlt }: {
   children: string; className?: string;
   /** E62-S01 (MV-4): this site's pictures become buttons that open the post's viewer at the src. */
   onImage?: (src: string) => void;
+  /** #1678 (MD-1): the alt of a picture in the text that has none of its own. */
+  pictureAlt?: string;
   /** The level of the heading the text sits under: its # becomes the next level down, so the outline stays in order. */
   headingsBelow?: number;
 }) {
-  const withImages = useMemo(() => (onImage ? {
+  const withImages = useMemo(() => (onImage || pictureAlt ? {
     ...components,
-    img: ({ src, alt }: { src?: unknown; alt?: string }) => {
-      if (typeof src !== "string" || !src || !isSameSite(src)) return <PostImage src={src} alt={alt} />;
+    img: ({ src, alt: own }: { src?: unknown; alt?: string }) => {
+      const alt = own || pictureAlt;
+      if (typeof src !== "string" || !src || !isSameSite(src) || !onImage) return <PostImage src={src} alt={alt} />;
       return (
         <button type="button" onClick={() => onImage(src)} aria-label={`Open picture: ${alt || "picture in the post"}`}
                 className="inline-block cursor-zoom-in rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
@@ -147,7 +170,7 @@ export function Markdown({ children, className, onImage, headingsBelow = 0 }: {
         </button>
       );
     },
-  } : components), [onImage]);
+  } : components), [onImage, pictureAlt]);
   const parts = useMemo(() => (headingsBelow ? { ...withImages, ...nestedHeadings(headingsBelow) } : withImages), [withImages, headingsBelow]);
   return (
     <div dir="auto" className={cn(MARKDOWN_CLASS, className)}>

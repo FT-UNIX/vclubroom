@@ -25,7 +25,7 @@ fn app() -> axum::Router {
         _ => None,
     })
     .unwrap();
-    router(state(platform::db::connect_lazy(&config)), &Roles::all())
+    router(state(platform::db::connect_lazy(&config)), &Roles::all(), None)
 }
 
 /// The state with this pool, no rate limits, and a Redis that isn't there.
@@ -43,6 +43,7 @@ fn state(pool: platform::db::PgPool) -> AppState {
                 .unwrap(),
         ),
         public_url: "https://club.invalid".into(),
+        tickets_public_url: String::new(),
     }
 }
 
@@ -261,7 +262,7 @@ async fn unknown_paths_and_methods_are_problems() {
         a.body,
         serde_json::json!({
             "type": "about:blank", "title": "Not Found", "status": 404,
-            "detail": "No such resource.", "instance": "/api/nope", "code": "NOT_FOUND"
+            "detail": "This isn't available.", "instance": "/api/nope", "code": "NOT_FOUND"
         })
     );
     let m = send(Request::delete("/health").body(Body::empty()).unwrap()).await;
@@ -288,6 +289,8 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
             ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
             ("GET", "/api/public/login-status", Access::Public), // ops (#1363, FD-3)
+            ("GET", "/v3/api-docs", Access::Public),          // ops (#1766): the published API description
+            ("GET", "/v3/api-docs.yaml", Access::Public),     // ops (#1766)
             ("GET", "/api/public/community-rules", Access::Public), // moderation (E61-S06)
             ("GET", "/ical/feeds/{token}.ics", Access::Public), // calendar (E61-S07): its secret is the path
             ("GET", "/api/public/categories", Access::Public), // discovery (E61-S07)
@@ -295,6 +298,8 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/public/clubs", Access::Public),
             ("GET", "/api/public/clubs/{slug}", Access::Public),
             ("GET", "/api/public/push/key", Access::Public),
+            ("GET", "/api/public/invites/{token}", Access::Public), // clubs (#598 F4): the logged-out invite page
+            ("GET", "/api/public/invites/{token}/preview.html", Access::Public), // and its link-preview head
             ("GET", "/api/v2-probe/caller", profile),
             ("POST", "/api/v2-probe/events", Access::Admin),
             // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
@@ -306,6 +311,31 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/presence", session),
             ("GET", "/api/presence/active", session),
             ("GET", "/api/link-icons/{host}", session),
+            // #1320: friends, follows, blocks, looks, sharing and the feed, from the app only (Java's ApiScopes)
+            ("GET", "/api/me/friend-requests", session),
+            ("POST", "/api/me/friend-requests", session),
+            ("DELETE", "/api/me/friend-requests/{requestId}", session),
+            ("POST", "/api/me/friend-requests/{requestId}/accept", session),
+            ("POST", "/api/me/friend-requests/{requestId}/decline", session),
+            ("GET", "/api/me/friends", session),
+            ("DELETE", "/api/me/friends/{userId}", session),
+            ("GET", "/api/users/{userId}/friendship", session),
+            ("GET", "/api/users/{userId}/follow", session),
+            ("PUT", "/api/users/{userId}/follow", session),
+            ("DELETE", "/api/users/{userId}/follow", session),
+            ("GET", "/api/users/{userId}/followers", session),
+            ("GET", "/api/users/{userId}/following", session),
+            ("DELETE", "/api/me/followers/{userId}", session),
+            ("GET", "/api/me/follow-privacy", session),
+            ("PUT", "/api/me/follow-privacy", session),
+            ("GET", "/api/me/activity-sharing", session),
+            ("PUT", "/api/me/activity-sharing", session),
+            ("GET", "/api/me/feed", session),
+            ("GET", "/api/users/{userId}/look", session),
+            ("PUT", "/api/me/look", session),
+            ("GET", "/api/me/blocks", session),
+            ("PUT", "/api/me/blocks/{userId}", session),
+            ("DELETE", "/api/me/blocks/{userId}", session),
             // goals (E61-S06): the clubs area for tokens; someone's badges in the profile area (Java's first match)
             ("GET", "/api/clubs/{clubId}/goals", read),
             ("POST", "/api/clubs/{clubId}/goals", write),
@@ -315,6 +345,9 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/goals/{goalId}/leaderboard", read),
             ("PUT", "/api/goals/{goalId}/leaderboard/hidden", write),
             ("DELETE", "/api/goals/{goalId}/leaderboard/hidden", write),
+            ("PUT", "/api/goals/{goalId}/announce-finishes", write), // #1097
+            ("DELETE", "/api/goals/{goalId}/announce-finishes", write),
+            ("POST", "/api/goals/{goalId}/finish/share", write),
             ("PUT", "/api/goals/{goalId}/checkin", write),
             ("DELETE", "/api/goals/{goalId}/checkin", write),
             ("PUT", "/api/goals/{goalId}/join", write),
@@ -338,10 +371,26 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/community-rules/versions", Access::Admin),
             ("GET", "/api/admin/community-rules/versions/{version}", Access::Admin),
             ("GET", "/api/community/moderation", session),
+            ("POST", "/api/community/posts/{postId}/remove", session), // E61-S09c, #1185
+            ("POST", "/api/community/posts/{postId}/restore", session), // #1080 (MO-14)
             ("GET", "/api/admin/community/moderators", Access::Admin),
             ("PUT", "/api/admin/community/moderators/{login}", Access::Admin),
             ("DELETE", "/api/admin/community/moderators/{login}", Access::Admin), // Java's {userId}
-            ("GET", "/api/admin/platform/health", Access::Admin),                 // ops (E61-S14)
+            ("POST", "/api/reports", write), // reports (#598 F3), with the reports' limit
+            ("GET", "/api/clubs/{clubId}/reports", read),
+            ("GET", "/api/community/reports", session),
+            ("GET", "/api/admin/reports", Access::Admin),
+            ("GET", "/api/admin/reports/club-content", Access::Admin),
+            ("POST", "/api/reports/{reportId}/dismiss", write),
+            ("POST", "/api/admin/reports/{reportId}/remove-picture", Access::Admin),
+            ("POST", "/api/reports/{reportId}/send-to-admins", write),
+            ("POST", "/api/reports/{reportId}/handled", write),
+            ("GET", "/api/admin/platform/health", Access::Admin), // ops (E61-S14)
+            ("GET", "/api/admin/ops", Access::Admin),             // #598 F1: ops, audit, Needs you
+            ("GET", "/api/admin/audit", Access::Admin),
+            ("GET", "/api/admin/audit/actors", Access::Admin),
+            ("GET", "/api/admin/audit/actions", Access::Admin),
+            ("GET", "/api/admin/needs-you", Access::Admin),
             // calendar (E61-S07): the events area for tokens
             ("GET", "/api/calendar", events_read),
             ("GET", "/api/clubs/{clubId}/events", events_read),
@@ -397,6 +446,21 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/posts/{postId}/reactions/{code}", forum_write),
             ("PUT", "/api/comments/{commentId}/reactions/{code}", forum_write),
             ("DELETE", "/api/comments/{commentId}/reactions/{code}", forum_write),
+            // the Community (E61-S09c): the app's sessions only
+            ("GET", "/api/community/topics", session),
+            ("GET", "/api/community/posts", session),
+            ("POST", "/api/community/posts", session),
+            ("GET", "/api/community/posts/{postId}", session),
+            ("DELETE", "/api/community/posts/{postId}", session),
+            ("PUT", "/api/community/posts/{postId}/reactions/{emoji}", session),
+            ("DELETE", "/api/community/posts/{postId}/reactions/{emoji}", session),
+            ("PUT", "/api/community/posts/{postId}/repost", session),
+            ("DELETE", "/api/community/posts/{postId}/repost", session),
+            ("PUT", "/api/me/pinned-community-post", session),
+            ("GET", "/api/users/{userId}/pinned-community-post", session),
+            ("GET", "/api/admin/community/team-pin", Access::Admin), // the team pin (#1669)
+            ("PUT", "/api/admin/community/posts/{postId}/team-pin", Access::Admin),
+            ("DELETE", "/api/admin/community/posts/{postId}/team-pin", Access::Admin),
             ("GET", "/api/conversations", session), // messages (E61-S09a): session only, as Java
             ("POST", "/api/conversations", session),
             ("GET", "/api/conversations/invites", session),
@@ -428,6 +492,48 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/messages/{messageId}", chat_write),
             ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
             ("DELETE", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
+            // #597 A: finding people, profiles, pictures, Clubroom names, the 42-logins setting (admins)
+            ("GET", "/api/users", profile),
+            ("GET", "/api/users/{userId}", profile),
+            ("PUT", "/api/me/profile", Access::Scope(Scope::ProfileWrite)),
+            ("POST", "/api/me/welcome-seen", session),
+            ("GET", "/api/me/picture", session),
+            ("PUT", "/api/me/picture", session),
+            ("POST", "/api/me/picture/upload", session),
+            ("DELETE", "/api/me/picture/upload", session),
+            ("GET", "/api/me/clubroom-name", session),
+            ("PUT", "/api/me/clubroom-name", session),
+            ("PUT", "/api/me/clubroom-name/forty-two-login", session),
+            ("GET", "/api/users/by-login/{login}/profile", profile),
+            ("GET", "/api/admin/settings/forty-two-logins", Access::Admin),
+            ("PUT", "/api/admin/settings/forty-two-logins", Access::Admin),
+            // #597 B1: tokens, the second factor, sign-in methods (the app's only)
+            ("GET", "/api/me/tokens", Access::SessionOnly),
+            ("POST", "/api/me/tokens", Access::SessionOnly),
+            ("DELETE", "/api/me/tokens/{tokenId}", Access::SessionOnly),
+            ("GET", "/api/me/two-factor", Access::SessionOnly),
+            ("POST", "/api/me/two-factor", Access::SessionOnly),
+            ("POST", "/api/me/two-factor/confirm", Access::SessionOnly),
+            ("POST", "/api/me/two-factor/recovery-codes", Access::SessionOnly),
+            ("DELETE", "/api/me/two-factor", Access::SessionOnly),
+            ("GET", "/api/me/sign-in-methods", Access::SessionOnly),
+            ("PUT", "/api/me/sign-in-methods/password", Access::SessionOnly),
+            ("DELETE", "/api/me/sign-in-methods/password", Access::SessionOnly),
+            // #1807: Settings › Security's sessions
+            ("GET", "/api/me/sessions", Access::SessionOnly),
+            ("DELETE", "/api/me/sessions/{id}", Access::SessionOnly),
+            ("POST", "/api/me/sessions/log-out-others", Access::SessionOnly),
+            // #597 C2: sign-in's own routes (behind BACKEND_RS_WHOAMI=rust-login)
+            ("GET", "/api/me", Access::ScopeWhileChangingPassword(Scope::ProfileRead)),
+            ("POST", "/api/me/update-card/dismiss", Access::SessionOnly), // #1236 RD-5, with C2's review
+            ("POST", "/api/auth/login", Access::Public),
+            ("GET", "/api/auth/two-factor", Access::Public),
+            ("POST", "/api/auth/two-factor", Access::Public),
+            ("GET", "/api/auth/csrf", Access::Public),
+            ("POST", "/api/auth/logout", Access::Public),
+            ("POST", "/api/me/confirm-identity", Access::SessionOnly),
+            ("PUT", "/api/me/password", Access::SessionWhileChangingPassword),
+            ("PUT", "/api/me/sign-in-methods/temporary-password", Access::SessionWhileChangingPassword),
             // #596 slice A: spaces and channels, the clubs area for tokens
             ("GET", "/api/clubs/{clubId}/spaces", read),
             ("POST", "/api/clubs/{clubId}/spaces", write),
@@ -455,6 +561,20 @@ async fn every_api_route_declares_its_access() {
             ("PUT", "/api/clubs/{clubId}/groups/{groupId}/members/{userId}", write),
             ("DELETE", "/api/clubs/{clubId}/groups/{groupId}/members/{userId}", write),
             ("GET", "/api/campus-groups", read),
+            // #596 slice D: ownership (the clubs area for tokens), owner rescue (admins)
+            ("POST", "/api/clubs/{clubId}/ownership-invitations", write),
+            ("GET", "/api/clubs/{clubId}/ownership-invitations", read),
+            ("GET", "/api/me/ownership-invitations", read),
+            ("POST", "/api/ownership-invitations/{invitationId}/accept", write),
+            ("POST", "/api/ownership-invitations/{invitationId}/decline", write),
+            ("DELETE", "/api/ownership-invitations/{invitationId}", write),
+            ("POST", "/api/clubs/{clubId}/owners/me/step-down", write),
+            // #598 F4: invite links
+            ("GET", "/api/clubs/{clubId}/invite-links", read),
+            ("POST", "/api/clubs/{clubId}/invite-links", write),
+            ("DELETE", "/api/clubs/{clubId}/invite-links/{linkId}", write),
+            ("GET", "/api/invite-links/{token}", read),
+            ("POST", "/api/invite-links/{token}/join", write),
             // #596 slice C: its administrators' routes
             ("POST", "/api/admin/campus-groups", Access::Admin),
             ("PATCH", "/api/admin/campus-groups/{groupId}", Access::Admin),
@@ -462,6 +582,23 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/admin/campus-groups/{groupId}/members", Access::Admin),
             ("PUT", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
             ("DELETE", "/api/admin/campus-groups/{groupId}/members/{userId}", Access::Admin),
+            // #596 slice D: its administrators' routes
+            ("POST", "/api/admin/clubs/{clubId}/owners", Access::Admin),
+            ("DELETE", "/api/admin/clubs/{clubId}/owners/{userId}", Access::Admin),
+            // support (#598 F2): Java's /api/support/** scopes, and "Can't log in" with no session
+            ("POST", "/api/support/tickets", Access::Scope(Scope::SupportWrite)),
+            ("GET", "/api/support/tickets", Access::Scope(Scope::SupportRead)),
+            ("GET", "/api/support/tickets/{number}", Access::Scope(Scope::SupportRead)),
+            ("POST", "/api/support/tickets/{number}/messages", Access::Scope(Scope::SupportWrite)),
+            ("POST", "/api/public/support/cant-log-in", Access::Public),
+            // #597 B1a: people, for administrators
+            ("GET", "/api/admin/users", Access::Admin),
+            ("POST", "/api/admin/users", Access::Admin),
+            ("PATCH", "/api/admin/users/{userId}", Access::Admin),
+            ("POST", "/api/admin/users/{userId}/restore-access", Access::Admin),
+            ("POST", "/api/admin/users/{userId}/password", Access::Admin),
+            ("DELETE", "/api/admin/users/{userId}/tokens", Access::Admin),
+            ("DELETE", "/api/admin/users/{userId}/two-factor", Access::Admin),
         ]
     );
 }
@@ -490,7 +627,7 @@ async fn the_outbox_probe_is_for_administrators_and_checks_its_nonce() {
 #[tokio::test]
 async fn the_outbox_probe_writes_a_ping_for_java() {
     let Some(pool) = platform::testing::database().await else { return };
-    let app = router(state(pool.clone()), &Roles::all());
+    let app = router(state(pool.clone()), &Roles::all(), None);
     let response = app.oneshot(probe_event(true, r#"{"nonce":"n-42"}"#)).await.unwrap();
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     let mut rows =
@@ -524,7 +661,7 @@ async fn as_role(args: &[&str], method: &str, path: &str) -> StatusCode {
     })
     .unwrap();
     let roles = Roles::parse(args.iter().map(|a| (*a).to_owned())).unwrap();
-    let app = router(state(platform::db::connect_lazy(&config)), &roles);
+    let app = router(state(platform::db::connect_lazy(&config)), &roles, None);
     let request = via_nginx(method, path, &session(false)).body(Body::empty()).unwrap();
     app.oneshot(request).await.unwrap().status()
 }
@@ -541,6 +678,51 @@ async fn each_role_serves_only_its_own_routes_and_every_role_its_health() {
     assert_eq!(as_role(&["--role", "api"], "GET", "/api/v2-probe/caller").await, S::OK);
     assert_eq!(as_role(&["--role", "worker"], "GET", "/api/v2-probe").await, S::NOT_FOUND);
     assert_eq!(as_role(&["--role", "gateway", "--role", "media"], "GET", "/api/v2-probe").await, S::NOT_FOUND);
+}
+
+/// No session is alive (the gateway's sessions, for a process that won't open a socket here).
+struct NoSessions;
+
+impl gateway::server::Sessions for NoSessions {
+    fn knows(&self, _: &str) -> bool {
+        false
+    }
+
+    fn alive<'a>(
+        &'a self,
+        handles: &'a [String],
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<bool>, String>> + Send + 'a>> {
+        Box::pin(async move { Ok(vec![false; handles.len()]) })
+    }
+}
+
+#[tokio::test]
+async fn ws_is_served_only_where_the_gateway_runs() {
+    let config = platform::db::DbConfig::from_vars(|k| match k {
+        "DB_PASSWORD" => Some("x".into()),
+        "DB_PORT" => Some("1".into()),
+        "DB_ACQUIRE_TIMEOUT_MS" => Some("100".into()),
+        _ => None,
+    })
+    .unwrap();
+    let pool = platform::db::connect_lazy(&config);
+    let settings = gateway::server::Config {
+        public_url: "https://club.invalid".to_owned(),
+        recheck: Duration::ZERO,
+        instance: "test".to_owned(),
+        session_check: Duration::ZERO,
+    };
+    let live = gateway::server::Gateway::new(pool.clone(), settings, std::sync::Arc::new(NoSessions));
+    let roles = Roles::parse(["--role", "gateway"].map(str::to_owned)).unwrap();
+    let ws = |live: Option<&gateway::server::Gateway>| {
+        let app = router(state(pool.clone()), &roles, live);
+        let request = via_nginx("GET", "/ws", &session(false)).body(Body::empty()).unwrap();
+        async move { app.oneshot(request).await.unwrap().status() }
+    };
+    // a plain GET isn't an upgrade: axum's WebSocket extractor answers it, so /ws is there
+    let served = ws(Some(&live)).await;
+    assert!(served.is_client_error() && served != StatusCode::NOT_FOUND, "{served}");
+    assert_eq!(ws(None).await, StatusCode::NOT_FOUND, "no gateway, no /ws");
 }
 
 #[test]

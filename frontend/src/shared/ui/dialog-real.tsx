@@ -29,7 +29,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-black/40 dark:bg-black/60 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -57,6 +57,9 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "fixed top-[calc(min(100dvh,var(--vv-height,100dvh))/2)] left-1/2 z-50 grid max-h-[calc(min(100dvh,var(--vv-height,100dvh))-var(--sa-top)-var(--sa-bottom)-2rem)] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-hidden sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          // DF-6 (#1815): with the sticky footer, what scrolls into view (a focused or newly shown field) stops above it
+          // (WCAG 2.4.11): its height, two buttons stacked on a phone, one row from sm up
+          "has-data-[slot=dialog-footer]:scroll-pb-36 sm:has-data-[slot=dialog-footer]:scroll-pb-24",
           className
         )}
         {...props}

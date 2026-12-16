@@ -1,20 +1,20 @@
 import { InboxIcon } from "lucide-react";
 import { Link } from "@/shared/navigation";
-import { formatRelative } from "@/shared/lib/dates";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { StatusBadge, type ClubStatus } from "@/shared/ui/StatusBadge";
 import { useMyClubRequests } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
-/** "My requests": pending and rejected club requests of the logged-in user (E04-S01). */
+/** "Clubs you asked for" (#1475): pending and rejected club requests of the logged-in user (E04-S01). */
 export function MyClubRequests() {
   const { data: requests, isPending, isError, refetch, isRefetching } = useMyClubRequests();
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">My requests</CardTitle>
+        <CardTitle className="text-base">Clubs you asked for</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {isPending && <Skeleton className="h-16" />}
@@ -29,7 +29,7 @@ export function MyClubRequests() {
               <Link to={`/c/${club.slug}`} className="font-medium text-link hover:underline">{club.name}</Link>
               <StatusBadge status={club.status as ClubStatus} />
             </div>
-            {club.createdAt && <p className="text-xs text-muted-foreground">Requested <span suppressHydrationWarning>{formatRelative(club.createdAt)}</span></p>}
+            {club.createdAt && <p className="text-xs text-muted-foreground">Requested <RelativeTime value={club.createdAt} /></p>}
             {club.status === "REJECTED" && club.reviewNote && (
               <p className="text-sm text-muted-foreground">Reason: {club.reviewNote}</p>
             )}

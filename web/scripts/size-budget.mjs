@@ -16,7 +16,12 @@ import { chromium } from "@playwright/test";
 // menus and the report and status dialogs on first use. The room left is for S04–S07's pages.
 // A ratchet (E43-S13): the hard limits sit just above those numbers so the room doesn't leak away a page at a time.
 // Raising one needs a reason in the PR (what the new code is, why it can't load on demand); D5's 330 stays the ceiling.
-const BUDGET_KB = { member: 260, visitor: 240 };
+// #1505 + #1385 (1.5.1): member 260 → 264. Measured in CI on main e2228c26: club 260.6 and Community 260.1 with #1505,
+// a club's settings › Profile 260.1 with #1385 (locally with both: 258.9, 259.3, 259.4). What can't load on demand: the
+// first screen's new-posts parts and the feed's waiting store (they run before any action, on every feed), and the
+// unsaved-changes checks (asked the moment someone leaves; loading the leave question on demand split a shared chunk and
+// cost every page 1.4 KB). Well under D5's 330.
+const BUDGET_KB = { member: 264, visitor: 240 };
 // E43-S15: each member page within Home's budget. Measured here after E43-S15: club 243.9, members 232.6, events 236.2
 // (its List; Month and Week load FullCalendar when picked), Community 251.3, People 226.0, a profile 223.0, Messages 224.1.
 // E43-S07: Settings, Help and the admin console (as an admin) too. Measured: Profile settings 231.2 (260.7 while the eight
@@ -109,7 +114,7 @@ try {
       console.error("  Load the new code with its route or on demand (next/dynamic), or raise BUDGET_KB in web/scripts/size-budget.mjs on purpose, with the reason in the PR (never past 330, D5).");
       process.exitCode = 1;
     } else {
-      console.log(`✓ ${label}: ${total.toFixed(1)} KB of JavaScript gzipped, within the ${BUDGET_KB[kind]} KB budget.\n`);
+      console.log(`✓ ${label}: ${total.toFixed(1)} KB of JavaScript gzipped, within the ${BUDGET_KB[kind]} KB budget (${(BUDGET_KB[kind] - total).toFixed(1)} KB to spare).\n`);
     }
   }
   if (!process.env.SIZE_PATH) {
@@ -120,7 +125,8 @@ try {
         console.error(`✖ ${path} downloads ${total.toFixed(1)} KB of JavaScript gzipped, ${(total - BUDGET_KB.member).toFixed(1)} KB over the ${BUDGET_KB.member} KB budget.`);
         process.exitCode = 1;
       } else {
-        console.log(`✓ ${total.toFixed(1).padStart(7)} KB  ${path}`);
+        // #1556: the room left on each page, so a page near its budget shows before a change tips it over
+        console.log(`✓ ${total.toFixed(1).padStart(7)} KB  ${path.padEnd(32)} ${(BUDGET_KB.member - total).toFixed(1).padStart(5)} KB to spare`);
       }
     }
   }

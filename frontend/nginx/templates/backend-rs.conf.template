@@ -13,3 +13,23 @@ map $host $backend_rs_api_upstream {
 map $host $backend_rs_public_upstream {
     default "${BACKEND_RS_PUBLIC_UPSTREAM}";
 }
+
+# Who answers the sign-in check (/_vc/whoami, #597 C1): Java, or the Rust backend with BACKEND_RS_WHOAMI=rust
+# (entrypoint/15-backend-rs.envsh). A Bearer token is Java's either way until the apps' tokens move (E).
+map $http_authorization $backend_rs_whoami_upstream {
+    "~*^bearer " backend;
+    default      "${BACKEND_RS_WHOAMI_UPSTREAM}";
+}
+# #597 C2: signing in's own routes (snippets/backend-rs-login.conf): Rust's only with BACKEND_RS_WHOAMI=rust-login.
+map $host $backend_rs_login_upstream {
+    default "${BACKEND_RS_LOGIN_UPSTREAM}";
+}
+map $backend_rs_login_upstream $backend_rs_login_secret {
+    backend_rs_api $backend_rs_proxy_secret;
+    default        "";
+}
+# The proxy's secret goes only to the Rust backend's check, never to Java's.
+map $backend_rs_whoami_upstream $backend_rs_whoami_secret {
+    backend_rs_api $backend_rs_proxy_secret;
+    default        "";
+}

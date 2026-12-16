@@ -1,11 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDateClock } from "@/shared/lib/dates";
 import { api } from "@/shared/api/client";
 import type { ClubEvent } from "./api";
 import { EventDialog } from "./EventDialog";
 import { ApiError } from "@/shared/api/errors";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));   // PT-28: "this year" is 2026 here
+afterEach(() => setDateClock(null));
 
 let router: TestRouterHandle;
 
@@ -26,7 +30,16 @@ function renderDialog(event?: ClubEvent) {
   return router;
 }
 
-const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const type = (label: string, value: string) => {
+  // R8C-7: Starts and Ends are a day-first date field and a 24-hour time field
+  if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    const [day, time] = value.split("T") as [string, string];
+    fireEvent.change(screen.getByLabelText(label), { target: { value: day.split("-").reverse().join("/") } });
+    fireEvent.change(screen.getByLabelText(`${label}, time`), { target: { value: time } });
+    return;
+  }
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+};
 
 afterEach(() => {
   cleanup();
@@ -54,6 +67,43 @@ describe("EventDialog", () => {
       body: { spaceId: "s1", title: "Blitz night", startsAt: "2026-10-23T17:00:00.000Z", endsAt: "2026-10-23T20:00:00.000Z" },
     }));
     await waitFor(() => expect(router.location().pathname).toBe("/events/e1"));
+  }, SLOW);
+
+  it("says one thing wrong per date field and puts focus on its wrong part (EO-3, #1233)", async () => {
+    renderDialog();
+    await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
+    type("Title", "Blitz night");
+    fireEvent.change(screen.getByLabelText("Starts, time"), { target: { value: "25:00" } });   // a time that can't be
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Starts, time")));
+    expect(screen.getByText("Write the time as 18:00.")).toBeTruthy();
+    expect(screen.queryByText("Choose when it starts.")).toBeNull();                         // one line, not two
+    fireEvent.change(screen.getByLabelText("Starts"), { target: { value: "32/13" } });       // now the date is wrong too
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Starts")));
+    expect(screen.getByText("Write the date with the day first, like 19/10 or 19 Oct.")).toBeTruthy();
+    expect(screen.queryByText("Write the time as 18:00.")).toBeNull();
+    expect(api.POST).not.toHaveBeenCalled();
+  }, SLOW);
+
+  it("puts focus and the invalid mark on the part an early end is about: its day, or its time (D-2, D-3, #1815)", async () => {
+    renderDialog();
+    await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
+    type("Title", "Blitz night");
+    const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    set("Starts", "20/12/2026"); set("Starts, time", "18:00");
+    set("Ends", "19/12/2026"); set("Ends, time", "20:00");                  // an earlier day: the date's fault
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Ends")));
+    expect(screen.getByText("The event must end after it starts.")).toBeTruthy();
+    expect(screen.getByLabelText("Ends").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Ends, time").getAttribute("aria-invalid")).not.toBe("true");
+    set("Ends", "20/12/2026"); set("Ends, time", "17:00");                  // the same day, an earlier time: the time's
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Ends, time")));
+    expect(screen.getByLabelText("Ends, time").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Ends").getAttribute("aria-invalid")).not.toBe("true");
+    expect(api.POST).not.toHaveBeenCalled();
   }, SLOW);
 
   it("says a failed save in its own words, never the error's message (FC2-7)", async () => {
@@ -95,7 +145,7 @@ describe("EventDialog", () => {
     type("Starts", "2026-10-23T18:30");
     expect(screen.getAllByText(line)).toHaveLength(1);
     expect(screen.getByText(line).closest('[data-slot="field"]')?.querySelector("#event-location")).toBeFalsy();  // under the time
-    type("Where", "Cluster 3");
+    type("Where (optional)", "Cluster 3");
     expect(screen.getAllByText(line)).toHaveLength(1);                                    // still once, now under Where
     expect(screen.getByText(line).closest('[data-slot="field"]')?.querySelector("#event-location")).toBeTruthy();
   }, SLOW);
@@ -112,6 +162,33 @@ describe("EventDialog", () => {
     expect(screen.queryByText("You can't schedule events in this space any more.")).toBeNull();
   }, SLOW);
 
+  it("editing says the space no longer lets them change it, not schedule (EV-b, #1711)", async () => {
+    renderDialog({
+      id: "e1", spaceId: "s2", title: "Blitz night", location: "Cluster 2",
+      startsAt: "2026-10-23T17:00:00Z", endsAt: "2026-10-23T20:00:00Z",
+    });
+    vi.mocked(api.PATCH).mockRejectedValue(new ApiError(403, { status: 403, code: "SPACE_READ_DENIED" } as never));
+    await screen.findByText("Only club members can see this event.", {}, { timeout: 3000 });
+    type("Title", "Blitz night (moved)");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("You can't change events in this space any more.")).toBeTruthy();
+    expect(screen.queryByText("You can't schedule events in this space any more.")).toBeNull();
+  }, SLOW);
+
+  it("keeps Schedule event focusable and busy while it saves; another press sends nothing (EV-a, #1702)", async () => {
+    renderDialog();
+    vi.mocked(api.POST).mockImplementation((() => new Promise(() => {})) as never);
+    await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
+    type("Title", "Blitz night");
+    type("Starts", "2026-10-23T18:00");
+    type("Ends", "2026-10-23T21:00");
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Schedule event" }).getAttribute("aria-busy")).toBe("true"));
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    expect(screen.getByRole("button", { name: "Schedule event" }).hasAttribute("disabled")).toBe(false);
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  }, SLOW);
+
   it("edits every field but the space", async () => {
     renderDialog({
       id: "e1", spaceId: "s2", title: "Blitz night", location: "Cluster 2",
@@ -120,7 +197,9 @@ describe("EventDialog", () => {
 
     expect(await screen.findByText("Only club members can see this event.", {}, { timeout: 3000 })).toBeTruthy();
     expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Blitz night");
-    expect((screen.getByLabelText("Starts") as HTMLInputElement).value).toBe("2026-10-23T18:00");
+    expect((screen.getByLabelText("Starts") as HTMLInputElement).value).toBe("23/10/2026");
+    expect((screen.getByLabelText("Starts, time") as HTMLInputElement).value).toBe("18:00");
+    expect(screen.getByText("Fri 23 Oct, 18:00")).toBeTruthy();                            // said back in words
     expect(screen.queryByText("cover picker")).toBeNull();
     type("Title", "Blitz night (moved)");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));

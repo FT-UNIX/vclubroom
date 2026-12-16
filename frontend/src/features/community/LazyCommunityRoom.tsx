@@ -1,5 +1,5 @@
 import { type ComponentProps, type ComponentType, useEffect, useState } from "react";
-import { isStaleCodeError, noteStaleCode } from "@/shared/lib/appUpdate";
+import { noteStaleCode, whyLoadFailed } from "@/shared/lib/appUpdate";
 import { reloadForUpdate } from "@/shared/lib/useAppUpdate";
 import { Button } from "@/shared/ui/button";
 import { Loading } from "@/shared/ui/Loading";
@@ -33,9 +33,12 @@ export function CommunityRoom(props: Props) {
     if (Room) return;
     let live = true;
     load().then((room) => { if (live) setRoom(() => room); }, (error: unknown) => {
-      if (!live) return;
-      if (isStaleCodeError(error)) { noteStaleCode(); setFailed("stale"); }
-      else setFailed(typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : "other");
+      // P1699-3: the update only when the server's version really changed (whyLoadFailed)
+      void whyLoadFailed(error).then((why) => {
+        if (!live) return;
+        if (why === "stale") noteStaleCode();
+        setFailed(why);
+      });
     });
     return () => { live = false; };
   }, [Room, attempt]);
@@ -53,5 +56,11 @@ export function CommunityRoom(props: Props) {
       </div>
     );
   }
-  return <Loading label="Loading the chat…"><Skeleton className="h-64" /></Loading>;
+  // NS-1 (#1728): while the room's code comes, its frame already has the chat's shape and height (data-chat-frame:
+  // theme.css gives the page the chat layout), so the room arriving, or the server's HTML, moves nothing
+  return (
+    <div data-chat-frame="" className="-ml-[max(1rem,var(--sa-left))] -mr-[max(1rem,var(--sa-right))] flex min-h-0 flex-1 flex-col overflow-hidden bg-card sm:mx-0 sm:rounded-xl sm:border">
+      <Loading label="Loading the chat…"><Skeleton className="m-3 min-h-64 flex-1" /></Loading>
+    </div>
+  );
 }

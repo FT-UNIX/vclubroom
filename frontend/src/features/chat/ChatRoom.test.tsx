@@ -131,6 +131,17 @@ describe("ChatRoom", () => {
     renderRoom({ id: "ch2", canWrite: false, currentEra: 1 });
     await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
+    // FM-1 (#1455): only some roles may post here; it isn't archived
+    expect(screen.getByText(/You can read this channel, but only some members can post here\./)).toBeTruthy();
+    expect(screen.queryByText(/archived/)).toBeNull();
+  });
+
+  it("adds no line of its own under an archived channel's one banner (FM-1, #1455 review)", async () => {
+    backend();
+    renderRoom({ id: "ch2", canWrite: false, archived: true, currentEra: 1 });
+    await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
+    expect(screen.queryByText(/This channel was archived\./)).toBeNull();          // ChannelPage's banner says it
+    expect(screen.queryByText(/only some members can post/)).toBeNull();
   });
 
   it("sends a photo without text once it has uploaded, and shows attachments in the history", async () => {

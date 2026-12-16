@@ -92,6 +92,20 @@ pub(crate) async fn gone(
             }
             None => false,
         },
+        // #1096: a reply or quote taken back, a post of mine gone, or a repost withdrawn: nothing to push
+        Type::CommunityReply | Type::CommunityRepost => {
+            let mut gone = false;
+            for post in [id("postId"), id("byPostId")].into_iter().flatten() {
+                gone |= sqlx::query_scalar!(
+                    r#"SELECT NOT EXISTS (SELECT 1 FROM community.posts WHERE id = $1 AND deleted_at IS NULL
+                                          AND hidden_at IS NULL) AS "gone!""#,
+                    post
+                )
+                .fetch_one(&mut *conn)
+                .await?;
+            }
+            gone
+        }
         _ => false,
     })
 }
@@ -237,15 +251,24 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::TwoFactorLockouts
         | Type::ReportReceived
         | Type::ReportHandled
+        | Type::ReportDismissed
+        | Type::ReportWaiting
         | Type::FriendRequestReceived
         | Type::FriendRequestAccepted
         | Type::NewDirectMessage
         | Type::DirectMessageMention
         | Type::CommunityContentRemoved
+        | Type::CommunityContentRestored // the topic only, never what was said
         | Type::CommunityRulesUpdated
+        | Type::CommunityReply // names and a topic only
+        | Type::CommunityRepost
         | Type::GroupInvited
         | Type::GroupRemoved
         | Type::FortyTwoAppRejected // #1363: an admin notice, never pushed
+        | Type::CalendarLinkChanged // R9V-6: Clubroom's own words
+        | Type::EmailConfirmationLink // #1338: by email only, never pushed
+        | Type::EmailAddressInUse
+        | Type::InviteLinkTurnedOff // #1486: our own words, never pushed
         | Type::ClubMembershipRemoved // #1142: told in the bell and by email, never pushed
         | Type::ClubRolesChanged // #1070: Clubroom's own words
         | Type::AccountDisabled

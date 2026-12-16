@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -37,8 +38,12 @@ import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHttpHeaders;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 import pt.vclubroom.TestRequests;
 import pt.vclubroom.TestcontainersConfiguration;
@@ -456,5 +461,136 @@ class RealtimeIntegrationTests {
         });
 
         assertThat(theirs.messages.poll(1, TimeUnit.SECONDS)).isNull();
+    }
+
+    // #598 F5: what Spring does on its own, pinned for the Rust gateway, which must do the same.
+
+    /** A socket spoken to frame by frame: what came back, and how it closed. */
+    static final class Raw extends TextWebSocketHandler {
+        final BlockingQueue<String> frames = new LinkedBlockingQueue<>();
+        final CompletableFuture<CloseStatus> closed = new CompletableFuture<>();
+        WebSocketSession socket;
+
+        @Override
+        protected void handleTextMessage(WebSocketSession s, TextMessage message) {
+            frames.add(message.getPayload());
+        }
+
+        @Override
+        public void afterConnectionClosed(WebSocketSession s, CloseStatus status) {
+            closed.complete(status);
+        }
+
+        void send(String frame) throws java.io.IOException {
+            socket.sendMessage(new TextMessage(frame));
+        }
+
+        /** The next frame that isn't a heart-beat. */
+        String next() throws InterruptedException {
+            for (String f = frames.poll(5, TimeUnit.SECONDS); f != null; f = frames.poll(5, TimeUnit.SECONDS)) {
+                if (!f.isBlank()) {
+                    return f;
+                }
+            }
+            return null;
+        }
+    }
+
+    private Raw raw(String session, String origin) throws Exception {
+        WebSocketHttpHeaders handshake = new WebSocketHttpHeaders();
+        if (origin != null) {
+            handshake.setOrigin(origin);
+        }
+        handshake.add(HttpHeaders.COOKIE, "SESSION=" + session);
+        Raw raw = new Raw();
+        raw.socket = new StandardWebSocketClient()
+            .execute(raw, handshake, java.net.URI.create("ws://localhost:" + port + "/ws")).get(5, TimeUnit.SECONDS);
+        return raw;
+    }
+
+    /** CONNECTED names the first version the client accepts of 1.2, 1.1, 1.0, the server's own heart-beats, and the user. */
+    @Test
+    void connectedSaysTheVersionTheServersHeartBeatsAndTheUser() throws Exception {
+        Raw raw = raw(sessionOf(founder), ORIGIN);
+        raw.send("CONNECT\naccept-version:1.1,1.2\nheart-beat:0,0\n\n\0");
+        String connected = raw.next();
+        assertThat(connected).startsWith("CONNECTED\n")
+            .contains("\nversion:1.2\n").contains("\nheart-beat:10000,10000\n").contains("\nuser-name:" + founder.id() + "\n");
+    }
+
+    /** A handshake without an Origin header passes (a browser always sends one; Spring checks it only when present). */
+    @Test
+    void aHandshakeWithoutAnOriginPasses() throws Exception {
+        Raw raw = raw(sessionOf(founder), null);
+        raw.send("CONNECT\naccept-version:1.2\nheart-beat:0,0\n\n\0");
+        assertThat(raw.next()).startsWith("CONNECTED\n");
+    }
+
+    /**
+     * A client that promised heart-beats and went silent is closed after 3 × max(its interval, the server's 10 s): here
+     * 30 s. Still open at 25 s.
+     */
+    @Test
+    void aSilentClientIsClosedAfterThreeReadIntervals() throws Exception {
+        Raw raw = raw(sessionOf(founder), ORIGIN);
+        raw.send("CONNECT\naccept-version:1.2\nheart-beat:1000,0\n\n\0");
+        assertThat(raw.next()).startsWith("CONNECTED\n");
+        long start = System.nanoTime();
+        assertThat(raw.closed.isDone()).isFalse();
+        await().pollDelay(Duration.ofSeconds(25)).atMost(Duration.ofSeconds(26)).until(() -> true);
+        assertThat(raw.closed.isDone()).as("open at 25 s").isFalse();
+        raw.closed.get(20, TimeUnit.SECONDS);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofSeconds(29), Duration.ofSeconds(42));
+    }
+
+    /**
+     * A SUBSCRIBE of exactly {@code units} UTF-16 units, padded with {@code pad}: Java reads 16,640 units at most,
+     * whatever their bytes (Tomcat's decoded-text buffer as Spring leaves it; nothing here sets it). The Rust gateway
+     * pins the same.
+     */
+    private static String subscribeOf(int units, String pad) {
+        String head = "SUBSCRIBE\nid:p\ndestination:/user/queue/x\nreceipt:r\nx:";
+        String frame = head + pad.repeat((units - head.length() - 3) / pad.length()) + "\n\n\0";
+        assertThat(frame).hasSize(units);
+        return frame;
+    }
+
+    @Test
+    void aMessageOf16640UnitsIsRead() throws Exception {
+        for (String pad : new String[] {"a", "\u20ac"}) { // 1 and 3 bytes each
+            Raw raw = raw(sessionOf(founder), ORIGIN);
+            raw.send("CONNECT\naccept-version:1.2\nheart-beat:0,0\n\n\0");
+            assertThat(raw.next()).startsWith("CONNECTED\n");
+            raw.send(subscribeOf(16_640, pad));
+            assertThat(raw.next()).startsWith("RECEIPT\n").contains("receipt-id:r");
+        }
+    }
+
+    /**
+     * A frame before CONNECT (a SUBSCRIBE, or a SEND): Spring answers ERROR "Unknown session: {its session id}" and
+     * closes with 1002. The Rust gateway does the same (#598 F5b).
+     */
+    @Test
+    void aFrameBeforeConnectGetsAnErrorAndCloses() throws Exception {
+        for (String frame : new String[] {
+            "SUBSCRIBE\nid:p\ndestination:/user/queue/notifications\nreceipt:r1\n\n\0",
+            "SEND\ndestination:/app/x\n\nhi\0",
+        }) {
+            Raw raw = raw(sessionOf(founder), ORIGIN);
+            raw.send(frame);
+            assertThat(raw.next()).startsWith("ERROR\n").contains("\nmessage:Unknown session\\c ");
+            assertThat(raw.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(CloseStatus.PROTOCOL_ERROR.getCode());
+        }
+    }
+
+    /** One unit more and Tomcat closes the socket with 1009: Spring's STOMP handler takes no partial messages. */
+    @Test
+    void aMessageOf16641UnitsClosesTheSocket() throws Exception {
+        Raw raw = raw(sessionOf(founder), ORIGIN);
+        raw.send("CONNECT\naccept-version:1.2\nheart-beat:0,0\n\n\0");
+        assertThat(raw.next()).startsWith("CONNECTED\n");
+        raw.send(subscribeOf(16_641, "a"));
+        CloseStatus status = raw.closed.get(5, TimeUnit.SECONDS);
+        assertThat(status.getCode()).isEqualTo(CloseStatus.TOO_BIG_TO_PROCESS.getCode());
     }
 }

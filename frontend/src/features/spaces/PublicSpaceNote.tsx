@@ -1,4 +1,5 @@
 import { EyeIcon, XIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useEffect, useState } from "react";
 import { useMe } from "@/features/auth";
 import { can, JoinButton, useMyMembership } from "@/features/membership";
@@ -37,12 +38,12 @@ export function PublicSpaceNote({ club, spaceId, readLevel, channelName }: {
       <EyeIcon aria-hidden="true" className="size-4 shrink-0" />
       {manager ? (
         <>
-          <span>Anyone logged in to Clubroom can read {channelName}.</span>
+          <span>Anyone logged in to Clubroom can read {isolate(channelName)}.</span>
           {club.slug && <Link to={`/c/${club.slug}/settings/spaces?edit=${spaceId}&focus=read`} className="font-medium text-link underline underline-offset-4">Change who can read</Link>}
         </>
       ) : (
         <>
-          <span>You're reading as a visitor. Join <bdi>{club.name}</bdi> to write here.</span>
+          <span>You're reading as a visitor. Join <bdi translate="no">{club.name}</bdi> to write here.</span>
           <JoinButton club={{ id: club.id ?? "", name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "", slug: club.slug, hidden: club.hidden }} />
         </>
       )}

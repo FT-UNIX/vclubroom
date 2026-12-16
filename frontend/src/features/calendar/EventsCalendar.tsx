@@ -1,6 +1,6 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
+import { formatDate, formatDayMonth, formatDayMonthYear, formatMonthName, formatMonthTitle, fromLisbonInput, lisbonDay, lisbonNoon } from "@/shared/lib/dates";
 import { useHydrated } from "@/shared/lib/useHydrated";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { Button } from "@/shared/ui/button";
@@ -23,7 +23,10 @@ const VIEW_KEY = "calendar.view";
  * the choice is remembered across visits, one preference for both places. Phones (below 640 px) get List only, with
  * no switch; a remembered Month or Week is kept for wider screens (#1568, the owner's call).
  */
-export function EventsCalendar({ items, loading, failed = null, showClub, onRangeChange, deadlines = [], next, now = new Date() }: {
+/** The period's heading ("December 2026"), for focus after a change of what the calendar shows (#1536). */
+export const PERIOD_HEADING = "calendar-period";
+
+export function EventsCalendar({ items, loading, failed = null, showClub, onRangeChange, deadlines = [], next, empty: emptyNote, now = new Date() }: {
   items: CalendarItem[];
   /** The period's events didn't load (failedLoad): shown in place of the list or grid, never an empty month (PT-18). */
   failed?: ReactNode;
@@ -34,6 +37,9 @@ export function EventsCalendar({ items, loading, failed = null, showClub, onRang
   showClub: boolean;
   onRangeChange: (range: CalendarRange) => void;
   deadlines?: CalendarDeadline[];
+  /** CA-2 (#1536): an empty period's own line instead of "No events …" (given "in December" or "this week"), and more ways
+   * on (See everything). */
+  empty?: { line?: (when: string) => string; actions?: ReactNode };
   now?: Date;
 }) {
   const today = lisbonDay(now);
@@ -74,9 +80,11 @@ export function EventsCalendar({ items, loading, failed = null, showClub, onRang
     <div className="space-y-4">
       {/* PT-15: below 640 px, previous, title and next on one row; Today and the views on the next, at the right */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
+        <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full large-text:flex-wrap">
           <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={`Previous ${unit}`} onClick={() => step(-1)}><ChevronLeftIcon /></Button>
-          <h2 className="min-w-0 flex-1 truncate text-center text-xl font-semibold sm:flex-none sm:text-left">{period.title}</h2>
+          {/* VS-2 (#1758, PT-8b): a heading is never cut, nor a word broken: at large text it takes its own line above the
+              arrows */}
+          <h2 id={PERIOD_HEADING} tabIndex={-1} className="min-w-0 flex-1 text-center outline-hidden text-xl font-semibold text-balance break-words sm:flex-none sm:text-left large-text:order-first large-text:basis-full large-text:text-left">{period.title}</h2>
           <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={`Next ${unit}`} onClick={() => step(1)}><ChevronRightIcon /></Button>
         </div>
         <div className="flex items-center gap-2 max-sm:ml-auto">
@@ -91,9 +99,10 @@ export function EventsCalendar({ items, loading, failed = null, showClub, onRang
           )}
         </div>
       </div>
-      {view !== null && !loading && next && empty && (
-        <EmptyPeriod where={next} name={view === "week" ? "this week" : `in ${monthName.format(noon(period.start))}`}
-                     after={fromLisbonInput(`${periodEnd}T00:00`)} onGo={(day) => setDate(day)} />
+      {/* #1536: never beside a failed load, which says only that it failed */}
+      {view !== null && !loading && !failed && next && empty && (
+        <EmptyPeriod where={next} when={view === "week" ? "this week" : `in ${formatMonthName(lisbonNoon(period.start))}`}
+                     after={fromLisbonInput(`${periodEnd}T00:00`)} onGo={(day) => setDate(day)} line={emptyNote?.line} actions={emptyNote?.actions} />
       )}
       {view === null ? <ListSkeleton />
         : failed ? failed
@@ -126,20 +135,17 @@ function narrowed(view: View, wide: boolean): View {
   return view === "week" && !wide ? "month" : view;
 }
 
-const monthTitle = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
-const dayMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
-const dayMonthYear = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
-const noon = (day: string) => new Date(`${day}T12:00:00Z`);
-const monthName = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" });
-const nextDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
+const noon = (day: string) => new Date(`${day}T12:00:00Z`);           // for the weekday of a day key only
 
 /**
  * QS-4 (#1181): an empty month or week (a summer break) says what comes next, over the list or the grid: "No events in
  * July. Next: Robot night, Mon 14 Sep." with Go to September.
  */
-function EmptyPeriod({ where, name, after, onGo }: {
-  where: { clubId: string } | { scope: "all" | "mine" }; name: string; after: string; onGo: (day: string) => void;
+function EmptyPeriod({ where, when, after, onGo, line: lineFor, actions }: {
+  where: { clubId: string } | { scope: "all" | "mine" }; when: string; after: string; onGo: (day: string) => void;
+  line?: (when: string) => string; actions?: ReactNode;
 }) {
+  const line = lineFor?.(when);
   const { data, isPending } = useNextEvents(where, { after, limit: 1 });
   const next = data?.[0];
   if (isPending) return null;
@@ -147,16 +153,17 @@ function EmptyPeriod({ where, name, after, onGo }: {
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed px-4 py-3 text-sm">
       <p className="text-muted-foreground">
-        No events {name}.{next && day && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start!))}.</>}
+        {line ?? <>No events {when}.</>}{!line && next && day && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {formatDate(next.start!)}.</>}
       </p>
-      {day && <Button variant="outline" size="sm" onClick={() => onGo(day)}>Go to {monthName.format(noon(day))}</Button>}
+      {!line && day && <Button variant="outline" size="sm" onClick={() => onGo(day)}>Go to {formatMonthName(lisbonNoon(day))}</Button>}
+      {actions}
     </div>
   );
 }
 
 /** The month of a day: "December 2026". */
 function monthOf(day: string) {
-  return { start: `${day.slice(0, 7)}-01`, title: monthTitle.format(noon(`${day.slice(0, 7)}-01`)) };
+  return { start: `${day.slice(0, 7)}-01`, title: formatMonthTitle(lisbonNoon(`${day.slice(0, 7)}-01`)) };
 }
 
 /** The week (from Monday) of a day: "7–13 Dec 2026", "29 Dec 2026 – 4 Jan 2027". */
@@ -165,8 +172,8 @@ function weekOf(day: string) {
   const end = addDays(start, 6);
   const sameYear = start.slice(0, 4) === end.slice(0, 4);
   const title = start.slice(0, 7) === end.slice(0, 7)
-    ? `${Number(start.slice(8))}–${dayMonthYear.format(noon(end))}`
-    : `${(sameYear ? dayMonth : dayMonthYear).format(noon(start))} – ${dayMonthYear.format(noon(end))}`;
+    ? `${Number(start.slice(8))}–${formatDayMonthYear(lisbonNoon(end))}`
+    : `${sameYear ? formatDayMonth(lisbonNoon(start), new Date(lisbonNoon(start))) : formatDayMonthYear(lisbonNoon(start))} – ${formatDayMonthYear(lisbonNoon(end))}`;
   return { start, title };
 }
 

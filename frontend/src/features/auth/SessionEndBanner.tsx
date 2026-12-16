@@ -1,7 +1,7 @@
 import { InfoIcon, XIcon } from "lucide-react";
 import { AppBanner, BANNER_RANK } from "@/shared/ui/AppBanner";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { formatTime, lisbonDay } from "@/shared/lib/dates";
+import { formatDate, formatTime, lisbonDay } from "@/shared/lib/dates";
 import { personalKey } from "@/shared/lib/signedInAs";
 import { useLocation } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
@@ -9,7 +9,6 @@ import { useMe } from "./useMe";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const noChange = () => () => {};
-const dayFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
 /** Never here: /status and Admin › Health say their own things; Log in is where they'll be anyway. */
 const NOT_ON = ["/status", "/login", "/admin/health"];
 
@@ -74,7 +73,7 @@ export function SessionEndBanner({ now: fixedNow }: { now?: number }) {
     <div role="status" className="flex items-start gap-2 border-b bg-muted py-2 text-sm">
       <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <p className="flex-1">
-        On {dayFormat.format(Date.parse(endsAt)).replace(",", "")} at {formatTime(endsAt)}, everyone needs to log in again once. Your messages, clubs and
+        On {formatDate(endsAt)} at {formatTime(endsAt)}, everyone needs to log in again once. Your messages, clubs and
         settings stay.
       </p>
       <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={dismiss}><XIcon aria-hidden="true" /></Button>

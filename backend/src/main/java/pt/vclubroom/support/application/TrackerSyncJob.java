@@ -171,7 +171,7 @@ class TrackerSyncJob {
             ticket.filter(t -> issue.status() != TicketStatus.WAITING_ON_REPORTER || !reporterWroteLast(t))
                 .filter(t -> t.changeStatus(issue.status(), now))
                 .ifPresent(t -> events.publishEvent(new TicketStatusChanged(t.id(), t.number(), t.ref(), t.reporterId(), t.title(),
-                    t.status().name(), t.status().label(), t.status().closed(), now)));
+                    t.status().name(), t.status().label(), t.status().closed(), now, teamAskedLast(t))));
         }
         changes.work().forEach(work -> links.update(work, now));    // every ticket linked to it follows
         cursor.advance(now);
@@ -180,5 +180,11 @@ class TrackerSyncJob {
     /** "Waiting on the reporter" while their answer is the newest message: the label is out of date, it goes with the reply. */
     private boolean reporterWroteLast(Ticket t) {
         return messages.findFirstByTicketIdOrderByCreatedAtDesc(t.id()).map(m -> m.author() == MessageAuthor.REPORTER).orElse(false);
+    }
+
+    /** #598 F2: the team's newest message, when it is the ticket's newest: what "waiting for you" asks. */
+    private String teamAskedLast(Ticket t) {
+        return messages.findFirstByTicketIdOrderByCreatedAtDesc(t.id()).filter(m -> m.author() == MessageAuthor.TEAM)
+            .map(TicketMessage::body).orElse(null);
     }
 }

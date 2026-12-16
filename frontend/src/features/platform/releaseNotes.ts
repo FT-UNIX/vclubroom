@@ -20,9 +20,10 @@ export type ReleaseNotesText = {
  * fails the test instead of quietly hiding or showing a line.
  */
 export const GUARDS: readonly string[] = [
-  "#375", "#1128", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1378", "#1393",
-  "#1405", "#1436", "#1468", "#1512", "#1519", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628",
-  "#1630", "#1639", "#1646", "#1405-server", "U-242", "U-243",
+  "#375", "#1128", "#1140", "#1142", "#1190", "#1194", "#1226", "#1233", "#1246", "#1251", "#1309", "#1315", "#1338",
+  "#1358", "#1378", "#1393", "#1405", "#1436", "#1468", "#1512", "#1519", "#1541", "#1549", "#1556", "#1565", "#1582",
+  "#1591", "#1593", "#1614", "#1628", "#1630", "#1639", "#1646", "#1669", "#1684", "#1702", "#1722", "#1743", "#1750", "#1752", "#1140-server",
+  "#1405-server", "U-242", "U-243",
 ];
 
 /**
@@ -30,8 +31,9 @@ export const GUARDS: readonly string[] = [
  * push to main; the release lead runs it with --strict at the tag.
  */
 export const SHIPPED: readonly string[] = [
-  "#375", "#1128", "#1142", "#1190", "#1251", "#1378", "#1405", "#1436", "#1468", "#1519", "#1549", "#1556", "#1565",
-  "#1591", "#1593", "#1614", "#1628", "#1646", "#1405-server", "U-242", "U-243",
+  "#375", "#1128", "#1140", "#1142", "#1190", "#1251", "#1338", "#1358", "#1378", "#1393", "#1405", "#1436", "#1468",
+  "#1512", "#1519", "#1541", "#1549", "#1556", "#1565", "#1582", "#1591", "#1593", "#1614", "#1628", "#1639", "#1646",
+  "#1669", "#1684", "#1702", "#1722", "#1743", "#1405-server", "U-242", "U-243",
 ];
 
 /** JS-3: the session end (cut + 7 days); "Logged out once?" shows from then for 14 days. Set at the tag. */
@@ -50,6 +52,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Invite links look right in Discord and WhatsApp.** A shared link shows the club's name and picture.", needs: ["#1128"] },
         { md: "**Clearer when things go wrong.** Messages say what happened and offer Try again, and your drafts survive a lost connection or an ended login. An event answer that fails says why, right under the buttons." },
         { md: "**Safer reports.** Moderators see what was reported even if it's edited later, and every report reaches someone." },
+        { md: "**Your finishes, your choice.** A goal finish goes to the club's chat only if you press Share or turn on Announce my finishes.", needs: ["#1750"] },
         { md: "**Online events: answer Going to see the link.** The meeting link shows to people going, the host and the club's event managers." },
         { md: "**Event places.** Copy a place with one tap, and open street addresses in Maps." },
         { md: "**Who sees you online.** Only your friends and people in your clubs see when you're online.", needs: ["#1246"] },
@@ -63,7 +66,8 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Going, Maybe, Can't go.** Event answers use plain words, and your answer says what it means." },
         { md: "**Busy for longer.** Busy can last until tomorrow at 18:00 or until a day you pick, up to 14 days. Home reminds you while it's on, and the Busy banner lists what still comes through." },
         { md: "**Home stays calm.** At most two cards at the top, in the order that matters." },
-        { md: "**When Clubroom updates,** a bar tells you, and reloading keeps the messages you hadn't sent." },
+        // RN-1 (#1760): the Next app shows no bar until its version constant parses (WR-1)
+        { md: "**When Clubroom updates,** a bar tells you, and reloading keeps the messages you hadn't sent.", needs: ["#1752"] },
         { md: "**Back where you were.** If your login ends, logging in again takes you back to the page you were on." },
         { md: "**Logging in with 42 says what went wrong.** Each failure says what happened and what to try, and Can't log in? sends your request to the team, who answer by email." },
         { md: "**Your sessions.** Settings › Account and security lists the devices you're logged in on, and you can log any of them out. Making a personal token or a calendar link, and logging out other devices, ask you to confirm it's you first." },
@@ -98,7 +102,12 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Notifications clear themselves.** Reading a message, post or event removes its notifications from your phone, and Mark all as read clears them all.", needs: ["#1378"] },
         { md: "**Friends see how long you're Busy.** Your friends see \"Busy until 18:00\", and someone writing to you is told their message waits until then.", needs: ["#1190"] },
         { md: "**Dates read the same everywhere.** \"Mon 19 Oct, 18:00\", in Lisbon time and 24-hour, with the year only when it isn't this year.", needs: ["#1233"] },
-        { md: "**Names in any alphabet.** Names written right to left, like Arabic or Hebrew, no longer scramble the sentence around them.", needs: ["#1639"] },
+        { md: "**Names in any language.** Arabic, Hebrew and emoji-only names no longer scramble the sentences around them.", needs: ["#1639"] },
+        { md: "**Club links work logged out.** A link to a club opened without logging in shows the club's public page, and Log in brings you back to where the link pointed.", needs: ["#1541"] },
+        { md: "**Large text, all the way.** With a bigger text size, names wrap instead of being cut, list rows make room for them, and the top bar keeps the bell and your account on screen.", needs: ["#1684", "#1722"] },
+        { md: "**Buttons say what's missing.** Instead of greying out, a button you press tells you what to fill in, and shows when it's working.", needs: ["#1702"] },
+        { md: "**Live updates come back by themselves.** After a lost connection or a tab left in the background, Clubroom reconnects at once, and says \"Reconnecting…\" if it takes a while.", needs: ["#1358"] },
+        { md: "**Personal tokens expire.** At most a year, 30 days unless you choose.", needs: ["#1140", "#1140-server"] },
       ],
     },
     {
@@ -118,7 +127,11 @@ const NOTES_1_5_0: ReleaseNotesText = {
     },
     {
       audience: "admins", title: "For admins", lines: [
+        { md: "**Pin an announcement.** Admins can pin one Community post to the top for 7 days, marked \"From the Clubroom team\".", needs: ["#1669"] },
         { md: "**Every report reaches someone.** Reports a club can't handle go to admins, and reports keep a copy of what was reported." },
+        // RN-3 (#1760): the 2-hour push to admins is #1743's
+        { md: "**Reports reach your phone.** Moderators get a notification for each new report.", unless: ["#1743"] },
+        { md: "**Reports reach your phone.** Moderators get a notification for each new report, and admins when one has waited 2 hours.", needs: ["#1743"] },
         { md: "**Needs you never guesses.** If counts can't load, Overview says so instead of “All caught up”." },
         { md: "**Disabling follows through.** A disabled account's invite links stop and its hosted events pass to an owner, and you can also remove their recent posts." },
         { md: "**Archived clubs show their restore deadline as a date.**" },
@@ -126,6 +139,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Other admins are told.** When an admin makes or removes an admin, or disables an admin's account, the other admins get a notice with the reason.", needs: ["#1251"] },
         { md: "**Disabling pauses access.** A disabled account's personal tokens and connected apps stop working, and work again if the account is enabled. Disabling an admin also ends their admin rights; enabling brings them back as a member.", needs: ["#1251", "U-242", "U-243"] },
         { md: "**Guests in People.** Admin › People has a Guest filter for students from other campuses.", needs: ["#1194"] },
+        { md: "**The first admin sets up their own account,** with their own password, an email and two-factor login, before anything else.", needs: ["#1338"] },
         { md: "**Login links ask first.** A login link you send asks the person before it logs them in." },
         { md: "**Temporary passwords** open only the change-password screen." },
         { md: "**Password resets can't be blocked for everyone** by one person on the campus network." },

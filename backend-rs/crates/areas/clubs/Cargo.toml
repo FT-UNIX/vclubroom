@@ -9,13 +9,19 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true, features = ["json"] }
+base64.workspace = true
 domain = { workspace = true, features = ["serde"] }
+getrandom.workspace = true
 identity.workspace = true
+media.workspace = true
 platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
 time.workspace = true
+tokio = { workspace = true, features = ["time", "macros"] }
+tracing.workspace = true
 uuid = { workspace = true, features = ["serde", "v4"] }
 
 [features]
@@ -23,6 +29,7 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 testing = []
 
 [dev-dependencies]
+# this crate's own fixtures (clubs::testing) and people (identity::test_person), for its integration tests
 # this crate's own fixtures (clubs::testing), for its integration tests
 clubs = { path = ".", features = ["testing"] }
 identity = { workspace = true, features = ["testing"] }

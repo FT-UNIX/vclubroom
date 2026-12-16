@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { TestRouter } from "@/shared/navigation/testing";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -8,7 +9,7 @@ vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATC
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 function wrap(node: React.ReactNode) {
-  render(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter>{node}</TestRouter></QueryClientProvider>);   // the leave guard (#1385)
 }
 
 afterEach(() => {
@@ -20,7 +21,7 @@ describe("New goal form (OJ-2, #1392)", () => {
   it("has visible labels, and says what's missing under its field instead of a disabled Start goal", () => {
     wrap(<NewGoalForm clubId="c1" onDone={() => {}} />);
     expect(screen.getByLabelText("Title")).toBeTruthy();
-    expect(screen.getByLabelText("Description")).toBeTruthy();
+    expect(screen.getByLabelText("Description (optional)")).toBeTruthy();
     expect(screen.getByRole("radiogroup", { name: "Kind" })).toBeTruthy();
     expect(screen.getByRole("radiogroup", { name: "Progress" })).toBeTruthy();
     expect(screen.queryByRole("radiogroup", { name: "When it ends" })).toBeNull();      // end dates are #1375 (1.5.3)
@@ -48,4 +49,20 @@ describe("New goal form (OJ-2, #1392)", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Milestone 1")));
   });
 
+
+  it("asks before Cancel drops a goal half written, and closes at once when nothing was typed (IV17-2, #1385)", async () => {
+    const onDone = vi.fn();
+    wrap(<NewGoalForm clubId="c1" onDone={onDone} />);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    cleanup();
+    onDone.mockClear();
+    wrap(<NewGoalForm clubId="c1" onDone={onDone} />);
+    fireEvent.change(screen.getAllByRole("textbox")[0]!, { target: { value: "Run 100 km" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("heading", { name: "Discard this goal?" })).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
 });

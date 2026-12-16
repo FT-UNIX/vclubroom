@@ -30,7 +30,8 @@ export function TokensPanel() {
   const [creating, setCreating] = useState(!!resumed);
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [revoking, setRevoking] = useState<Token | null>(null);
-  const full = (tokens ?? []).filter((t) => !t.expired).length >= MAX_ACTIVE_TOKENS;
+  const active = (tokens ?? []).filter((t) => !t.expired).length;
+  const full = active >= MAX_ACTIVE_TOKENS;
 
   return (
     <div className="space-y-3 text-sm">
@@ -41,7 +42,7 @@ export function TokensPanel() {
       </p>
       {created && (
         <div className="space-y-2 rounded-lg border p-3">
-          <p className="font-medium">“{created.details?.name}” is ready. Copy it now: it won't be shown again.</p>
+          <p className="font-medium">“{isolate(created.details?.name)}” is ready. Copy it now: it won't be shown again.</p>
           <div className="flex gap-2">
             <Input id="new-token" aria-label="New token" readOnly value={created.token ?? ""} className="font-mono text-base sm:pointer-fine:text-xs"
                    onFocus={(e) => e.target.select()} />
@@ -76,11 +77,21 @@ export function TokensPanel() {
           </li>
         ))}
       </ul>
-      {loaded && <Button disabled={full} onClick={() => setCreating(true)}><KeyRoundIcon aria-hidden="true" /> New token</Button>}
-      {full && <p className="text-muted-foreground">You have {MAX_ACTIVE_TOKENS} active tokens: revoke one to create another.</p>}
+      {/* SR-6 (#1800, PT-30): at the limit New token stays in the tab order, tied to why, and a press does nothing */}
+      {loaded && (
+        <Button aria-disabled={full || undefined} aria-describedby={full ? "token-limit" : undefined}
+                onClick={() => { if (!full) setCreating(true); }}><KeyRoundIcon aria-hidden="true" /> New token</Button>
+      )}
+      {/* failure-copy.md TOKEN_LIMIT_REACHED: {n} is the count the server listed, never a number written into the app */}
+      {full && <p id="token-limit" className="text-muted-foreground">You have {active} tokens. Revoke one to make another.</p>}
       {creating && (
         <CreateTokenDialog onClose={() => setCreating(false)} resumed={resumed}
-                           onCreated={(token) => { setCreated(token); setCreating(false); }} />
+                           onCreated={(token) => {
+                             setCreated(token);
+                             setCreating(false);
+                             // DT-2 (#1140): to the new token, once the dialog has given focus back
+                             requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("new-token")?.focus()));
+                           }} />
       )}
       <ConfirmDialog action="revoke the token" open={revoking !== null} title={`Revoke “${isolate(revoking?.name ?? "")}”?`} confirmLabel="Revoke"
                      description="The scripts and apps using it stop working at once. This can't be undone."

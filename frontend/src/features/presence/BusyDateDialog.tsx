@@ -1,19 +1,19 @@
 import { useState } from "react";
+import { focusFirstInvalid } from "@/shared/lib/focusFirstInvalid";
 import { Button } from "@/shared/ui/button";
 import { toastError } from "@/shared/ui/toastError";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Field, FieldLabel } from "@/shared/ui/field";
-import { Input } from "@/shared/ui/input";
 import { useMyStatus, useSaveStatus } from "./api";
-import { formatDayLabel } from "@/shared/lib/dates";
+import { formatDayLabel, lisbonDay as lisbonDayOf, toLisbonInput } from "@/shared/lib/dates";
+import { DateField } from "@/shared/ui/DateField";
 import { useDiscardGuard } from "@/shared/ui/discardGuard";
 
-const ZONE = "Europe/Lisbon";
 const DAY = 86_400_000;
 
 /** A Lisbon calendar day as yyyy-mm-dd. */
 export function lisbonDay(at: Date): string {
-  return at.toLocaleDateString("en-CA", { timeZone: ZONE });
+  return lisbonDayOf(at);
 }
 
 /**
@@ -23,7 +23,7 @@ export function lisbonDay(at: Date): string {
 export function endOfBusyDay(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
   const guess = Date.UTC(y!, m! - 1, d! + 1, 4, 0, 0);
-  const shown = new Date(guess).toLocaleString("en-US", { timeZone: ZONE, hour12: false, hour: "2-digit" });
+  const shown = toLisbonInput(guess).slice(11, 13);                    // the hour on Lisbon's clock then
   const offsetHours = (Number(shown) % 24) - 4;               // Lisbon is UTC+0 or UTC+1
   return new Date(guess - offsetHours * 3_600_000).toISOString();
 }
@@ -44,7 +44,7 @@ export function BusyDateDialog({ open, onClose, now = new Date() }: { open: bool
   function submit(event: React.FormEvent) {
     event.preventDefault();
     setTried(true);
-    if (!valid) return;
+    if (!valid) { focusFirstInvalid(event.currentTarget); return; }   // IV6-3 (#1384)
     save.mutate({ mode: "BUSY", text: status?.text, emoji: status?.emoji, expiresAt: status?.expiresAt, busyUntil: endOfBusyDay(day) }, {
       onSuccess: onClose,
       onError: (e) => toastError(e, "turn on Busy"),             // MG-1: in our words, never the server's
@@ -62,7 +62,7 @@ export function BusyDateDialog({ open, onClose, now = new Date() }: { open: bool
         <form onSubmit={submit} className="space-y-4" noValidate>
           <Field>
             <FieldLabel htmlFor="busy-until">Last busy day</FieldLabel>
-            <Input id="busy-until" type="date" min={min} max={max} value={day} aria-invalid={(tried && !valid) || undefined} onChange={(e) => setDay(e.target.value)} />
+            <DateField id="busy-until" calendarLabel="Choose the last Busy day on a calendar" min={min} max={max} value={day} invalid={tried && !valid} onChange={setDay} />
           </Field>
           {/* PH-1: PT-28's date, "Sun 27 Dec" */}
           {tried && !valid && <p role="alert" className="text-sm text-destructive-ink">Pick a day from today to {formatDayLabel(`${max}T12:00:00Z`, now)}.</p>}

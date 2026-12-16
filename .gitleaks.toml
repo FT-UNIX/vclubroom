@@ -1,0 +1,6 @@
+# Synthetic test vectors, not secrets (E61 #597): checked 2026-12-16.
+[extend]
+useDefault = true
+[allowlist]
+description = "contract test vectors"
+paths = ['''^backend-rs/contracts/identity-vectors\.json$''']
