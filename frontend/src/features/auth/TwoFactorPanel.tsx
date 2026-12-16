@@ -21,6 +21,7 @@ import {
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
 import { toastError } from "@/shared/ui/toastError";
+import { ApiError, failureText } from "@/shared/api/errors";
 import { ConfirmResumeNote } from "./confirmResume";
 import { aboutThePassword, PasswordLine } from "./PasswordPaused";
 import { copyText } from "@/shared/lib/copyText";
@@ -121,6 +122,7 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
   const confirm = useConfirmTwoFactor();
   const [code, setCode] = useState("");
   const [short, setShort] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);   // SR-3 (#1800): a wrong code or the lock, at the field
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -137,7 +139,16 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
       if (confirm.isPending) return;
       // P1708-1 (#1146's rule): a short code sends focus to the field that needs it, not the button
       if (code.replace(/\s/g, "").length !== 6) { setShort(true); document.getElementById("two-factor-code")?.focus(); return; }
-      confirm.mutate({ code, password }, { onSuccess: onDone, onError: (error) => toastError(error, "check the code") });
+      confirm.mutate({ code, password }, { onSuccess: onDone, onError: (error) => {
+        // SR-3 (#1800): what's about the code is said under it, which gets focus (#1146 FC2-4), never a toast that
+        // stacks over the form on a phone; anything else (offline, the server) stays a toast
+        if (error instanceof ApiError && (error.code === "TWO_FACTOR_CODE_WRONG" || error.code === "TWO_FACTOR_LOCKED")) {
+          setRefused(failureText(error, { action: "check the code" }).text || null);
+          document.getElementById("two-factor-code")?.focus();
+        } else {
+          toastError(error, "check the code");
+        }
+      } });
     }}>
       <ol className="list-decimal space-y-4 pl-5 text-sm">
         <li className="space-y-2">
@@ -153,9 +164,9 @@ function SetupSteps({ setup, password, onCancel, onDone }: {
             <FieldLabel htmlFor="two-factor-code">Enter the 6-digit code it shows</FieldLabel>
             {/* FM-5 (#1355): no maxLength, so a pasted " 123 456 " isn't cut before its spaces go */}
             <Input id="two-factor-code" inputMode="numeric" autoComplete="one-time-code" value={code}
-                   aria-invalid={short || undefined} aria-describedby={short ? "two-factor-code-short" : undefined}
-                   onChange={(event) => { setCode(event.target.value.replace(/\s/g, "")); setShort(false); }} />
-            {short && <p id="two-factor-code-short" role="alert" className="text-sm text-destructive-ink">Enter the 6-digit code from your app.</p>}
+                   aria-invalid={short || !!refused || undefined} aria-describedby={short || refused ? "two-factor-code-short" : undefined}
+                   onChange={(event) => { setCode(event.target.value.replace(/\s/g, "")); setShort(false); setRefused(null); }} />
+            {(short || refused) && <p id="two-factor-code-short" role="alert" className="text-sm text-destructive-ink">{short ? "Enter the 6-digit code from your app." : refused}</p>}
           </Field>
         </li>
       </ol>
