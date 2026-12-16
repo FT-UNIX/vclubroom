@@ -80,9 +80,11 @@ describe("TokensPanel", () => {
     const button = screen.getByRole("button", { name: /New token/ }) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     expect(button.getAttribute("aria-disabled")).toBe("true");
-    expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toBe("You have 5 tokens. Delete one to make another.");
+    expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toBe("You have 5 tokens. Revoke one to make another.");
+    button.focus();
     fireEvent.click(button);
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(button);                 // focus stays, so its description (why) is read
   });
 
   it("revokes a token after confirming", async () => {

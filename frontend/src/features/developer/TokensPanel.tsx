@@ -83,7 +83,7 @@ export function TokensPanel() {
                 onClick={() => { if (!full) setCreating(true); }}><KeyRoundIcon aria-hidden="true" /> New token</Button>
       )}
       {/* failure-copy.md TOKEN_LIMIT_REACHED: {n} is the count the server listed, never a number written into the app */}
-      {full && <p id="token-limit" className="text-muted-foreground">You have {active} tokens. Delete one to make another.</p>}
+      {full && <p id="token-limit" className="text-muted-foreground">You have {active} tokens. Revoke one to make another.</p>}
       {creating && (
         <CreateTokenDialog onClose={() => setCreating(false)} resumed={resumed}
                            onCreated={(token) => {
