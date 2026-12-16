@@ -124,7 +124,8 @@ milestones vclubroom deploy/forgejo/development/milestones.txt
 # members, so the bot is in it; the team has write on support only, which is what the bot had. Add the team's people
 # in Forgejo (Organisation › Teams › staff); you're added here.
 api GET "/orgs/$org/teams?limit=50"; expect 200
-team_id=$(grep -o '"id":[0-9]*,"name":"staff"' <<<"$body" | head -1 | sed 's/"id":\([0-9]*\).*/\1/')
+# #1843: on a fresh organisation there's no staff team yet, and grep finding nothing would end the run (pipefail)
+team_id=$({ grep -o '"id":[0-9]*,"name":"staff"' <<<"$body" || true; } | head -1 | sed 's/"id":\([0-9]*\).*/\1/')
 if [ -z "$team_id" ]; then
   api POST "/orgs/$org/teams" '{"name":"staff","description":"Answers support tickets","permission":"write","units":["repo.code","repo.issues"],"includes_all_repositories":false,"can_create_org_repo":false}'
   expect 201
@@ -167,7 +168,7 @@ else
 fi
 
 echo
-echo "Done. Open $(grep '^TICKETS_PUBLIC_URL=' .env | cut -d= -f2-)$org and log in as $admin."
+echo "Done. Open $({ grep '^TICKETS_PUBLIC_URL=' .env || true; } | tail -1 | cut -d= -f2-)$org and log in as $admin."
 if $replaced; then
   # Only the bot can delete its own tokens, and nobody knows its password.
   echo "✗ The bot's older token still works: delete it. Give the bot a password (compose exec forgejo forgejo admin user"
