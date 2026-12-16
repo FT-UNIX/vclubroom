@@ -82,6 +82,7 @@ describe("Club goals (E36-S01)", () => {
       ? Promise.reject(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never))
       : Promise.resolve(path.includes("membership") ? { data: { member: false } } : { data: { id: "u1", login: "ana" } })) as never);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(membershipKeys.me("c1"), { member: true });              // what the page held: still a member
     const invalidated = vi.spyOn(client, "invalidateQueries");
     render(<QueryClientProvider client={client}>
       <TestRouter url="/c/chess/goals/g1" path="/c/:slug/goals/:goalId"
@@ -95,6 +96,21 @@ describe("Club goals (E36-S01)", () => {
     const keys = invalidated.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
     expect(keys).toContain(JSON.stringify(membershipKeys.me("c1")));
     expect(keys).toContain(JSON.stringify(["club", "chess"]));
+  });
+
+  it("on a fresh visit from outside the club, reads nothing again, so the page doesn't restart (M-1b, #1852)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path.includes("goals")
+      ? Promise.reject(new ApiError(403, { status: 403, code: "GOALS_MEMBERS_ONLY" } as never))
+      : Promise.resolve(path.includes("membership") ? { data: { member: false } } : { data: { id: "u1", login: "ana" } })) as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidated = vi.spyOn(client, "invalidateQueries");
+    render(<QueryClientProvider client={client}>
+      <TestRouter url="/c/chess/goals/g1" path="/c/:slug/goals/:goalId"
+                  outletContext={{ id: "c1", slug: "chess", name: "Chess Club", status: "ACTIVE", joinPolicy: "OPEN" }}><GoalPage /></TestRouter>
+    </QueryClientProvider>);
+    const line = await screen.findByRole("heading", { name: "Join Chess Club to see its goals." });
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    expect(invalidated).not.toHaveBeenCalled();
   });
 
   it("puts focus on This goal has ended. when a check-in finds it ended (EG-3, #1829)", async () => {

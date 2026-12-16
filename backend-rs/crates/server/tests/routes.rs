@@ -591,6 +591,14 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/support/tickets/{number}", Access::Scope(Scope::SupportRead)),
             ("POST", "/api/support/tickets/{number}/messages", Access::Scope(Scope::SupportWrite)),
             ("POST", "/api/public/support/cant-log-in", Access::Public),
+            // #597 B1a: people, for administrators
+            ("GET", "/api/admin/users", Access::Admin),
+            ("POST", "/api/admin/users", Access::Admin),
+            ("PATCH", "/api/admin/users/{userId}", Access::Admin),
+            ("POST", "/api/admin/users/{userId}/restore-access", Access::Admin),
+            ("POST", "/api/admin/users/{userId}/password", Access::Admin),
+            ("DELETE", "/api/admin/users/{userId}/tokens", Access::Admin),
+            ("DELETE", "/api/admin/users/{userId}/two-factor", Access::Admin),
         ]
     );
 }

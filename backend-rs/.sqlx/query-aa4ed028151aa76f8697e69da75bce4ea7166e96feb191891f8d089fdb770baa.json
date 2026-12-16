@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identity.users (id, auth_provider, login, handle, display_name, email, platform_role, status, password_hash,\n                                     password_must_change, expected_ft_login, local_label, created_at, updated_at)\n         VALUES ($1, 'LOCAL', $2, $2, $3, $4, $5, 'ACTIVE', $6, true, $7, $8, $9, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa4ed028151aa76f8697e69da75bce4ea7166e96feb191891f8d089fdb770baa"
+}

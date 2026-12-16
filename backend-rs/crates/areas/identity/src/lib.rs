@@ -2,6 +2,7 @@
 //! whom), and since #597 A people's own profile settings: finding people, profiles, pictures and Clubroom
 //! names. Sign-in, sessions and the rest move here in #597's later slices.
 
+pub mod admin_users;
 pub mod auth_http;
 pub mod credentials;
 pub mod http;
@@ -70,15 +71,15 @@ impl Label {
 
 /// What decides the label: an admin's override (`NONE`: no label), else STAFF or ALUMNI from 42 for linked accounts
 /// (students: none), else the label picked when an admin created the local account.
-struct LabelFacts<'a> {
-    label_override: Option<&'a str>,
-    linked_to_42: bool,
-    ft_staff: bool,
-    ft_alumni: bool,
-    local_label: &'a str,
+pub(crate) struct LabelFacts<'a> {
+    pub(crate) label_override: Option<&'a str>,
+    pub(crate) linked_to_42: bool,
+    pub(crate) ft_staff: bool,
+    pub(crate) ft_alumni: bool,
+    pub(crate) local_label: &'a str,
 }
 
-fn label(f: &LabelFacts<'_>) -> Option<Label> {
+pub(crate) fn label(f: &LabelFacts<'_>) -> Option<Label> {
     if let Some(chosen) = f.label_override {
         return Label::parse(chosen);
     }

@@ -57,6 +57,7 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(admin::routes()) // #596 slice C: campus groups (admins)
         .merge(admin::club_owners::routes()) // #596 slice D: owners (admins)
         .merge(support::routes())
+        .merge(admin::users::routes()) // #597 B1a: people, for administrators
 }
 
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or
