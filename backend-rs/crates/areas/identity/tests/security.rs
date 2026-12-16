@@ -12,6 +12,14 @@ use sqlx::{PgConnection, PgPool};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+/// A session id as Spring Session's value serializer writes it into its principal index (JDK serialization, #1799).
+fn spring(id: &str) -> Vec<u8> {
+    let mut bytes = vec![0xAC, 0xED, 0x00, 0x05, 0x74];
+    bytes.extend(u16::try_from(id.len()).unwrap().to_be_bytes());
+    bytes.extend(id.as_bytes());
+    bytes
+}
+
 fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc()
 }
@@ -271,7 +279,7 @@ async fn a_password_change_logs_others_out_and_says_what_still_works() {
         let sid = format!("{id}-{me}");
         redis::pipe()
             .hset(revocation::keys::java_session(&sid), "a", "b")
-            .sadd(revocation::keys::java_index(me), &sid)
+            .sadd(revocation::keys::java_index(me), spring(&sid)) // #1799: as Java writes it
             .query_async::<()>(&mut r)
             .await
             .unwrap();
@@ -319,9 +327,9 @@ async fn a_password_change_logs_others_out_and_says_what_still_works() {
     .unwrap();
     assert!(done.password_set);
     assert_eq!((done.tokens_left, done.apps_left, done.calendar_link_kept), (1, 0, false));
-    let left: Vec<String> =
+    let left: Vec<Vec<u8>> =
         redis::cmd("SMEMBERS").arg(revocation::keys::java_index(me)).query_async(&mut r).await.unwrap();
-    assert_eq!(left, [format!("here-{me}")], "this browser stays signed in");
+    assert_eq!(left, [spring(&format!("here-{me}"))], "this browser stays signed in");
     let told = notices(&mut c, me, "SIGN_IN_METHOD_CHANGED").await;
     let (title, body) = told.last().unwrap();
     assert_eq!(title, "Your password was changed");
