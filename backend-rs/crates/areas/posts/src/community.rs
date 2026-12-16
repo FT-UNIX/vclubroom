@@ -716,8 +716,9 @@ enum Told {
 }
 
 /// #1096 (CO-2, CG-1): tells `author` that I replied to, quoted or reposted `theirs` with `mine`: "Ana replied to your
-/// post in Lounge" with the reply's first line (a quote's likewise; a repost says nothing more). Never myself; nobody
-/// across a block (the dispatcher drops whoever blocked me; replying and sharing across one is refused before this).
+/// post in Lounge" ("…to your comment…" when `theirs` is itself a reply, as clubs say it: CE-4, #1869) with the
+/// reply's first line (a quote's likewise; a repost says nothing more). Never myself; nobody across a block (the
+/// dispatcher drops whoever blocked me; replying and sharing across one is refused before this).
 /// Replies and quotes are one type (one switch: "Someone replies to or quotes my Community post"), reposts another.
 #[allow(clippy::too_many_arguments)]
 async fn tell(
@@ -739,6 +740,16 @@ async fn tell(
     let name = domain::text::isolate(&name);
     let topic =
         sqlx::query_scalar!("SELECT name FROM community.topics WHERE id = $1", topic).fetch_one(&mut *conn).await?;
+    // CE-4 (#1869): a reply to a reply is a reply to their comment
+    let comment = matches!(told, Told::Reply)
+        && sqlx::query_scalar!(
+            r#"SELECT reply_to_id IS NOT NULL AS "reply!" FROM community.posts WHERE id = $1"#,
+            theirs
+        )
+        .fetch_optional(&mut *conn)
+        .await?
+        .unwrap_or(false);
+    let what = if comment { "comment" } else { "post" };
     let (kind, verb, code) = match told {
         Told::Reply => (notify::Type::CommunityReply, "replied to", "REPLY"),
         Told::Quote => (notify::Type::CommunityReply, "quoted", "QUOTE"),
@@ -754,7 +765,7 @@ async fn tell(
     };
     let draft = notify::Draft {
         kind,
-        title: format!("{name} {verb} your post in {}", domain::text::isolate(&topic)),
+        title: format!("{name} {verb} your {what} in {}", domain::text::isolate(&topic)),
         body,
         link: Some(link),
         // postId: theirs, so a device keeps one push per post of mine (PU-5's tag)
