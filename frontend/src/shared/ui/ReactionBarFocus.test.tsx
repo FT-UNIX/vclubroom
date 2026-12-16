@@ -41,7 +41,8 @@ describe("the reaction picker by keyboard (CE-1, #1868)", () => {
   });
 
   /** A bar whose counts come back from the server after `delay` ms, as on Community. */
-  function ServerBar({ delay = 0, start = { "🎉": 1 }, startMine = [] as string[], addButton = true }) {
+  function ServerBar({ delay = 0, start = { "🎉": 1 }, startMine = [], addButton = true }:
+    { delay?: number; start?: Record<string, number>; startMine?: string[]; addButton?: boolean }) {
     const [counts, setCounts] = useState<Record<string, number>>(start);
     const [mine, setMine] = useState<string[]>(startMine);
     return <ReactionBar counts={counts} mine={mine} addButton={addButton} onToggle={(emoji, on) => setTimeout(() => {
