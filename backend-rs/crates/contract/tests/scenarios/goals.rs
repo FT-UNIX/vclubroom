@@ -213,10 +213,16 @@ fn goals_are_checked_featured_ended_and_deleted() {
             .problem(400, "GOAL_LEADERBOARD_CHALLENGES_ONLY");
 
         let past = goal(b, &club, "PERSONAL", &[Some("2020-01-01")]).await;
-        assert_eq!(past["ended"], true);
-        put(&member.browser, &format!("/api/goal-items/{}/done", id(&past["items"][0])))
-            .await
-            .problem(422, "GOAL_ENDED");
+        let late = put(&member.browser, &format!("/api/goal-items/{}/done", id(&past["items"][0]))).await;
+        if SETTINGS.mode == Mode::Routed {
+            // #1097 (CG-5): a goal ends only by End goal; a due date is a target, so a late finisher still ticks it.
+            // Java ended a goal once its last due date passed.
+            assert_eq!(past["ended"], false);
+            late.status(200);
+        } else {
+            assert_eq!(past["ended"], true);
+            late.problem(422, "GOAL_ENDED");
+        }
         let archived = patch(b, &format!("/api/goals/{}", id(&second)), json!({"archived": true})).await;
         archived.status(200);
         assert_eq!(
@@ -280,7 +286,16 @@ fn challenges_have_check_ins_and_opt_in_leaderboards() {
         let board = other.browser.get(&format!("/api/goals/{g}/leaderboard")).await;
         board.status(200).matches_schema("/api/goals/{goalId}/leaderboard");
         assert_eq!(board.body["top"][0]["person"]["id"], member.id.as_str());
-        assert_eq!(board.body["me"], Value::Null, "they're in the top");
+        if SETTINGS.mode == Mode::Routed {
+            // #1097: my own row shows even at 0 (unranked, and not among those who haven't checked in); Java left it
+            // out for someone not on the board
+            let me = &board.body["me"];
+            assert_eq!((me["me"].as_bool(), me["rank"].clone()), (Some(true), Value::Null), "{}", board.body);
+            assert_eq!(me["person"]["id"], other.id.as_str());
+            assert_eq!(board.body["notCheckedIn"], 0, "{}", board.body);
+        } else {
+            assert_eq!(board.body["me"], Value::Null, "they're in the top");
+        }
         let hidden = put(&other.browser, &format!("/api/goals/{g}/leaderboard/hidden")).await;
         hidden.status(200).matches_schema("/api/goals/{goalId}/leaderboard/hidden");
         assert_eq!(hidden.body["hidden"], true);
