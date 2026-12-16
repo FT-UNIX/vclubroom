@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT status, decided_by FROM report.reports\n         WHERE target_type = $1 AND target_id = $2 AND status <> 'OPEN' AND decided_at > $3\n         ORDER BY decided_at DESC LIMIT 1",
+  "query": "SELECT status, decided_by FROM report.reports\n         WHERE target_type = $1 AND target_id = $2 AND reason = $4 AND status <> 'OPEN' AND decided_at > $3\n         ORDER BY decided_at DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -30,7 +30,8 @@
       "Left": [
         "Text",
         "Text",
-        "Timestamptz"
+        "Timestamptz",
+        "Text"
       ]
     },
     "nullable": [
@@ -38,5 +39,5 @@
       true
     ]
   },
-  "hash": "2024c6b13d8d31a03729fabe87ab1b634ee5e3e1bf0cfad2987c3bd22ea3bf12"
+  "hash": "0835ee860dc16b186699616c8183729ec4c600502baeacfefd7e7ef624efcbe3"
 }
