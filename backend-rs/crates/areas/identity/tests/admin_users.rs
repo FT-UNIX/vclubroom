@@ -8,6 +8,14 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+/// A session id as Spring Session's value serializer writes it into the principal index (JDK serialization, #1799).
+fn spring(id: &str) -> Vec<u8> {
+    let mut bytes = vec![0xAC, 0xED, 0x00, 0x05, 0x74];
+    bytes.extend(u16::try_from(id.len()).unwrap().to_be_bytes());
+    bytes.extend(id.as_bytes());
+    bytes
+}
+
 fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc()
 }
@@ -103,7 +111,7 @@ async fn disabling_ends_sessions_tells_java_and_is_audited() {
     let sid = format!("s-{them}");
     redis::pipe()
         .hset(keys::java_session(&sid), "a", "b")
-        .sadd(keys::java_index(them), &sid)
+        .sadd(keys::java_index(them), spring(&sid)) // #1799: as Java's serializer writes it
         .query_async::<()>(&mut r)
         .await
         .unwrap();
