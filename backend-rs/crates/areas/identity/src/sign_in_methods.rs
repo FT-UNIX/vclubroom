@@ -422,7 +422,7 @@ pub fn new_password_hash(raw: Option<&str>) -> Result<String, Refusal> {
 }
 
 /// `SignInMethodChanged`'s notice (#1332's words for a password change).
-async fn tell(
+pub(crate) async fn tell(
     conn: &mut PgConnection,
     user: Uuid,
     change: &str,
