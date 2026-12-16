@@ -68,16 +68,43 @@ function setReactions(queryClient: QueryClient, channelId: string, message: Chat
 /** When my own reaction's answer last came back, per message: a refetch asked before it is older, and is dropped. */
 const ownAnswerAt = new Map<number, number>();
 
+/** When the latest ask for each message went out: an answer to an older one is dropped (the last one wins). */
+const lastAskedAt = new Map<number, number>();
+
 /** #1688: message.reactions says only which message changed; its counts and mine come from asking for it as me. */
 async function refetchReactions(queryClient: QueryClient, channelId: string, messageId: number) {
   const askedAt = performance.now();
+  lastAskedAt.set(messageId, askedAt);
   try {
     const { data } = await api.GET("/api/messages/{messageId}", { params: { path: { messageId } } });
-    if (!data || (ownAnswerAt.get(messageId) ?? -1) > askedAt) return;   // my own PUT/DELETE answered since: it stands
+    if (!data || lastAskedAt.get(messageId) !== askedAt) return;           // a newer ask went out: its answer stands
+    if ((ownAnswerAt.get(messageId) ?? -1) > askedAt) return;               // my own PUT/DELETE answered since: it stands
     setReactions(queryClient, channelId, data);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return;      // gone or no longer readable: left as it is
   }
+}
+
+/** 1688-2: only a message I have on screen (in a loaded page) is worth asking for. */
+function isLoaded(queryClient: QueryClient, channelId: string, messageId: number) {
+  return queryClient.getQueriesData<InfiniteData<ChatPage>>({ queryKey: chatKeys.allMessages(channelId) })
+    .some(([, data]) => data?.pages.some((page) => page.items?.some((m) => m.id === messageId)));
+}
+
+/**
+ * 1688-1: in a busy channel every reaction would make every reader ask once. A message's first push opens a 300 ms
+ * window; the pushes inside it are taken in by the one ask at its end, which sees them all (never pushed back further,
+ * so a steady stream still gets one ask per window).
+ */
+export const REACTIONS_WINDOW_MS = 300;
+const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+function reactionsChanged(queryClient: QueryClient, channelId: string, messageId: number) {
+  const key = `${channelId}:${messageId}`;
+  if (waiting.has(key) || !isLoaded(queryClient, channelId, messageId)) return;
+  waiting.set(key, setTimeout(() => {
+    waiting.delete(key);
+    if (isLoaded(queryClient, channelId, messageId)) void refetchReactions(queryClient, channelId, messageId);
+  }, REACTIONS_WINDOW_MS));
 }
 
 type ReactionsPush = { id?: number; channelId?: string };
@@ -99,7 +126,7 @@ export function useChatLive(channelId: string, onCreated?: (message: ChatMessage
       mergePushed(queryClient, channelId, payload as ChatMessage);
     } else if (type === "message.reactions") {
       const { id, channelId: of } = payload as ReactionsPush;
-      if (typeof id === "number" && (!of || of === channelId)) void refetchReactions(queryClient, channelId, id);
+      if (typeof id === "number" && (!of || of === channelId)) reactionsChanged(queryClient, channelId, id);
     }                                                          // typing and anything newer: not a message (#1334)
   }, {
     // #1084 (LU-20): once listening, ask again, for what was sent between the first load and the subscription

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
-import { chatKeys, type ChatMessage, useChatLive, useReactToChatMessage } from "./api";
+import { chatKeys, type ChatMessage, REACTIONS_WINDOW_MS, useChatLive, useReactToChatMessage } from "./api";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
 const handlers = new Map<string, (envelope: { type: string; payload: unknown }) => void>();
@@ -78,9 +78,45 @@ describe("club chat reactions, per reader (#1688)", () => {
     vi.mocked(api.DELETE).mockResolvedValue({ data: { ...held, reactionCounts: { "🎉": 1 }, myReactions: [] } } as never);
     const { push, shown, react } = setUp();
     push("message.reactions", { id: 7, channelId: "ch1" });                    // someone's reaction; asked as me
+    await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(1));             // the ask is out (after its window)
     await act(async () => { await react.current.mutateAsync({ messageId: 7, emoji: "🎉", add: false }); });
     expect(shown(7)).toMatchObject({ reactionCounts: { "🎉": 1 }, myReactions: [] });
     await act(async () => { answer({ data: { ...held, reactionCounts: { "🎉": 2 }, myReactions: ["🎉"] } }); });
     expect(shown(7)).toMatchObject({ reactionCounts: { "🎉": 1 }, myReactions: [] });   // the older view is dropped
+  });
+
+  const pause = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
+
+  it("a burst of reactions on one message makes one ask, at the end of its 300 ms window, then a new window (1688-1)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...held, reactionCounts: { "🎉": 5 }, myReactions: ["🎉"] } } as never);
+    const { push, shown } = setUp();
+    for (let i = 0; i < 5; i++) push("message.reactions", { id: 7, channelId: "ch1" });
+    expect(api.GET).not.toHaveBeenCalled();                                    // not yet: the window is open
+    await pause(REACTIONS_WINDOW_MS + 100);
+    expect(api.GET).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(shown(7)?.reactionCounts).toEqual({ "🎉": 5 }));
+    push("message.reactions", { id: 7, channelId: "ch1" });                    // later: a window of its own
+    await pause(REACTIONS_WINDOW_MS + 100);
+    expect(api.GET).toHaveBeenCalledTimes(2);
+  });
+
+  it("a message that isn't in any loaded page isn't asked for (1688-2)", async () => {
+    const { push } = setUp();
+    push("message.reactions", { id: 99, channelId: "ch1" });                   // scrolled far back, never loaded
+    await pause(REACTIONS_WINDOW_MS + 100);
+    expect(api.GET).not.toHaveBeenCalled();
+  });
+
+  it("when two asks overlap, the later one's answer wins, whichever arrives last (1688-1)", async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    vi.mocked(api.GET).mockImplementation((() => new Promise((done) => { answers.push(done); })) as never);
+    const { push, shown } = setUp();
+    push("message.reactions", { id: 7, channelId: "ch1" });
+    await waitFor(() => expect(answers).toHaveLength(1));
+    push("message.reactions", { id: 7, channelId: "ch1" });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => { answers[1]!({ data: { ...held, reactionCounts: { "🎉": 4 }, myReactions: ["🎉"] } }); });
+    await act(async () => { answers[0]!({ data: { ...held, reactionCounts: { "🎉": 3 }, myReactions: ["🎉"] } }); });   // older, late
+    expect(shown(7)?.reactionCounts).toEqual({ "🎉": 4 });
   });
 });
