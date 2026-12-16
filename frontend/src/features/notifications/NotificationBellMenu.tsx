@@ -40,7 +40,7 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
         <BellIcon className="size-4" />
         <CountBadge count={unread} phoneMax={9} appear={false} className={bellBadgeClass(unread)} />{/* it replaces the light trigger's, already shown */}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80" data-bell>
+      <DropdownMenuContent align="end" className="w-[min(20rem,calc(100vw-1rem))]" data-bell>   {/* PW-07 (#1074): never wider than the screen, with a margin */}
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center justify-between">
             Notifications

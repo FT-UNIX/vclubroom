@@ -42,6 +42,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      // #1089 (TZ, low): the distance from the edges in rem, so it grows with the browser's text size (phones' bottom is
+      // theme.css's, above the tab bar and the keyboard)
+      offset="1.5rem"
+      mobileOffset="1rem"
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />
