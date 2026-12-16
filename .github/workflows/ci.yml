@@ -358,13 +358,15 @@ jobs:
           printf '### Contract harness\n\n| Step | Time |\n|---|---|\n| The stack up | %s s |\n' "$((SECONDS - s))" >> "$GITHUB_STEP_SUMMARY"
           wait $build
       - name: The contract harness (java = every API path on Java; routed = as in production; whoami, login = routed with the sign-in switch on)
+        # A hang fails this step with the job's time left for the logs below (a leg takes about 15 minutes)
+        timeout-minutes: 17
         env:
           PASS: ${{ matrix.pass }}
         run: |
           s=$SECONDS; scripts/contract-harness.sh run "$PASS"
           echo "| The harness, $PASS | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
       - name: When the harness fails, the backends' and the proxy's last lines (#1839)
-        if: failure()
+        if: failure() || cancelled()
         run: scripts/contract-harness.sh logs 300
       - name: A login from before the cut-over says when it ends, the same from both backends (#1732)
         if: matrix.pass == 'login'
@@ -375,7 +377,7 @@ jobs:
         if: matrix.pass == 'routed'
         run: scripts/contract-harness.sh egress
       - name: The stack's logs, when something failed
-        if: failure()
+        if: failure() || cancelled()
         run: docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300
 
   conventions:
