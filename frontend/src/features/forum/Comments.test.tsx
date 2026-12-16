@@ -43,6 +43,17 @@ describe("Comments", () => {
     expect(within(screen.getByRole("list", { name: "Replies to Ada" })).getByText("Sweet is the point")).toBeTruthy();
   });
 
+  it("names a comment's missing author Deleted account (FM-3, DL-3)", async () => {
+    thread.push({ id: "c3", postId: "p1", body: "Left long ago", createdAt: now } as (typeof thread)[number]);
+    try {
+      renderThread(post);
+      expect(await screen.findByText("Left long ago")).toBeTruthy();
+      expect(screen.getByText("Deleted account")).toBeTruthy();
+    } finally {
+      thread.pop();
+    }
+  });
+
   it("adds a comment and counts it on the cached post", async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(["channel", "ch1", "posts", { era: null }], { pages: [{ items: [post] }], pageParams: [undefined] });

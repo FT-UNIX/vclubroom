@@ -1,4 +1,5 @@
 import { UsersIcon } from "lucide-react";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { type ReactNode, useState } from "react";
 import { useNavigate } from "@/shared/navigation";
@@ -57,6 +58,13 @@ export function GroupPanel({ conversation, meId, trigger }: {
     },
     ids: { title: "group-title", description: "group-description" },
   });
+  // IV17-2 (#1385, PT-33): an unsaved name or description isn't dropped by Esc or Back without asking; discarding puts
+  // back what's saved, so the panel opens on it next time
+  const guard = useDiscardGuard({
+    changed: differs({ title, description }, { title: conversation.title ?? "", description: conversation.description ?? "" }),
+    line: "Your changes to the name and description won't be saved.",
+    close: () => { setTitle(conversation.title ?? ""); setDescription(conversation.description ?? ""); setLong(false); setOpen(false); },
+  });
   const descriptionError = descriptionLong ? overLimitError(textLength(description), 200) : failures.errors.description;
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
     act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => { if (!failures.show(e)) toastError(e, "change the group"); } });
@@ -80,7 +88,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
     <>
       {trigger ? trigger(() => setOpen(true))
         : <Button variant="outline" size="sm" onClick={() => setOpen(true)}><UsersIcon aria-hidden="true" /> People ({people.length + 1})</Button>}
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next, details) => { if (next) setOpen(true); else guard.onOpenChange(next, details); }}>
         <DialogContent>
           <DialogHeader>
             {/* MD-4 (#1758): room for the close button beside it at large text */}
@@ -104,7 +112,8 @@ export function GroupPanel({ conversation, meId, trigger }: {
             {/* FM-1 (#1355): no maxLength, so a pasted description isn't cut; the shared counter replaces the old n/200 */}
             {/* HV-3 (#1389): the header cuts the description to a line, so here it shows whole: the box grows with it */}
             <Textarea id="group-description" aria-label="Description" placeholder="What's this group for?" className="resize-none field-sizing-content"
-                      rows={Math.min(6, Math.max(2, Math.ceil(description.length / 40)))}
+                      // #1389 L: where field-sizing isn't supported, the height counts line breaks as well as length
+                      rows={Math.min(6, Math.max(2, description.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 40)), 0)))}
                       value={description} onChange={(e) => { setDescription(e.target.value); failures.clear("description"); }}
                       aria-invalid={!!descriptionError || undefined}
                       aria-describedby={[counterShown(textLength(description), 200) && "group-description-count", descriptionError && "group-description-error"].filter(Boolean).join(" ") || undefined} />
@@ -174,6 +183,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
           )}
           <Button variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal text-destructive" onClick={() => setLeaving(true)}>Leave group</Button>
         </DialogContent>
+        {guard.confirm}
       </Dialog>
       <LeaveGroupDialog open={leaving} onClose={() => setLeaving(false)} conversationId={id} meId={meId} />
     </>

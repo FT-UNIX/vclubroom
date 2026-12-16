@@ -210,9 +210,12 @@ impl Locations {
                 .map_or(after.len(), |(i, _)| i);
             let body = &after[..end];
             let line = format!("location {head}{{{}", body.lines().next().unwrap_or(""));
-            let target = if body.contains("backend-rs-public.conf") {
+            let target = if body.trim_start().starts_with("internal;") {
+                Target::Elsewhere // a subrequest of nginx's own (#597 C1: /_vc/whoami may ask Rust), never a route
+            } else if body.contains("backend-rs-public.conf") {
                 Target::RustPublic
-            } else if body.contains("backend-rs-auth.conf") {
+            } else if body.contains("backend-rs-auth.conf") || body.contains("backend-rs-login.conf") {
+                // #597 C2: backend-rs-login.conf is Rust's with BACKEND_RS_WHOAMI=rust-login (production's aim)
                 Target::RustApi
             } else {
                 assert!(!body.contains("backend_rs"), "a location reaches the Rust backend without a snippet: {line}");

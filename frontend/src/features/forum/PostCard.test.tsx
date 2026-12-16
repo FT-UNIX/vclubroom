@@ -37,6 +37,12 @@ describe("PostCard", () => {
     expect(screen.getByText(/2 comments/)).toBeTruthy();
   });
 
+  it("names a missing author Deleted account (FM-3, DL-3)", () => {
+    renderCard({ id: "p2", body: "Still here", createdAt: new Date().toISOString(), commentCount: 0 });
+    expect(screen.getByText("Deleted account")).toBeTruthy();
+    expect(screen.queryByText("Unknown user")).toBeNull();
+  });
+
   it("keeps a deleted post's place without its content", () => {
     renderCard({ id: "p1", deleted: true, deletedByModerator: true, author: { displayName: "Ada" } });
     expect(screen.getByText("This post isn't available.")).toBeTruthy();                // PT-20: neutral, whoever took it down

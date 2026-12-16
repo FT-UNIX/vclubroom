@@ -21,6 +21,11 @@ describe("failureText (failure-copy.md FC2-1)", () => {
   it("says a club's state in the app's words, never the raw status, and the reason's limit as the server names it (#1769)", () => {
     const notActive = (detail: string) => failureText(api(422, { code: "CLUB_NOT_ACTIVE", detail }), { action: "save" });
     expect(notActive("This club is ARCHIVED and is read-only.")).toMatchObject({ text: "This club is archived.", refresh: true });
+    // #1796: a pending club's own details, with its name, show as sent
+    expect(notActive("You can change Robot Lab's address once it's approved.").text).toBe("You can change Robot Lab's address once it's approved.");
+    expect(notActive("You can change how people join once Robot Lab is approved.").text).toBe("You can change how people join once Robot Lab is approved.");
+    expect(failureText(api(403, { code: "NOT_CLUB_FOUNDER", detail: "Only the person who asked for this club can edit it until it's approved." }), { action: "save" }).text)
+      .toBe("Only the person who asked for this club can edit it until it's approved.");
     expect(notActive("This club is PENDING and is read-only.")).toMatchObject({ text: "This club is read-only for now.", refresh: true });
     expect(notTakingMembers(api(422, { code: "CLUB_NOT_ACTIVE", detail: "This club is archived." }))).toBe("This club is archived, so it isn't taking members.");
     expect(notTakingMembers(api(422, { code: "CLUB_NOT_ACTIVE", detail: "This club is PENDING and is read-only." }))).toBe("This club isn't taking members right now.");

@@ -18,11 +18,13 @@ platform.workspace = true
 redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
 ring.workspace = true
 serde.workspace = true
-sha2.workspace = true
-subtle.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
+subtle.workspace = true
+thiserror.workspace = true
 time = { workspace = true, features = ["macros"] }   # picture_removal (#598 F3) too
+tracing.workspace = true
 unicode-normalization.workspace = true
 uuid = { workspace = true, features = ["serde", "v4", "v7"] }
 

@@ -194,6 +194,18 @@ describe("RealtimeProvider", () => {
     expect(stomp.clients[0]!.heartbeatStrategy).toBe("worker");        // RT-1 (#1358): not throttled in a hidden tab
   });
 
+  it("leaves the live feeds out of a connect's refresh, so missed posts wait behind the pill (#1505 FC-2)", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryDefaults(["feed"], { meta: { calm: true } });                // as the feeds' own options say
+    queryClient.setQueryData(["feed", "c1", { era: null }], { pages: [], pageParams: [] });
+    queryClient.setQueryData(["me"], { id: "u1" });
+    render(<QueryClientProvider client={queryClient}><RealtimeProvider enabled>{null}</RealtimeProvider></QueryClientProvider>);
+    await waitFor(() => expect(stomp.clients).toHaveLength(1));
+    act(() => stomp.clients[0]!.onConnect!());
+    expect(queryClient.getQueryState(["me"])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(["feed", "c1", { era: null }])?.isInvalidated).toBe(false);
+  });
+
   it("keeps the interval heartbeat where the page can't start the Worker, so a heartbeat always goes out (#1740)", async () => {
     ticks.worker = false;
     render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled><Listener onMessage={() => {}} /></RealtimeProvider></QueryClientProvider>);

@@ -296,7 +296,7 @@ describe("races (WA-7, #1168)", () => {
 
   it("shows a phone the time of each group's last message, and of any message tapped (HV-1, #1389)", () => {
     const coarse = window.matchMedia;
-    window.matchMedia = ((query: string) => ({ matches: query === "(pointer: coarse)", media: query, addEventListener() {}, removeEventListener() {} })) as never;
+    window.matchMedia = ((query: string) => ({ matches: query === "(any-pointer: coarse)", media: query, addEventListener() {}, removeEventListener() {} })) as never;
     try {
       render(<Thread messages={[
         { id: 1, author: carol, body: "one", createdAt: at(1) }, { id: 2, author: carol, body: "two", createdAt: at(2) },
