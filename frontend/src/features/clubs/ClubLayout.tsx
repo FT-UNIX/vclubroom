@@ -10,6 +10,7 @@ import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { useShortScreen } from "@/shared/lib/visualViewport";
 import { cn } from "@/shared/lib/utils";
+import { CURRENT_TAB } from "@/shared/ui/currentMark";
 import { buttonVariants } from "@/shared/ui/button";
 import { CustomEmojiProvider } from "@/features/emoji";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -119,9 +120,7 @@ export function ClubLayout() {
                   <Link to={path ? `/c/${slug}/${path}` : `/c/${slug}`} aria-current={current === label ? "page" : undefined}
                         className={cn(
                           chat ? "min-h-10 pointer-coarse:min-h-11" : "min-h-11", "relative flex items-center px-3 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                          current === label
-                            ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary"
-                            : "text-muted-foreground hover:text-foreground",
+                          current === label ? CURRENT_TAB : "text-muted-foreground hover:text-foreground",   // MK-1: stays in forced colours
                         )}>
                     {label}
                   </Link>
