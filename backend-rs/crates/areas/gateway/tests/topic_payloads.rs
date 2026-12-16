@@ -1,7 +1,7 @@
 //! RT-2 (#598 F5): a TOPIC push goes to every socket on the topic that may read it, and blocks can't apply there
 //! (only a SUBSCRIBERS push carries an except list). So a topic push carries ids and counts, never what someone wrote
 //! or who they are: each open screen refetches what its viewer may see. One carve-out, RT-2 read as "no more than
-//! history" (design lead, #1688): club chat's message events carry the message as the channel's history shows it to
+//! history" (ux audit/2026-12-15-realtime-parity.md, RT-2): club chat's message events carry the message as the channel's history shows it to
 //! anyone who may read it (a blocked person's message comes whole and the client collapses it), minus what differs
 //! by reader (reaction counts and my reactions), which a reader refetches.
 //!
@@ -15,8 +15,8 @@ use std::path::Path;
 const CHECKED: &[(&str, usize, &str)] = &[
     (
         "areas/messages/src/chat/messages.rs",
-        2,
-        "message.created/updated/deleted: the message as history shows it, no reactions; message.reactions: id, channelId",
+        1,
+        "message.created/updated/deleted/reactions: the message as history shows it, without reaction counts or mine",
     ),
     ("areas/posts/src/posts.rs", 1, "postId"),
     ("areas/posts/src/comments.rs", 3, "postId, commentId, parentId, commentCount"),

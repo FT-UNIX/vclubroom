@@ -98,7 +98,12 @@ fn the_chat_topic_carries_nothing_that_differs_by_reader() {
         assert_eq!(created["body"], "react to me");
         assert!(created.get("reactionCounts").is_none() && created.get("myReactions").is_none(), "{created}");
         let reaction = frames.iter().find(|m| m.json()["type"] == "message.reactions").expect("the reaction's push");
-        assert_eq!(reaction.json()["payload"], json!({"id": id, "channelId": chat}));
+        let reaction = reaction.json()["payload"].clone();
+        assert_eq!(
+            (&reaction["id"], &reaction["channelId"], &reaction["body"]),
+            (&json!(id), &json!(chat), &json!("react to me"))
+        );
+        assert!(reaction.get("reactionCounts").is_none() && reaction.get("myReactions").is_none(), "{reaction}");
 
         // the refetch, as the reader sees it
         let fetched = rae.browser.get(&format!("/api/messages/{id}")).await;

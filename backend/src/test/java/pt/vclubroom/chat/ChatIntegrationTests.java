@@ -221,6 +221,9 @@ class ChatIntegrationTests {
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     pt.vclubroom.realtime.api.RealtimePublisher realtime;
 
+    @Autowired
+    tools.jackson.databind.ObjectMapper topicJson;
+
     private UUID realMember(String name) throws Exception {
         String login = "chat-" + TestRequests.suffix();
         UUID id = userRepository.save(pt.vclubroom.identity.domain.User.createLocal(login, name, login + "@example.test", "{noop}x",
@@ -281,10 +284,15 @@ class ChatIntegrationTests {
             .andExpect(jsonPath("$.reactionCounts['🎉']").value(2));
         send(put("/api/messages/{id}/reactions/{e}", message, "🎉"), cy, "")                      // idempotent
             .andExpect(jsonPath("$.reactionCounts['🎉']").value(2));
-        // #1688: the channel hears ids only (each reader refetches), and its message copies carry no reactions
+        // #1688: the channel hears the shared copy (each reader refetches its counts), and no copy carries reactions
         org.mockito.Mockito.verify(realtime, org.mockito.Mockito.atLeastOnce()).toTopic(
             org.mockito.ArgumentMatchers.eq("/topic/channels/" + lounge + "/messages"), org.mockito.ArgumentMatchers.eq("message.reactions"),
-            org.mockito.ArgumentMatchers.eq(java.util.Map.of("id", message, "channelId", UUID.fromString(String.valueOf(lounge)))));
+            org.mockito.ArgumentMatchers.argThat(v -> {
+                tools.jackson.databind.JsonNode pushed = topicJson.valueToTree(v);
+                return pushed.get("id").asLong() == message && pushed.get("channelId").asString().equals(String.valueOf(lounge))
+                    && pushed.get("body").asString().equals("we won!")
+                    && !pushed.has("reactionCounts") && !pushed.has("myReactions");
+            }));
         org.mockito.Mockito.verify(realtime, org.mockito.Mockito.never()).toTopic(
             org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.argThat(v -> v instanceof pt.vclubroom.chat.application.ChatMessageView));

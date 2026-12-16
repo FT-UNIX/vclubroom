@@ -8,7 +8,7 @@ use messages::chat::{messages as m, reads};
 use messages::views::Files;
 use platform::db::PgPool;
 use platform::storage::PublicFiles;
-use serde_json::Value;
+use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -138,10 +138,14 @@ async fn edits_deletes_and_reactions_follow_javas_rules() {
     assert_eq!((one.reaction_counts.get("🎉"), one.my_reactions.len()), (Some(&1), 1));
     m::react(&mut c, w.files(), w.owner, mine.id, "🎉", true, now()).await.unwrap();
     m::react(&mut c, w.files(), w.owner, mine.id, "🎉", true, now()).await.unwrap(); // idempotent
-    // #1688: the channel hears ids only, and never what differs by reader
+    // #1688: the channel hears the shared copy (as message.updated has it), never what differs by reader
     let pushed = w.pushes("message.reactions").await;
     let last = &pushed.last().unwrap()["payload"];
-    assert_eq!(last, &serde_json::json!({ "id": mine.id, "channelId": w.lounge }));
+    assert_eq!(
+        (&last["id"], &last["channelId"], &last["body"]),
+        (&json!(mine.id), &json!(w.lounge), &json!("changed"))
+    );
+    assert!(last.get("reactionCounts").is_none() && last.get("myReactions").is_none(), "{last}");
     assert!(
         w.pushes("message.updated")
             .await

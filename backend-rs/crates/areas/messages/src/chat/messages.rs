@@ -56,7 +56,8 @@ async fn mine(
 }
 
 /// The keys of a message that differ by reader (#1688): reactions without the people blocked either way (PP-8), and
-/// mine. The channel's topic goes to every reader, so its copy carries neither; `message.reactions` says to refetch.
+/// mine. The channel's topic goes to every reader, so its copy carries neither; on `message.reactions` (the same copy,
+/// so a tab from before #1688 that replaces the message keeps it whole) each reader refetches its own.
 const PER_READER: [&str; 2] = ["reactionCounts", "myReactions"];
 
 /// Pushes a message to everyone on its channel (the shared copy, without what differs by reader) and answers with
@@ -367,10 +368,9 @@ pub async fn react(
         .execute(&mut *conn)
         .await?;
     }
-    // #1688: ids only; each reader refetches the counts as they may see them (GET /api/messages/{messageId})
-    let pushed = json!({ "id": id, "channelId": m.channel_id });
-    realtime::queue(&mut *conn, &Push::to_topic(topic(m.channel_id), "message.reactions", pushed)).await?;
-    mine(conn, files, actor.user, m, now).await
+    // #1688: the shared copy, as message.updated has it; each reader refetches the counts as they may see them (GET
+    // /api/messages/{messageId}). New clients read only id and channelId; an older tab replaces the message with it.
+    tell(conn, files, actor.user, m, "message.reactions", now).await
 }
 
 /// One message as the reader may see it (#1688: a reaction push's refetch): its channel readable, reactions without

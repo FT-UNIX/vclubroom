@@ -165,8 +165,9 @@ public class ChatService {
     /**
      * E58: my reaction with one emoji (or one of the club's custom emoji) added or taken back, idempotently. As for
      * writing: only people who may write in the channel, only in the current era, never on a deleted message or a
-     * system row. #1688: the channel gets message.reactions with ids only, and each reader refetches the counts as they
-     * may see them (GET /api/messages/{messageId}); this answer is mine.
+     * system row. #1688: the channel gets message.reactions with the shared copy (as message.updated, without what differs
+     * by reader), and each reader refetches the counts as they may see them (GET /api/messages/{messageId}); new clients
+     * read only id and channelId, an older tab replaces the message with it. This answer is mine.
      */
     @Transactional
     public ChatMessageView react(Actor actor, long messageId, String emoji, boolean add) {
@@ -190,8 +191,7 @@ public class ChatService {
         } else {
             jdbc.update("delete from chat.reactions where message_id = ? and user_id = ? and emoji = ?", messageId, actor.userId(), emoji);
         }
-        realtime.toTopic(topic(message.channelId()), "message.reactions",
-            java.util.Map.of("id", messageId, "channelId", message.channelId()));
+        realtime.toTopic(topic(message.channelId()), "message.reactions", shared(message));
         return assembler.toView(message, actor.userId());
     }
 
