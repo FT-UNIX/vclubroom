@@ -3,7 +3,7 @@ import { focusFirstInvalid } from "@/shared/lib/focusFirstInvalid";
 import { useHydrated } from "@/shared/lib/useHydrated";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { PAGE_TITLES } from "@/shared/lib/pageTitles";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -36,6 +36,8 @@ export function CantLogInPage() {
   // HS-2 (#1200): the answer's reference ("T-214") is what the person quotes, and what the confirmation email repeats
   // #1546: the answer carries no request number any more, so nothing is read from it
   const send = useMutation({ mutationFn: async () => { await api.POST("/api/public/support/cant-log-in", { body: form }); } });
+  const sentLine = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (send.isSuccess) sentLine.current?.focus(); }, [send.isSuccess]);   // HW-3 (#1842)
   // SU-1 (#1717): an address the browser takes ("ana@student") but we can't answer is said at its field, which takes focus
   const emailMissing = send.error instanceof ApiError && send.error.code === "EMAIL_MISSING";
   // CL-2 (#1666), IV6-1 (#1384): Send stays pressable; without an email it says so at the field, which takes focus
@@ -53,9 +55,11 @@ export function CantLogInPage() {
         <CardContent>
           {send.isSuccess ? (
             <div className="space-y-3 text-sm">
-              {/* #1546: no request number here, since someone who can't log in can't open it; the email links to it */}
-              <p role="status" className="font-semibold">Request sent. We'll email you at {form.email}.</p>
-              <p className="text-muted-foreground">You don't need to send it again. The email has a link to answer on the request's page.</p>
+              {/* #1546: no request number here, since someone who can't log in can't open it. HW-1 (#1842): nothing is
+                  emailed at receipt and the request's page needs a login, so the line promises only the answer by email.
+                  HW-3: the form is gone, so focus goes to this line, never the page */}
+              <p ref={sentLine} tabIndex={-1} role="status" className="font-semibold outline-hidden">Request sent. We'll email you at {form.email}.</p>
+              <p className="text-muted-foreground">You don't need to send it again. We'll answer by email.</p>
               <Link to="/login" className="inline-flex items-center text-link underline underline-offset-4 pointer-coarse:min-h-11">Back to log in</Link>
             </div>
           ) : (
