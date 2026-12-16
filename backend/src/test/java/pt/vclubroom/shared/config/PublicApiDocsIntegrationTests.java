@@ -42,5 +42,9 @@ class PublicApiDocsIntegrationTests {
             "Signed-in browser sessions (the app) have their own limits on changes");   // E25-S03
         assertThat(JsonPath.<String>read(docs, "$.info.description")).doesNotContain("Browser sessions aren't limited");
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isNotFound());   // #1766: Swagger UI is removed
+
+        // #1766: the same document as YAML, public like the JSON (Rust serves both), and as free of admin endpoints.
+        String yaml = mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(yaml).contains("/api/clubs", "/api/public/landing", "Clubroom App API").doesNotContain("/api/admin");
     }
 }
