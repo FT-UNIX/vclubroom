@@ -143,6 +143,21 @@ describe("LoginPage", () => {
     }
   });
 
+  it("tells a disabled account so, with Can't log in?, never the club-owner line (#1771, FD-1)", async () => {
+    renderLogin();
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(403, { status: 403, code: "ACCOUNT_DISABLED", detail: "x" }));
+    submit("ana", "a-long-password");
+    expect(await screen.findByText("This account is disabled. If you think that's a mistake, tell us.")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Can't log in?" }).some((a) => a.getAttribute("href") === "/cant-log-in?what=OTHER")).toBe(true);
+  });
+
+  it("says a dead login link in SD-9's words, with Can't log in? (#1771)", () => {
+    renderLogin("/login?error=link");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("This login link doesn't work any more.");
+    expect(within(alert).getByRole("link", { name: "Can't log in?" })).toBeTruthy();
+  });
+
   it("validates the form before calling the API", async () => {
     renderLogin();
     fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
@@ -202,7 +217,7 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: "Try again with 42" })).toBeTruthy();
     cleanup();
     renderLogin("/login?error=linked_elsewhere");
-    expect(screen.getByRole("alert").textContent).toContain("Ask an admin to merge them.");
+    expect(screen.getByRole("alert").textContent).toContain("Tell us and an admin will sort it out.");
     expect(screen.getByRole("link", { name: "Can't log in?" }).getAttribute("href")).toBe("/cant-log-in?what=OTHER");
     expect(screen.getByRole("button", { name: "Log in with 42" })).toBeTruthy();   // a permanent cause: no "Try again"
   });

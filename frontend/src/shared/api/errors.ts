@@ -67,6 +67,14 @@ export function waitWords(seconds: number | undefined): string {
   return `That's a lot at once. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
 }
 
+/** TWO_FACTOR_LOCKED's wait in minutes: Retry-After (the port), else the number in Java's line. */
+function lockedMinutes(error: ApiError): number | null {
+  const after = error.problem?.retryAfter;
+  if (after && after > 0) return Math.max(1, Math.ceil(after / 60));
+  const n = Number(/(\d+)\s*minute/.exec(error.problem?.detail ?? "")?.[1]);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 /**
  * The limits pass (failure-copy.md, 2026-12-13): the client's words, with the number the server names. The pickers and
  * buttons stop at the limit first, so most of these are only fallbacks.
@@ -84,6 +92,9 @@ const LIMITS: Record<string, (error: ApiError) => Pick<Failure, "text" | "link">
   // #1468/#1512: a picture with more pixels than the server decodes; picking it again won't help, so never "Try again"
   MEDIA_TOO_MANY_PIXELS: (e) => { const n = limitIn(e); return { text: n === null
     ? "This picture is too big to use. Choose a smaller one." : `This picture is too big to use. Choose one under ${n} megapixels.` }; },
+  // #1771 (failure-copy :332): the wait the server names, in minutes ("Try again in 15 minutes." or Retry-After)
+  TWO_FACTOR_LOCKED: (e) => { const n = lockedMinutes(e); return { text: n === null
+    ? "Too many wrong codes. Wait a few minutes and try again." : `Too many wrong codes. Wait ${n === 1 ? "1 minute" : `${n} minutes`} and try again.` }; },
   TICKET_LIMIT_REACHED: () => ({ text: "You've sent as many help requests as you can for now. Try again tomorrow, or add to one you've already sent.",
     link: { label: "Your requests", to: "/support" } }),
 };
@@ -178,7 +189,12 @@ export const APPROVED_CODES: Record<string, string | null> = {
   SPACE_READ_DENIED: "You don't have access to this space. Ask an owner if you need it.",   // never the space's name
   JOIN_REQUEST_TOO_SOON: null,            // names the club and the date
   COMMUNITY_EVENT_LIMIT: "You have 2 upcoming Community events. One has to end or be cancelled first.",
-  ACCOUNT_DISABLED: "This account is disabled, so it can't own a club.",
+  // #1771: one code, three places (log in, make admin, owner): each server line says its own; never one global line
+  ACCOUNT_DISABLED: null,
+  SESSION_NOT_FOUND: null,                     // "That session already ended." (EF-7: the row leaves)
+  PASSWORD_TOO_LONG: null,                     // "Passwords can be at most 72 bytes: …"
+  TWO_FACTOR_CODE_WRONG: null,                 // the server counts the tries
+  TWO_FACTOR_RECOVERY_CODE_WRONG: null,
   STATUS_INVALID: null,
   WRONG_PASSWORD: "That's not your current password.",
   GROUP_JOIN_NOT_ALLOWED: "You can't join this group.",

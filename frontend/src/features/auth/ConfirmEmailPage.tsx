@@ -6,7 +6,7 @@ import { Link, useSearchParams } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { notSentLine } from "./emailConfirmation";
+import { resendFailedLine } from "./emailConfirmation";
 import { useMe } from "./useMe";
 
 /**
@@ -43,7 +43,7 @@ export function ConfirmEmailPage() {
         <Button busy={resend.isPending} onClick={() => { if (!resend.isPending) resend.mutate(); }}>
           {resend.isPending ? "Sending…" : "Send a new link"}
         </Button>
-        {resend.isError && <p role="alert" className="text-sm text-destructive-ink">{notSentLine(!!me.adminSetup)}</p>}
+        {resend.isError && <p role="alert" className="text-sm text-destructive-ink">{resendFailedLine(resend.error, !!me.adminSetup)}</p>}
       </div>
     );
 

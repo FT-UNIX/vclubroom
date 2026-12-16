@@ -46,8 +46,10 @@ describe("an admin's sign-in link (R7E-3, #1221)", () => {
   it("says when the link is spent or expired", async () => {
     vi.mocked(api.GET).mockRejectedValue(new ApiError(404, { status: 404, code: "SIGN_IN_LINK_INVALID" } as never));
     renderPage();
-    expect(await screen.findByText("This login link has expired or was already used. Ask an admin for a new one.")).toBeTruthy();
+    expect(await screen.findByText("It was already used, or it's too old. Ask for a new one, and say an admin sent you a link.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Log in" })).toBeNull();
+    expect(screen.getByText("This login link doesn't work any more")).toBeTruthy();                     // SD-9 (#1771)
+    expect(screen.getByRole("link", { name: "Can't log in?" }).getAttribute("href")).toBe("/cant-log-in?what=OTHER");
   });
 
   it("warns that continuing logs out whoever is logged in now (F351-4)", async () => {
@@ -68,7 +70,7 @@ describe("an admin's sign-in link (R7E-3, #1221)", () => {
     for (const status of [400, 410]) {
       vi.mocked(api.GET).mockRejectedValue(new ApiError(status, { status } as never));
       renderPage();
-      expect(await screen.findByText("This login link has expired or was already used. Ask an admin for a new one.")).toBeTruthy();
+      expect(await screen.findByText("It was already used, or it's too old. Ask for a new one, and say an admin sent you a link.")).toBeTruthy();
       cleanup();
     }
   });

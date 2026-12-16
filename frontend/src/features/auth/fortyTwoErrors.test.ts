@@ -12,6 +12,6 @@ describe("fortyTwoLinkFailure (LF-1, #1363)", () => {
     expect(fortyTwoLinkFailure("link_expired")).toBe("That took too long, so 42 isn't linked. Try again.");
     expect(fortyTwoLinkFailure("cancelled")).toBe("You cancelled at 42. Nothing changed.");
     expect(fortyTwoLinkFailure("unavailable")).toBe("42 isn't answering. Try again in a few minutes.");
-    expect(fortyTwoLinkFailure("linked_elsewhere")).toBe("Your 42 login is already linked to another Clubroom account. Ask an admin to merge them.");
+    expect(fortyTwoLinkFailure("linked_elsewhere")).toBe("Your 42 login is already linked to another Clubroom account. Tell us and an admin will sort it out.");
   });
 });

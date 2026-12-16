@@ -30,6 +30,17 @@ describe("failureText (failure-copy.md FC2-1)", () => {
       .toBe("This club has 20 working links. Turn one off to make another.");
   });
 
+  it("says a two-factor lock's wait, and the identity codes as the server words them (#1771)", () => {
+    expect(failureText(api(422, { code: "TWO_FACTOR_LOCKED", detail: "Too many wrong codes. Try again in 15 minutes." }), { action: "check the code" }).text)
+      .toBe("Too many wrong codes. Wait 15 minutes and try again.");
+    expect(failureText(api(429, { code: "TWO_FACTOR_LOCKED", retryAfter: 60 }), { action: "check the code" }).text).toBe("Too many wrong codes. Wait 1 minute and try again.");
+    expect(failureText(api(422, { code: "TWO_FACTOR_LOCKED" }), { action: "check the code" }).text).toBe("Too many wrong codes. Wait a few minutes and try again.");
+    for (const [code, detail] of [["SESSION_NOT_FOUND", "That session already ended."], ["ACCOUNT_DISABLED", "This account is disabled. If you think that's a mistake, tell us."],
+      ["PASSWORD_TOO_LONG", "Passwords can be at most 72 bytes."], ["TWO_FACTOR_CODE_WRONG", "That code isn't right. 4 tries left."]]) {
+      expect(failureText(api(400, { code, detail }), { action: "save" }).text).toBe(detail);
+    }
+  });
+
   it("says nothing for a 401: the session dialog takes over", () => {
     expect(failureText(api(401), { action: "save" }).text).toBe("");
   });
