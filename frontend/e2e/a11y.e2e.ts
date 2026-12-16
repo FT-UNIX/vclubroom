@@ -58,7 +58,7 @@ async function seriousViolations(page: Page, name: string): Promise<string[]> {
   const serious = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
     .filter((v) => !KNOWN.some((k) => k.page === name && k.rule === v.id));
-  return serious.map((v) => `${name}: ${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.slice(0, 5).map((n) => n.target.join(" ")).join("\n  ")}`);
+  return serious.map((v) => `${name}: ${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.slice(0, 5).map((n) => `${n.target.join(" ")}  ${n.html.slice(0, 160)}`).join("\n  ")}`);
 }
 
 test("the first screens have no serious accessibility violations (axe)", async ({ page, context }) => {

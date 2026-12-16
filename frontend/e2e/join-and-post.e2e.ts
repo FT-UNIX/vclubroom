@@ -26,11 +26,21 @@ test.beforeAll(async ({ baseURL }) => {
 test("a student joins an open club, posts, and sees the post on the club page", async ({ page }) => {
   const text = `Hello from the e2e test ${suffix}`;
 
-  await page.goto("/login");
-  await page.locator("#username").fill(student.username);
-  await page.locator("#password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Log in with password" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  // a real log-in through the page; the proxy lets an address log in 5 times a minute, so a refused try waits for the
+  // next slot and goes again (#1778's CI run: the suite's earlier logins had used the burst)
+  for (let tries = 0; ; tries++) {
+    await page.goto("/login");
+    await page.locator("#username").fill(student.username);
+    await page.locator("#password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Log in with password" }).click();
+    try {
+      await expect(page).toHaveURL(/\/$/, { timeout: 5_000 });
+      break;
+    } catch (error) {
+      if (tries >= 5) throw error;
+      await page.waitForTimeout(13_000);
+    }
+  }
 
   await page.goto(`/c/${clubSlug}`);
   await page.getByRole("button", { name: "Join club" }).click();
