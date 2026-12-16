@@ -97,6 +97,18 @@ describe("People (E59-S01)", () => {
     await waitFor(() => expect(document.activeElement?.closest("li")?.textContent).toContain("João Lima"));
   });
 
+  it("puts focus on No friend requests when the last one is answered (GP2-4a, #1810)", async () => {
+    const answers: Record<string, unknown> = { "/api/me/friends": [], "/api/presence": [], "/api/me/friend-requests": { received: requests.received, sent: [] } };
+    backend(answers);
+    renderAt("/people/requests");
+    const accept = within(await screen.findByRole("region", { name: "For you · 1" })).getByRole("button", { name: "Accept" });
+    accept.focus();
+    answers["/api/me/friend-requests"] = { received: [], sent: [] };
+    fireEvent.click(accept);
+    const empty = await screen.findByRole("heading", { name: "No friend requests" });
+    await waitFor(() => expect(document.activeElement).toBe(empty));
+  });
+
   it("searches from 10 friends", async () => {
     const many = Array.from({ length: 10 }, (_, i) => ({ person: person(`p${i}`, `Person ${i}`) }));
     backend({ "/api/me/friends": many, "/api/presence": [], "/api/me/friend-requests": { received: [], sent: [] } });

@@ -78,7 +78,7 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
       eventContent={(arg) => (week && !arg.event.allDay ? (
         <span className="week-block">
           {/* CA-1: from the ISO times, not FullCalendar's Dates, which a named zone may shift */}
-          <span className="week-time">{weekTime(arg.event.extendedProps?.at as { start?: string; end?: string } | undefined)}</span>
+          <WeekTime at={arg.event.extendedProps?.at as { start?: string; end?: string } | undefined} />
           <span className="week-title">{arg.event.title}</span>
         </span>
       ) : true)}
@@ -105,8 +105,15 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
   );
 }
 
-const weekTime = (at?: { start?: string; end?: string }) =>
-  `${at?.start ? formatTime(at.start) : ""}${at?.end ? `–${formatTime(at.end)}` : ""}`;
+/** "09:00–10:00"; GP2-5a (#1810): a narrow column (calendar.css) keeps the start, "09:00", rather than "09:00–10:0". */
+function WeekTime({ at }: { at?: { start?: string; end?: string } }) {
+  return (
+    <span className="week-time">
+      {at?.start ? formatTime(at.start) : ""}
+      {at?.end && <span className="week-end">–{formatTime(at.end)}</span>}
+    </span>
+  );
+}
 
 const DAY = 86_400_000;
 const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Lisbon" });

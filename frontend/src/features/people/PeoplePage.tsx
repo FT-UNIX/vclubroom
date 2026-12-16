@@ -290,8 +290,7 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
       if (document.activeElement && document.activeElement !== document.body) return;
       const rows = [...(box.current?.querySelectorAll<HTMLElement>("li") ?? [])];
       const row = rows[Math.min(index, rows.length - 1)];
-      const target = row?.querySelector<HTMLElement>("button, a[href]") ?? box.current?.querySelector<HTMLElement>("[data-empty-title]");
-      if (target && !target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
+      const target = row?.querySelector<HTMLElement>("button, a[href]") ?? box.current?.querySelector<HTMLElement>("#no-friend-requests");
       target?.focus();
       at.current = null;
     }, 0);
@@ -308,9 +307,9 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
     // as wide as the filled tab, so the page doesn't jump when the first request comes (design review)
     return (
       <div ref={box} className="max-w-2xl">
-        <span data-empty-title className="contents">
-          <EmptyState icon={UsersIcon} title="No friend requests" description="Requests people send you show here, and so do the ones you send." />
-        </span>
+        {/* GP2-4a (#1810): the title itself takes focus (tabIndex -1) after the last request is answered */}
+        <EmptyState icon={UsersIcon} title="No friend requests" titleId="no-friend-requests"
+                    description="Requests people send you show here, and so do the ones you send." />
       </div>
     );
   }

@@ -70,4 +70,5 @@
 @container (max-width: 110px) {
   .calendar-grid .week-time { order: 2; }
   .calendar-grid .week-title { white-space: nowrap; flex-shrink: 1; }
+  .calendar-grid .week-end { display: none; }                      /* GP2-5a: the start time whole, not a cut range */
 }
