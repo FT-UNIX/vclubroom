@@ -69,14 +69,23 @@ fn the_handshake_answers_the_stomp_subprotocol_a_browser_offers() {
 /// #1886: the app's stompjs asks for heart-beats both ways every 10 s and closes a socket it hasn't heard from in
 /// 20 s. This client beats every 5 s, faster than the server, so a client beat taken for the server's own write would
 /// hold the server's heart-beats off every time; it still hears them, and the socket outlives the 30 s it used to die
-/// at.
+/// at. What's asserted is what keeps stompjs from closing, not a count: each broker starts on its own clock (Java's
+/// first beat comes at ~16 s, then every 10 s; the gateway's every 10 s), so the first beat within 20 s, none more than
+/// 12 s apart, and the last within 12 s of the end (still beating), over 45 s.
 #[test]
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
 fn a_client_that_beats_hears_the_servers_heart_beats_and_stays_open() {
     run(async {
+        const WINDOW: Duration = Duration::from_secs(45);
+        const GAP: Duration = Duration::from_secs(12);
         let mut stomp = Stomp::connect_beating(&rae().await.browser, "10000,10000").await;
-        let (heard, open) = stomp.keep_alive(Duration::from_secs(35), Duration::from_secs(5)).await;
+        let (heard, open) = stomp.keep_alive(WINDOW, Duration::from_secs(5)).await;
         assert!(open, "the socket closed; the server's heart-beats came at {heard:?}");
-        assert!(heard.len() >= 3, "the server's heart-beats came at {heard:?}");
+        assert!(heard.len() >= 2, "the server's heart-beats came at {heard:?}");
+        assert!(heard[0] <= Duration::from_secs(20), "the first heart-beat came late: {heard:?}");
+        let widest = heard.windows(2).map(|w| w[1].saturating_sub(w[0])).max().unwrap_or_default();
+        assert!(widest <= GAP, "{widest:?} between two heart-beats: {heard:?}");
+        let last = heard.last().copied().unwrap_or_default();
+        assert!(WINDOW.saturating_sub(last) <= GAP, "the heart-beats stopped at {last:?}: {heard:?}");
     });
 }
