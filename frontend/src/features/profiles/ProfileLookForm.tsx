@@ -51,7 +51,8 @@ export function ProfileLookForm({ userId }: { userId: string }) {
             // (the ring is a box-shadow, which they drop); every fill holds white at 4.5:1 or more
             <button key={name} type="button" aria-pressed={accent === name} aria-label={ACCENTS[name].label} title={ACCENTS[name].label}
                     onClick={() => setAccent(name)} style={{ backgroundColor: ACCENTS[name].fill }}
-                    className={cn("inline-flex size-8 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-background",
+                    // #1848 (LY-5): 44 px on touch; a hit box round a 32 px swatch would reach over its neighbours across the 8 px gap
+                    className={cn("inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-background",
                       accent === name && "border-2 border-foreground ring-2 ring-foreground")}>
               {accent === name && <CheckIcon aria-hidden="true" className="size-4" />}
             </button>
