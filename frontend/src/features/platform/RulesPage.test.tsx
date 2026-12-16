@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDateClock } from "@/shared/lib/dates";
 import { api } from "@/shared/api/client";
@@ -13,8 +13,8 @@ vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
 const BODY = "Clubroom is for everyone.\n\n## 1. Be respectful\n\nWrite to marvin@42lisboa.com.\n\n## When something's wrong\n\nReport it.";
 
-function renderPage() {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><RulesPage /></TestRouter></QueryClientProvider>);
+function renderPage(url?: string) {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url={url}><RulesPage /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {
@@ -35,10 +35,28 @@ describe("community rules (E42-S09, E42-S10)", () => {
     expect(screen.getByRole("link", { name: "marvin@42lisboa.com" }).getAttribute("href")).toBe("mailto:marvin@42lisboa.com");
   });
 
-  it("says what changed when the admin wrote it", async () => {
-    vi.mocked(api.GET).mockResolvedValue({ data: { version: 2, body: BODY, note: "Emoji count too.", publishedAt: "2026-12-20T12:00:00Z" } } as never);
+  it("for 14 days after a change, says what changed in its own card on top (#1834)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { version: 2, body: BODY, note: "Emoji count too.", publishedAt: "2026-12-10T12:00:00Z" } } as never);
+    renderPage();
+    const heading = await screen.findByRole("heading", { level: 2, name: "What changed" });
+    const card = heading.closest("section")!;
+    expect(card.textContent).toBe("What changedThe Community rules changed on Thu 10 DecEmoji count too.");
+    expect(screen.getByText("Emoji count too.").getAttribute("dir")).toBe("auto");
+    expect(screen.queryByText("What changed:")).toBeNull();                       // not twice
+    expect(screen.getByText("Last updated: Thu 10 Dec")).toBeTruthy();
+  });
+
+  it("after 14 days, folds what changed back into the header's line (#1834)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { version: 2, body: BODY, note: "Emoji count too.", publishedAt: "2026-11-20T12:00:00Z" } } as never);
     renderPage();
     expect((await screen.findByText("What changed:")).parentElement!.textContent).toBe("What changed: Emoji count too.");
-    expect(screen.getByText("Last updated: Sun 20 Dec")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "What changed" })).toBeNull();
+  });
+
+  it("lands on What changed from the notice's link, with focus there (#1834)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { version: 2, body: BODY, note: "Emoji count too.", publishedAt: "2026-12-10T12:00:00Z" } } as never);
+    renderPage("/rules#what-changed");
+    const heading = await screen.findByRole("heading", { level: 2, name: "What changed" });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 });
