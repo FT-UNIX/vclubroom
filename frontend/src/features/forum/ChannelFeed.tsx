@@ -6,7 +6,7 @@ import { buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { clearWaitingPosts, useChannelLive, useChannelPosts, useMarkForumRead, usePinnedPosts, useWaitingPosts } from "./api";
-import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "./FeedParts";
+import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "@/shared/ui/feedParts";
 import { PostCard } from "./PostCard";
 import { PostComposer } from "./PostComposer";
 import { ErrorState } from "@/shared/ui/ErrorState";

@@ -8,10 +8,9 @@ import { cn } from "@/shared/lib/utils";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useCommunityModeration, useCommunityPosts, useCommunityWaiting, useTopics } from "./api";
-import { focusNewestPost, NewPostsButton } from "./NewPosts";
+import { FeedEnd, focusNewestPost, NewPostsButton, PostsLoading } from "@/shared/ui/feedParts";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { PeopleMovedHint } from "./PeopleMovedHint";
@@ -117,7 +116,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${isolate(current.name)}…` : "What's on your mind?"} />
       {!isPending && <NewPostsButton count={waitingNew} onShow={showNew} />}
-      {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
+      {isPending ? <PostsLoading /> : isError && !data ? (
         <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 ? (
         // CS-1 (first-run.md)
@@ -133,11 +132,8 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
           <ul aria-label="Community posts" data-feed-posts="" className="divide-y rounded-xl border">
             {posts.map((post) => <CommunityPostCard key={post.id} post={post} showTopic={!topic} />)}
           </ul>
-          {hasNextPage && (
-            <Button variant="outline" onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }} aria-disabled={isFetchingNextPage || undefined}>
-              {isFetchingNextPage ? "Loading…" : "Load more"}
-            </Button>
-          )}
+          {/* #1505 (CH-3): "Show older posts", busy while it loads, then "You're all caught up." */}
+          <FeedEnd hasNextPage={!!hasNextPage} loading={isFetchingNextPage} onMore={() => void fetchNextPage()} any={posts.length > 0} />
         </>
       )}
       </>)}

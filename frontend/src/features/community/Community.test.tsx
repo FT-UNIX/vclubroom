@@ -96,6 +96,7 @@ describe("CommunityTab (E32-S01)", () => {
     const client = new QueryClient();
     render(<QueryClientProvider client={client}><TestRouter url="/feed"><CommunityTab /></TestRouter></QueryClientProvider>);
     const list = await screen.findByRole("list", { name: "Community posts" });
+    expect(screen.getByText("You're all caught up.")).toBeTruthy();                   // CH-3: the last page is in
     const lists = () => (vi.mocked(api.GET).mock.calls as unknown as [string][]).filter(([path]) => path === "/api/community/posts").length;
     const asked = lists();
 

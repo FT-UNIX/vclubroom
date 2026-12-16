@@ -1,5 +1,9 @@
-import { Button } from "@/shared/ui/button";
-import { Skeleton } from "@/shared/ui/skeleton";
+import { Button } from "./button";
+import { Skeleton } from "./skeleton";
+
+/*
+ * CH-1..CH-3 (#1505, PT-18): the parts of a paged post feed, the forum's and Community's alike.
+ */
 
 /**
  * CH-1 (#1505, PT-18): others' new posts wait behind this, so nothing moves under the reader; pressing it shows them,
