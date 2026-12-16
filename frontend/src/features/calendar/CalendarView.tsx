@@ -41,7 +41,8 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
   const events: EventInput[] = items.map((item): EventInput => ({
     id: item.id,
     // Events you are going to carry a check (v7's generated class names leave no stable hook for CSS).
-    title: `${item.myRsvp === "GOING" ? "✓ " : ""}${showClub ? `${isolate(item.clubName)} · ${isolate(item.title)}` : isolate(item.title)}`,
+    // GP2-5 (#1810): the event's own title leads, its club after it, so a narrow Month chip shows what it is
+    title: `${item.myRsvp === "GOING" ? "✓ " : ""}${showClub ? `${isolate(item.title)} · ${isolate(item.clubName)}` : isolate(item.title)}`,
     start: item.start,
     end: item.end,
     extendedProps: { at: { start: item.start, end: item.end } },      // the times as sent, for Week's block (CA-1)
@@ -84,6 +85,7 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
       eventDidMount={({ el, event }) => {
         const span = event.extendedProps?.span as string | undefined;
         if (span) { el.title = `${isolate(event.title)}, ${span}`; el.setAttribute("aria-label", `${isolate(event.title)}, ${span}`); }
+        else el.title = event.title;                                  // GP2-5: a cut chip's whole text on hover
       }}
       dayHeaderContent={(info) => (info.view.type === "timeGridWeek" ? (
         <><span className={info.isToday ? "today-weekday" : undefined}>{info.weekdayText}</span>{" "}
