@@ -94,15 +94,8 @@ fn session_of(me: &ThisSession, context: Option<&RequestContext>) -> sign_in_met
     sign_in_methods::ThisSession {
         signed_in_at: me.facts.auth_time,
         last_proof: context.and_then(|c| c.last_proof),
-        // the code review: a Rust session is named rs:<its record's hash> by whoami; anything else is Spring's id
-        kept: me.facts.id.as_deref().map(kept),
+        kept: me.facts.id.as_deref().map(Kept::from_session_id),
     }
-}
-
-/// The code review: whoami names a Rust session `rs:<its record's hash>`; anything else is Spring's session id. A
-/// password change or removal keeps this session, of whichever kind, signed in (and its push devices bound).
-fn kept(id: &str) -> Kept {
-    id.strip_prefix("rs:").map_or_else(|| Kept::Java(id.to_owned()), |hash| Kept::Rust(hash.to_owned()))
 }
 
 fn invalid(errors: Vec<FieldError>) -> Refused {
@@ -353,9 +346,9 @@ mod tests {
 
     #[test]
     fn a_rust_session_is_kept_as_rust_and_a_java_one_as_java() {
-        assert_eq!(kept("rs:ab12"), Kept::Rust("ab12".to_owned()));
+        assert_eq!(Kept::from_session_id("rs:ab12"), Kept::Rust("ab12".to_owned()));
         assert_eq!(
-            kept("6f1c0e2a-0000-4000-8000-000000000001"),
+            Kept::from_session_id("6f1c0e2a-0000-4000-8000-000000000001"),
             Kept::Java("6f1c0e2a-0000-4000-8000-000000000001".to_owned())
         );
     }

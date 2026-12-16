@@ -1438,8 +1438,10 @@ dependencies = [
  "sha2",
  "sqlx",
  "subtle",
+ "thiserror",
  "time",
  "tokio",
+ "tracing",
  "unicode-normalization",
  "uuid",
 ]

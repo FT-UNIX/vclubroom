@@ -652,6 +652,27 @@ async fn signing_out_stops_that_browser_s_pushes() {
     assert_eq!(push::signed_out(&pool, &all).await.unwrap(), 1);
 }
 
+/// #597 C1: a login Rust turned over takes its push devices with it, so the Rust session's logout stops them; a
+/// Rust session's id (`rs:<hash>`) is named by that hash.
+#[tokio::test]
+async fn a_turned_over_login_keeps_its_pushes_under_the_rust_session() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-moved-ana").await;
+    let (phone, _) = device(&pool, ana, Some("java-id")).await;
+    let (other, _) = device(&pool, ana, Some("other-java-id")).await;
+    let rust_hash = "a".repeat(64);
+    let moved = push::SessionConverted { user_id: ana, from: push::session_hash("java-id"), to: rust_hash.clone() };
+    assert_eq!(push::session_converted(&pool, &moved).await.unwrap(), 1);
+    assert_eq!(push::session_hash(&format!("rs:{rust_hash}")), rust_hash, "a Rust session is named by its hash");
+    let mut c = pool.acquire().await.unwrap();
+    let mine = push::list(&mut c, ana, Some(&format!("rs:{rust_hash}"))).await.unwrap();
+    assert!(mine.iter().any(|d| d.id == phone && d.this_device), "{mine:?}");
+    let out = SignedOut { user_id: ana, session_hash: Some(rust_hash), kept_session_hash: None };
+    assert_eq!(push::signed_out(&pool, &out).await.unwrap(), 1);
+    let left: Vec<Uuid> = push::list(&mut c, ana, None).await.unwrap().into_iter().map(|d| d.id).collect();
+    assert_eq!(left, vec![other]);
+}
+
 /// #1423: a browser not seen for a session's length (its session ended) gets no pushes, and the sender drops it; seen
 /// again (the page re-sends its subscription after signing in), it follows the new session.
 #[tokio::test]

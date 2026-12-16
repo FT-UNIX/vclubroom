@@ -58,7 +58,12 @@ pub fn api() -> ApiRoutes<AppState> {
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or
 /// `public`'s routes.
 pub fn router(state: AppState, roles: &Roles) -> Router {
-    let health = Router::new().route("/health", get(live)).route("/health/ready", get(ready));
+    let mut health = Router::new().route("/health", get(live)).route("/health/ready", get(ready));
+    if roles.has(Role::Api) {
+        // #597 C1: the sign-in check nginx asks (BACKEND_RS_WHOAMI=rust); outside /api and its edge: it answers
+        // only nginx (the secret), never a visitor
+        health = health.route("/internal/whoami", get(identity::whoami::answer));
+    }
     let routes = if roles.has(Role::Api) {
         Some(api())
     } else if roles.has(Role::Public) {

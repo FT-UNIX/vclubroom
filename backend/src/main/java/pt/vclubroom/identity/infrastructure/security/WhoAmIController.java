@@ -92,7 +92,7 @@ class WhoAmIController {
         return answer("session").header("X-Vc-User-Id", user.userId().toString())
             .header("X-Vc-Last-Proof", proof == null ? "" : Long.toString(proof.getEpochSecond()))
             .header("X-Vc-Auth-Time", signedIn == null ? "" : Long.toString(signedIn.getEpochSecond()))
-            .header("X-Vc-Amr", amr)
+            .header("X-Vc-Amr", amr == null ? "" : amr)
             .header("X-Vc-Session-Id", sessionId == null ? "" : sessionId)
             .header("X-Vc-Admin", Boolean.toString(user.admin()))
             .header("X-Vc-Admin-Held-Back", Boolean.toString(heldBack))

@@ -116,7 +116,7 @@ public class SecondFactorSessions {
         String agent = request.getHeader("User-Agent");
         session.setAttribute(pt.vclubroom.identity.application.SessionRevocationService.USER_AGENT,
             agent == null ? null : agent.substring(0, Math.min(agent.length(), 300)));
-        SessionClockFilter.handOff(session);                                   // #1610: Rust reads this session too
+        SessionClockFilter.handOff(session);                                 // #1610: each sign-in hands itself off
     }
 
     /** RFC 8176: "ext" for Login with 42 (another provider), "pwd" for a password. */

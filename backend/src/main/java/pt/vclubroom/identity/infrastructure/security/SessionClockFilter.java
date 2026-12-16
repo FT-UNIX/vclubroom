@@ -137,6 +137,12 @@ public final class SessionClockFilter extends OncePerRequestFilter {
      * cleared; whoami tells nginx "ended-update". Anything else isn't told: false.
      */
     private boolean toldWhy(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return tellEndedByUpdate(request, response, json);
+    }
+
+    /** {@link #toldWhy}, for a Rust session the cut-over ended too (#634 code review): the same answers. */
+    static boolean tellEndedByUpdate(HttpServletRequest request, HttpServletResponse response,
+                                     tools.jackson.databind.ObjectMapper json) throws IOException {
         String path = RequestPaths.of(request);
         boolean whoami = WhoAmIController.PATH.equals(path);
         if (!whoami && !("GET".equalsIgnoreCase(request.getMethod()) && "/api/me".equals(path))) {
