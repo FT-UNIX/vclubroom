@@ -38,6 +38,18 @@ test.describe("forced colors (#1111)", () => {
     expect(await background(page, "[data-slot='radio-indicator']")).not.toBe(await canvas(page));
   });
 
+  test("only the focused control draws an outline, never every button (MK-2)", async ({ page }) => {
+    await page.goto("/cant-log-in");
+    const button = page.locator("button.outline-hidden").first();
+    await expect(button).toBeVisible();
+    expect(await button.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+    await button.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");                                           // by keyboard, so :focus-visible
+    await expect(button).toBeFocused();
+    expect(await button.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+  });
+
   test("a switch shows its thumb and on differs from off; the current tab is underlined; a highlighted menu item is outlined (FC-1, FC-3, FC-4)", async ({ page }) => {
     await logIn(page);
     await page.goto("/settings/notifications");
