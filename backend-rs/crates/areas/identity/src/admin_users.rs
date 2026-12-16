@@ -935,7 +935,8 @@ async fn access_restored(
     if let Some(token) = token {
         let link = Notice {
             kind: "SIGN_IN_LINK",
-            title: "Your Clubroom login link".to_owned(),
+            // AO-6 (2026-12-15, #1695): "[Clubroom] Your login link", never "Clubroom" twice
+            title: "Your login link".to_owned(),
             body: "A Clubroom admin sent you this link to get back into your account. It works once, for 30 minutes."
                 .to_owned(),
             link: format!("/sign-in-link?token={token}"),
