@@ -57,6 +57,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   FT_LOGIN_SHOWN_AGAIN: { label: "My 42 login shows again" },
   FT_LOGIN_SHOWN_BY_ADMIN: { label: "An admin shows my 42 login again" },
   TWO_FACTOR_RESET: { label: "An admin resets my two-factor login" },
+  ADMIN_PASSWORD_RESET: { label: "An admin resets my password" },     // #1880: locked, so never shown; the guard wants words
   SIGN_IN_METHOD_CHANGED: { label: "My login methods change" },
   CALENDAR_LINK_CHANGED: { label: "My calendar link changes" },   // R9V-6 (#1246): Clubroom replaced a link an app might have made
   SIGN_IN_PAUSED: { label: "Password logins to my account are paused after wrong tries" },

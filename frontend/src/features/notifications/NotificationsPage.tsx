@@ -2,7 +2,7 @@ import { useState } from "react";
 import { clearPushTag } from "@/shared/lib/useClearPushTag";
 import { useJumpToParam } from "@/shared/lib/useJumpToParam";
 import { noticeLink } from "./noticeLink";
-import { useNavigate } from "@/shared/navigation";
+import { Link, useNavigate } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { useMe } from "@/features/auth";
@@ -71,6 +71,14 @@ export function NotificationsPage() {
                 <NotificationItem notification={notification} full />
               </button>
               {notification.type === "GROUP_INVITED" && <GroupInviteActions link={notification.link ?? ""} />}
+              {/* #1880 (AR-1, notifications-cold.md): after the row, never inside its button (the body says "tell us in Help &
+                  feedback" as text); the bell, whose rows are links themselves, has none */}
+              {notification.type === "ADMIN_PASSWORD_RESET" && (
+                <p className="px-3 pb-3 ps-7 text-sm">
+                  {/* 1880-1: the request lands typed, "My account or a club" */}
+                  <Link to="/support/new?type=ACCOUNT" className="inline-flex items-center font-medium text-link underline underline-offset-4 pointer-coarse:min-h-11">Tell us it wasn't you</Link>
+                </p>
+              )}
             </li>
           ))}
         </ul>
