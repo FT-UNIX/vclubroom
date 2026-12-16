@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use contract::stomp::Stomp;
 use contract::{Person, person, run};
+use reqwest::Method;
 use serde_json::json;
 use tokio::sync::OnceCell;
 
@@ -52,6 +53,66 @@ fn a_push_right_after_the_receipt_arrives() {
             .await;
         let pushed = frames.iter().find(|m| m.json()["type"] == "message.created").expect("the push of the message");
         assert_eq!(pushed.json()["payload"]["body"], "right after", "{:?}", pushed.body);
+    });
+}
+
+/// #1688: the channel's topic carries what's the same for every reader: messages without reactionCounts and
+/// myReactions, and a reaction as ids only, which each reader refetches as they may see it.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn the_chat_topic_carries_nothing_that_differs_by_reader() {
+    run(async {
+        let rae = rae().await;
+        let club = club(rae, &[]).await;
+        let spaces = rae.browser.get(&format!("/api/clubs/{club}/spaces")).await;
+        let chat = spaces
+            .body
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|s| s["channels"].as_array().into_iter().flatten())
+            .find(|ch| ch["type"] == "CHAT")
+            .and_then(|ch| ch["id"].as_str())
+            .expect("the club's chat channel")
+            .to_owned();
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970").as_nanos();
+        let nonce = format!("00000000-0000-4000-8000-{:012x}", (nanos + 1) % (1 << 48));
+
+        let mut stomp = Stomp::connect(&rae.browser).await;
+        stomp.subscribe(&format!("/topic/channels/{chat}/messages")).await.expect("a RECEIPT for the club's chat");
+        let sent = rae
+            .browser
+            .post(&format!("/api/channels/{chat}/messages"), json!({"body": "react to me", "clientNonce": nonce}))
+            .await;
+        sent.status(201);
+        let id = sent.body["id"].as_i64().expect("an id");
+        let reacted = rae.browser.send(Method::PUT, &format!("/api/messages/{id}/reactions/🎉"), None).await;
+        reacted.status(200);
+        assert_eq!(reacted.body["myReactions"], json!(["🎉"]), "the answer is mine");
+
+        let frames = stomp
+            .messages_until(Duration::from_secs(10), |f| f.iter().any(|m| m.json()["type"] == "message.reactions"))
+            .await;
+        let created = frames.iter().find(|m| m.json()["type"] == "message.created").expect("the push of the message");
+        let created = created.json()["payload"].clone();
+        assert_eq!(created["body"], "react to me");
+        assert!(created.get("reactionCounts").is_none() && created.get("myReactions").is_none(), "{created}");
+        let reaction = frames.iter().find(|m| m.json()["type"] == "message.reactions").expect("the reaction's push");
+        let reaction = reaction.json()["payload"].clone();
+        assert_eq!(
+            (&reaction["id"], &reaction["channelId"], &reaction["body"]),
+            (&json!(id), &json!(chat), &json!("react to me"))
+        );
+        assert!(reaction.get("reactionCounts").is_none() && reaction.get("myReactions").is_none(), "{reaction}");
+
+        // the refetch, as the reader sees it
+        let fetched = rae.browser.get(&format!("/api/messages/{id}")).await;
+        fetched.status(200).matches_schema("/api/messages/{messageId}");
+        assert_eq!(
+            (fetched.body["reactionCounts"]["🎉"].clone(), fetched.body["myReactions"].clone()),
+            (json!(1), json!(["🎉"]))
+        );
+        rae.browser.get("/api/messages/9223372036854775807").await.problem(404, "MESSAGE_NOT_FOUND");
     });
 }
 

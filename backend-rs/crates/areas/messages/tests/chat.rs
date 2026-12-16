@@ -8,7 +8,7 @@ use messages::chat::{messages as m, reads};
 use messages::views::Files;
 use platform::db::PgPool;
 use platform::storage::PublicFiles;
-use serde_json::Value;
+use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -138,9 +138,25 @@ async fn edits_deletes_and_reactions_follow_javas_rules() {
     assert_eq!((one.reaction_counts.get("🎉"), one.my_reactions.len()), (Some(&1), 1));
     m::react(&mut c, w.files(), w.owner, mine.id, "🎉", true, now()).await.unwrap();
     m::react(&mut c, w.files(), w.owner, mine.id, "🎉", true, now()).await.unwrap(); // idempotent
-    let pushed = w.pushes("message.updated").await;
+    // #1688: the channel hears the shared copy (as message.updated has it), never what differs by reader
+    let pushed = w.pushes("message.reactions").await;
     let last = &pushed.last().unwrap()["payload"];
-    assert_eq!((last["reactionCounts"]["🎉"].clone(), last["myReactions"].clone()), (2.into(), Value::Array(vec![])));
+    assert_eq!(
+        (&last["id"], &last["channelId"], &last["body"]),
+        (&json!(mine.id), &json!(w.lounge), &json!("changed"))
+    );
+    assert!(last.get("reactionCounts").is_none() && last.get("myReactions").is_none(), "{last}");
+    assert!(
+        w.pushes("message.updated")
+            .await
+            .iter()
+            .all(|p| { p["payload"].get("reactionCounts").is_none() && p["payload"].get("myReactions").is_none() })
+    );
+    let created = w.pushes("message.created").await;
+    assert!(created.iter().all(|p| p["payload"].get("reactionCounts").is_none() && p["payload"]["body"].is_string()));
+    // the refetch: my own reaction stays mine (68-3)
+    let fetched = m::one(&mut c, w.files(), w.owner, mine.id, now()).await.unwrap();
+    assert_eq!((fetched.reaction_counts.get("🎉"), fetched.my_reactions.clone()), (Some(&2), vec!["🎉".to_owned()]));
     // Someone the viewer blocked isn't counted in the viewer's answer; everyone else still sees both.
     sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
         .bind(w.member.user)
@@ -151,6 +167,12 @@ async fn edits_deletes_and_reactions_follow_javas_rules() {
     let page = m::history(&mut c, w.files(), w.member, w.lounge, None, None, None, now()).await.unwrap();
     let seen = page.items.iter().find(|i| i.id == mine.id).unwrap();
     assert_eq!(seen.reaction_counts.get("🎉"), Some(&1), "the blocked owner's reaction isn't counted");
+    // #1688: the refetch counts as history does, across the block both ways
+    let as_member = m::one(&mut c, w.files(), w.member, mine.id, now()).await.unwrap();
+    assert_eq!(as_member.reaction_counts.get("🎉"), Some(&1), "the blocker doesn't count the blocked owner's");
+    let as_owner = m::one(&mut c, w.files(), w.owner, mine.id, now()).await.unwrap();
+    assert_eq!(as_owner.reaction_counts.get("🎉"), Some(&1), "nor the blocked owner the blocker's");
+    assert_eq!(code(m::one(&mut c, w.files(), w.owner, i64::MAX, now()).await), "MESSAGE_NOT_FOUND");
     assert_eq!(
         code(m::react(&mut c, w.files(), w.member, mine.id, "not an emoji", true, now()).await),
         "REACTION_INVALID"
