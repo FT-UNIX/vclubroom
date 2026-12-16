@@ -51,7 +51,7 @@ function EveryChange({ release }: { release: Release }) {
     <div className="space-y-2">
       {/* WN-1 (#1861): the toggle wraps at 200% rather than running past the page */}
       <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
-              className="h-auto min-h-8 max-w-full whitespace-normal text-start">
+              className="h-auto min-h-8 max-w-full whitespace-normal text-start pointer-coarse:min-h-11">
         Every change in {bare(release.version)} ({count})
       </Button>
       {/* WN-3 (#1861): the panel is always there, hidden while closed, so aria-controls names something; its rows mount

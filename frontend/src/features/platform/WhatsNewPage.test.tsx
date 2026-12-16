@@ -77,7 +77,7 @@ describe("What's new (#1562, AN-6c)", () => {
     // WN-3 (#1861): what it controls is there while closed, hidden; WN-1: the toggle wraps at 200%
     const panel = document.getElementById(fold.getAttribute("aria-controls") ?? "");
     expect(panel?.hidden).toBe(true);
-    expect(fold.className.split(" ")).toEqual(expect.arrayContaining(["whitespace-normal", "max-w-full", "h-auto"]));
+    expect(fold.className.split(" ")).toEqual(expect.arrayContaining(["whitespace-normal", "max-w-full", "h-auto", "pointer-coarse:min-h-11"]));
     fireEvent.click(fold);
     expect(fold.getAttribute("aria-expanded")).toBe("true");
     expect(panel?.hidden).toBe(false);
