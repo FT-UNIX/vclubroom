@@ -321,3 +321,13 @@ export function usePinToProfile() {
 }
 
 export { communityKeys } from "./keys";
+
+/** #1096: the author edits their post's words; it comes back marked edited (editedAt). */
+export function useEditPost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ postId, body }: { postId: string; body: string }) =>
+      (await api.PATCH("/api/community/posts/{postId}", { params: { path: { postId } }, body: { body } })).data as CommunityPost,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+  });
+}
