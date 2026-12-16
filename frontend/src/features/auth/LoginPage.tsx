@@ -221,7 +221,8 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
         <Button type="submit" variant="outline" busy={isSubmitting}>
           {isSubmitting ? "Logging in…" : "Log in with password"}
         </Button>
-        <Link to="/forgot-password" className="text-link text-center text-sm underline underline-offset-4">Forgot password?</Link>
+        {/* LY-5 (#1812): a 44 px row on touch, the text as it was */}
+        <Link to="/forgot-password" className="flex items-center justify-center text-link text-sm underline underline-offset-4 pointer-coarse:min-h-11">Forgot password?</Link>
       </FieldGroup>
     </form>
   );
