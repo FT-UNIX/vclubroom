@@ -103,7 +103,7 @@ public class CampusGroupService {
     public void addMember(UUID adminId, UUID groupId, UUID userId) {
         loadManual(groupId);
         if (users.findById(userId).isEmpty()) {
-            throw new BusinessRuleException("USER_NOT_FOUND", "There is no such user.");
+            throw new BusinessRuleException("USER_NOT_FOUND", "We couldn't find that person.");
         }
         if (!members.existsById(new GroupMember.Key(groupId, userId))) {
             members.save(GroupMember.of(groupId, userId, adminId, clock.instant()));
@@ -118,7 +118,7 @@ public class CampusGroupService {
 
     private Group load(UUID groupId) {
         return groups.findById(groupId).filter(g -> g.scope() == GroupScope.CAMPUS)
-            .orElseThrow(() -> new NotFoundException("GROUP_NOT_FOUND", "Group not found"));
+            .orElseThrow(() -> new NotFoundException("GROUP_NOT_FOUND", "This group isn't available."));
     }
 
     private Group loadManual(UUID groupId) {

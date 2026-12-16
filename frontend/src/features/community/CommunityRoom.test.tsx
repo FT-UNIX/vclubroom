@@ -71,7 +71,7 @@ describe("CommunityRoom (E32-S02)", () => {
 
     expect(within(log).getAllByRole("toolbar")).toHaveLength(2);                             // E58-S03: not the deleted one
     fireEvent.click(within(within(log).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Report" })).toBeNull();                   // not on my own
+    expect(screen.queryByRole("menuitem", { name: "Report…" })).toBeNull();                   // not on my own
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
     lastUndoToast(toast).expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/community/messages/{messageId}", { params: { path: { messageId: 2 } } }));
@@ -133,6 +133,20 @@ describe("CommunityRoom (E32-S02)", () => {
     render(<QueryClientProvider client={new QueryClient()}><TestRouter><CommunityRoom topic={topic} target={3} /></TestRouter></QueryClientProvider>);
     await waitFor(() => expect(document.activeElement?.id).toBe("message-3"));
     expect(document.getElementById("message-3")!.hasAttribute("data-jump-target")).toBe(true);
+  });
+
+  it("says it's loading older messages while a linked one takes over 1 s, and tells when it's reached (#1080)", async () => {
+    let older!: (value: unknown) => void;
+    vi.mocked(api.GET).mockImplementation(((_path: string, init: { params: { query?: { before?: number } } }) => init?.params?.query?.before
+      ? new Promise((resolve) => { older = resolve; })
+      : Promise.resolve({ data: { items: [{ id: 8, author: author("ana", "Ana"), body: "Newer", createdAt: "2026-12-03T10:00:00Z" }], nextBefore: 8 } })) as never);
+    const onArrived = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><CommunityRoom topic={topic} target={3} onArrived={onArrived} /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("Loading older messages…", {}, { timeout: 2500 })).toBeTruthy();
+    older({ data: { items: [{ id: 3, author: author("ana", "Ana"), body: "Restored one", createdAt: "2026-12-03T09:00:00Z" }], nextBefore: null } });
+    await waitFor(() => expect(document.activeElement?.id).toBe("message-3"));
+    expect(screen.queryByText("Loading older messages…")).toBeNull();
+    expect(onArrived).toHaveBeenCalled();
   });
 
   it("says a linked message isn't available when it's gone (#1080)", async () => {

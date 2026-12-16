@@ -19,7 +19,7 @@ export function BottomSheet({ open, onOpenChange, title, titleVisible = false, c
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} {...rest}
                      overlayClassName="bg-[rgb(5_6_14/0.55)] supports-backdrop-filter:backdrop-blur-none"
-                     className="top-auto bottom-[var(--keyboard-inset,0px)] left-0 right-0 max-h-[calc(min(85dvh,var(--vv-height,100dvh)-1rem)-var(--sa-top))] max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,var(--sa-bottom))] pl-[var(--sa-left)] pr-[var(--sa-right)] sm:mx-auto sm:max-w-[35rem] data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
+                     className="top-auto bottom-[var(--keyboard-inset,0px)] left-0 right-0 max-h-[calc(min(85dvh,var(--vv-height,100dvh)-1rem)-var(--sa-top))] max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,var(--sa-bottom))] [[data-keyboard=open]_&]:pb-4 pl-[var(--sa-left)] pr-[var(--sa-right)] sm:mx-auto sm:max-w-[35rem] data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
         <SheetHandle onClose={() => onOpenChange(false)} className="mb-2" />
         <DialogTitle className={titleVisible ? "px-5 pb-2 text-sm font-semibold text-muted-foreground" : "sr-only"}>{title}</DialogTitle>
         {children}

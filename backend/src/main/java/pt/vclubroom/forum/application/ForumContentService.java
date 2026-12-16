@@ -39,7 +39,8 @@ class ForumContentService implements ForumContent {
     @Transactional(readOnly = true)
     public Map<UUID, UUID> channelsOf(Collection<UUID> postIds) {
         return postIds.isEmpty() ? Map.of()
-            : posts.findAllById(postIds).stream().collect(Collectors.toMap(p -> p.id(), p -> p.channelId()));
+            : posts.findAllById(postIds).stream().filter(p -> !p.isDeleted())       // #1320 review, #1482: a deleted post leaves the feed
+                .collect(Collectors.toMap(p -> p.id(), p -> p.channelId()));
     }
 
     @Override

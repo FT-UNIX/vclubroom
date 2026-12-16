@@ -10,6 +10,9 @@
 //!   `vclubroom:session:sessions:expires:<id>`, whose deletion Spring hears as the session's end (a keyspace event), so
 //!   Java closes what it held for it;
 //! - the principal's index: `vclubroom:session:index:<PRINCIPAL_NAME_INDEX_NAME>:<user id>` (a set of session ids);
+//!   key names are plain strings, but set and sorted-set members go through Spring's value serializer
+//!   (`TolerantSessionSerializer`: JDK serialization), so each id is stored as `AC ED 00 05 74`, a length and the id
+//!   (#1799). Rust reads the id from those bytes ([`crate::sessions::tc_string`]) and removes a member by them;
 //! - the expirations: per minute (`…:expirations:<minute>`, members `expires:<id>`, harmless when left behind: Spring's
 //!   sweep finds the marker gone) or one sorted set (`vclubroom:session:sessions:expirations`), cleaned here.
 //!
@@ -41,6 +44,12 @@ pub enum Kept {
 }
 
 impl Kept {
+    /// From the sign-in check's session id: `rs:<hash>` is a Rust session (#597 C1, #1610 B), anything else Java's.
+    #[must_use]
+    pub fn from_session_id(id: &str) -> Self {
+        id.strip_prefix("rs:").map_or_else(|| Self::Java(id.to_owned()), |hash| Self::Rust(hash.to_owned()))
+    }
+
     /// What the push service keeps of the kept session: the SHA-256 (hex) of its id, as Java's
     /// `SessionRevocationService.hash` writes it; a Rust record is named by its hash already.
     #[must_use]
@@ -129,19 +138,21 @@ pub async fn revoke_all(redis: &ConnectionManager, conn: &mut PgConnection, user
 /// The Redis half: both indexes read, each session but the kept one deleted with its marker and index entry.
 ///
 /// # Errors
-/// Redis's.
+/// Redis's; and, failing closed (#1799), a member of Java's index that isn't a serialized session id: every member is
+/// read before anything is deleted, so a browser this can't name is never silently left signed in.
 pub async fn end_sessions(redis: &ConnectionManager, user: Uuid, kept: Option<&Kept>) -> redis::RedisResult<Ended> {
     let mut redis = redis.clone();
-    let java_ids: Vec<String> = redis::cmd("SMEMBERS").arg(keys::java_index(user)).query_async(&mut redis).await?;
+    let members: Vec<Vec<u8>> = redis::cmd("SMEMBERS").arg(keys::java_index(user)).query_async(&mut redis).await?;
+    let java = java_ids(members)?;
     let rust_hashes: Vec<String> = redis::cmd("SMEMBERS").arg(keys::rust_index(user)).query_async(&mut redis).await?;
     let mut ended = Ended::default();
-    for id in java_ids.iter().filter(|id| kept != Some(&Kept::Java((*id).clone()))) {
+    for (id, member) in java.iter().filter(|(id, _)| kept != Some(&Kept::Java(id.clone()))) {
         redis::pipe()
             .atomic()
             .del(keys::java_session(id))
             .del(keys::java_expires(id))
-            .zrem(keys::java_expirations(), id)
-            .srem(keys::java_index(user), id)
+            .zrem(keys::java_expirations(), member)
+            .srem(keys::java_index(user), member)
             .query_async::<()>(&mut redis)
             .await?;
         ended.java += 1;
@@ -156,4 +167,29 @@ pub async fn end_sessions(redis: &ConnectionManager, user: Uuid, kept: Option<&K
         ended.rust += 1;
     }
     Ok(ended)
+}
+
+/// Java's index members as (session id, the member's bytes); an error for any member that isn't a session id as
+/// Spring writes it (#1799: fail closed, never skip).
+///
+/// # Errors
+/// Redis's `Parse` kind, saying how many members didn't read.
+pub fn java_ids(members: Vec<Vec<u8>>) -> redis::RedisResult<Vec<(String, Vec<u8>)>> {
+    let mut ids = Vec::with_capacity(members.len());
+    let mut unreadable = 0usize;
+    for member in members {
+        match crate::sessions::tc_string(&member).filter(|id| !id.is_empty()) {
+            Some(id) => ids.push((id.to_owned(), member)),
+            None => unreadable += 1,
+        }
+    }
+    if unreadable > 0 {
+        return Err((
+            redis::ErrorKind::Parse,
+            "Java's session index holds members that aren't serialized session ids",
+            format!("{unreadable} of them"),
+        )
+            .into());
+    }
+    Ok(ids)
 }

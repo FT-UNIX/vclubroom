@@ -73,6 +73,9 @@ class ReauthenticationIntegrationTests {
     @Autowired
     PasswordEncoder passwords;
 
+    @Autowired
+    org.springframework.data.redis.core.StringRedisTemplate redis;
+
     private String clientId;
     private String secret;
     private User ada;
@@ -96,6 +99,19 @@ class ReauthenticationIntegrationTests {
             .andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");
     }
 
+    /** #1610 B: a session as the Rust backend writes it (ARCHITECTURE.md §16), signed in at {@code signedIn}; its cookie. */
+    private Cookie rustSession(Instant signedIn) {
+        String cookie = UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
+        String hash = pt.vclubroom.identity.application.RustSessions.hash(cookie);
+        java.util.function.Function<Instant, String> at = pt.vclubroom.identity.application.RustSessions.INSTANT::format;
+        redis.opsForHash().putAll("vclubroom:rs:session:" + hash, java.util.Map.of("v", "1", "userId", ada.id().toString(),
+            "factor", "done", "started", at.apply(signedIn), "lastActive", at.apply(Instant.now()), "authTime", at.apply(signedIn),
+            "amr", "pwd", "lastProof", at.apply(signedIn)));
+        redis.expire("vclubroom:rs:session:" + hash, java.time.Duration.ofDays(14));
+        redis.opsForSet().add("vclubroom:rs:user:" + ada.id(), hash);
+        return new Cookie(pt.vclubroom.identity.application.RustSessions.COOKIE, cookie);
+    }
+
     private MockHttpServletRequestBuilder authorize(String verifier, String... extra) throws Exception {
         MockHttpServletRequestBuilder request = get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
             .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid").queryParam("state", "st").queryParam("nonce", "n")
@@ -104,6 +120,37 @@ class ReauthenticationIntegrationTests {
             request.queryParam(extra[i], extra[i + 1]);
         }
         return request;
+    }
+
+    /**
+     * #1610 B, the code review's must-fix: prompt=login and max_age end a Rust session too, the record and its cookie,
+     * so /login doesn't send the person straight back signed in with no password.
+     */
+    @Test
+    void promptLoginAndMaxAgeEndARustSessionToo() throws Exception {
+        for (String[] ask : java.util.List.of(new String[] {"prompt", "login"}, new String[] {"max_age", "0"})) {
+            Cookie rust = rustSession(Instant.now().minusSeconds(3600));
+            String key = "vclubroom:rs:session:" + pt.vclubroom.identity.application.RustSessions.hash(rust.getValue());
+            var response = mvc.perform(authorize(UUID.randomUUID().toString(), ask).cookie(rust))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse();
+            assertThat(response.getRedirectedUrl()).as(ask[0]).startsWith("/login?returnTo=");
+            assertThat(redis.hasKey(key)).as(ask[0] + ": the record is gone").isFalse();
+            assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).as(ask[0])
+                .anyMatch(c -> c.startsWith(pt.vclubroom.identity.application.RustSessions.COOKIE + "=") && c.contains("Max-Age=0"));
+            mvc.perform(get("/api/me").cookie(rust)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    /** #1610 B: a Rust session within max_age carries on, and the ID token's auth_time is its sign-in. */
+    @Test
+    void aRustSessionsSignInIsTheIdTokensAuthTime() throws Exception {
+        Instant signedIn = Instant.now().minusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Cookie rust = rustSession(signedIn);
+        String verifier = UUID.randomUUID().toString();
+        String code = query(mvc.perform(authorize(verifier, "max_age", "3600").cookie(rust)).andExpect(status().is3xxRedirection())
+            .andReturn().getResponse().getRedirectedUrl(), "code");
+        long authTime = SignedJWT.parse(idToken(code, verifier)).getJWTClaimsSet().getLongClaim("auth_time");
+        assertThat(authTime).isEqualTo(signedIn.getEpochSecond());
     }
 
     @Test

@@ -45,7 +45,7 @@ public class BlockService implements Blocks {
             throw new InvalidRequestException("CANNOT_BLOCK_YOURSELF", "You can't block yourself.");
         }
         if (!users.existsById(userId)) {
-            throw new NotFoundException("USER_NOT_FOUND", "User not found");
+            throw new NotFoundException("USER_NOT_FOUND", "We couldn't find that person.");
         }
         int inserted = jdbc.update("insert into identity.blocks (blocker_id, blocked_id, created_at) values (?, ?, ?) on conflict do nothing",
             me, userId, Timestamp.from(clock.instant()));

@@ -45,6 +45,8 @@ pub struct CommentAdded {
     pub excerpt: String,
     #[serde(with = "platform::instant")]
     pub occurred_at: OffsetDateTime,
+    /// #1617 (NT-T1): the notice names the post; none for a post without a title.
+    pub post_title: Option<String>,
 }
 
 pub(crate) async fn raise<T: Serialize>(conn: &mut PgConnection, kind: &str, event: &T) -> Result<(), sqlx::Error> {
@@ -72,25 +74,30 @@ pub struct AccountDisabled {
 pub async fn account_disabled(pool: &platform::db::PgPool, e: AccountDisabled) -> Result<(), sqlx::Error> {
     let Some(since) = e.remove_posts_since else { return Ok(()) };
     let mut tx = pool.begin().await?;
-    sqlx::query!(
+    let posts: Vec<(Uuid, Uuid)> = sqlx::query!(
         "UPDATE forum.posts SET status = 'DELETED', deleted_by = $2, deleted_at = $3, pinned = false, version = version + 1
-         WHERE author_id = $1 AND created_at >= $4 AND status <> 'DELETED'",
+         WHERE author_id = $1 AND created_at >= $4 AND status <> 'DELETED' RETURNING id, club_id",
         e.user_id,
         e.by,
         e.at,
         since
     )
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query!(
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(|p| (p.id, p.club_id))
+    .collect();
+    let comments = sqlx::query_scalar!(
         "UPDATE forum.comments SET deleted_by = $2, deleted_at = $3
-         WHERE author_id = $1 AND created_at >= $4 AND deleted_at IS NULL AND system_kind IS NULL",
+         WHERE author_id = $1 AND created_at >= $4 AND deleted_at IS NULL AND system_kind IS NULL RETURNING id",
         e.user_id,
         e.by,
         e.at,
         since
     )
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
+    crate::echoes::posts_deleted(&mut tx, &posts).await?; // #1482
+    crate::echoes::comments_deleted(&mut tx, &comments).await?;
     tx.commit().await
 }

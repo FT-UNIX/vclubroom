@@ -1069,15 +1069,10 @@ pub async fn reset_two_factor(
     revocation::revoke_all(redis, conn, user).await.map_err(Error::Redis)?;
     let notice = Notice {
         kind: "TWO_FACTOR_RESET",
-        // the design lead (B1a): "login", "A Clubroom admin", the day and time, the real place in Settings
-        title: "Two-factor login was turned off on your account".to_owned(),
-        body: format!(
-            "A Clubroom admin turned it off on {}{}, after a request about a lost phone. If this wasn't you, change your \
-             password and tell us. Turn it on again in Settings › Account and security.",
-            notices::when(now),
-            notices::ZONE_NOTE
-        ),
-        link: "/settings/security".to_owned(),
+        // one builder with the server's reset (#1338), in the design lead's words, so the two can't drift
+        title: crate::two_factor_off::TITLE.to_owned(),
+        body: crate::two_factor_off::body(crate::two_factor_off::By::Admin, now),
+        link: crate::two_factor_off::LINK.to_owned(),
         data: json!({}),
         dedup_key: format!("TWO_FACTOR_RESET:{user}:{}", notices::millis(now)),
     };

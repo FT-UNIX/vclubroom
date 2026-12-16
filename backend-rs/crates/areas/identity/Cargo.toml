@@ -11,18 +11,20 @@ publish.workspace = true
 axum = { workspace = true, features = ["json"] }
 base64.workspace = true
 bcrypt.workspace = true
-domain = { workspace = true, features = ["serde"] }
+domain = { workspace = true, features = ["serde"] }   # picture_removal (#598 F3)
+jiff.workspace = true
 media.workspace = true
 platform.workspace = true
-jiff.workspace = true
 redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
 ring.workspace = true
 serde.workspace = true
-sha2.workspace = true
-subtle.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
-time = { workspace = true, features = ["macros"] }
+subtle.workspace = true
+thiserror.workspace = true
+time = { workspace = true, features = ["macros"] }   # picture_removal (#598 F3) too
+tracing.workspace = true
 unicode-normalization.workspace = true
 uuid = { workspace = true, features = ["serde", "v4", "v7"] }
 

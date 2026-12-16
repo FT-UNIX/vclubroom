@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { communityKeys as keys } from "./keys";
@@ -26,12 +26,42 @@ export function useCommunityPosts(topic: string, following = false) {
   return useInfiniteQuery({
     queryKey: keys.posts(topic, following),
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }) => (await api.GET("/api/community/posts", {
-      params: { query: { ...(topic ? { topic } : {}), ...(following ? { following: true } : {}), ...(pageParam ? { before: pageParam } : {}) } },
-    })).data as CommunityPage,
+    queryFn: async ({ pageParam }) => firstOrOlder(topic, following, pageParam),
     getNextPageParam: (last) => last?.nextBefore ?? undefined,
+    // CH-1 (#1505): never read again by itself (back to the tab, back online), which pushed new posts in at the top
+    // while someone read: useCommunityWaiting looks, and they wait behind "N new posts"
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    meta: { calm: true },                                          // FC-2: the live connection's refresh leaves it out
   });
 }
+
+const firstOrOlder = async (topic: string, following: boolean, before?: string) => (await api.GET("/api/community/posts", {
+  params: { query: { ...(topic ? { topic } : {}), ...(following ? { following: true } : {}), ...(before ? { before } : {}) } },
+})).data as CommunityPage;
+
+/**
+ * CH-1 (#1505, PT-18) for Community topics, which have no live push: the first page looked at again on coming back to
+ * the tab, back online and each minute while the list is shown; the posts others wrote since, newer than all shown,
+ * wait behind "N new posts". Starts from the list's own first page, so opening asks nothing more.
+ */
+export function useCommunityWaiting(topic: string, following: boolean, shown: readonly CommunityPost[]): number {
+  const queryClient = useQueryClient();
+  const newest = shown.reduce((latest, post) => (post.createdAt ?? "") > latest ? post.createdAt ?? "" : latest, "");
+  const { data } = useQuery({
+    queryKey: [...keys.all, "peek", topic, following],
+    queryFn: () => firstOrOlder(topic, following),
+    initialData: () => queryClient.getQueryData<InfiniteData<CommunityPage>>(keys.posts(topic, following))?.pages[0],
+    initialDataUpdatedAt: () => queryClient.getQueryState(keys.posts(topic, following))?.dataUpdatedAt,
+    enabled: !!newest,
+    refetchInterval: 60_000,
+  });
+  const known = new Set(shown.map((post) => post.id));
+  return (data?.items ?? []).filter((post) => post.id && !known.has(post.id) && !post.mine && (post.createdAt ?? "") > newest).length;
+}
+
+/** CH-1 (#1505): the in-place changes, loaded on first use (feedCache.ts). */
+const feedCache = () => import("./feedCache");
 
 export function useCommunityThread(postId: string) {
   return useQuery({
@@ -54,8 +84,16 @@ export function usePublish() {
       return data as CommunityPost;
     },
     // FUB-1 (#1359 review): the draft it came from goes here, so leaving the page mid-send still clears it
-    onSuccess: (_post, { draft }) => {
+    // CH-1 (#1505): my post shows at once, on top, without reading the lists again (posts waiting behind "N new
+    // posts" stay there); a reply updates its thread and the count on the post it answers
+    onSuccess: (post, { draft, replyTo }) => {
       if (draft) writeDraft(draft, "");
+      if (replyTo) {
+        const root = post?.rootId ?? replyTo;
+        void feedCache().then((m) => m.changeCachedPost(queryClient, root, (item) => ({ ...item, replyCount: (item.replyCount ?? 0) + 1 })));
+        return queryClient.invalidateQueries({ queryKey: [...keys.all, "thread"] });
+      }
+      if (post?.id) return feedCache().then((m) => m.insertOwnPost(queryClient, post));
       return queryClient.invalidateQueries({ queryKey: keys.all });
     },
   });
@@ -67,8 +105,13 @@ export function useDeletePost() {
     mutationFn: async (postId: string) => {
       const { error } = await api.DELETE("/api/community/posts/{postId}", { params: { path: { postId } } });
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't delete the post.");   // E47-S06
+      return postId;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+    // CH-1 (#1505): it leaves where it was; the rest stays put
+    onSuccess: async (postId) => {
+      (await feedCache()).changeCachedPost(queryClient, postId, () => null);
+      return queryClient.invalidateQueries({ queryKey: [...keys.all, "thread"] });
+    },
   });
 }
 
@@ -170,11 +213,22 @@ export function useCommunityModeration() {
 export function useRemovePost() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (postId: string) => {
-      const { error } = await api.POST("/api/community/posts/{postId}/remove", { params: { path: { postId } } });
-      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't remove it.");
+    // #1080 (MO-14): the reason and note the author is told
+    mutationFn: async ({ postId, removal }: { postId: string; removal?: { reason?: string; note?: string } }) => {
+      await api.POST("/api/community/posts/{postId}/remove", { params: { path: { postId } }, body: removal ?? {} });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
+  });
+}
+
+/** #1080 (MO-14): the remover's Undo within 10 s (no reason), or an admin's Restore post… (with one). */
+export function useRestorePost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ postId, reason }: { postId: string; reason?: string }) => {
+      await api.POST("/api/community/posts/{postId}/restore", { params: { path: { postId } }, body: reason ? { reason } : undefined });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
   });
 }
 
@@ -239,6 +293,19 @@ export function useRepost() {
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
   });
+}
+
+/** #1146 (R3B-18): which of my posts is pinned to my profile, if any (the profile reads the same, by the same key). */
+export function useMyPinnedPostId(userId: string | undefined): string | null {
+  const { data } = useQuery({
+    queryKey: ["community", "pinned", userId ?? ""],
+    queryFn: async () => {
+      const { data: post } = await api.GET("/api/users/{userId}/pinned-community-post", { params: { path: { userId: userId ?? "" } } });
+      return (post ?? null) as CommunityPost | null;
+    },
+    enabled: !!userId,
+  });
+  return data?.id ?? null;
 }
 
 /** Pins one of my posts to my profile, or unpins (postId null) (E32-S09). */

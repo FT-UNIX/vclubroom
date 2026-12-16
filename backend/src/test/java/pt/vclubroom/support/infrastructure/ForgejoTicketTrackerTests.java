@@ -102,6 +102,19 @@ class ForgejoTicketTrackerTests {
         return new NewIssue(ticketId, 17, type, "T-17 Login button does nothing", "**T-17** · Bug", retry);
     }
 
+    /** #1486 (SI-3): a public support repository gets no ticket (names, logins, pages, emails); the run stops, to retry. */
+    @Test
+    void aPublicRepositoryGetsNoTicket() throws Exception {
+        api(owner, "POST", "/user/repos", "{\"name\":\"open-support\",\"private\":false}");
+        api(owner, "PUT", "/repos/owner/open-support/collaborators/bot", "{\"permission\":\"write\"}");
+        ForgejoTicketTracker open = new ForgejoTicketTracker(new ForgejoProperties(url(), bot, "owner/open-support", "owner/development"));
+
+        assertThatThrownBy(() -> open.createIssue(issue(UUID.randomUUID(), TicketType.BUG, false)))
+            .isInstanceOf(TrackerException.class).hasMessageContaining("is public")
+            .satisfies(e -> assertThat(((TrackerException) e).refused()).isFalse());
+        assertThat(JsonPath.<List<Integer>>read(api(owner, "GET", "/repos/owner/open-support/issues?state=all", null), "$[*].number")).isEmpty();
+    }
+
     @Test
     void createsTheIssueWithItsTypeAndSourceLabels() throws Exception {
         int number = tracker(url(), bot).createIssue(issue(UUID.randomUUID(), TicketType.BUG, false));

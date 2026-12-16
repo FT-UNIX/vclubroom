@@ -18,7 +18,7 @@ export function NoChannels({ club, compact = false }: {
   if (compact) {
     const [title, line] = membership?.member
       ? ["No channels for you yet.", "This club's channels are for some groups only. Ask an owner if you should be in one."]
-      : [`${club.name ?? "This club"}'s chat is for members.`, "Join to read and write."];
+      : [`${isolate(club.name ?? "This club")}'s chat is for members.`, "Join to read and write."];
     return (
       <div className="mt-4 space-y-1 px-3 text-sm">
         <p className="font-medium">{title}</p>

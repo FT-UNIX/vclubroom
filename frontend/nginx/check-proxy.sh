@@ -11,8 +11,11 @@
 #   8080, where the Java and Rust upstreams point here, logs what reaches it; the bridge's answer headers reach the
 #   Rust service only from Java's answer: a visitor's own X-Vc-* (#597 B1: the session id and how it signed in too) are
 #   emptied on signed-in and public routes alike;
+# - #597 C1: a cookie the sign-in check hands over (X-Vc-Set-Cookie) reaches the browser on the Rust route's answer,
+#   which keeps its security headers, and on nothing else; Java's check never gets the Rust backend's secret;
 # - with the backends away (EF-4, EO-14, #1136): a backend's own 503 passes unchanged, too many logins get a 429
-#   problem with Retry-After 60, and once the stub is stopped /api answers a 503 problem and pages the updating page.
+#   problem with Retry-After 60, and once the stub is stopped /api answers a 503 problem and pages the updating page,
+#   whose own files still come from this image (#1747).
 # - stored files stay inert (#1492): a public read reaches storage with no query (storage would honour
 #   response-content-type and response-content-disposition), uploads and presigned reads keep theirs, and both media
 #   locations answer with the sandbox CSP, Content-Disposition inline and nosniff.
@@ -32,11 +35,18 @@ server {
 # The backend, saying which address it was asked for (its own log off: only the proxy's masked one is read back).
 # Its /internal/whoami logs what the sign-in bridge hears (#1188); one server, as nginx serves only the first on a port.
 log_format vc_whoami '$http_x_vc_original_method $http_x_vc_original_uri';
+log_format vc_whoami_secret '[$http_x_vc_proxy_secret]';
 log_format vc_bridge '$http_x_vc_auth|$http_x_vc_user_id|$http_x_vc_admin|$http_x_vc_last_proof|$http_x_vc_auth_time|$http_x_vc_amr|$http_x_vc_session_id';
 server {
     listen 8080;
     access_log off;
-    location = /internal/whoami { access_log /tmp/whoami.log vc_whoami; add_header X-Vc-Auth anonymous; return 200; }
+    location = /internal/whoami {
+        access_log /tmp/whoami.log vc_whoami;
+        access_log /tmp/whoami-secret.log vc_whoami_secret;
+        add_header X-Vc-Auth anonymous;
+        add_header X-Vc-Set-Cookie "__Host-vc_session=stub; Path=/; Secure; HttpOnly; SameSite=Lax";
+        return 200;
+    }
     location = /api/me/presence { access_log /tmp/bridge.log vc_bridge; return 200; }
     location = /api/public/changelog { access_log /tmp/bridge.log vc_bridge; add_header Cache-Control no-store; return 200; }
     location = /api/own-503 { default_type text/plain; return 503 "the backend's own 503"; }
@@ -78,12 +88,18 @@ masked "/api/x?a=1&token=midsecret77&b=2"      "-"                              
 masked "/api/me"                               "https://x.example/reset-password?token=refsecret55&z=1" refsecret55 "/reset-password?token=[token]&z=1"
 masked "/api/me"                               "https://x.example/invite/invitesecret33"   invitesecret33 "/invite/[token]"
 masked "/invite/invitesecret33"                "-"                                         invitesecret33 "GET /invite/[token] HTTP/1.1"
+# #1791: the logged-out page's calls and the bots' head carry the token too
+masked "/api/public/invites/publicsecret44"    "-"                                         publicsecret44 "GET /api/public/invites/[token] HTTP/1.1"
+masked "/api/public/invites/publicsecret44/preview.html" "-"                               publicsecret44 "GET /api/public/invites/[token]/preview.html HTTP/1.1"
 
 policy() {   # policy <path> <expected Referrer-Policy>
     got=$(curl -s -o /dev/null -D - "http://127.0.0.1$1" | tr -d '\r' | sed -n 's/^[Rr]eferrer-[Pp]olicy: //p')
     if [ "$got" = "$2" ]; then echo "ok   $1 Referrer-Policy: $got"; else fail "$1 Referrer-Policy: \"$got\", expected \"$2\""; fi
 }
 policy "/reset-password?token=x" "no-referrer"
+policy "/confirm-email?token=x" "no-referrer"
+policy "/confirm%2Demail?token=x" "no-referrer"          # #1338: encoded too
+policy "/%63onfirm-email?token=x" "no-referrer"          # and an encoded letter
 policy "/reset%2Dpassword?token=x" "no-referrer"          # #1188 (the code review): an encoded path too
 policy "//sign-in-link/x" "no-referrer"
 policy "/resets" "strict-origin-when-cross-origin"
@@ -105,6 +121,8 @@ media GET  "/media-public/club_avatar/x?response-content-type=text/html&response
 media HEAD "/media-public/club_avatar/x?response-content-type=text/html" ""
 media PUT  "/media-public/club_avatar/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
 media GET  "/media-private/post_attachment/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
+# A presigned private read that asks storage for HTML: its signed query can't change, and the answer is still inert
+media GET  "/media-private/post_attachment/x?X-Amz-Signature=abc&response-content-type=text/html" "X-Amz-Signature=abc&response-content-type=text/html"
 
 # The bridge hears the real method and path, even when a visitor sends their own X-Vc-Original-* (#1188)
 : > /tmp/whoami.log
@@ -113,6 +131,20 @@ sleep 0.2
 heard=$(cat /tmp/whoami.log)
 if [ "$heard" = "PUT /api/me/presence?x=1" ]; then echo "ok   whoami hears: $heard"; else fail "whoami heard \"$heard\", expected \"PUT /api/me/presence?x=1\""; fi
 policy "/" "strict-origin-when-cross-origin"
+
+# #597 C1: the check's cookie reaches the browser with the Rust route's answer, security headers kept; Java's check
+# (the default) never hears the Rust secret; other answers carry no such cookie
+: > /tmp/whoami-secret.log
+headers=$(curl -s -D - -o /dev/null "http://127.0.0.1/api/me/presence" | tr -d '\r')
+if echo "$headers" | grep -qi '^set-cookie: __Host-vc_session=stub; Path=/; Secure; HttpOnly; SameSite=Lax$' \
+   && echo "$headers" | grep -qi '^x-content-type-options: nosniff$' && echo "$headers" | grep -qi '^content-security-policy: '
+then echo "ok   the sign-in check's cookie reaches the browser, security headers kept"
+else fail "the check's cookie on /api/me/presence: $(echo "$headers" | grep -i 'set-cookie\|nosniff' | tr '\n' ' ')"; fi
+sleep 0.2
+if [ "$(cat /tmp/whoami-secret.log)" = "[-]" ]; then echo "ok   Java's sign-in check gets no Rust secret"
+else fail "Java's check heard a secret: $(cat /tmp/whoami-secret.log)"; fi
+if curl -s -D - -o /dev/null "http://127.0.0.1/api/public/changelog" | grep -qi '^set-cookie: __Host-vc_session'; then
+  fail "a public route carried the check's cookie"; else echo "ok   no check cookie where no check ran"; fi
 
 # A visitor's own bridge headers never reach the Rust service (#597 B1): Java's stub answers only "anonymous" (an
 # empty header logs as "-")
@@ -136,6 +168,18 @@ version() {   # version <path> <expected X-Clubroom-Version, empty for none>
 version /api/me "${APP_VERSION:-local}"
 version /api/public/status "${APP_VERSION:-local}"
 version / ""
+
+moved() {   # moved <path>: Swagger UI's old links go to the app's API page (#1766), as a relative 301
+    got=$(curl -s -o /dev/null -D - "http://127.0.0.1$1" | tr -d '\r' | awk 'NR==1{s=$2} tolower($1)=="location:"{l=$2} END{print s, l}')
+    if [ "$got" = "301 /developers/api" ]; then echo "ok   $1 -> $got"; else fail "$1 -> \"$got\", expected \"301 /developers/api\""; fi
+}
+moved /swagger-ui.html
+moved /swagger-ui/index.html
+moved /swagger-ui/swagger-initializer.js
+case $(curl -s "http://127.0.0.1/v3/api-docs/swagger-config" | head -c 200) in
+    backend*) fail "/v3/api-docs/swagger-config still reaches a backend" ;;
+    *) echo "ok   /v3/api-docs/swagger-config reaches no backend" ;;
+esac
 
 preview() {   # preview <user agent> <path> <expected start of the body>
     got=$(curl -s -A "$1" "http://127.0.0.1$2" | head -c 200)
@@ -206,6 +250,13 @@ else
     if echo "$headers" | head -1 | grep -q " 200" && [ "$csp" = 1 ]; then echo "ok   /, backend stopped: the SPA, 200, with its CSP"
     else fail "/, backend stopped: $(echo "$headers" | head -1), CSP headers $csp"; fi
 fi
+# WG-1 (#1747): the updating page's own files come from this image, never the pages upstream that's away (with
+# NEXT_PAGES=1 they came back as the updating page: no retry, always light, no logo)
+for file in /updating.js /theme-init.js /logo.svg /favicon.svg; do
+    got=$(curl -s -o /tmp/f -w '%{http_code}' "http://127.0.0.1$file")
+    if [ "$got" = 200 ] && cmp -s /tmp/f "/usr/share/nginx/html$file"; then echo "ok   $file, pages away: the file itself"
+    else fail "$file, pages away: $got, $(head -c 80 /tmp/f)"; fi
+done
 # The updating page and the API's problem keep the token pages' no-referrer (#1136): a token in the address must never
 # leave in a Referer, whichever location answered
 policy "/reset-password?token=x" "no-referrer"

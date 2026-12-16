@@ -1,11 +1,9 @@
-import { lazy } from "react";
 import { BellIcon } from "lucide-react";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { DeferredMenu } from "@/shared/ui/deferredMenu";
 import { useNotifications, useNotificationsLive, useUnreadCount } from "./api";
 
 const load = () => import("./NotificationBellMenu");
-const Menu = lazy(() => load().then((m) => ({ default: m.NotificationBellMenu })));
 
 /** The trigger's look, shared with the menu's own trigger (NotificationBellMenu.tsx). */
 export const BELL_TRIGGER_CLASS = "relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
@@ -15,7 +13,7 @@ export const BELL_TRIGGER_CLASS = "relative inline-flex size-8 pointer-coarse:si
  * itself in view. Not further right: the account menu is 4 px away.
  */
 export function bellBadgeClass(unread: number): string {
-  return unread > 99 ? "absolute -top-2.5 -right-1.5" : "absolute -top-1 -right-1.5";
+  return unread > 99 ? "absolute -top-1 -right-1.5 md:-top-2.5" : "absolute -top-1 -right-1.5";   // "9+" on phones fits the corner
 }
 
 /**
@@ -29,11 +27,12 @@ export function NotificationBell() {
   return (
     <DeferredMenu
       load={load}
-      menu={<Menu defaultOpen />}
+      menu={(m, open) => <m.NotificationBellMenu defaultOpen={open} />}
       trigger={(props) => (
         <button {...props} aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} className={BELL_TRIGGER_CLASS}>
           <BellIcon className="size-4" />
-          <CountBadge count={unread} className={bellBadgeClass(unread)} />
+          {/* UXM-126 (#1809): 1 to 9, then "9+" on phones; up to "99+" in the desktop top bar */}
+          <CountBadge count={unread} phoneMax={9} className={bellBadgeClass(unread)} />
         </button>
       )}
     />

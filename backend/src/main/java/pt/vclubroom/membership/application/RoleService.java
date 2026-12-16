@@ -111,7 +111,8 @@ public class RoleService {
         holders.forEach(m -> {
             Set<UUID> left = new HashSet<>(m.roleIds());
             left.remove(roleId);
-            events.publishEvent(new MemberRolesChanged(clubId, m.userId(), left, actor.userId(), now));
+            events.publishEvent(new MemberRolesChanged(clubId, m.userId(), left, actor.userId(), now,
+                List.of(), List.of(role.name())));                                     // #1070 (LM-4)
         });
     }
 
@@ -147,9 +148,11 @@ public class RoleService {
         }
 
         Set<UUID> systemRoles = clubRoles.values().stream().filter(ClubRole::isSystem).map(ClubRole::id).collect(Collectors.toSet());
+        Set<UUID> before = new HashSet<>(member.roleIds());
         member.replaceCustomRoles(systemRoles, roleIds);
         Instant now = clock.instant();
-        events.publishEvent(new MemberRolesChanged(clubId, userId, new HashSet<>(member.roleIds()), actor.userId(), now));
+        events.publishEvent(new MemberRolesChanged(clubId, userId, new HashSet<>(member.roleIds()), actor.userId(), now,
+            names(clubId, member.roleIds(), before), names(clubId, before, member.roleIds())));
         return member.roleIds();
     }
 
@@ -234,7 +237,7 @@ public class RoleService {
 
     private ClubRole load(UUID clubId, UUID roleId) {
         return roles.findById(roleId).filter(r -> r.clubId().equals(clubId))
-            .orElseThrow(() -> new NotFoundException("ROLE_NOT_FOUND", "Role not found"));
+            .orElseThrow(() -> new NotFoundException("ROLE_NOT_FOUND", "This role isn't available."));
     }
 
     private ClubRoleView view(Actor actor, UUID clubId, ClubRole r) {
@@ -242,5 +245,12 @@ public class RoleService {
             || MemberRank.strictlyMore(authorization.permissionsOf(clubId, actor), r.effectivePermissions()));
         return new ClubRoleView(r.id(), r.name(), r.color(), r.isSystem(), r.isOwner(), r.effectivePermissions(),
             memberships.countActiveWithRole(clubId, r.id()), canAct);
+    }
+
+    /** #1070 (LM-4): the custom roles in {@code these} but not in {@code those}, by name, in the club's order. */
+    private List<String> names(UUID clubId, Set<UUID> these, Set<UUID> those) {
+        return roles.findByClubIdOrderByPositionAsc(clubId).stream()
+            .filter(r -> !r.isSystem() && these.contains(r.id()) && !those.contains(r.id()))
+            .map(ClubRole::name).toList();
     }
 }

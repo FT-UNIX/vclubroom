@@ -66,11 +66,22 @@ public class ActivityRecorder {
         record("NEW_CLUB", e.founderId(), e.clubId(), null, e.clubId(), e.name(), null, e.occurredAt());
     }
 
-    /** Daily: the feed only goes back so far. Harmless on every backend instance. */
+    /**
+     * Daily: the feed only goes back so far. #1246 (R9V-4): rows whose post was deleted or removed, whose event was
+     * cancelled or whose join ended go too, so their old title and excerpt aren't kept (the feed already hides them).
+     * Harmless on every backend instance.
+     */
     @Scheduled(cron = "${app.social.activity-prune-cron:0 17 4 * * *}")
     @Transactional
     public void prune() {
         jdbc.update("delete from social.activities where at < ?", Timestamp.from(clock.instant().minus(KEPT)));
+        jdbc.update("""
+            delete from social.activities a where
+                 (a.kind = 'POSTED' and not exists (select 1 from forum.posts p where p.id = a.target_id and p.status = 'PUBLISHED'))
+              or (a.kind = 'SCHEDULED_EVENT'
+                  and not exists (select 1 from calendar.events e where e.id = a.target_id and e.status = 'SCHEDULED'))
+              or (a.kind = 'JOINED_CLUB'
+                  and not exists (select 1 from membership.memberships m where m.id = a.target_id and m.status = 'ACTIVE'))""");
     }
 
     private void record(String kind, UUID actorId, UUID clubId, UUID spaceId, UUID targetId, String title, String excerpt, Instant at) {

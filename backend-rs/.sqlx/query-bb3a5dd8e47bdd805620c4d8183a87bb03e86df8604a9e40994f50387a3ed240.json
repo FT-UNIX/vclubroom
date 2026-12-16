@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE report.reports SET escalated_at = coalesce(escalated_at, $3)\n         WHERE target_type = $1 AND target_id = $2 AND status = 'OPEN'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bb3a5dd8e47bdd805620c4d8183a87bb03e86df8604a9e40994f50387a3ed240"
+}

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE space.spaces SET name = $2, description = $3, read_level = $4, read_group_ids = $5, write_level = $6,\n                write_group_ids = $7, version = version + 1\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Text",
+        "Varchar",
+        "UuidArray",
+        "Varchar",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cea84a25e74cbbad4167d18cc4e45cc65187b24b0262837168910abd1236a2a5"
+}

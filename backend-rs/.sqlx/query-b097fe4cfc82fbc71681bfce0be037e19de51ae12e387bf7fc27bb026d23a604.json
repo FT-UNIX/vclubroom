@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT banner_media_id FROM social.profile_looks WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "banner_media_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "social.profile_looks",
+            "name": "banner_media_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "b097fe4cfc82fbc71681bfce0be037e19de51ae12e387bf7fc27bb026d23a604"
+}

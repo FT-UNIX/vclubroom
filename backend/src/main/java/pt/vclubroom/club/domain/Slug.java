@@ -12,7 +12,8 @@ public record Slug(String value) {
 
     public Slug {
         if (value == null || !value.matches(PATTERN)) {
-            throw new InvalidRequestException("INVALID_SLUG", "Slug must match " + PATTERN);
+            throw new InvalidRequestException("INVALID_SLUG",            // EP-8: in words, not the pattern
+                "Use 3 to 40 lowercase letters, digits and hyphens, not starting or ending with a hyphen.");
         }
     }
 

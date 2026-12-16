@@ -13,13 +13,18 @@ name = "admin"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "clubs",
  "domain",
  "identity",
+ "notify",
  "platform",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "time",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -152,6 +157,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
 dependencies = [
  "axum-core",
+ "base64 0.22.1",
  "bytes",
  "form_urlencoded",
  "futures-util",
@@ -170,8 +176,10 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "serde_urlencoded",
+ "sha1 0.10.7",
  "sync_wrapper",
  "tokio",
+ "tokio-tungstenite 0.29.0",
  "tower",
  "tower-layer",
  "tower-service",
@@ -402,12 +410,17 @@ name = "clubs"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "clubs",
+ "domain",
  "identity",
  "media",
  "platform",
  "serde",
+ "serde_json",
  "sqlx",
+ "time",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -460,7 +473,7 @@ dependencies = [
  "sha1 0.11.0",
  "sha2",
  "tokio",
- "tokio-tungstenite",
+ "tokio-tungstenite 0.28.0",
  "toml",
  "uuid",
 ]
@@ -1033,6 +1046,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "gateway"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "clubs",
+ "futures-util",
+ "identity",
+ "platform",
+ "redis",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tokio-tungstenite 0.28.0",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1428,8 +1462,10 @@ dependencies = [
  "sha2",
  "sqlx",
  "subtle",
+ "thiserror",
  "time",
  "tokio",
+ "tracing",
  "unicode-normalization",
  "uuid",
 ]
@@ -1794,6 +1830,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "libyaml-rs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e126dda6f34391ab7b444f9922055facc83c07a910da3eb16f1e4d9c45dc777"
+
+[[package]]
 name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1851,6 +1893,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "domain",
+ "image",
  "media",
  "platform",
  "serde",
@@ -1950,13 +1993,19 @@ dependencies = [
  "axum",
  "clubs",
  "domain",
+ "emoji",
  "identity",
+ "media",
+ "messages",
+ "notify",
  "platform",
+ "posts",
  "serde",
  "serde_json",
  "sqlx",
  "time",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -1985,6 +2034,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
  "jiff 0.2.46",
@@ -2083,12 +2133,14 @@ dependencies = [
  "axum",
  "notify",
  "platform",
+ "redis",
  "serde",
  "serde_json",
  "sqlx",
  "time",
  "tokio",
  "tracing",
+ "yaml_serde",
 ]
 
 [[package]]
@@ -2181,8 +2233,10 @@ name = "platform"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "domain",
  "futures-util",
+ "hmac",
  "http-body-util",
  "jiff 1.1.0",
  "lettre",
@@ -2192,6 +2246,7 @@ dependencies = [
  "rusty-s3",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "subtle",
  "thiserror",
@@ -2247,6 +2302,7 @@ dependencies = [
 name = "posts"
 version = "0.1.0"
 dependencies = [
+ "admin",
  "axum",
  "base64 0.22.1",
  "clubs",
@@ -2254,9 +2310,11 @@ dependencies = [
  "emoji",
  "identity",
  "media",
+ "notify",
  "platform",
  "serde",
  "serde_json",
+ "social",
  "sqlx",
  "time",
  "tokio",
@@ -2860,6 +2918,7 @@ dependencies = [
  "discovery",
  "domain",
  "emoji",
+ "gateway",
  "goals",
  "history",
  "http-body-util",
@@ -2876,6 +2935,7 @@ dependencies = [
  "serde_json",
  "social",
  "sqlx",
+ "support",
  "time",
  "tokio",
  "tower",
@@ -3000,10 +3060,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "clubs",
  "domain",
  "identity",
  "image",
  "jiff 0.2.46",
+ "media",
  "platform",
  "redis",
  "serde",
@@ -3269,6 +3331,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
+name = "support"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "domain",
+ "identity",
+ "notify",
+ "platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3442,7 +3522,19 @@ dependencies = [
  "futures-util",
  "log",
  "tokio",
- "tungstenite",
+ "tungstenite 0.28.0",
+]
+
+[[package]]
+name = "tokio-tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
+dependencies = [
+ "futures-util",
+ "log",
+ "tokio",
+ "tungstenite 0.29.0",
 ]
 
 [[package]]
@@ -3612,6 +3704,22 @@ dependencies = [
  "sha1 0.10.7",
  "thiserror",
  "utf-8",
+]
+
+[[package]]
+name = "tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.9.5",
+ "sha1 0.10.7",
+ "thiserror",
 ]
 
 [[package]]
@@ -4034,6 +4142,19 @@ name = "xxhash-rust"
 version = "0.8.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
+
+[[package]]
+name = "yaml_serde"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33b729a08a9a6be689bbad3e2bf8015926db54b6622cc89c3a5f7dc174b9e918"
+dependencies = [
+ "indexmap",
+ "itoa",
+ "libyaml-rs",
+ "ryu",
+ "serde",
+]
 
 [[package]]
 name = "yoke"

@@ -19,6 +19,7 @@ pub fn public() -> ApiRoutes<AppState> {
     ApiRoutes::new()
         .public_get("/api/v2-probe", probe)
         .merge(ops::public_routes())
+        .merge(ops::api_docs::routes()) // #1766 (U-328 B): the API's documentation, from the saved description
         .merge(moderation::public_routes())
         .merge(calendar::public_routes())
         .merge(discovery::public_routes())
@@ -36,6 +37,9 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(emoji::routes())
         .merge(moderation::routes())
         .merge(ops::routes())
+        .merge(ops::report::routes()) // #598 F1: the operators' report
+        .merge(admin::audit_log::routes()) // #598 F1: the audit log
+        .merge(admin::needs_you::routes()) // #598 F1: Needs you
         .merge(calendar::routes())
         .merge(history::routes())
         .merge(media::routes())
@@ -46,13 +50,23 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(clubs::profiles::routes()) // #597 A: the profile page (its clubs)
         .merge(admin::forty_two_logins::routes()) // #597 A: the 42-logins setting (admins)
         .merge(identity::security_http::routes()) // #597 B1: tokens, the second factor, sign-in methods
+        .merge(clubs::routes()) // #596 slices A, C and D: spaces and channels, roles and groups, ownership
+        .merge(admin::routes()) // #596 slice C: campus groups (admins)
+        .merge(admin::club_owners::routes()) // #596 slice D: owners (admins)
+        .merge(support::routes())
         .merge(admin::users::routes()) // #597 B1a: people, for administrators
 }
 
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or
-/// `public`'s routes.
-pub fn router(state: AppState, roles: &Roles) -> Router {
-    let health = Router::new().route("/health", get(live)).route("/health/ready", get(ready));
+/// `public`'s routes, and the gateway's `/ws` when this process runs it (#598 F5, under the same edge layer: it reads
+/// whoami's headers).
+pub fn router(state: AppState, roles: &Roles, gateway: Option<&gateway::server::Gateway>) -> Router {
+    let mut health = Router::new().route("/health", get(live)).route("/health/ready", get(ready));
+    if roles.has(Role::Api) {
+        // #597 C1: the sign-in check nginx asks (BACKEND_RS_WHOAMI=rust); outside /api and its edge: it answers
+        // only nginx (the secret), never a visitor
+        health = health.route("/internal/whoami", get(identity::whoami::answer));
+    }
     let routes = if roles.has(Role::Api) {
         Some(api())
     } else if roles.has(Role::Public) {
@@ -67,6 +81,10 @@ pub fn router(state: AppState, roles: &Roles) -> Router {
                 .method_not_allowed_fallback(method_not_allowed)
                 .layer(from_fn_with_state(state.edge.clone(), edge::layer)),
         ),
+        None => health,
+    };
+    let health = match gateway {
+        Some(gateway) => health.merge(gateway.routes().layer(from_fn_with_state(state.edge.clone(), edge::layer))),
         None => health,
     };
     health.fallback(not_found).method_not_allowed_fallback(method_not_allowed).with_state(state)
@@ -154,7 +172,7 @@ async fn raise_probe(pool: &PgPool, probe: &crate::events::Probe) -> Result<(), 
 }
 
 async fn not_found(uri: Uri) -> ApiProblem {
-    ApiProblem::from(Problem::new(404, "NOT_FOUND", "No such resource.").with_instance(uri.path()))
+    ApiProblem::from(Problem::new(404, "NOT_FOUND", "This isn't available.").with_instance(uri.path()))
 }
 
 async fn method_not_allowed(uri: Uri) -> ApiProblem {

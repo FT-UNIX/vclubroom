@@ -7,7 +7,8 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/shared/ui/dia
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
-import { QUICK_REACTIONS, ReactionPicker } from "@/shared/ui/ReactionBar";
+import { QUICK_REACTIONS } from "@/shared/ui/ReactionBar";
+import { ReactionPicker } from "@/shared/ui/ReactionPicker";
 import { announce, reactionLine } from "@/shared/lib/announce";
 import { copyText } from "@/shared/lib/copyText";
 
@@ -220,7 +221,7 @@ function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; 
               <SmilePlusIcon aria-hidden="true" />
             </button>
             {picking && (
-              <ReactionPicker autoFocus className={cn("absolute right-0 z-50", picking === "up" ? "bottom-full mb-1" : "top-full mt-1")} onClose={(how) => { setPicking(false); if (how === "escape") reactButton.current?.focus(); }}
+              <ReactionPicker autoFocus float={reactButton} anchor={reactButton} onClose={(how) => { setPicking(false); if (how === "escape") reactButton.current?.focus(); }}
                               onPick={(emoji) => { reactTo(spec, emoji); setPicking(false); reactButton.current?.focus(); }} />
             )}
           </span>
@@ -236,7 +237,7 @@ function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; 
             <DropdownMenuTrigger {...tool()} aria-label="More actions" className={toolButton}><EllipsisIcon aria-hidden="true" /></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
               {spec.copyText && <DropdownMenuItem onClick={() => void copy(spec.copyText!)}><CopyIcon aria-hidden="true" /> Copy text</DropdownMenuItem>}
-              {spec.onReport && <DropdownMenuItem onClick={spec.onReport}><FlagIcon aria-hidden="true" /> Report</DropdownMenuItem>}
+              {spec.onReport && <DropdownMenuItem onClick={spec.onReport}><FlagIcon aria-hidden="true" /> Report…</DropdownMenuItem>}   {/* opens a dialog, like Remove… */}
               {spec.more?.map((item) => (
                 <DropdownMenuItem key={item.label} variant={item.destructive ? "destructive" : "default"} onClick={item.onSelect}>
                   <item.icon aria-hidden="true" /> {item.label}
@@ -319,7 +320,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
           {spec.copyText && <button type="button" onClick={then(() => void copy(spec.copyText!))} className={sheetRow}><CopyIcon aria-hidden="true" /> Copy text</button>}
           {link && <button type="button" onClick={then(() => void copy(link, "Link"))} className={sheetRow}><LinkIcon aria-hidden="true" /> Copy link</button>}
           {spec.onEdit && <button type="button" onClick={then(spec.onEdit)} className={sheetRow}><PencilIcon aria-hidden="true" /> Edit</button>}
-          {spec.onReport && <button type="button" onClick={then(spec.onReport)} className={sheetRow}><FlagIcon aria-hidden="true" /> Report</button>}
+          {spec.onReport && <button type="button" onClick={then(spec.onReport)} className={sheetRow}><FlagIcon aria-hidden="true" /> Report…</button>}
           {spec.more?.map((item) => (
             <button key={item.label} type="button" onClick={then(item.onSelect)}
                     className={cn(sheetRow, item.destructive && "text-destructive-ink [&_svg]:text-destructive-ink")}>

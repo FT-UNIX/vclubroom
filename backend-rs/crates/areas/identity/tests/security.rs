@@ -12,6 +12,14 @@ use sqlx::{PgConnection, PgPool};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+/// A session id as Spring Session's value serializer writes it into its principal index (JDK serialization, #1799).
+fn spring(id: &str) -> Vec<u8> {
+    let mut bytes = vec![0xAC, 0xED, 0x00, 0x05, 0x74];
+    bytes.extend(u16::try_from(id.len()).unwrap().to_be_bytes());
+    bytes.extend(id.as_bytes());
+    bytes
+}
+
 fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc()
 }
@@ -158,6 +166,12 @@ async fn the_second_factor_turns_on_counts_wrong_codes_and_turns_off() {
     let secret = base32_decode(&setup.secret);
     let step = secrets::step_at(now().unix_timestamp());
 
+    // the first admin's last setup step (the code review: Java's User::twoFactorSetUp) is done once it's on
+    sqlx::query("UPDATE identity.users SET admin_setup = 'TWO_FACTOR' WHERE id = $1")
+        .bind(me)
+        .execute(&pool)
+        .await
+        .unwrap();
     // a recovery code never turns it on; the right app code does, once
     assert_eq!(
         two_factor_refusal(two_factor::confirm(&mut c, Some(&key), me, "abcde-fghjk", now()).await),
@@ -165,6 +179,12 @@ async fn the_second_factor_turns_on_counts_wrong_codes_and_turns_off() {
     );
     let codes = two_factor::confirm(&mut c, Some(&key), me, &secrets::code_at(&secret, step), now()).await.unwrap();
     assert_eq!(codes.len(), 10);
+    let setup_left: Option<String> = sqlx::query_scalar("SELECT admin_setup FROM identity.users WHERE id = $1")
+        .bind(me)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(setup_left, None, "the TWO_FACTOR step is done");
     assert_eq!(
         two_factor_refusal(two_factor::confirm(&mut c, Some(&key), me, &secrets::code_at(&secret, step), now()).await),
         TwoFactorRefusal::NotStarted
@@ -259,7 +279,7 @@ async fn a_password_change_logs_others_out_and_says_what_still_works() {
         let sid = format!("{id}-{me}");
         redis::pipe()
             .hset(revocation::keys::java_session(&sid), "a", "b")
-            .sadd(revocation::keys::java_index(me), &sid)
+            .sadd(revocation::keys::java_index(me), spring(&sid)) // #1799: as Java writes it
             .query_async::<()>(&mut r)
             .await
             .unwrap();
@@ -307,9 +327,9 @@ async fn a_password_change_logs_others_out_and_says_what_still_works() {
     .unwrap();
     assert!(done.password_set);
     assert_eq!((done.tokens_left, done.apps_left, done.calendar_link_kept), (1, 0, false));
-    let left: Vec<String> =
+    let left: Vec<Vec<u8>> =
         redis::cmd("SMEMBERS").arg(revocation::keys::java_index(me)).query_async(&mut r).await.unwrap();
-    assert_eq!(left, [format!("here-{me}")], "this browser stays signed in");
+    assert_eq!(left, [spring(&format!("here-{me}"))], "this browser stays signed in");
     let told = notices(&mut c, me, "SIGN_IN_METHOD_CHANGED").await;
     let (title, body) = told.last().unwrap();
     assert_eq!(title, "Your password was changed");

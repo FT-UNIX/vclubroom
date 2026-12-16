@@ -31,9 +31,12 @@ class ClubAdminController {
     private final RevivalService revivals;
 
     private final pt.vclubroom.audit.api.AuditTrail audit;
+    private final pt.vclubroom.club.application.ArchivePreviewService previews;
 
-    ClubAdminController(ClubService clubs, ClubQueryService queries, RevivalService revivals, pt.vclubroom.audit.api.AuditTrail audit) {
+    ClubAdminController(ClubService clubs, ClubQueryService queries, RevivalService revivals, pt.vclubroom.audit.api.AuditTrail audit,
+                        pt.vclubroom.club.application.ArchivePreviewService previews) {
         this.audit = audit;
+        this.previews = previews;
         this.clubs = clubs;
         this.queries = queries;
         this.revivals = revivals;
@@ -73,8 +76,31 @@ class ClubAdminController {
     ClubResponse archive(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                          @Valid @RequestBody ReasonRequest body) {
         ClubResponse club = ClubResponse.from(clubs.archive(me.actor(), clubId, body.reason()));
-        audit.record(me.userId(), "CLUB_ARCHIVED", "CLUB", clubId.toString(), club.name(), java.util.Map.of("reason", body.reason()));
+        audit.record(me.userId(), "CLUB_ARCHIVED", "CLUB", clubId.toString(), club.name(), java.util.Map.of("by", "ADMIN", "reason", body.reason()));
         return club;
+    }
+
+    /** #1206 (CM2-7, AC-11): restore within 30 days of the archival; the reason goes to the audit log. */
+    @PostMapping("/clubs/{clubId}/restore")
+    @org.springframework.transaction.annotation.Transactional
+    ClubResponse restore(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
+                         @RequestBody(required = false) RestoreRequest body) {
+        String reason = pt.vclubroom.shared.error.AuditReasons.require(body == null ? null : body.reason());   // A1206-1: #496's
+        ClubResponse club = ClubResponse.from(clubs.restore(me.actor(), clubId, true));
+        audit.record(me.userId(), "CLUB_RESTORED", "CLUB", clubId.toString(), club.name(),
+            java.util.Map.of("by", "ADMIN", "reason", reason));
+        return club;
+    }
+
+    /** The admin console's limit for a restore's reason (CM2-7). */
+
+    record RestoreRequest(String reason) { }
+
+    /** #1206 (R6D-7): what archiving would do, for the admin's confirm. */
+    @GetMapping("/clubs/{clubId}/archive-preview")
+    pt.vclubroom.club.application.ArchivePreview archivePreview(@AuthenticationPrincipal AuthenticatedUser me,
+                                                                @PathVariable("clubId") UUID clubId) {
+        return previews.preview(me.actor(), clubId);
     }
 
     @GetMapping("/revival-requests")

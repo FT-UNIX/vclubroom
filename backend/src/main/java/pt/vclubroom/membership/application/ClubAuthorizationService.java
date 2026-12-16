@@ -49,6 +49,15 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     }
 
     @Override
+    public java.util.List<UUID> ownersOf(UUID clubId) {
+        return roles.findSystemRole(clubId, pt.vclubroom.membership.domain.SystemRole.OWNER)
+            .map(owner -> memberships.findActiveWithRole(clubId, owner.id()).stream()
+                .sorted(java.util.Comparator.comparing(pt.vclubroom.membership.domain.Membership::joinedAt))
+                .map(pt.vclubroom.membership.domain.Membership::userId).toList())
+            .orElse(java.util.List.of());
+    }
+
+    @Override
     public Set<ClubPermission> permissionsOf(UUID clubId, Actor actor) {
         if (actor.admin()) {
             return EnumSet.allOf(ClubPermission.class);                 // R-08 break-glass
@@ -74,10 +83,10 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     public void require(UUID clubId, Actor actor, ClubPermission permission) {
         ClubSnapshot club = clubs.require(clubId);
         if (!club.isActive()) {
-            throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is " + club.status() + " and is read-only.");
+            throw new BusinessRuleException("CLUB_NOT_ACTIVE", club.status().readOnly());
         }
         if (!hasPermission(clubId, actor, permission)) {
-            throw new ForbiddenException("PERMISSION_DENIED", "Missing club permission " + permission + ".");
+            throw PermissionCatalog.denied(permission, club.name());
         }
     }
 

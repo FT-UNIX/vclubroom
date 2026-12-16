@@ -87,9 +87,13 @@ pub enum Refused {
 }
 
 /// The session's fingerprint stored with a subscription, so signing out removes that device's (Java's logout handler
-/// computes the same: SHA-256 of the session id, hex).
+/// computes the same: SHA-256 of the session id, hex). A Rust session (#597 C1: `rs:<its record's hash>`, as the
+/// sign-in check names it) is named by that hash, as Java's revocations name it.
 #[must_use]
 pub fn session_hash(session_id: &str) -> String {
+    if let Some(hash) = session_id.strip_prefix("rs:") {
+        return hash.to_owned();
+    }
     Sha256::digest(session_id.as_bytes()).iter().fold(String::with_capacity(64), |mut hex, b| {
         use std::fmt::Write as _;
         let _ = write!(hex, "{b:02x}");
@@ -245,6 +249,34 @@ pub async fn signed_out(pool: &PgPool, event: &SignedOut) -> Result<u64, sqlx::E
     Ok(done.rows_affected())
 }
 
+/// #597 C1's `identity.session_converted`: a browser's login moved from Java's session to a Rust one.
+pub const SESSION_CONVERTED: &str = "identity.session_converted";
+
+/// [`SESSION_CONVERTED`]'s payload: the push devices' old session hash and their new one.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionConverted {
+    pub user_id: Uuid,
+    pub from: String,
+    pub to: String,
+}
+
+/// The browser's push devices follow its login, so a later logout of the Rust session stops them. How many moved.
+///
+/// # Errors
+/// A database error.
+pub async fn session_converted(pool: &PgPool, event: &SessionConverted) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query!(
+        "UPDATE notification.push_subscriptions SET session_hash = $3 WHERE user_id = $1 AND session_hash = $2",
+        event.user_id,
+        event.from,
+        event.to
+    )
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected())
+}
+
 /// Settings that aren't per type (U-39).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -279,7 +311,8 @@ pub async fn save_settings(conn: &mut PgConnection, me: Uuid, new: Settings) -> 
 fn tag(kind: Type, data: &Value, notification: Uuid) -> String {
     let id = |key: &str| data.get(key).and_then(Value::as_str).map(str::to_owned);
     if matches!(kind, Type::FriendRequestReceived | Type::FriendRequestAccepted) {
-        "friend".to_owned()
+        // #1070 (NM-7): one tag per person, so a second person's request doesn't replace the first's
+        id("userId").map_or_else(|| "friend".to_owned(), |person| format!("friend:{person}"))
     } else if let Some(conversation) = id("conversationId") {
         // #1378: a conversation's pushes replace each other, and opening it clears them (the app's clear-on-open)
         format!("dm:{conversation}")
@@ -306,6 +339,17 @@ fn first_chars(text: &str) -> String {
         out.push('…');
     }
     out
+}
+
+/// HR-8 (#598 F2): an answer's or a question's push shows the request's title, never their words (#1148).
+const fn shows_request_title(kind: Type) -> bool {
+    matches!(kind, Type::SupportTicketReplied | Type::SupportTicketUpdated)
+}
+
+/// The request's title (the notice's `requestTitle`), and nothing with "Show message text in push" off.
+fn request_title(draft: &Draft, hide: bool) -> Option<String> {
+    let title = draft.data.get("requestTitle").and_then(serde_json::Value::as_str)?;
+    (!hide).then(|| first_chars(title))
 }
 
 /// #541: the push body with "Show message text in push" off: Clubroom's own words stay, an event's and a help
@@ -360,44 +404,11 @@ pub async fn queue(
     if crate::hidden::gone(conn, draft.kind, &draft.data, &draft.dedup_key).await? {
         return Ok(0);
     }
-    let neutral_title = match crate::hidden::title(conn, draft, actor).await? {
-        crate::hidden::Said::Gone => return Ok(0),
-        crate::hidden::Said::Title(title) => Some(title),
-        crate::hidden::Said::Keep => None,
-    };
-    let icon = match actor {
-        Some(actor) => sqlx::query_scalar!("SELECT avatar_url FROM identity.users WHERE id = $1", actor)
-            .fetch_optional(&mut *conn)
-            .await?
-            .flatten(),
-        None => None,
-    };
+    let Some(said) = payloads_of(conn, rows, draft, actor, &hidden).await? else { return Ok(0) };
     let urgency = if draft.kind.security() || draft.kind.locked() { "high" } else { "normal" };
     let (mut ids, mut subscriptions, mut notifications, mut payloads) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (notification, recipient) in rows {
-        let hide = hidden.contains(recipient);
-        let body = if crate::hidden::never_body(draft.kind) {
-            None
-        } else if hide {
-            hidden_body(draft)
-        } else {
-            draft.body.as_deref().map(first_chars)
-        };
-        let title = match &neutral_title {
-            Some(neutral) if hide => neutral.as_str(),
-            _ => draft.title.as_str(),
-        };
-        let payload = json!({
-            "title": title,
-            "body": body,
-            "link": draft.link,
-            "tag": tag(draft.kind, &draft.data, *notification),
-            "icon": icon,
-            "renotify": renotify(draft.kind),
-            "type": draft.kind.name(),
-            "notificationId": notification,
-        });
+    for ((notification, recipient), payload) in rows.iter().zip(said) {
         for device in devices.iter().filter(|d| d.user_id == *recipient) {
             ids.push(Uuid::now_v7());
             subscriptions.push(device.id);
@@ -422,14 +433,111 @@ pub async fn queue(
     Ok(ids.len())
 }
 
+/// Each row's push payload (`rows`' order), as its recipient's lock screen may show it; none when the thing it's about
+/// is gone (nothing is pushed).
+async fn payloads_of(
+    conn: &mut PgConnection,
+    rows: &[(Uuid, Uuid)],
+    draft: &Draft,
+    actor: Option<Uuid>,
+    hidden: &[Uuid],
+) -> Result<Option<Vec<serde_json::Value>>, sqlx::Error> {
+    let neutral_title = match crate::hidden::title(conn, draft, actor).await? {
+        crate::hidden::Said::Gone => return Ok(None),
+        crate::hidden::Said::Title(title) => Some(title),
+        crate::hidden::Said::Keep => None,
+    };
+    let icon = match actor {
+        Some(actor) => sqlx::query_scalar!("SELECT avatar_url FROM identity.users WHERE id = $1", actor)
+            .fetch_optional(&mut *conn)
+            .await?
+            .flatten(),
+        None => None,
+    };
+    let mut payloads = Vec::with_capacity(rows.len());
+    for (notification, recipient) in rows {
+        let hide = hidden.contains(recipient);
+        let body = if shows_request_title(draft.kind) {
+            request_title(draft, hide)
+        } else if crate::hidden::never_body(draft.kind) {
+            None
+        } else if hide {
+            hidden_body(draft)
+        } else {
+            draft.body.as_deref().map(first_chars)
+        };
+        let title = match &neutral_title {
+            Some(neutral) if hide || crate::hidden::always_quiet(draft.kind) => neutral.as_str(), // HR-8
+            _ => draft.title.as_str(),
+        };
+        payloads.push(json!({
+            "title": title,
+            "body": body,
+            "link": draft.link,
+            "tag": tag(draft.kind, &draft.data, *notification),
+            "icon": icon,
+            "renotify": renotify(draft.kind),
+            "type": draft.kind.name(),
+            "notificationId": notification,
+        }));
+    }
+    Ok(Some(payloads))
+}
+
+/// #1730: the pushes still waiting for these notices (said again in place: `(notification id, recipient)`) go with
+/// these words: the one alert isn't lost, and never says an old count. How many were changed.
+///
+/// # Errors
+/// A database error.
+pub async fn retitle_waiting(
+    conn: &mut PgConnection,
+    rows: &[(Uuid, Uuid)],
+    draft: &Draft,
+    actor: Option<Uuid>,
+) -> Result<u64, sqlx::Error> {
+    let ids: Vec<Uuid> = rows.iter().map(|(n, _)| *n).collect();
+    let waiting = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM notification.push_deliveries
+                         WHERE notification_id = ANY($1) AND sent_at IS NULL AND failed_at IS NULL) AS \"waiting!\"",
+        &ids
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    // a thing deleted since sends none (as `queue`); the sender drops what waits for it
+    if !waiting || crate::hidden::gone(conn, draft.kind, &draft.data, &draft.dedup_key).await? {
+        return Ok(0);
+    }
+    let recipients: Vec<Uuid> = rows.iter().map(|(_, r)| *r).collect();
+    let hidden: Vec<Uuid> = sqlx::query_scalar!(
+        "SELECT user_id FROM notification.settings WHERE user_id = ANY($1) AND NOT show_message_text",
+        &recipients
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let Some(payloads) = payloads_of(conn, rows, draft, actor, &hidden).await? else { return Ok(0) };
+    let done = sqlx::query!(
+        "UPDATE notification.push_deliveries d SET payload = u.payload
+         FROM UNNEST($1::uuid[], $2::jsonb[]) AS u(notification, payload)
+         WHERE d.notification_id = u.notification AND d.sent_at IS NULL AND d.failed_at IS NULL",
+        &ids,
+        &payloads
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected())
+}
+
 /// Why a test wasn't queued.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TestRefused {
     NotMine,
-    TooMany,
+    /// Three already this hour: the next one may go at this moment.
+    TooMany(OffsetDateTime),
 }
 
-/// "Send a test" (PU-4) to one of my devices, at most [`TESTS_PER_HOUR`] an hour.
+/// "Send a test" (PU-4) to one of my devices, at most [`TESTS_PER_HOUR`] an hour. #1315 (TP-1): a test always
+/// arrives: it's queued straight to the device, never through `dispatch`, so Busy, per-type choices and quiet hours
+/// (which hold notification rows) never apply to it. Keep it that way when quiet hours come to the sender.
 ///
 /// # Errors
 /// [`TestRefused`]; a database error.
@@ -450,15 +558,16 @@ pub async fn queue_test(
         return Ok(Err(TestRefused::NotMine));
     }
     let recent = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM notification.push_deliveries
-           WHERE subscription_id = $1 AND payload->>'type' = 'TEST' AND created_at > $2"#,
+        "SELECT created_at FROM notification.push_deliveries
+         WHERE subscription_id = $1 AND payload->>'type' = 'TEST' AND created_at > $2 ORDER BY created_at",
         device,
         now - time::Duration::hours(1)
     )
-    .fetch_one(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
-    if recent >= TESTS_PER_HOUR {
-        return Ok(Err(TestRefused::TooMany));
+    if i64::try_from(recent.len()).unwrap_or(i64::MAX) >= TESTS_PER_HOUR {
+        // TP-2: the oldest of this hour's tests leaves the hour first.
+        return Ok(Err(TestRefused::TooMany(recent[0] + time::Duration::hours(1))));
     }
     let payload = json!({
         "title": "Notifications are on",
@@ -622,7 +731,7 @@ async fn send_one(
         return (Outcome::Failed, Some("the subscription isn't valid".to_owned()), None);
     };
     if let Some(notification) = row.notification_id {
-        match still_there(pool, notification).await {
+        match still_there(pool, notification, row.user_id).await {
             Ok(false) => return (Outcome::Dropped, None, None),
             Ok(true) => {}
             Err(_) => return (Outcome::Retry, Some("checking the notice".to_owned()), None),
@@ -661,7 +770,9 @@ async fn send_one(
 }
 
 /// The code review on #541: what the notice is about is looked at again just before sending, since a push can wait.
-async fn still_there(pool: &PgPool, notification: Uuid) -> Result<bool, sqlx::Error> {
+/// #1482: and whether its person may still read where it happened (a reminder for an event they can no longer see
+/// isn't sent).
+async fn still_there(pool: &PgPool, notification: Uuid, person: Uuid) -> Result<bool, sqlx::Error> {
     let Some(n) =
         sqlx::query!("SELECT type, data, dedup_key FROM notification.notifications WHERE id = $1", notification)
             .fetch_optional(pool)
@@ -673,7 +784,33 @@ async fn still_there(pool: &PgPool, notification: Uuid) -> Result<bool, sqlx::Er
         return Ok(true);
     };
     let mut conn = pool.acquire().await?;
-    Ok(!crate::hidden::gone(&mut conn, kind, &n.data, &n.dedup_key).await?)
+    if crate::hidden::gone(&mut conn, kind, &n.data, &n.dedup_key).await? {
+        return Ok(false);
+    }
+    // the id the notice names, when it's one (a test's or an old row's may not be)
+    let id = |key: &str| n.data.get(key).and_then(Value::as_str).and_then(|s| Uuid::parse_str(s).ok());
+    let space = match n.r#type.as_str() {
+        "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" => match id("postId") {
+            Some(post) => {
+                sqlx::query_scalar!("SELECT space_id FROM forum.posts WHERE id = $1", post)
+                    .fetch_optional(&mut *conn)
+                    .await?
+            }
+            None => None,
+        },
+        kind if kind.starts_with("EVENT_") => match id("eventId") {
+            Some(event) => {
+                sqlx::query_scalar!("SELECT space_id FROM calendar.events WHERE id = $1", event)
+                    .fetch_optional(&mut *conn)
+                    .await?
+            }
+            None => None,
+        },
+        _ => None,
+    };
+    let Some(space) = space else { return Ok(true) };
+    let readable = clubs::spaces::readable(&mut conn, &[space], clubs::Actor { user: person, admin: false }).await?;
+    Ok(readable.contains(&space))
 }
 
 async fn mark(
@@ -799,6 +936,8 @@ mod tests {
         assert_eq!(tag(Type::EventReminder, &json!({"eventId": "e1"}), n), "event:e1");
         assert_eq!(tag(Type::NewComment, &json!({"postId": "p1"}), n), "post:p1");
         assert_eq!(tag(Type::FriendRequestReceived, &json!({}), n), "friend");
+        assert_eq!(tag(Type::FriendRequestReceived, &json!({"userId": "u1"}), n), "friend:u1"); // NM-7: per person
+        assert_eq!(tag(Type::FriendRequestAccepted, &json!({"userId": "u2"}), n), "friend:u2");
         assert_eq!(tag(Type::NewDirectMessage, &json!({"conversationId": "c1"}), n), "dm:c1");
         assert_eq!(tag(Type::ClubApproved, &json!({"clubId": "c"}), n), format!("n:{n}"));
     }

@@ -17,6 +17,9 @@ public interface ClubAuthorization {
 
     boolean isOwner(UUID clubId, UUID userId);
 
+    /** The club's owners, by when they joined (HO-5's "Marta, Rui and Bea own it now."). */
+    java.util.List<UUID> ownersOf(UUID clubId);
+
     /** Raw effective permissions (union of held roles; all for owners and admins), regardless of club status. */
     Set<ClubPermission> permissionsOf(UUID clubId, Actor actor);
 

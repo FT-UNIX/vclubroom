@@ -1,4 +1,5 @@
 import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { NoResults } from "@/shared/ui/NoResults";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
@@ -67,7 +68,7 @@ export function ClubDirectoryPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Clubs" description="Find a club to join, or look back at clubs that are archived."
+      <PageHeader title="Clubs" description="Find a club to join."   // CD-2 (#1517)
                   actions={me && (   // E47-S04: where members look for it
                     <Link to="/clubs/new" className={buttonVariants({ variant: "outline" })}><PlusIcon aria-hidden="true" /> Start a club</Link>
                   )} />
@@ -102,7 +103,7 @@ export function ClubDirectoryPage() {
             </Chip>
           ))}
           {filters.tag && (
-            <Chip pressed onClick={() => update({ tag: undefined })} label={`Remove the tag filter ${filters.tag}`}>
+            <Chip pressed onClick={() => update({ tag: undefined })} label={`Remove filter: #${isolate(filters.tag)}`}>   {/* DS-1: starts with what it shows */}
               #{filters.tag} <XIcon className="size-3.5" aria-hidden="true" />
             </Chip>
           )}
@@ -123,6 +124,8 @@ export function ClubDirectoryPage() {
         </Tabs>
       </div>
 
+      {/* D6 (#1517): a filter's new count is said, "0 clubs" too: the region stays mounted whatever shows below */}
+      <p role="status" className="sr-only">{isPending || (isError && !result) ? "" : `${total} ${total === 1 ? "club" : "clubs"}`}</p>
       {isPending ? (
         <Loading label="Loading clubs…">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -156,7 +159,8 @@ export function ClubDirectoryPage() {
 
 /** Previous / Next: links to the page's URL (they work without JavaScript, NX-4), the other filters kept. */
 function PageLink({ page, disabled, params, children }: { page: number; disabled: boolean; params: URLSearchParams; children: ReactNode }) {
-  if (disabled) return <Button variant="outline" disabled>{children}</Button>;
+  // DS-2 (PT-30): at the ends it stays focusable (aria-disabled), so focus doesn't drop to the page
+  if (disabled) return <Button variant="outline" aria-disabled>{children}</Button>;
   const next = new URLSearchParams(params);
   if (page > 0) next.set("page", String(page));
   else next.delete("page");

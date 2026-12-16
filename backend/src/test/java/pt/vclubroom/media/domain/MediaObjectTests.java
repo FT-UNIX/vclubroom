@@ -48,7 +48,7 @@ class MediaObjectTests {
         assertCode(() -> m.attach(owner, MediaPurpose.CHAT_ATTACHMENT, NOW), "MEDIA_NOT_ATTACHABLE");
 
         m.attach(owner, MediaPurpose.POST_ATTACHMENT, NOW);
-        m.attach(owner, MediaPurpose.POST_ATTACHMENT, NOW);                     // a retry is harmless
+        assertCode(() -> m.attach(owner, MediaPurpose.POST_ATTACHMENT, NOW), "MEDIA_NOT_ATTACHABLE");   // #1512: once
         assertThat(m.status()).isEqualTo(MediaStatus.ATTACHED);
     }
 

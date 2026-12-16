@@ -52,6 +52,21 @@ describe("PostActions", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("keeps Save pressable with nothing to keep, saying so at the text, which takes focus (#1385, PT-30)", async () => {
+    renderCard({ ...base, canEdit: true, canDelete: true });
+    await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    const text = within(dialog).getByLabelText("Text");
+    fireEvent.change(text, { target: { value: "   " } });
+    const save = within(dialog).getByRole("button", { name: "Save" });
+    expect(save.hasAttribute("disabled") || save.getAttribute("aria-disabled") === "true").toBe(false);
+    fireEvent.click(save);
+    expect(within(dialog).getByText("Write something or add a picture.")).toBeTruthy();
+    expect(document.activeElement).toBe(text);
+    expect(api.PATCH).not.toHaveBeenCalled();
+  });
+
   it("the edit dialog suggests the place's emoji, and Esc closes the list before the dialog (#488)", async () => {
     const set: CustomEmojiSet = { key: "c1", label: "Chess Club", items: [{ id: "k", name: "knight", url: "https://files.example/knight.png" }] };
     renderCard({ ...base, canEdit: true }, set);

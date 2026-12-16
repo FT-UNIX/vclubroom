@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { FILL_IN, MISMATCH } from "./newPassword";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -66,23 +67,24 @@ export function PasswordForm() {
         <Input ref={currentRef} id="current-password" type="password" autoComplete="current-password" value={current}
                aria-invalid={shown || undefined} aria-describedby={shown ? "current-password-error" : undefined}
                onChange={(e) => { setCurrent(e.target.value); setEmpty(false); }} />
-        <PasswordLine id="current-password-error" empty={empty} error={change.error} />
+        <PasswordLine id="current-password-error" empty={empty} error={change.error} current />
       </Field>
       <Field data-invalid={!!newPasswordError}>
         <FieldLabel htmlFor="new-password">New password</FieldLabel>
         <Input ref={nextRef} id="new-password" type="password" autoComplete="new-password" value={next}
                aria-invalid={!!newPasswordError || undefined}
-               aria-describedby={newPasswordError ? "new-password-hint new-password-error" : "new-password-hint"}
+               aria-describedby={newPasswordError ? "new-password-error" : "new-password-hint"}
                onChange={(e) => { setNext(e.target.value); setNewPasswordError(undefined); }} />
-        <p id="new-password-hint" className="text-xs text-muted-foreground">At least {MIN} characters.</p>
-        {newPasswordError && <p id="new-password-error" className="text-xs font-medium text-destructive-ink">{newPasswordError}</p>}
+        {/* #1384: the rule and its error are the same words, so the error takes the hint's place, never beside it */}
+        {newPasswordError ? <p id="new-password-error" className="text-xs font-medium text-destructive-ink">{newPasswordError}</p>
+          : <p id="new-password-hint" className="text-xs text-muted-foreground">Use at least {MIN} characters.</p>}
       </Field>
       <Field>
         <FieldLabel htmlFor="new-password-again">New password, again</FieldLabel>
         <Input ref={againRef} id="new-password-again" type="password" autoComplete="new-password" value={again}
                aria-invalid={mismatch || undefined} aria-describedby={mismatch ? "new-password-again-error" : undefined}
                onChange={(e) => setAgain(e.target.value)} />
-        {mismatch && <p id="new-password-again-error" className="text-xs font-medium text-destructive-ink">The two passwords don't match.</p>}
+        {mismatch && <p id="new-password-again-error" className="text-xs font-medium text-destructive-ink">{again === "" ? FILL_IN : MISMATCH}</p>}
       </Field>
       <Button type="submit" busy={change.isPending}>Change password</Button>
     </form>

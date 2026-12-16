@@ -50,7 +50,7 @@ import pt.vclubroom.membership.events.OwnerAdded;
 import pt.vclubroom.membership.events.OwnerRemoved;
 import pt.vclubroom.membership.events.OwnerSteppedDown;
 import pt.vclubroom.membership.persistence.OwnershipInvitationRepository;
-import pt.vclubroom.shared.error.BusinessRuleException;
+import pt.vclubroom.shared.error.DomainException;
 import pt.vclubroom.shared.security.Actor;
 
 /** Co-ownership and ownership transfer (E13-S01), over HTTP, in a real OPEN club. */
@@ -153,7 +153,7 @@ class OwnershipIntegrationTests {
 
         stepDown(founder).andExpect(status().isNoContent());
         stepDown(member)
-            .andExpect(status().isUnprocessableEntity())
+            .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("LAST_OWNER"));
         stepDown(founder)
             .andExpect(status().isForbidden())
@@ -172,7 +172,7 @@ class OwnershipIntegrationTests {
                     together.await();
                     ownership.stepDown(new Actor(owner, false), clubId);
                     outcomes.add("stepped down");
-                } catch (BusinessRuleException e) {
+                } catch (DomainException e) {                    // LAST_OWNER: a 409 now (ConflictException)
                     outcomes.add(e.code());
                 } catch (Exception e) {
                     outcomes.add(e.toString());
@@ -264,7 +264,7 @@ class OwnershipIntegrationTests {
         disable(member);
         mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(founder, false)))   // OW-1: not offered as
             .andExpect(jsonPath("$.coOwners", empty()));                                // the one who stays
-        stepDown(founder).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("LAST_OWNER"));
+        stepDown(founder).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LAST_OWNER"));
         // pickers (a real account: the list shows only people identity knows)
         String login = "own-" + pt.vclubroom.TestRequests.suffix();
         UUID dee = users.save(pt.vclubroom.identity.domain.User.createLocal(login, "Dee Disabled", login + "@example.test", "{noop}x",
@@ -339,7 +339,7 @@ class OwnershipIntegrationTests {
             .singleElement().satisfies(e -> assertThat(e.reason()).isEqualTo("ADMIN"));
         mvc.perform(delete("/api/admin/clubs/{id}/owners/{userId}", clubId, stranger).with(user(admin, true)).with(xsrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Stepped away\"}"))
-            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("LAST_OWNER"));
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LAST_OWNER"));
         mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(founder, false)).with(xsrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + founder + "\",\"reason\":\"The club needs an owner\"}"))
             .andExpect(status().isForbidden());

@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.vclubroom.TestRequests.user;
@@ -147,11 +148,21 @@ class ClubProfileIntegrationTests {
             new CreateClubCommand("Draft " + TestRequests.suffix(), null, null, "Arts", List.of()));
         send(patch("/api/clubs/{id}", pending.id()), founder, "{\"tagline\":\"Fixed a typo\"}")
             .andExpect(status().isOk()).andExpect(jsonPath("$.tagline").value("Fixed a typo"));
-        send(patch("/api/clubs/{id}", pending.id()), student, "{\"tagline\":\"Hi\"}").andExpect(status().isForbidden());
+        send(patch("/api/clubs/{id}", pending.id()), student, "{\"tagline\":\"Hi\"}").andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("NOT_CLUB_FOUNDER"))                       // #1768: never named to them
+            .andExpect(jsonPath("$.detail").value("Only the person who asked for this club can edit it until it's approved."));
+        send(put("/api/clubs/{id}/slug", pending.id()), founder, "{\"slug\":\"draft-" + TestRequests.suffix() + "\"}")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CLUB_NOT_ACTIVE"))
+            .andExpect(jsonPath("$.detail").value("You can change " + pending.name() + "'s address once it's approved."));
         send(patch("/api/clubs/{id}", pending.id()), founder, "{\"joinPolicy\":\"OPEN\"}")
-            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CLUB_NOT_ACTIVE"));
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CLUB_NOT_ACTIVE"))
+            .andExpect(jsonPath("$.detail").value("You can change how people join once " + pending.name() + " is approved."));
 
         clubs.archive(new Actor(admin, true), clubId, "Paused");
-        edit(founder, "{\"tagline\":\"Still here\"}").andExpect(status().isForbidden());
+        // #1768: its owner is told it's archived, never that they lack a permission
+        edit(founder, "{\"tagline\":\"Still here\"}").andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.code").value("CLUB_NOT_ACTIVE")).andExpect(jsonPath("$.detail").value("This club is archived."));
+        send(put("/api/clubs/{id}/slug", clubId), founder, "{\"slug\":\"paused-" + TestRequests.suffix() + "\"}")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.detail").value("This club is archived."));
     }
 }

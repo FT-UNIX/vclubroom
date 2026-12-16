@@ -21,6 +21,11 @@ const RealtimeContext = createContext<RealtimeState>({ client: null, connected: 
 const RETRY_DELAYS = [2_000, 8_000, 30_000];
 
 /** How long a subscription waits for the server's RECEIPT before resyncing anyway (E43-S06, #753). */
+/** PD-1 (#1358): whether the live connection is up, for the reconnecting strip. `client` is null while it's off. */
+export function useRealtimeConnection(): RealtimeState {
+  return useContext(RealtimeContext);
+}
+
 export const RECEIPT_WAIT_MS = 3_000;
 let receipts = 0;
 
@@ -29,6 +34,19 @@ export function backoff(failures: number, random = Math.random): number {
   if (failures <= 0) return 0;
   return Math.round(Math.min(30_000, 1000 * 2 ** (failures - 1)) * (0.5 + random()));
 }
+
+/** RT-2 (#1358): hidden longer than this (a laptop asleep, a phone in a pocket), the socket may be dead. */
+export const LONG_HIDDEN_MS = 30_000;
+
+/**
+ * HB-1 (#1744): a socket that heard nothing (no frame, no heartbeat: the server sends one every 10 s) for this long is
+ * taken for dead. One heard from more recently is kept when the tab comes back: forcing it closed made a healthy tab
+ * reconnect and read everything again (about 28 requests).
+ */
+export const SILENT_MS = 20_000;
+
+/** WebSocket.OPEN, without needing a WebSocket global (tests, the server). */
+export const OPEN = 1;
 
 /**
  * One STOMP connection per tab, opened only for logged-in users (08-frontend §7). The STOMP client loads on demand
@@ -42,13 +60,14 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
 
   useEffect(() => {
     if (!enabled) return;
-    let client: Client | null = null;
+    let stop: (() => void) | undefined;
     let gone = false;                                             // logged out (or unmounted) before the client loaded
     let retry: ReturnType<typeof setTimeout> | undefined;
-    // The chunk can fail to load (a flaky network, or a deploy that replaced it): try again a few times, then give up
-    // until the next login rather than leave realtime off without a word.
+    // The connection's code and the STOMP client load together once the page has settled (connect.ts). The chunk can
+    // fail to load (a flaky network, or a deploy that replaced it): try again a few times, then give up until the next
+    // login rather than leave realtime off without a word.
     const load = (attempt: number) => {
-      import("@stomp/stompjs").then(open, (error: unknown) => {
+      import("./connect").then(({ connect }) => { if (!gone) stop = connect(queryClient, setState); }, (error: unknown) => {
         if (gone) return;
         if (attempt >= RETRY_DELAYS.length) {
           console.warn("Live updates are off: the realtime client didn't load.", error);
@@ -57,38 +76,13 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
         retry = setTimeout(() => load(attempt + 1), RETRY_DELAYS[attempt]);
       });
     };
-    const open = ({ Client: StompClient }: typeof import("@stomp/stompjs")) => {
-      if (gone) return;
-      const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-      let failures = 0;                                         // closes since the last connect
-      const opened = new StompClient({
-        brokerURL: `${scheme}://${window.location.host}/ws`,    // same origin: the SESSION cookie goes along
-        // EF-4 (#1136, EO-47): the client reconnects at once; beforeConnect waits 1 s doubling to 30 s, ±50 %, so a deploy
-        // doesn't have every tab retrying every 3 s and all coming back in the same second
-        reconnectDelay: 1,
-        beforeConnect: () => new Promise<void>((resolve) => { setTimeout(resolve, backoff(failures)); }),
-        heartbeatIncoming: 10_000,
-        heartbeatOutgoing: 10_000,
-      });
-      opened.onConnect = () => {
-        failures = 0;
-        setState({ client: opened, connected: true });
-        void queryClient.invalidateQueries();                  // #1556: the first connect too, which now comes later
-      };
-      opened.onWebSocketClose = () => {
-        failures += 1;
-        setState({ client: opened, connected: false });
-      };
-      opened.activate();
-      client = opened;
-    };
     const cancelWait = afterPageSettles(() => load(0));
     return () => {
       gone = true;
       cancelWait();
       clearTimeout(retry);
+      stop?.();
       setState({ client: null, connected: false });
-      if (client) void client.deactivate();
     };
   }, [enabled, queryClient]);
 
@@ -139,7 +133,8 @@ export function useTopic<T>(destination: string | null, onMessage: (envelope: Re
     return () => {
       waiting = false;                                   // a RECEIPT after this changes nothing
       clearTimeout(fallback);
-      subscription.unsubscribe();
+      // HB-2 (#1744): a closed socket has dropped the subscription already; telling it would log a send on a closed socket
+      if (client.connected && client.webSocket?.readyState === OPEN) subscription.unsubscribe();
     };
   }, [client, connected, destination]);
 }

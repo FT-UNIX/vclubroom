@@ -60,7 +60,7 @@ impl Refusal {
     #[must_use]
     pub fn problem(&self) -> Problem {
         let (status, code, detail): (u16, &str, String) = match self {
-            Self::UserNotFound => (404, "USER_NOT_FOUND", "User not found".into()),
+            Self::UserNotFound => (404, "USER_NOT_FOUND", "We couldn't find that person.".into()),
             Self::Cooldown(at) => {
                 (422, "HANDLE_COOLDOWN", format!("You can change it again on {}.", platform::instant::format(*at)))
             }
@@ -70,17 +70,21 @@ impl Refusal {
                 "Use 3 to 30 lowercase letters, numbers, dots or underscores, starting and ending with a letter or number."
                     .into(),
             ),
-            Self::Reserved => (409, "HANDLE_RESERVED", "That name is reserved.".into()),
-            Self::IsA42Login => (409, "HANDLE_IS_A_42_LOGIN", "That name belongs to a 42 student. Try another.".into()),
-            Self::Taken => (409, "HANDLE_TAKEN", "That name is taken.".into()),
+            Self::Reserved => (409, "HANDLE_RESERVED", "That name is reserved. Try another.".into()),
+            Self::IsA42Login => (409, "HANDLE_IS_A_42_LOGIN", "That name is someone's 42 login. Try another.".into()),
+            Self::Taken => (409, "HANDLE_TAKEN", "That name is taken. Try another.".into()),
             Self::Locked(by) => (
                 422,
                 "FT_LOGIN_LOCKED",
                 if *by == "ADMIN" { "An admin hid your 42 login." } else { "Admins show 42 logins for everyone." }.into(),
             ),
-            Self::NotLinked => (422, "FORTY_TWO_NOT_LINKED", "This account isn't linked to 42.".into()),
-            Self::InvalidMode => (400, "INVALID_MODE", "Use SHOWN or HIDDEN.".into()),
-            Self::InvalidVisibility => (400, "INVALID_VISIBILITY", "Use SHOWN, HIDDEN or nothing.".into()),
+            Self::NotLinked => (422, "FORTY_TWO_NOT_LINKED", "Your account isn't linked to 42.".into()),
+            Self::InvalidMode => (400, "INVALID_MODE", "Choose whether the 42 login shows: SHOWN or HIDDEN.".into()),
+            Self::InvalidVisibility => (
+                400,
+                "INVALID_VISIBILITY",
+                "Choose whether their 42 login shows: SHOWN or HIDDEN, or null to follow Clubroom's setting.".into(),
+            ),
         };
         Problem::new(status, code, detail)
     }
@@ -365,7 +369,11 @@ pub async fn change(
     )
     .execute(&mut *conn)
     .await?;
-    change_handle(conn, user, &handle, false, now).await?;
+    // two people choosing the same free name at once: the second gets HANDLE_TAKEN, never a 500
+    match change_handle(conn, user, &handle, false, now).await {
+        Err(sqlx::Error::Database(e)) if e.constraint() == Some("ux_users_handle") => return Err(Refusal::Taken.into()),
+        other => other?,
+    }
     mine(conn, user, now).await
 }
 
@@ -544,7 +552,9 @@ pub async fn switch_to(
                 p.handle
             );
             let key = format!("FT_LOGIN_SHOWN_AGAIN:{}:{}", p.id, millis(now));
-            let link = format!("/u/id/{}", p.id); // #1641: a stored link names the person by id
+            // Java's AppLinks.profile: /u/<handle>. No frontend route serves /u/id/… yet; both backends move to the id
+            // form with #1641's route.
+            let link = format!("/u/{}", p.handle);
             tell(conn, "FT_LOGIN_SHOWN_AGAIN", p.id, title, body, link, json!({}), key).await?;
             affected += 1;
         }

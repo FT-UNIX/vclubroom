@@ -36,6 +36,13 @@ fn payload<T: DeserializeOwned>(delivery: &Delivery) -> Result<T, Failure> {
     serde_json::from_value(delivery.payload.clone()).map_err(|e| Failure::Dead(format!("not a {}: {e}", delivery.kind)))
 }
 
+/// Who an `identity.signed_out` is about (the rest is the push service's).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SignedOut {
+    user_id: uuid::Uuid,
+}
+
 /// A database error: the row is tried again later.
 #[allow(clippy::needless_pass_by_value)] // for map_err
 fn retry(e: sqlx::Error) -> Failure {
@@ -43,6 +50,38 @@ fn retry(e: sqlx::Error) -> Failure {
 }
 
 impl Handlers {
+    /// #1215 (MO-4): a disabled account's forum posts and Community posts and room messages (when asked; #1773: their
+    /// reports decided with them), and hosted events; all idempotent.
+    async fn account_disabled(&self, delivery: &Delivery) -> Result<(), Failure> {
+        let disabled: posts::bridge::AccountDisabled = payload(delivery)?;
+        moderation::removals::account_disabled(
+            &self.pool,
+            disabled.user_id,
+            disabled.by,
+            disabled.at,
+            disabled.remove_posts_since,
+        )
+        .await
+        .map_err(retry)?;
+        posts::bridge::account_disabled(&self.pool, disabled).await.map_err(retry)?;
+        calendar::bridge::account_disabled(&self.pool, payload(delivery)?, OffsetDateTime::now_utc())
+            .await
+            .map(|_| ())
+            .map_err(retry)
+    }
+
+    /// Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes, and their sockets
+    /// close (#598 F5): each gateway asks that person's sessions at once. A lost notice only waits for the gateways'
+    /// 10 s sweep.
+    async fn signed_out(&self, redis: &mut ConnectionManager, delivery: &Delivery) -> Result<(), Failure> {
+        notify::push::signed_out(&self.pool, &payload(delivery)?).await.map_err(retry)?;
+        let SignedOut { user_id } = payload(delivery)?;
+        if let Err(e) = gateway::server::tell_signed_out(redis, user_id).await {
+            tracing::warn!(error = %e, "couldn't tell the gateways who signed out; their sweep will find it");
+        }
+        Ok(())
+    }
+
     pub async fn dispatch(&self, delivery: Delivery) -> Result<(), Failure> {
         let mut redis = self.redis.clone();
         match delivery.kind.as_str() {
@@ -65,20 +104,22 @@ impl Handlers {
                     .map_err(retry)?;
                 discovery::cards::recount(&self.pool, left.club_id).await.map_err(retry)
             }
-            // #1215 (MO-4): a disabled account's forum posts (when asked) and hosted events; both idempotent.
-            posts::bridge::ACCOUNT_DISABLED => {
-                posts::bridge::account_disabled(&self.pool, payload(&delivery)?).await.map_err(retry)?;
-                calendar::bridge::account_disabled(&self.pool, payload(&delivery)?, OffsetDateTime::now_utc())
-                    .await
-                    .map(|_| ())
-                    .map_err(retry)
-            }
+            // #1215 (MO-4), #1773: everything a disabled account leaves behind (Handlers::account_disabled)
+            posts::bridge::ACCOUNT_DISABLED => self.account_disabled(&delivery).await,
             // The calendar's cancellations and the timeline's line, both idempotent.
             calendar::bridge::CLUB_ARCHIVED => {
                 calendar::bridge::club_archived(&self.pool, payload(&delivery)?, OffsetDateTime::now_utc())
                     .await
                     .map_err(retry)?;
                 history::timeline::archived(&self.pool, payload(&delivery)?).await.map(|_| ()).map_err(retry)
+            }
+            // #1773: Java removed a Community thing (a room message): its open reports are decided with it; and its
+            // Undo, which opens them again
+            moderation::removals::CONTENT_REMOVED => {
+                moderation::removals::content_removed(&self.pool, payload(&delivery)?).await.map_err(retry)
+            }
+            moderation::removals::CONTENT_RESTORED => {
+                moderation::removals::content_restored(&self.pool, payload(&delivery)?).await.map_err(retry)
             }
             discovery::PROFILE_UPDATED => {
                 discovery::cards::profile_updated(&self.pool, &self.files, payload(&delivery)?).await.map_err(retry)
@@ -95,6 +136,8 @@ impl Handlers {
             discovery::POST_PUBLISHED => {
                 discovery::cards::post_published(&self.pool, payload(&delivery)?).await.map_err(retry)
             }
+            // #1634: the activity feed's log, from the areas that record (social::activity)
+            platform::activity::KIND => social::activity::record(&self.pool, payload(&delivery)?).await.map_err(retry),
             history::CREATION_REQUESTED => {
                 history::timeline::creation_requested(&self.pool, payload(&delivery)?).await.map_err(retry)
             }
@@ -127,9 +170,27 @@ impl Handlers {
                 }
                 handled
             }
-            // Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes.
-            notify::push::SIGNED_OUT => {
-                notify::push::signed_out(&self.pool, &payload(&delivery)?).await.map(|_| ()).map_err(retry)
+            // #1125: a notice said again under its key (report notices as reports add up). Never a secret.
+            notify::dispatch::REWRITE => {
+                let request: notify::Request = payload(&delivery)?;
+                notify::dispatch::handle_rewrite(&self.pool, &request, OffsetDateTime::now_utc())
+                    .await
+                    .map(|_| ())
+                    .map_err(retry)
+            }
+            // #1730: said again in place, with no new sound (a report on a thing already sent to admins).
+            notify::dispatch::REWRITE_QUIETLY => {
+                let request: notify::Request = payload(&delivery)?;
+                notify::dispatch::handle_rewrite_quietly(&self.pool, &request, OffsetDateTime::now_utc())
+                    .await
+                    .map(|_| ())
+                    .map_err(retry)
+            }
+            // Java's logout and session revocations (E46-S01): no more pushes, and the sockets close (#598 F5).
+            notify::push::SIGNED_OUT => self.signed_out(&mut redis, &delivery).await,
+            // #597 C1: a login Rust turned over keeps its pushes, under the Rust session's name
+            notify::push::SESSION_CONVERTED => {
+                notify::push::session_converted(&self.pool, &payload(&delivery)?).await.map(|_| ()).map_err(retry)
             }
             other => Err(Failure::Dead(format!("no handler for {other}"))),
         }

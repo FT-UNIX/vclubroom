@@ -96,6 +96,19 @@ class GoalIntegrationTests {
             + progress + "\",\"items\":[" + items + "]}").andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
     }
 
+    /** #1768 review: Manage goals' refusal names the club only when it's active; a pending one is "this club". */
+    @Test
+    void aClubThatIsntActiveIsNeverNamedInARefusal() throws Exception {
+        User founder = person("Fay Founder");
+        User stranger = person("Sid Stranger");
+        UUID pending = clubs.requestCreation(new Actor(founder.id(), false),
+            new CreateClubCommand("Hidden " + TestRequests.suffix(), null, null, "Culture", List.of())).id();
+        as(stranger, post("/api/clubs/{id}/goals", pending), "{\"title\":\"x\",\"kind\":\"MILESTONES\",\"items\":[{}]}")
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"))
+            .andExpect(jsonPath("$.detail").value("You need the “Manage goals” permission in this club for this."));
+    }
+
     @Test
     void personalGoalsCountJoinersAndShowOnlyFinishers() throws Exception {
         User owner = person("Olga");
@@ -222,7 +235,9 @@ class GoalIntegrationTests {
 
         goalCalendar.remind(tomorrow);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
-            .andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(1))));
+            .andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(1)))
+            .andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')].title",                // NT-T6, as Rust's
+                org.hamcrest.Matchers.contains(org.hamcrest.Matchers.endsWith(": check in today")))));
         goalCalendar.remind(tomorrow);                                                       // again: still once
         Thread.sleep(1500);
         mvc.perform(get("/api/notifications").with(user(ana.id(), false))).andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(1)));
