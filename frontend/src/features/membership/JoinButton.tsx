@@ -145,7 +145,9 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       </DropdownMenuContent>
     </DropdownMenu>
   ) : (
-    <Button ref={joinButton} disabled={join.isPending} busy={askLoading} onClick={() => join.mutate(undefined, joinFeedback(club.name, setTooSoon)) /* errors: joinFeedback has onError */}>
+    // #1517 (PT-30): busy, not disabled, so focus stays on it; a press while it works does nothing
+    <Button ref={joinButton} busy={join.isPending || askLoading}
+            onClick={() => { if (!join.isPending) join.mutate(undefined, joinFeedback(club.name, setTooSoon)); } /* errors: joinFeedback has onError */}>
       {/* #1519 (CM2-10): someone removed for moderation asks, even where anyone can join (mustAsk) */}
       {/* #1680 (U-295 A): "Ask to join", as the wizard and Approvals say it */}
       {club.joinPolicy === "OPEN" && !membership.mustAsk ? "Join club" : "Ask to join"}

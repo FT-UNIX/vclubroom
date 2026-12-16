@@ -124,6 +124,8 @@ export function ClubDirectoryPage() {
         </Tabs>
       </div>
 
+      {/* D6 (#1517): a filter's new count is said, "0 clubs" too: the region stays mounted whatever shows below */}
+      <p role="status" className="sr-only">{isPending || (isError && !result) ? "" : `${total} ${total === 1 ? "club" : "clubs"}`}</p>
       {isPending ? (
         <Loading label="Loading clubs…">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -138,8 +140,7 @@ export function ClubDirectoryPage() {
       ) : (
         <section aria-label="Results" className="space-y-4">
           {/* R7F-25: the results' heading, so H goes h1 "Clubs" → h2 "12 clubs" → h3 cards */}
-          {/* D6 (#1517): a filter's new count is said */}
-          <div role="status"><h2 className="text-sm font-normal text-muted-foreground">{total} {total === 1 ? "club" : "clubs"}</h2></div>
+          <h2 className="text-sm font-normal text-muted-foreground">{total} {total === 1 ? "club" : "clubs"}</h2>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {result?.items?.map((club) => <li key={club.clubId}><ClubCard club={club} /></li>)}
           </ul>
