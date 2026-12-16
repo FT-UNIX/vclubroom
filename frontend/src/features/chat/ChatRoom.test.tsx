@@ -136,11 +136,11 @@ describe("ChatRoom", () => {
     expect(screen.queryByText(/archived/)).toBeNull();
   });
 
-  it("says an archived channel was archived (FM-1)", async () => {
+  it("adds no line of its own under an archived channel's one banner (FM-1, #1455 review)", async () => {
     backend();
     renderRoom({ id: "ch2", canWrite: false, archived: true, currentEra: 1 });
     await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
-    expect(screen.getByText(/This channel was archived\./)).toBeTruthy();
+    expect(screen.queryByText(/This channel was archived\./)).toBeNull();          // ChannelPage's banner says it
     expect(screen.queryByText(/only some members can post/)).toBeNull();
   });
 

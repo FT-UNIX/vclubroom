@@ -112,8 +112,9 @@ export function ChatRoom({ channel, readFrom }: {
                     // errors: the thread shows "Not sent" with Retry
                     return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
                   },
-                // FM-1 (#1455): in place of the composer, why: archived, or only some members may post here
-                } : !viewingHistory ? { note: readOnlyLine(channel.archived) } : undefined}
+                // FM-1 (#1455): in place of the composer, why only some members may post here; an archived channel keeps
+                // its one banner (#1455 review)
+                } : !viewingHistory && !channel.archived ? { note: readOnlyLine(channel.archived) } : undefined}
                 closed={!viewingHistory && !channel.canWrite ? readOnlyLine(channel.archived) : undefined}
                 typing={{ names: typists.names }}
                 // errors: the thread toasts them and keeps the edit open

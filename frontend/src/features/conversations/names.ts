@@ -8,7 +8,8 @@ export function othersIn(conversation: Conversation | undefined, meId?: string):
   return (conversation?.people ?? []).filter((p) => !meId || p.id !== meId);
 }
 
-const nameOf = (p: Person) => plainPersonName(p);                   // CH-1 (PD-1): never the word Someone
+// CH-1 (PD-1): never the word Someone; DM-2 (#1455, DB-10): a deleted account, as its summary says
+const nameOf = (p: Person) => (p as { deleted?: boolean }).deleted ? "Deleted account" : plainPersonName(p);
 
 /**
  * A conversation's name: its title, or the other people (E27-S02, E58-S06): "Carol Silva" in a 1:1, "Carol and Dave",
@@ -18,8 +19,7 @@ export function conversationName(conversation: Conversation | undefined, meId?: 
   if (!conversation) return "";
   if (conversation.title) return conversation.title;
   const others = othersIn(conversation, meId);
-  // DM-2 (#1455, DL-3): a 1:1 whose other account is gone is with "Deleted account"; an emptied group has nobody else
-  if (others.length === 0) return conversation.kind === "GROUP" ? "Nobody else here" : "Deleted account";
+  if (others.length === 0) return "Nobody else here";
   if (others.length === 1) return nameOf(others[0]!);
   const first = (p: Person) => (p.displayName ? nameOf(p).split(" ")[0]! : nameOf(p));   // "Deleted account" whole
   if (others.length === 2) return `${first(others[0]!)} and ${first(others[1]!)}`;

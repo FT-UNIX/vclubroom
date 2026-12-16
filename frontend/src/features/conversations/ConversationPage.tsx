@@ -101,8 +101,8 @@ export function ConversationPage() {
   const group = conversation.kind === "GROUP";
   // DP-1 (#1739): a 1:1 with someone I blocked says so, with Unblock; archived or left ones keep the general note
   const blockedPerson = !group && !conversation.canWrite ? others.find((p) => blocked.has(p.id ?? "")) : undefined;
-  // DM-2 (#1455, DL-3): the other person's account was deleted (admins delete accounts through Help in 1.5.0)
-  const deletedAccount = !group && others.length === 0;
+  // DM-2 (#1455, DB-10): the other person's account was deleted, as their summary says (deleted: true, #1226)
+  const deletedAccount = !group && others.some((p) => (p as { deleted?: boolean }).deleted === true);
   // one h1 per screen (design review): beside the list, "Messages" is the h1 and this an h2; on its own, this is the h1
   const level = besideList ? 2 : 1;
   const Heading = level === 1 ? "h1" : "h2";
