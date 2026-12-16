@@ -192,11 +192,14 @@ pub async fn reset(
         .await?
         .ok_or_else(invalid)?;
     let hash = sign_in_methods::new_password_hash(new_password).map_err(|r| Error::Refused(Refusal::Password(r)))?;
+    // version moves as Java's @Version does: a Java save that loaded the account before this would write the old
+    // password back (the code review); updated_at at Java's precision, as the other password writes
     sqlx::query!(
-        "UPDATE identity.users SET password_hash = $2, password_must_change = false, updated_at = $3 WHERE id = $1",
+        "UPDATE identity.users SET password_hash = $2, password_must_change = false, updated_at = $3,
+                version = version + 1 WHERE id = $1",
         user,
         hash,
-        now
+        crate::names::micros(now)
     )
     .execute(&mut *conn)
     .await?;

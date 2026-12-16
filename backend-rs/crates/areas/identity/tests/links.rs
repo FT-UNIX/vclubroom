@@ -140,14 +140,21 @@ async fn a_reset_sets_the_password_and_ends_everything_else() {
     assert!(matches!(refused, Err(Error::Refused(Refusal::Password(_)))), "{refused:?}");
     weak.rollback().await.unwrap();
 
+    let version_before: i64 = sqlx::query_scalar("SELECT version FROM identity.users WHERE id = $1")
+        .bind(ana)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
     links::reset(&mut tx, &redis, Some(&token), Some("a brand new password"), now).await.unwrap();
-    let (hash, must_change): (String, bool) =
-        sqlx::query_as("SELECT password_hash, password_must_change FROM identity.users WHERE id = $1")
+    let (hash, must_change, version): (String, bool, i64) =
+        sqlx::query_as("SELECT password_hash, password_must_change, version FROM identity.users WHERE id = $1")
             .bind(ana)
             .fetch_one(&mut *tx)
             .await
             .unwrap();
     assert!(secrets::password_matches("a brand new password", &hash, false) && !must_change);
+    // Java's @Version: a Java save of the account loaded before the reset can't write the old password back
+    assert_eq!(version, version_before + 1);
     assert_eq!(sessions::read(&redis, &cookie).await.unwrap(), None, "every session ends");
     let told = drafts(&mut tx, ana, "SIGN_IN_METHOD_CHANGED").await;
     assert_eq!(told.len(), 1, "the person is told");
