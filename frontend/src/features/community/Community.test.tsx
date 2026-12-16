@@ -182,6 +182,7 @@ describe("CommunityThreadPage (E32-S01)", () => {
     expect(within(replies).getByText("Press Join.")).toBeTruthy();
     expect(screen.getByText("This was deleted.")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a reply" })).toBeNull();   // the server refuses replies there
+    expect(screen.getByText("This post isn't available, so its thread takes no new replies.")).toBeTruthy();   // 1096-1, in its place
   });
 
   it("collapses a reply from someone I blocked to a line with Show (CP-3, #1096)", async () => {
