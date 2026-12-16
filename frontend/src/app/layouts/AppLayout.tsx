@@ -77,7 +77,7 @@ export function AppLayout() {
         <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur short:static">
           {/* LT-1 (#1684, WCAG 1.4.10): at large text the bar wraps instead of pushing the bell and the account off screen */}
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))] sm:gap-2 large-text:h-auto large-text:min-h-14 large-text:flex-wrap large-text:py-1">
-            <Link to="/" aria-label="Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold pointer-coarse:min-h-11 sm:mr-4">
+            <Link to="/" aria-label="Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold any-pointer-coarse:min-h-11 sm:mr-4">
               <img src="/logo.svg" alt="" className="size-8 [image-rendering:pixelated]" />
               {/* the link's name says Clubroom; at large text the word gives its room to the bell and the account */}
               <span className="font-display text-2xl leading-none font-normal large-text:hidden">Clubroom</span>
@@ -162,7 +162,7 @@ function useRouteAnnouncement(pathname: string) {
 
 /** E57-S08: hidden above the screen until focused, then just below the notch. */
 // #1812 (LY-5): 44 px tall on touch, like every target on a phone
-const SKIP_LINK = "fixed inline-flex items-center pointer-coarse:min-h-11 top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-hidden transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none";
+const SKIP_LINK = "fixed inline-flex items-center any-pointer-coarse:min-h-11 top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-hidden transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none";
 
 /** CB-3 (shared-patterns "Which tab is current"): Clubs stays current on the directory and on every club's pages. */
 function ClubsNavLink() {
@@ -170,5 +170,5 @@ function ClubsNavLink() {
   const current = pathname === "/clubs" || pathname.startsWith("/clubs/") || pathname.startsWith("/c/");
   // #1812 (LY-5): 44 px tall on touch (not HIT_AREA_44: its ::after is the current tab's underline here, MK-1)
   return <Link to="/clubs" aria-current={current ? "page" : undefined}
-               className={cn(navLinkClass({ isActive: current }), "pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center")}>Clubs</Link>;
+               className={cn(navLinkClass({ isActive: current }), "any-pointer-coarse:inline-flex any-pointer-coarse:min-h-11 any-pointer-coarse:items-center")}>Clubs</Link>;
 }
