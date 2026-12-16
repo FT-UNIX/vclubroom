@@ -167,7 +167,8 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
   }, [initialFiles, addFiles]);
 
   return (
-    <div className="space-y-2">
+    // VS-4 (#1758): never wider than its place, so its button and hint wrap there at large text
+    <div className="min-w-0 max-w-full space-y-2">
       <input
         ref={input}
         type="file"

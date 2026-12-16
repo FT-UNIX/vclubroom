@@ -83,7 +83,8 @@ export function GroupPanel({ conversation, meId, trigger }: {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>About this group</DialogTitle>
+            {/* MD-4 (#1758): room for the close button beside it at large text */}
+            <DialogTitle className="pr-10">About this group</DialogTitle>
             <DialogDescription>Everyone in it sees changes here. New people see the conversation from when they're added.</DialogDescription>
           </DialogHeader>
           {/* MD-4 (#1758): at large text every row wraps inside the panel, never past it */}
@@ -170,7 +171,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
               </ul>
             </div>
           )}
-          <Button variant="outline" className="text-destructive" onClick={() => setLeaving(true)}>Leave group</Button>
+          <Button variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal text-destructive" onClick={() => setLeaving(true)}>Leave group</Button>
         </DialogContent>
       </Dialog>
       <LeaveGroupDialog open={leaving} onClose={() => setLeaving(false)} conversationId={id} meId={meId} />

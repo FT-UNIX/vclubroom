@@ -92,7 +92,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
       {/* E57-S07: one row on phones too: the paperclip, the topic taking what's left, the count and Post */}
       {/* VS-16 (#1758): at large text the topic picker takes its own full line */}
       <div className="flex items-start justify-between gap-2 max-lg:large-text:flex-wrap">
-        <div className="flex min-w-0 flex-1 items-start gap-2 max-lg:large-text:flex-wrap">
+        <div className="flex min-w-0 flex-1 items-start gap-2 max-lg:large-text:basis-full max-lg:large-text:flex-wrap">
           <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" picturesOnly max={MAX_IMAGES} compact
                        onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); failures.clear("mediaIds"); }} />
           {!replyTo && !topicId && !quoteOf && (
@@ -102,7 +102,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
                           className="min-w-0 flex-1 sm:max-w-48 sm:flex-none max-lg:large-text:max-w-none max-lg:large-text:basis-full" options={(topics ?? []).map((t) => ({ value: t.id ?? "", label: t.name ?? "" }))} />
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 max-lg:large-text:ml-auto">
           <span aria-live="polite" className={cn("text-xs tabular-nums text-muted-foreground", length > MAX_LENGTH && "text-destructive")}>
             {length > MAX_LENGTH - 50 ? `${MAX_LENGTH - length}` : ""}
           </span>
