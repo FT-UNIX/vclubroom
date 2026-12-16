@@ -8,13 +8,16 @@ import { Skeleton } from "@/shared/ui/skeleton";
 
 /**
  * CH-1 (#1505, PT-18): others' new posts wait behind this, so nothing moves under the reader; pressing it shows them,
- * at the top. Polite: arriving isn't urgent.
+ * at the top. Polite: arriving isn't urgent. FC-1: a pill pinned under the top bar, over the list and out of its flow
+ * (the region has no height), so it never pushes what's being read and a reader further down sees it too.
  */
 export function NewPostsButton({ count, onShow }: { count: number; onShow: () => void }) {
   return (
-    <div className="flex justify-center" role="status">
+    <div role="status" className="sticky top-[calc(var(--header-offset,0px)+0.5rem)] z-20 flex h-0 justify-center overflow-visible">
       {count > 0 && (
-        <Button variant="outline" size="sm" onClick={onShow}>{count === 1 ? "1 new post" : `${count} new posts`}</Button>
+        <Button variant="outline" size="sm" className="rounded-full bg-background shadow-md" onClick={onShow}>
+          {count === 1 ? "1 new post" : `${count} new posts`}
+        </Button>
       )}
     </div>
   );

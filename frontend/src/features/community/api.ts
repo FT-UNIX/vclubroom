@@ -32,6 +32,7 @@ export function useCommunityPosts(topic: string, following = false) {
     // while someone read: useCommunityWaiting looks, and they wait behind "N new posts"
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+    meta: { calm: true },                                          // FC-2: the live connection's refresh leaves it out
   });
 }
 

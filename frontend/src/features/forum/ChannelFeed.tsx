@@ -1,6 +1,6 @@
 import { HistoryIcon, NewspaperIcon } from "lucide-react";
 import { toast } from "sonner";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -44,6 +44,7 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
   const { data: pinned = [] } = usePinnedPosts(viewingHistory ? "" : channel.id ?? "");
   const shownPinned = viewingHistory ? [] : pinned;
   const pinnedIds = new Set(shownPinned.map((post) => post.id));
+  useHoldPlace([...pinnedIds].join(","));                        // FC-1: a pin or unpin never moves what's being read
   const posts = (data?.pages.flatMap((page) => page.items ?? []) ?? []).filter((post) => !pinnedIds.has(post.id));
   // CH-1 (#1505): others' new posts wait behind "N new posts"; one already in the list (mine, a refetch) isn't counted
   const loadedIds = new Set([...posts, ...shownPinned].map((post) => post.id));
@@ -132,4 +133,31 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
       )}
     </div>
   );
+}
+
+/**
+ * FC-1 (#1505, CH-1 "How it holds at every width"): the post being read stays where it is on the screen when the
+ * pinned strip above it changes (a pin or an unpin). The first post in view is noted as the reader scrolls; after the
+ * change, the page scrolls by however far it moved (nothing where the browser's own scroll anchoring held it).
+ */
+function useHoldPlace(change: string) {
+  const held = useRef<{ id: string; top: number } | null>(null);
+  useEffect(() => {
+    const note = () => {
+      const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const card = [...document.querySelectorAll<HTMLElement>("[data-feed-posts] [id^='post-']")]
+        .find((item) => item.getBoundingClientRect().bottom > top);
+      held.current = card ? { id: card.id, top: card.getBoundingClientRect().top } : null;
+    };
+    note();
+    window.addEventListener("scroll", note, { passive: true });
+    return () => window.removeEventListener("scroll", note);
+  }, []);
+  useLayoutEffect(() => {
+    const was = held.current;
+    const card = was && document.getElementById(was.id);
+    if (!was || !card) return;
+    const by = card.getBoundingClientRect().top - was.top;
+    if (Math.abs(by) > 1) window.scrollBy(0, by);
+  }, [change]);
 }

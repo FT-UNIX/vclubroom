@@ -37,7 +37,7 @@ export function useChannelPosts(channelId: string, era: number | null) {
  * CH-1 (#1505): a feed is never read again by itself (coming back to the tab, back online): that reloaded every page
  * and pushed new posts in at the top. The live connection says what changed (useChannelLive) and the reader asks.
  */
-const CALM = { refetchOnWindowFocus: false, refetchOnReconnect: false } as const;
+const CALM = { refetchOnWindowFocus: false, refetchOnReconnect: false, meta: { calm: true } } as const;   // meta: FC-2, connect.ts
 
 /** The club feed (E09-S05): every forum channel of the club the viewer can read, newest first, 20 per page. */
 export function useClubFeed(clubId: string, era: number | null) {
