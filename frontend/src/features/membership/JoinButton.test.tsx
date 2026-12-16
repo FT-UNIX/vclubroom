@@ -10,13 +10,16 @@ import { JoinButton, type JoinableClub } from "./JoinButton";
 import { rememberJoinIntent } from "@/shared/lib/joinIntent";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(() => "left-toast"), error: vi.fn(), dismiss: vi.fn() } }));
 
 const open: JoinableClub = { id: "c1", name: "Chess Club", status: "ACTIVE", joinPolicy: "OPEN" };
 const visitor = { member: false, owner: false, roles: [], permissions: [] };
 const member = { ...visitor, member: true };
 const none = { count: 0, first: [] };
 let leaving: { rsvps: object; goals: object } = { rsvps: none, goals: none };
+/** The club's owners and size (member-summary), which the leave dialog reads for an owner (LV-1, #1856). */
+const ana = { id: "u2", login: "ana", displayName: "Ana" };
+let summary: object | "pending" | "fails" = { memberCount: 2, owners: [{ id: "u1", login: "student" }, ana] };
 
 /** GET /api/me and my membership; each refetch of the membership returns the next answer in the list. */
 function backend(...memberships: object[]) {
@@ -26,6 +29,11 @@ function backend(...memberships: object[]) {
     if (path === "/api/clubs/{clubId}/membership/me") return Promise.resolve({ data: answers.length > 1 ? answers.shift() : answers[0] });
     if (path === "/api/clubs/{clubId}/my-upcoming-rsvps") return Promise.resolve({ data: leaving.rsvps });
     if (path === "/api/clubs/{clubId}/my-goal-progress") return Promise.resolve({ data: leaving.goals });
+    if (path === "/api/clubs/{clubId}/member-summary") {
+      if (summary === "pending") return new Promise(() => {});                 // still on its way
+      if (summary === "fails") return Promise.reject(new ApiError(500, { status: 500 } as never));
+      return Promise.resolve({ data: summary });
+    }
     return Promise.reject(new Error(`unexpected GET ${path}`));
   }) as never);
 }
@@ -35,10 +43,10 @@ function Location() {
   return <p data-testid="location">{location.pathname + location.search}</p>;
 }
 
-function renderButton(club: JoinableClub, url = "/c/chess-club") {
+function renderButton(club: JoinableClub, url = "/c/chess-club", path = "/c/:slug") {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <TestRouter url={url} path="/c/:slug"><><JoinButton club={club} /><Location /></></TestRouter>
+      <TestRouter url={url} path={path}><><JoinButton club={club} /><Location /></></TestRouter>
     </QueryClientProvider>,
   );
 }
@@ -47,6 +55,7 @@ afterEach(() => {
   // a leave confirmed in a test that ends before its 10 s goes now, as on leaving the page, not in the next test
   window.dispatchEvent(new Event("pagehide"));
   leaving = { rsvps: none, goals: none };
+  summary = { memberCount: 2, owners: [{ id: "u1", login: "student" }, ana] };
   cleanup();
   vi.clearAllMocks();
 });
@@ -145,9 +154,12 @@ describe("JoinButton", () => {
     const menu = await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 });
     fireEvent.click(menu);
     fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
-    const dialog = await screen.findByRole("dialog");
+    await screen.findByRole("dialog");
+    // an owner's dialog offers Leave once it knows another owner stays (LV-1)
+    // the owner's dialog is replaced once the owners are known (1856-1): look again on the screen
+    const leaveButton = await screen.findByRole("button", { name: "Leave club" }, { timeout: 3000 });
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
+    fireEvent.click(leaveButton);
     // LC-2: said with Undo once arrived (no h1 here: after the wait); sent when the 10 s are up
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
@@ -216,9 +228,12 @@ describe("JoinButton", () => {
     renderButton(open);
     fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
-    const dialog = await screen.findByRole("dialog");
+    await screen.findByRole("dialog");
+    // an owner's dialog offers Leave once it knows another owner stays (LV-1)
+    // the owner's dialog is replaced once the owners are known (1856-1): look again on the screen
+    const leaveButton = await screen.findByRole("button", { name: "Leave club" }, { timeout: 3000 });
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
+    fireEvent.click(leaveButton);
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });          // the arrival wait
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     const options = vi.mocked(toast.success).mock.calls.at(-1)![1] as unknown as { action: { onClick: () => void } };
@@ -253,9 +268,12 @@ describe("JoinButton", () => {
   async function confirmLeave() {
     fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
-    const dialog = await screen.findByRole("dialog");
+    await screen.findByRole("dialog");
+    // an owner's dialog offers Leave once it knows another owner stays (LV-1)
+    // the owner's dialog is replaced once the owners are known (1856-1): look again on the screen
+    const leaveButton = await screen.findByRole("button", { name: "Leave club" }, { timeout: 3000 });
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
+    fireEvent.click(leaveButton);
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });          // the arrival wait, then the toast
     expect(toast.success).toHaveBeenCalledWith("You left Chess Club.", expect.anything());
   }
@@ -269,6 +287,67 @@ describe("JoinButton", () => {
     vi.useRealTimers();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
       "Couldn't leave Chess Club. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.", expect.anything()));
+    expect(toast.dismiss).toHaveBeenCalledWith("left-toast");                // LV-1: "You left" never stands beside the refusal
+  });
+
+  it("while an owner's co-owners load, asks nothing it can't know: a neutral title and Stay only (1856-1)", async () => {
+    summary = "pending";
+    backend({ ...member, owner: true });
+    renderButton({ ...open, slug: "chess-club" }, "/c/chess-club", "*");
+    fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading").textContent).toBe("Leave Chess Club?");
+    expect(within(dialog).getByText("Checking the club's owners.")).toBeTruthy();
+    expect(dialog.textContent).not.toContain("only owner");
+    expect(within(dialog).getAllByRole("button").map((b) => b.textContent).filter((t) => t !== "Close")).toEqual(["Stay"]);
+  });
+
+  it("says when the owners can't be checked, with Try again, and never Leave on a guess (1856-2)", async () => {
+    summary = "fails";
+    backend({ ...member, owner: true });
+    renderButton({ ...open, slug: "chess-club" }, "/c/chess-club", "*");
+    fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog.textContent).toContain("Couldn't check Chess Club's owners."));
+    expect(within(dialog).queryByRole("button", { name: "Leave club" })).toBeNull();
+    summary = { memberCount: 2, owners: [{ id: "u1", login: "student" }, ana] };   // the next try reads them
+    fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+    expect(await within(dialog).findByRole("button", { name: "Leave club" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBe(dialog);                          // #1856: the same dialog, never a new one
+    expect(screen.getByRole("dialog").textContent).toContain("Ana stays as owner.");
+  });
+
+  it("never offers the only owner Leave: Go to Ownership or Stay, saying why (LV-1, #1856)", async () => {
+    const openOnly = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+      await screen.findByRole("dialog");
+      // the dialog that knows the owners replaces the neutral one (1856-1)
+      await waitFor(() => expect(screen.queryByText("Checking the club's owners.")).toBeNull(), { timeout: 3000 });
+      return screen.getByRole("dialog");
+    };
+    summary = { memberCount: 4, owners: [{ id: "u1", login: "student" }] };   // others in it, no other owner
+    backend({ ...member, owner: true });
+    renderButton({ ...open, slug: "chess-club" }, "/c/chess-club", "*");
+    let dialog = await openOnly();
+    expect(await within(dialog).findByText("A club always has an owner. Invite a co-owner in Settings › Ownership, then you can leave.")).toBeTruthy();
+    expect(within(dialog).getByRole("heading").textContent).toBe("You're the only owner of Chess Club");
+    expect(within(dialog).queryByRole("button", { name: "Leave club" })).toBeNull();
+    expect(within(dialog).queryByText(/RSVP|progress|You keep your messages/)).toBeNull();     // no "what you lose"
+    fireEvent.click(within(dialog).getByRole("button", { name: "Go to Ownership" }));
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club/settings/ownership"));
+    expect(api.DELETE).not.toHaveBeenCalled();
+    cleanup();
+
+    summary = { memberCount: 1, owners: [{ id: "u1", login: "student" }] };   // nobody else at all
+    backend({ ...member, owner: true });
+    renderButton({ ...open, slug: "chess-club" }, "/c/chess-club", "*");
+    dialog = await openOnly();
+    await waitFor(() => expect(dialog.textContent).toContain("Nobody else is in Chess Club yet. Invite someone as owner in Settings › Ownership, then you can leave."));
+    expect(within(dialog).getByRole("button", { name: "Stay" })).toBeTruthy();
+    expect(api.DELETE).not.toHaveBeenCalled();
   });
 
   it("offers Try again when a held leave fails otherwise (LD-3)", async () => {
@@ -371,7 +450,9 @@ describe("JoinButton", () => {
       renderButton(open);
       fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
       fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
-      return screen.findByRole("dialog");
+      await screen.findByRole("dialog");
+      await waitFor(() => expect(screen.queryByText("Checking the club's owners.")).toBeNull(), { timeout: 3000 });
+      return screen.getByRole("dialog");
     }
 
     backend(member);                                                            // nothing to lose
@@ -396,7 +477,7 @@ describe("JoinButton", () => {
     dialog = await openDialog();
     expect(await within(dialog).findByText("Your 5 upcoming RSVPs are removed (the hosts see you're not going): A, B, C and 2 more.")).toBeTruthy();
     expect(within(dialog).getByText("Your progress on 2 goals is removed. Badges you earned stay.")).toBeTruthy();
-    expect(within(dialog).getByText(/If you're its only owner, invite a co-owner or transfer ownership in/)).toBeTruthy();
+    expect(within(dialog).getByText("You'll stop being an owner. Ana stays as owner.")).toBeTruthy();   // a co-owner: may leave
   });
 
   it("says only what's true when the leave summary fails to load (LM-1, #1549)", async () => {

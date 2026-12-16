@@ -38,8 +38,12 @@ export const AUDIT_REASON: ConfirmReason = {
  */
 export function ConfirmDialog({
   changed = false, open, title, description, confirmLabel, action, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
-  onConfirm, onClose, reason, withReason = false, children, validate, known, blocked, finalFocus,
+  onConfirm, onClose, reason, withReason = false, children, validate, known, blocked, finalFocus, noConfirm = false, actions,
 }: {
+  /** #1856: while what's possible isn't known yet (or couldn't be read), only Cancel, so the same dialog stays open. */
+  noConfirm?: boolean;
+  /** #1856: another button beside them, such as Try again. */
+  actions?: ReactNode;
   open: boolean;
   title: ReactNode;
   description: ReactNode;
@@ -158,10 +162,13 @@ export function ConfirmDialog({
         <DialogFooter>
           {/* AX-2 (#1146, R3B-34): busy, not disabled, so focus stays on the pressed button and its label is heard */}
           <Button variant="ghost" busy={busy} onClick={() => { if (!busy) guard.requestClose(); }}>{cancelLabel}</Button>
-          <Button variant={tone === "danger" ? "destructive" : "default"} busy={busy} {...(blocked ? { "aria-disabled": true } : {})}
-                  onClick={() => void confirm()}>
-            {busy ? busyLabel : confirmLabel}
-          </Button>
+          {actions}
+          {!noConfirm && (
+            <Button variant={tone === "danger" ? "destructive" : "default"} busy={busy} {...(blocked ? { "aria-disabled": true } : {})}
+                    onClick={() => void confirm()}>
+              {busy ? busyLabel : confirmLabel}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

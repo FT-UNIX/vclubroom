@@ -96,18 +96,23 @@ impl Settings {
 
 pub static SETTINGS: LazyLock<Settings> = LazyLock::new(Settings::from_env);
 
-/// A run-unique suffix for names: base 36 of the time in milliseconds and the process id, 8 characters or so.
+/// A run-unique suffix for names: 8 lowercase letters from the time in milliseconds and the process id. Letters
+/// only (#1875): a digit pair could spell "42", which app names may only carry once an admin checked them (#581),
+/// so a run drawing it failed the OIDC scenario.
 pub static RUN: LazyLock<String> = LazyLock::new(|| {
     let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
-    let mixed = ms.wrapping_mul(31).wrapping_add(u128::from(std::process::id()));
-    let mut n = mixed % 36u128.pow(8);
+    run_suffix(ms.wrapping_mul(31).wrapping_add(u128::from(std::process::id())))
+});
+
+fn run_suffix(mixed: u128) -> String {
+    let mut n = mixed % 26u128.pow(8);
     let mut s = String::new();
     for _ in 0..8 {
-        s.push(char::from_digit(u32::try_from(n % 36).unwrap_or(0), 36).unwrap_or('0'));
-        n /= 36;
+        s.push(char::from(b'a' + u8::try_from(n % 26).unwrap_or(0)));
+        n /= 26;
     }
     s
-});
+}
 
 /// An HTTP answer: status, headers, and the body as JSON (`Value::Null` when empty or not JSON).
 #[derive(Debug)]
@@ -476,4 +481,16 @@ pub async fn emails_to(address: &str, wanted: impl Fn(&str) -> bool) -> Vec<(Str
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     }
     last
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_run_suffix_is_eight_letters_whatever_the_seed() {
+        for seed in [0, 1, 25, 26, 42, 4242, u128::from(u32::MAX), u128::MAX, 1_734_352_000_000 * 31 + 12_345] {
+            let s = super::run_suffix(seed);
+            assert_eq!(s.len(), 8, "{s}");
+            assert!(s.chars().all(|c| c.is_ascii_lowercase()), "{s}");
+        }
+    }
 }

@@ -203,14 +203,23 @@ async fn signed_in(
         sessions::active(redis, record, now).await?; // idle counts from what the person did
     }
     let amr = record.amr().unwrap_or("");
-    // #1081: a temporary password gates a password sign-in, never a 42 one (Java's PasswordChangeFilter.gated)
+    let seconds = |at: Option<OffsetDateTime>| at.map_or_else(String::new, |at| at.unix_timestamp().to_string());
+    // #1081: a temporary password gates a password sign-in, never a 42 one (Java's PasswordChangeFilter.gated). With
+    // the session's facts, unlike Java's answer: at rust-login the change screen's routes are Rust's (#597 C2), and
+    // the password change keeps this session by its id; without it, it ended the caller's own session too.
     if account.must_change && amr.starts_with("pwd") {
-        return Ok(Some(Answer { set_cookie, ..Answer::for_user("password-change-required", user) }));
+        let mut answer = Answer::for_user("password-change-required", user);
+        answer.headers.extend([
+            ("x-vc-last-proof", seconds(record.last_proof())),
+            ("x-vc-auth-time", seconds(record.auth_time())),
+            ("x-vc-amr", amr.to_owned()),
+            ("x-vc-session-id", format!("rs:{}", record.hash)),
+        ]);
+        return Ok(Some(Answer { set_cookie, ..answer }));
     }
     let admin = account.platform_role == "ADMIN";
     let held_back =
         admin && two_factor::admin_needs_setup(&mut conn, two_factor::settings().admins_must(), user).await?;
-    let seconds = |at: Option<OffsetDateTime>| at.map_or_else(String::new, |at| at.unix_timestamp().to_string());
     Ok(Some(Answer {
         verdict: "session",
         headers: vec![
