@@ -9,7 +9,6 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
-import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { lazyDialog } from "@/shared/ui/lazyDialog";
 import { can, useJoinRequests, useMyMembership } from "@/features/membership";
 import { Textarea } from "@/shared/ui/textarea";
@@ -157,11 +156,21 @@ export function ClubSettingsProfile() {
       {/* OC-1 (#1475): who can join is set once the club is approved (the server refuses it before) */}
       {!pending && (
       // R7B-17 (#1465): a choice inside the form, saved with it (no switch that looks instant)
-      <RadioFieldset legend="Who can join" legendClassName="text-base font-semibold" value={open ? "OPEN" : "APPROVAL"}
-                     onValueChange={(policy) => setOpen(policy === "OPEN")}>
-        <RadioOption value="OPEN" label="Anyone, with one click" description="Saving this also lets in everyone who is waiting." />
-        <RadioOption value="APPROVAL" label="People members approve" description="Members with the right role approve them in Join requests." />
-      </RadioFieldset>
+      // the browser's own radios (arrow keys, one tab stop): the shared radio group would cost this page 2 KB (Next size)
+      <div role="radiogroup" aria-labelledby="join-heading" className="space-y-1.5">
+        <h2 id="join-heading" className="text-base font-semibold">Who can join</h2>
+        {([["OPEN", "Anyone, with one click", "Saving this also lets in everyone who is waiting."],
+           ["APPROVAL", "People members approve", "Members with the right role approve them in Join requests."]] as const).map(([policy, label, hint]) => (
+          <label key={policy} className="flex items-start gap-3 py-1.5 text-sm pointer-coarse:min-h-11">
+            <input type="radio" name="join-policy" value={policy} checked={open === (policy === "OPEN")} onChange={() => setOpen(policy === "OPEN")}
+                   aria-describedby={`join-${policy}-hint`} className="mt-0.5 size-4 shrink-0 accent-primary" />
+            <span className="grid gap-0.5">
+              <span className="leading-snug">{label}</span>
+              <span id={`join-${policy}-hint`} className="text-muted-foreground">{hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
       )}
 
       <FieldError errors={[errors.root]} />
