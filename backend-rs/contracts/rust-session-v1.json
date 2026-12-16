@@ -80,6 +80,54 @@
       },
       "accepted": false,
       "why": "authTime"
+    },
+    {
+      "now": "2026-12-25T10:00:00.000Z",
+      "change": {
+        "started": "2026-11-10T10:00:00.000Z"
+      },
+      "accepted": false,
+      "why": "absolute",
+      "note": "a start 45 days back, and no clockFrom: past started + absolute"
+    },
+    {
+      "now": "2026-12-25T10:00:00.000Z",
+      "change": {
+        "started": "2026-11-10T10:00:00.000Z",
+        "clockFrom": "2026-12-20T10:00:00.000Z"
+      },
+      "accepted": true,
+      "ttlMillis": 777600000,
+      "note": "#618: a login carried over from 1.4.3 counts its 14 days from clockFrom, not its start"
+    },
+    {
+      "now": "2027-01-03T10:00:00.000Z",
+      "change": {
+        "started": "2026-11-10T10:00:00.000Z",
+        "clockFrom": "2026-12-20T10:00:00.000Z"
+      },
+      "accepted": false,
+      "why": "absolute",
+      "note": "#618: and ends at clockFrom + absolute"
+    },
+    {
+      "now": "2026-12-28T10:00:00.000Z",
+      "cutover": "2026-12-21T10:00:00.000Z",
+      "change": {
+        "lastActive": "2026-12-28T09:00:00.000Z"
+      },
+      "accepted": false,
+      "why": "ended-update",
+      "note": "#634: started before the cut-over, now its 7 days are over: ended by the update (a 401 SESSION_ENDED_BY_UPDATE)"
+    },
+    {
+      "now": "2026-12-28T09:59:59.000Z",
+      "cutover": "2026-12-21T10:00:00.000Z",
+      "change": {
+        "lastActive": "2026-12-28T09:00:00.000Z"
+      },
+      "accepted": true,
+      "note": "#634: a second before its carry ends, still in"
     }
   ]
 }

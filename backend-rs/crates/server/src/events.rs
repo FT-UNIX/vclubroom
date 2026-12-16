@@ -102,6 +102,8 @@ impl Handlers {
             discovery::POST_PUBLISHED => {
                 discovery::cards::post_published(&self.pool, payload(&delivery)?).await.map_err(retry)
             }
+            // #1634: the activity feed's log, from the areas that record (social::activity)
+            platform::activity::KIND => social::activity::record(&self.pool, payload(&delivery)?).await.map_err(retry),
             history::CREATION_REQUESTED => {
                 history::timeline::creation_requested(&self.pool, payload(&delivery)?).await.map_err(retry)
             }
@@ -133,6 +135,22 @@ impl Handlers {
                     platform::outbox::forget(&self.pool, delivery.id).await.map_err(retry)?;
                 }
                 handled
+            }
+            // #1125: a notice said again under its key (report notices as reports add up). Never a secret.
+            notify::dispatch::REWRITE => {
+                let request: notify::Request = payload(&delivery)?;
+                notify::dispatch::handle_rewrite(&self.pool, &request, OffsetDateTime::now_utc())
+                    .await
+                    .map(|_| ())
+                    .map_err(retry)
+            }
+            // #1730: said again in place, with no new sound (a report on a thing already sent to admins).
+            notify::dispatch::REWRITE_QUIETLY => {
+                let request: notify::Request = payload(&delivery)?;
+                notify::dispatch::handle_rewrite_quietly(&self.pool, &request, OffsetDateTime::now_utc())
+                    .await
+                    .map(|_| ())
+                    .map_err(retry)
             }
             // Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes.
             // ... and their sockets close (#598 F5): each gateway asks that person's sessions at once. A lost notice

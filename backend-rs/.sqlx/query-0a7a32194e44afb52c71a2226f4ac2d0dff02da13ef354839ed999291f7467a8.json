@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT post_id, emoji, count(*) AS \"n!\", bool_or(user_id = $2) AS \"mine!\" FROM community.reactions\n           WHERE post_id = ANY($1) GROUP BY post_id, emoji ORDER BY min(created_at), emoji",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "post_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "community.reactions",
+            "name": "post_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "emoji",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "community.reactions",
+            "name": "emoji"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "mine!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "0a7a32194e44afb52c71a2226f4ac2d0dff02da13ef354839ed999291f7467a8"
+}

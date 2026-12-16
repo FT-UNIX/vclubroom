@@ -20,8 +20,8 @@ class GoalNotificationListener {
     @ApplicationModuleListener
     void on(GoalItemDueSoon e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.GOAL_DUE_SOON,
-            e.itemTitle() + " is due tomorrow",
-            e.goalTitle() + ": a little tonight gets you there.",
+            e.goalTitle() + " in " + e.clubName() + ": check in today",   // NT-1 (NT-T6), as Rust's
+            e.itemTitle(),
             AppLinks.clubGoal(e.clubSlug(), e.goalId()),
             Map.of("goalId", e.goalId().toString(), "itemId", e.itemId().toString()),
             "GOAL_DUE_SOON:" + e.itemId()), e.recipients());

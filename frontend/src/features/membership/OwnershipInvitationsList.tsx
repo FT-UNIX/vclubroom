@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type OwnershipInvitation, useAnswerInvitation, useMyInvitations } from "./api";
 import { toastError } from "@/shared/ui/toastError";
+import { isolate, personName } from "@/shared/lib/bidi";
 
 /**
  * My pending ownership invitations, above every page until answered (the inbox of E13-S01).
@@ -42,7 +43,7 @@ export function OwnershipInvitationsList() {
     }
     answer.mutate({ invitation, accept }, {
       onSuccess: () => {
-        toast.success(`Invitation accepted. You ${invitation.transfer ? "own" : "co-own"} ${invitation.clubName}.`);
+        toast.success(`Invitation accepted. You ${invitation.transfer ? "own" : "co-own"} ${isolate(invitation.clubName)}.`);
         focusAfter(invitation);
       },
       onError: (error) => toastError(error, "answer the invitation"),          // e.g. INVITATION_EXPIRED
@@ -57,22 +58,29 @@ export function OwnershipInvitationsList() {
         <li key={invitation.id} id={`ownership-invitation-${invitation.id}`} tabIndex={-1}
             className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
           <CrownIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          {/* OW-5 (NT-11): who, what and until when, in the notice's words */}
           <p className="min-w-0 flex-1">
-            <span className="font-medium">{invitation.invitedBy?.displayName ?? "An owner"}</span>
-            {" invites you to become an owner of "}
-            <Link to={`/c/${invitation.clubSlug}`} className="font-medium underline-offset-4 hover:underline">{invitation.clubName}</Link>
-            {invitation.transfer && " (they step down when you accept)"}
-            {invitation.expiresAt && <span className="text-muted-foreground"> · until {formatDate(invitation.expiresAt)}</span>}
+            <span className="font-medium">{inviter(invitation)}</span>
+            {invitation.transfer ? " invited you to take over " : " invited you to co-own "}
+            <Link to={`/c/${invitation.clubSlug}`} className="font-medium underline-offset-4 hover:underline">{isolate(invitation.clubName)}</Link>
+            {"."}
+            {invitation.transfer && ` ${inviter(invitation)} steps down when you accept.`}
+            {invitation.expiresAt && <span className="block text-muted-foreground">Answer by {formatDate(invitation.expiresAt)}.</span>}
           </p>
           <div className="flex gap-2">
             <Button size="sm" aria-disabled={answer.isPending || undefined} onClick={() => respond(invitation, true)}
-                    aria-label={`Accept invitation to ${invitation.transfer ? "own" : "co-own"} ${invitation.clubName}`}>Accept</Button>
+                    aria-label={`Accept: ${invitation.transfer ? "take over" : "co-own"} ${isolate(invitation.clubName)}`}>Accept</Button>
             <Button size="sm" variant="ghost" aria-disabled={answer.isPending || undefined} onClick={() => respond(invitation, false)}
-                    aria-label={`Decline invitation to ${invitation.transfer ? "own" : "co-own"} ${invitation.clubName}`}>Decline</Button>
+                    aria-label={`No thanks to ${invitation.transfer ? "taking over" : "co-owning"} ${isolate(invitation.clubName)}`}>No thanks</Button>
           </div>
         </li>
       ))}
     </ul>
     </section>
   );
+}
+
+/** "Ana": who sent it, isolated (PT-8); "An owner" when that account is gone. */
+function inviter(invitation: { invitedBy?: { displayName?: string; login?: string } | null }): string {
+  return invitation.invitedBy ? personName(invitation.invitedBy) : "An owner";
 }

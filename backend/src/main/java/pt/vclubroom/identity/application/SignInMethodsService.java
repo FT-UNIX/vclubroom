@@ -174,7 +174,7 @@ public class SignInMethodsService {
     }
 
     private User load(UUID userId) {
-        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "We couldn't find that person."));
     }
 
     private static SignInMethods view(User user) {

@@ -58,7 +58,7 @@ export function BlockedMembersPage() {
   return (
     <section className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">Blocked from {club.name ?? "this club"}</h2>
+        <h2 className="text-lg font-semibold">Blocked from {club.name ? isolate(club.name) : "this club"}</h2>
         <p className="text-sm text-muted-foreground">They can't join or ask to join. Unblocking lets them join again like anyone else.</p>
       </div>
       {shown.length === 0
@@ -70,7 +70,7 @@ export function BlockedMembersPage() {
                 <ClubAvatar name={person.displayName ?? ""} url={person.avatarUrl} size="sm" />
                 <div className="min-w-0 flex-1">
                   {/* PH-4: the name alone on line one; @login and when on line two */}
-                  <p className="truncate text-sm font-medium">{person.displayName}</p>
+                  <p className="line-clamp-2 break-words text-sm font-medium">{person.displayName}</p>
                   {/* CB-3: by whom, with their role; once the blocker left the club, just when */}
                   <p className="text-xs text-muted-foreground">
                     @{person.login}{person.blockedAt && <> · Blocked <time suppressHydrationWarning dateTime={person.blockedAt} title={formatDateTime(person.blockedAt)}>{formatRelative(person.blockedAt)}</time></>}
@@ -78,7 +78,7 @@ export function BlockedMembersPage() {
                   </p>
                   {person.reason && <p className="text-xs break-words text-muted-foreground">Reason: <span dir="auto">{person.reason}</span></p>}
                   {person.canUnblock === false && person.blockedBy?.name && (
-                    <p className="text-xs text-muted-foreground">{firstName(person.blockedBy.name)} or someone with a higher role can unblock them.</p>
+                    <p className="text-xs text-muted-foreground">{isolate(firstName(person.blockedBy.name))} or someone with a higher role can unblock them.</p>
                   )}
                 </div>
                 {person.canUnblock !== false && (

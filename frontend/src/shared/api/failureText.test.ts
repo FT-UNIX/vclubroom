@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, ConfirmCancelled, failureLine, failureText, OFFLINE_TEXT, passwordPausedMinutes } from "./errors";
+import { ApiError, ConfirmCancelled, failureLine, failureText, notTakingMembers, OFFLINE_TEXT, passwordPausedMinutes } from "./errors";
 
 const api = (status: number, extra: object = {}) => new ApiError(status, { status, ...extra });
 
@@ -13,6 +13,36 @@ describe("failureText (failure-copy.md FC2-1)", () => {
     expect(failureText(api(500), { action: "send" }).text).toBe(OFFLINE_TEXT);
   });
 
+  it("says Clubroom is updating for nginx's 503 mid-deploy, with Try again (WG-3, #1748)", () => {
+    expect(failureText(api(503, { code: "SERVICE_UNAVAILABLE", detail: "Clubroom is updating. Try again in a minute." }), { action: "log in" }))
+      .toEqual({ text: "Clubroom is updating. Try again in a minute.", retry: true, refresh: false });
+  });
+
+  it("says a club's state in the app's words, never the raw status, and the reason's limit as the server names it (#1769)", () => {
+    const notActive = (detail: string) => failureText(api(422, { code: "CLUB_NOT_ACTIVE", detail }), { action: "save" });
+    expect(notActive("This club is ARCHIVED and is read-only.")).toMatchObject({ text: "This club is archived.", refresh: true });
+    expect(notActive("This club is PENDING and is read-only.")).toMatchObject({ text: "This club is read-only for now.", refresh: true });
+    expect(notTakingMembers(api(422, { code: "CLUB_NOT_ACTIVE", detail: "This club is archived." }))).toBe("This club is archived, so it isn't taking members.");
+    expect(notTakingMembers(api(422, { code: "CLUB_NOT_ACTIVE", detail: "This club is PENDING and is read-only." }))).toBe("This club isn't taking members right now.");
+    expect(failureText(api(400, { code: "REASON_TOO_LONG", detail: "Use 200 characters or fewer for the reason." }), { action: "remove them" }).text)
+      .toBe("Use 200 characters or fewer for the reason.");
+    expect(failureText(api(422, { code: "INVITE_LINK_LIMIT_REACHED", detail: "This club already has 20 working invite links. Revoke one first." }), { action: "make the link" }).text)
+      .toBe("This club has 20 working links. Turn one off to make another.");
+  });
+
+  it("says a two-factor lock's wait, and the identity codes as the server words them (#1771)", () => {
+    expect(failureText(api(422, { code: "TWO_FACTOR_LOCKED", detail: "Too many wrong codes. Try again in 15 minutes." }), { action: "check the code" }).text)
+      .toBe("Too many wrong codes. Wait 15 minutes and try again.");
+    expect(failureText(api(429, { code: "TWO_FACTOR_LOCKED", retryAfter: 60 }), { action: "check the code" }).text).toBe("Too many wrong codes. Wait 1 minute and try again.");
+    expect(failureText(api(422, { code: "TWO_FACTOR_LOCKED" }), { action: "check the code" }).text).toBe("Too many wrong codes. Wait a few minutes and try again.");
+    for (const [code, detail] of [["SESSION_NOT_FOUND", "That session already ended."], ["ACCOUNT_DISABLED", "This account is disabled. If you think that's a mistake, tell us."],
+["TWO_FACTOR_CODE_WRONG", "That code isn't right. 4 tries left."]]) {
+      expect(failureText(api(400, { code, detail }), { action: "save" }).text).toBe(detail);
+    }
+    expect(failureText(api(400, { code: "PASSWORD_TOO_LONG", detail: "Passwords can be at most 72 bytes." }), { action: "save" }).text)
+      .toBe("Use a shorter password: at most 72 letters, fewer with accents or emoji.");
+  });
+
   it("says nothing for a 401: the session dialog takes over", () => {
     expect(failureText(api(401), { action: "save" }).text).toBe("");
   });
@@ -21,8 +51,8 @@ describe("failureText (failure-copy.md FC2-1)", () => {
     const full = api(422, { code: "GROUP_FULL", detail: "group.size > 50" });
     expect(failureText(full, { action: "add", known: { GROUP_FULL: "A group has at most 50 people." } }).text).toBe("A group has at most 50 people.");
     expect(failureText(api(409, { code: "HANDLE_TAKEN", detail: "That name is taken." }), { action: "save" }).text).toBe("That name is taken. Try another.");
-    expect(failureText(api(422, { code: "CLUB_NOT_ARCHIVED", detail: "Only archived clubs can be revived." }), { action: "revive" }).text)
-      .toBe("Only archived clubs can be revived.");
+    expect(failureText(api(422, { code: "CLUB_NOT_ARCHIVED", detail: "Only archived clubs can be revived." }), { action: "revive" }))
+      .toMatchObject({ text: "This club isn't archived any more.", refresh: true });
     expect(failureText(full, { action: "add them" }).text).toBe("Couldn't add them. Check the form and try again.");
   });
 
@@ -67,6 +97,10 @@ describe("failureText (failure-copy.md FC2-1)", () => {
     expect(limited("PROFILE_TOO_MANY_LINKS", "Up to 5 links.").text).toBe("You can add up to 5 links.");
     expect(limited("COMMUNITY_TOO_MANY_IMAGES", "A post can have up to 4 images.").text).toBe("A post can have up to 4 pictures.");
     expect(limited("COMMUNITY_TOO_MANY_IMAGES", "").text).not.toMatch(/images/);
+    // #1468/#1512: too many pixels names the limit when the server does, and never says "Try again"
+    expect(limited("MEDIA_TOO_MANY_PIXELS", "Pictures can be up to 40 megapixels.").text).toBe("This picture is too big to use. Choose one under 40 megapixels.");
+    expect(limited("MEDIA_TOO_MANY_PIXELS", "").text).toBe("This picture is too big to use. Choose a smaller one.");
+    expect(limited("MEDIA_TOO_MANY_PIXELS", "").retry).toBe(false);
   });
 
   it("says how long to wait from Retry-After, in seconds or whole minutes from 60 up (RATE_LIMITED)", () => {

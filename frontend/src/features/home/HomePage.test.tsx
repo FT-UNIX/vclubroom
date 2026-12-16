@@ -13,6 +13,7 @@ vi.mock("@/features/calendar", () => ({
   useCampusCalendar: () => ({ data: [], isPending: false, isError: false }),
   useNextEvents: () => ({ data: [], isPending: false, isError: false, isSuccess: true }),
   placeOf: (event: { location?: string; online?: boolean }) => event.location || (event.online ? "Online" : undefined),
+  homeRange: () => ({ from: "2026-12-15T12:00:00.000Z", to: "2026-12-29T18:00:00.000Z" }),
 }));
 vi.mock("@/features/chat", () => ({ useChatUnread: () => ({ data: [] }) }));
 vi.mock("@/features/forum", () => ({ useForumUnread: () => ({ data: [] }) }));

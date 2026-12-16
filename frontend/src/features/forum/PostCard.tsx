@@ -13,10 +13,10 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { Markdown } from "@/shared/ui/Markdown";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type Post, useDeletePost } from "./api";
-import { Comments } from "./Comments";
 import { PostActions } from "./PostActions";
 import { Reactions } from "./Reactions";
 import { personName } from "@/shared/lib/bidi";
+import { Comments } from "./LazyComments";
 
 /**
  * One post: author and time, optional title, Markdown body, players for its media, and its thread on demand.
@@ -37,15 +37,16 @@ export function PostCard({ post, context, target }: { post: Post; context?: Reac
   const count = post.commentCount ?? 0;
   const remove = useDeletePost(post.channelId ?? "");
   const undo = useUndoable();                                   // E57-S03: your own post goes at once, with Undo
-  const { viewer, onImage } = usePostViewer(post.media, post.body, !!post.deleted);   // E62-S01: one viewer per post
+  const { viewer, onImage } = usePostViewer(post.media, post.body, !!post.deleted, author);   // MD-1: "Picture from …"   // E62-S01: one viewer per post
   if (undo.isHidden(post.id ?? "")) return null;
   return (
     <BlockedContent authorId={post.author?.id} kind="post">
     <Card id={cardId}>
-      <CardHeader className="flex flex-row items-center gap-3">
+      {/* VS-3 (#1758, PT-8b): at large text below lg the post's actions go under the name, which keeps the row */}
+      <CardHeader className="flex flex-row items-center gap-3 max-lg:large-text:flex-wrap">
         <ClubAvatar name={author} url={post.author?.avatarUrl} />
-        <div className="min-w-0 text-sm">
-          <p className="truncate font-medium"><PersonLink login={post.author?.login} name={author} /></p>
+        <div className="min-w-0 text-sm max-lg:large-text:flex-1">
+          <p className="line-clamp-2 break-words font-medium"><PersonLink login={post.author?.login} name={author} /></p>
           {post.createdAt && (
             <time suppressHydrationWarning dateTime={post.createdAt} title={formatDateTime(post.createdAt)} className="text-muted-foreground">
               {formatRelative(post.createdAt)}{post.editedAt && " · edited"}
@@ -53,7 +54,7 @@ export function PostCard({ post, context, target }: { post: Post; context?: Reac
           )}
           {context && <span className="text-muted-foreground"> · {context}</span>}
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1 max-lg:large-text:ml-0 max-lg:large-text:basis-full">
           {post.pinned && <Badge variant="secondary"><PinIcon aria-hidden="true" /> Pinned</Badge>}
           <PostActions post={post} onDeleteOwn={() => undo.run(post.id ?? "", { action: "delete the post",
             message: "Post deleted.", keepHidden: true, commit: () => remove.mutateAsync(post.id ?? ""),
@@ -70,8 +71,8 @@ export function PostCard({ post, context, target }: { post: Post; context?: Reac
         ) : (
           <>
             {post.title && <h3 dir="auto" className="text-lg font-semibold">{post.title}</h3>}
-            {post.body && <Markdown onImage={onImage}>{post.body}</Markdown>}
-            {!!post.media?.length && <MediaGallery media={post.media} viewer={viewer} />}
+            {post.body && <Markdown onImage={onImage} pictureAlt={`Picture from ${personName(post.author)}`}>{post.body}</Markdown>}
+            {!!post.media?.length && <MediaGallery media={post.media} viewer={viewer} from={author} />}
             {viewer.element}
           </>
         )}

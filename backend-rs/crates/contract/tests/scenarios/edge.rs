@@ -83,3 +83,30 @@ fn errors_are_problems_with_a_code() {
             .status_and_code_if_any(404, "NOT_FOUND");
     });
 }
+
+/// #1717 (SU-2), #1718 (S1468-1, EP-8, W-1): a detail is a plain sentence, then the values a caller must send; a missing
+/// thing "isn't available". Both backends, so it's the same whichever answers.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn details_are_plain_words() {
+    run(async {
+        let ana = &cast().await.ana;
+        let visibility = ana.browser.put("/api/me/follow-privacy", json!({"visibility": "FRIENDS"})).await;
+        visibility.problem(400, "FOLLOW_VISIBILITY_INVALID");
+        assert_eq!(visibility.body["detail"], "Choose who can see who you follow: EVERYONE, FOLLOWED or ONLY_ME.");
+        let style = ana.browser.put("/api/me/look", json!({"linkStyle": "HUGE"})).await;
+        style.problem(400, "PROFILE_LINK_STYLE_INVALID");
+        assert_eq!(style.body["detail"], "Choose how the profile shows its links: ICON_AND_LABEL, ICONS or LABELS.");
+        let ticket = ana.browser.get("/api/support/tickets/987654321").await;
+        ticket.problem(404, "TICKET_NOT_FOUND");
+        assert_eq!(ticket.body["detail"], "This request isn't available.");
+        // a plain lookup by id: following someone who isn't there
+        let nobody = ana.browser.put(&format!("/api/users/{}/follow", uuid::Uuid::nil()), json!({})).await;
+        nobody.problem(404, "USER_NOT_FOUND");
+        assert_eq!(nobody.body["detail"], "We couldn't find that person.");
+        // a part of a profile (PF-1) keeps the profile's own words
+        let profile = ana.browser.get(&format!("/api/users/{}/followers", uuid::Uuid::nil())).await;
+        profile.problem(404, "USER_NOT_FOUND");
+        assert_eq!(profile.body["detail"], "This profile isn't available.");
+    });
+}

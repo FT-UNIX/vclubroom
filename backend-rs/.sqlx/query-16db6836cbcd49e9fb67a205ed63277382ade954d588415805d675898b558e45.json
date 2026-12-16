@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.id FROM notification.notifications n\n         WHERE n.dedup_key = $1 AND n.read_at IS NULL AND n.email_sent_at IS NULL\n           AND (n.email_claimed_until IS NULL OR n.email_claimed_until < now())\n           AND NOT EXISTS (SELECT 1 FROM notification.push_deliveries d WHERE d.notification_id = n.id AND d.sent_at IS NOT NULL)\n         FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "16db6836cbcd49e9fb67a205ed63277382ade954d588415805d675898b558e45"
+}

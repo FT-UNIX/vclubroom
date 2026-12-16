@@ -55,7 +55,7 @@ class PostAssembler {
         List<MediaView> attached = p.isDeleted() ? List.of()
             : p.mediaIds().stream().map(media::get).filter(Objects::nonNull).toList();
         ForumActions can = ForumActions.of(access, p.era(), p.authorId(), viewerId, p.isDeleted());
-        return new PostView(p.id(), p.channelId(), p.clubId(), p.era(), author, p.title(),
+        return new PostView(p.id(), p.channelId(), p.clubId(), p.era(), author, p.isDeleted() ? null : p.title(),   // E1482-1
             p.isDeleted() ? null : p.body(), attached, p.pinned(), p.commentCount(), reacted.counts(), reacted.mine(),
             p.isDeleted(), p.deletedByModerator(), readOnly, can.edit(), can.delete(), can.moderate(),
             p.createdAt(), p.editedAt());

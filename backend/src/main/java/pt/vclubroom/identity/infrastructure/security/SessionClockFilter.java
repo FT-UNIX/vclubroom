@@ -23,13 +23,19 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
  * open on a cluster iMac kept its session forever. This clock counts only what a person does: not the heartbeat
  * ({@code PUT /api/me/presence}), the WebSocket, or a request the app marks {@code X-Vc-Background: 1} (polls); for the
  * Rust routes' {@code /internal/whoami}, nginx names the original request in {@code X-Vc-Original-Method} and
- * {@code X-Vc-Original-Uri}, which it always sets itself. An ended session is invalidated (its WebSocket closes with
+ * {@code X-Vc-Original-Uri}, which it always sets itself; on any other request they'd be the client's own, so they're read
+ * on whoami alone (the code review). An ended session is invalidated (its WebSocket closes with
  * it) and its push devices go too, before Spring Security reads it: the request goes on as nobody's.
  */
 public final class SessionClockFilter extends OncePerRequestFilter {
 
     static final String LAST_ACTIVE = SessionRevocationService.LAST_ACTIVE;
     static final String STARTED = "vclubroom.started";
+    /**
+     * #618 code review: where #1188's absolute clock counts from, when that isn't the login's start: a login carried
+     * over from 1.4.3 (which had no absolute limit) counts its 14 days from its first 1.5 request.
+     */
+    static final String CLOCK_FROM = "vclubroom.clock-from";
     /**
      * #1610, #597 UD-2: what the Rust backend needs to carry this login over at the switch, as a JSON String (Spring
      * Session stores it as a serialized java.lang.String, which Rust reads without Java's objects). Only on a fully
@@ -54,6 +60,11 @@ public final class SessionClockFilter extends OncePerRequestFilter {
         this.absolute = absolute;
         this.cutover = cutover;
         this.json = json;
+    }
+
+    /** Where the absolute limit counts from: the login's start, unless it was carried over from 1.4.3 (CLOCK_FROM). */
+    private static Instant clockFrom(HttpSession session, Instant started) {
+        return session.getAttribute(CLOCK_FROM) instanceof Instant at ? at : started;
     }
 
     /** When this login started: the first request after signing in, or the session's own creation before that. */
@@ -86,11 +97,14 @@ public final class SessionClockFilter extends OncePerRequestFilter {
             Instant started = session.getAttribute(STARTED) instanceof Instant at ? at : null;
             Instant active = session.getAttribute(LAST_ACTIVE) instanceof Instant at ? at : null;
             if (started == null) {                                       // the first request since signing in
-                session.setAttribute(STARTED, now);
+                // #618 code review: a login carried over from 1.4.3 has no start of its own; its session's creation is
+                // when it began, so the cut-over still ends it (stamping now would let it outlive its 7 days for ever)
+                session.setAttribute(STARTED, started(session));
+                session.setAttribute(CLOCK_FROM, now);                   // but the 14 days count from now (1.4.3 had none)
                 session.setAttribute(LAST_ACTIVE, now);
                 String agent = request.getHeader("User-Agent");
                 session.setAttribute(SessionRevocationService.USER_AGENT, agent == null ? null : agent.substring(0, Math.min(agent.length(), 300)));
-            } else if (now.isAfter(started.plus(absolute)) || (active != null && now.isAfter(active.plus(idle)))) {
+            } else if (now.isAfter(clockFrom(session, started).plus(absolute)) || (active != null && now.isAfter(active.plus(idle)))) {
                 String id = session.getId();
                 session.invalidate();
                 revocation.signedOut(user, id);                          // its pushes stop (#541)
@@ -123,6 +137,12 @@ public final class SessionClockFilter extends OncePerRequestFilter {
      * cleared; whoami tells nginx "ended-update". Anything else isn't told: false.
      */
     private boolean toldWhy(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return tellEndedByUpdate(request, response, json);
+    }
+
+    /** {@link #toldWhy}, for a Rust session the cut-over ended too (#634 code review): the same answers. */
+    static boolean tellEndedByUpdate(HttpServletRequest request, HttpServletResponse response,
+                                     tools.jackson.databind.ObjectMapper json) throws IOException {
         String path = RequestPaths.of(request);
         boolean whoami = WhoAmIController.PATH.equals(path);
         if (!whoami && !("GET".equalsIgnoreCase(request.getMethod()) && "/api/me".equals(path))) {
@@ -164,10 +184,14 @@ public final class SessionClockFilter extends OncePerRequestFilter {
         Instant started = session.getAttribute(STARTED) instanceof Instant at ? at : authTime;
         Instant active = session.getAttribute(LAST_ACTIVE) instanceof Instant at ? at : started;
         String amr = session.getAttribute(SecondFactorSessions.AMR) instanceof String a && a.matches("[a-z]+( [a-z]+)*") ? a : null;
+        // #618 code review: where the 14 days count from when that isn't "started" (a login carried over from 1.4.3); absent
+        // otherwise, and the reader takes clockFrom ?? started for the absolute limit, as this filter does
+        Instant clockFrom = session.getAttribute(CLOCK_FROM) instanceof Instant at ? at : null;
         String handoff = "{\"v\":1,\"factor\":\"done\",\"userId\":\"" + user + "\",\"started\":" + instant(started)
             + ",\"lastActive\":" + instant(active) + ",\"authTime\":" + instant(authTime)
             + ",\"amr\":" + (amr == null ? "null" : "\"" + amr + "\"")
-            + ",\"lastProof\":" + instant(SecondFactorSessions.lastProof(session)) + "}";   // = X-Vc-Last-Proof
+            + ",\"lastProof\":" + instant(SecondFactorSessions.lastProof(session))       // = X-Vc-Last-Proof
+            + (clockFrom == null ? "" : ",\"clockFrom\":" + instant(clockFrom)) + "}";
         if (!handoff.equals(session.getAttribute(HANDOFF))) {
             session.setAttribute(HANDOFF, handoff);                         // a java.lang.String: TC_STRING in Redis
         }

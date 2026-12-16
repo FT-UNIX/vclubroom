@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isolate } from "@/shared/lib/bidi";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
@@ -34,7 +35,7 @@ export function WelcomeDialog({ me }: { me: Me }) {
     <Dialog open={!closed} onOpenChange={(open) => { if (!open) dismiss(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Welcome, {firstName}</DialogTitle>
+          <DialogTitle>Welcome, {isolate(firstName)}</DialogTitle>
           <DialogDescription>
             Your account was set up by an admin; it's now linked to 42{me.fortyTwoLogin ? ` (login: ${me.fortyTwoLogin})` : ""}.
           </DialogDescription>

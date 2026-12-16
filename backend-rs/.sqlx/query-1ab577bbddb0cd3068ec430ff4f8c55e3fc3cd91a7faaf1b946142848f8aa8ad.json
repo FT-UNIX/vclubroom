@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE report.reports SET status = $2, decided_by = $3, decided_at = $4 WHERE id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Varchar",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1ab577bbddb0cd3068ec430ff4f8c55e3fc3cd91a7faaf1b946142848f8aa8ad"
+}

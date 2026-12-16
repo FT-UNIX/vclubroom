@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.vclubroom.identity.application.SignInMethodsService;
 import pt.vclubroom.identity.application.SignInMethodsService.SignInMethods;
 import pt.vclubroom.identity.infrastructure.security.FortyTwoLinkIntent;
-import pt.vclubroom.identity.infrastructure.security.SecondFactorSessions;
 import pt.vclubroom.shared.security.AuthenticatedUser;
 
 /**
@@ -93,9 +92,9 @@ class SignInMethodsController {
         return methods.removePassword(me.userId(), proof == null ? null : proof.password(), lastProof(http));
     }
 
-    /** #1372: the later of this session's sign-in and its last "Confirm it's you". */
+    /** #1372: the later of this session's sign-in and its last "Confirm it's you"; #1610 B: Java's or Rust's session. */
     private static Instant lastProof(HttpServletRequest http) {
-        return SecondFactorSessions.lastProof(http.getSession(false));
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.lastProof(http);
     }
 
     private static Instant signedInAt(HttpServletRequest http) {

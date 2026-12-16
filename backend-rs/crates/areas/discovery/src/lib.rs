@@ -100,5 +100,5 @@ async fn club(
     directory::profile(&mut conn, &slug)
         .await?
         .map(Json)
-        .ok_or_else(|| Problem::new(404, "CLUB_NOT_FOUND", "Club not found").into())
+        .ok_or_else(|| Problem::new(404, "CLUB_NOT_FOUND", "This club isn't available.").into())
 }

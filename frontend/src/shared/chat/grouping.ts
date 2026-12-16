@@ -19,6 +19,8 @@ export type PlacedMessage<T> = {
   isNew: boolean;
   /** Starts a group: shows the avatar, name and time. The rest of the group is compact. */
   first: boolean;
+  /** HV-1 (#1389): ends its group (the next one starts another, or there's none): a phone shows its time. */
+  last: boolean;
 };
 
 /** E58-S01 (AUDIT P-3): messages by the same person within 5 minutes of the one before are one group. */
@@ -28,7 +30,7 @@ export function placeMessages<T>(items: readonly T[], facts: (item: T) => Messag
                                  { firstNewId, now = new Date() }: { firstNewId?: string | number; now?: Date } = {}): PlacedMessage<T>[] {
   let previous: MessageFacts | undefined;
   let previousDay: string | undefined;
-  return items.map((item) => {
+  const placed = items.map((item) => {
     const current = facts(item);
     const day = current.createdAt ? lisbonDay(current.createdAt) : previousDay;
     const newDay = day !== undefined && day !== previousDay;
@@ -39,6 +41,8 @@ export function placeMessages<T>(items: readonly T[], facts: (item: T) => Messag
       || !current.authorId || previous.authorId !== current.authorId || gap > GROUP_WINDOW_MS || gap < 0;
     previous = current;
     previousDay = day;
-    return { item, day: newDay && current.createdAt ? formatDayLabel(current.createdAt, now) : undefined, isNew, first };
+    return { item, day: newDay && current.createdAt ? formatDayLabel(current.createdAt, now) : undefined, isNew, first, last: true };
   });
+  placed.forEach((p, i) => { p.last = i === placed.length - 1 || placed[i + 1]!.first; });
+  return placed;
 }

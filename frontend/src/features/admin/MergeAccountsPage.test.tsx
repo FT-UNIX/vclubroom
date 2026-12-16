@@ -67,16 +67,32 @@ describe("MergeAccountsPage", () => {
     expect(screen.getByText(/can't be undone/)).toBeTruthy();
 
     const merge = screen.getByRole("button", { name: "Merge @alopes into @ana" });
-    expect(merge.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(merge);                                                 // #1702: what's missing, at its field
+    expect(screen.getByText("Fill this in.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reason (only admins see it)"), { target: { value: "T-12" } });
     fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: "alopes" } });
-    expect(merge.hasAttribute("disabled")).toBe(true);                       // the other account's name doesn't do
+    fireEvent.click(merge);                                                 // the other account's name doesn't do
+    expect(screen.getByText("Type @ana to confirm.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalledWith("/api/admin/users/{userId}/merge", expect.anything());
     fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: "ana" } });
     fireEvent.click(merge);
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users/{userId}/merge",
       { params: { path: { userId: "u-keep" } }, body: { mergeInId: "u-dup", confirmLogin: "ana", reason: "T-12" } }));
     expect(await screen.findByText("People list")).toBeTruthy();
+  });
+
+  it("wraps two long, similar accounts in full, never cutting them (AP-1)", async () => {
+    const longKeep = side("u-keep", "ana.silva.from.the.lisbon.campus", { email: "ana.silva.from.the.lisbon.campus@student.42lisboa.com" });
+    const longDup = side("u-dup", "ana.silva.from.the.lisbon.campus2", { email: "ana.silva.from.the.lisbon.campus2@student.42lisboa.com" });
+    renderPage(() => ({ keep: longKeep, mergeIn: longDup, moves: [], blockers: [] }));
+    await pick();
+    for (const text of ["ANA.SILVA.FROM.THE.LISBON.CAMPUS", "ANA.SILVA.FROM.THE.LISBON.CAMPUS2",
+      "ana.silva.from.the.lisbon.campus@student.42lisboa.com", "ana.silva.from.the.lisbon.campus2@student.42lisboa.com"]) {
+      const element = await screen.findByText(text);
+      expect(element.className).not.toMatch(/\btruncate\b/);
+      expect(element.className).toContain("wrap-anywhere");
+    }
   });
 
   it("says before any press what's in the way; Merge stays enabled and points at it, sending nothing (AJ-2)", async () => {

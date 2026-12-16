@@ -61,13 +61,13 @@ class ReportNotificationListener {
         if ("COMMUNITY_POST".equals(e.targetType()) || "ROOM_MESSAGE".equals(e.targetType())) {       // E32-S03
             Set<UUID> recipients = new java.util.HashSet<>(users.adminIds());
             recipients.addAll(community.moderatorIds());
-            dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED, "New report to review",
+            dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED, "New report in Community",  // NT-T7: where it is
                 "Someone reported something in the Community. Open the community reports to look at it.", AppLinks.communityReports(),
                 data, key), handlers(recipients, e.targetAuthorId()));
             return;
         }
         if (e.clubId() == null) {
-            dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED, "New report to review",
+            dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED, "New report about a person",  // NT-T7
                 "Someone reported a person. Open Admin › Reports to look at it.", AppLinks.adminReports(), data, key),
                 handlers(users.adminIds(), e.targetAuthorId()));
             return;
@@ -78,7 +78,7 @@ class ReportNotificationListener {
                 handlers(users.adminIds(), e.targetAuthorId()));
             return;
         }
-        dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED, "New report to review",
+        dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED, "New report in " + clubs.require(e.clubId()).name(),   // NT-T7: "New report in Robot Lab"
             "Someone reported something in your club. Open the club's reports to look at it.",
             AppLinks.clubReports(clubs.require(e.clubId()).slug()), data, key), moderators);
     }

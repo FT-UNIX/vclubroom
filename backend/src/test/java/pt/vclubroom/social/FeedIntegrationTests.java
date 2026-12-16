@@ -1,6 +1,8 @@
 package pt.vclubroom.social;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -69,6 +71,9 @@ class FeedIntegrationTests {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    pt.vclubroom.social.application.ActivityRecorder recorder;
 
     private User person(String name) {
         String login = "feed-" + TestRequests.suffix();
@@ -161,6 +166,27 @@ class FeedIntegrationTests {
         feed(owner).andExpect(jsonPath("$.items[*].title", hasItem("Soon archived")));
     }
 
+    /** #1482: the feed reads a post as it is now: an edit shows at once, and a deleted post leaves it. */
+    @Test
+    void aDeletedPostLeavesTheFeed() throws Exception {
+        User owner = person("Dora Owner");
+        User reader = person("Rui Reader");
+        String[] club = club(owner, "Delete club");
+        join(reader, club[0]);
+        String id = JsonPath.read(as(owner, post("/api/channels/{id}/posts", club[1]), "{\"title\":\"Soon gone\",\"body\":\"…\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(reader)
+            .andExpect(jsonPath("$.items[*].title", hasItem("Soon gone"))));
+        as(owner, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/posts/{id}", id),
+            "{\"title\":\"Soon gone, edited\",\"body\":\"Now it says this\"}").andExpect(status().isOk());
+        feed(reader).andExpect(jsonPath("$.items[?(@.title == 'Soon gone, edited')].excerpt", contains("Now it says this")))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Soon gone"))));               // as it is now
+
+        as(owner, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/posts/{id}", id), "")
+            .andExpect(status().isNoContent());
+        feed(reader).andExpect(jsonPath("$.items[*].title", not(hasItem("Soon gone"))));
+    }
+
     /** #1119 (CE-4): events show under their current title, and cancelled ones drop out. */
     @Test
     void eventsShowTheirCurrentTitleAndCancelledOnesGo() throws Exception {
@@ -180,6 +206,49 @@ class FeedIntegrationTests {
         feed(me).andExpect(jsonPath("$.items[*].title", hasItem("Online jam " + tag)))
             .andExpect(jsonPath("$.items[*].title", not(hasItem("Jam " + tag))))
             .andExpect(jsonPath("$.items[*].title", not(hasItem("Picnic " + tag))));
+    }
+
+    /**
+     * #1246 (R9V-4): a post shows as it is now, and goes once deleted or removed; a friend's join goes once they leave.
+     * The daily prune drops those rows, so their old words aren't kept either.
+     */
+    @Test
+    void deletedEditedAndLeftThingsFollowInTheFeed() throws Exception {
+        User me = person("Me");
+        User friend = person("Fran Friend");
+        User writer = person("Walt Writer");
+        befriend(me, friend);
+        String[] mine = club(me, "Follow club");
+        String[] theirs = club(writer, "Their club");
+        join(writer, mine[0]);
+        join(friend, theirs[0]);
+        String tag = TestRequests.suffix();
+        publish(writer, mine[1], "Call me " + tag);
+        publish(writer, mine[1], "Gone " + tag);
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(me)
+            .andExpect(jsonPath("$.items[*].title", hasItem("Gone " + tag)))
+            .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.actor.id == '" + friend.id() + "')]", hasSize(1))));
+
+        jdbc.update("update forum.posts set title = ?, body = ?, edited_at = now() where title = ?", "Edited " + tag,
+            "x".repeat(150), "Call me " + tag);
+        jdbc.update("update forum.posts set status = 'DELETED', deleted_at = now() where title = ?", "Gone " + tag);
+        jdbc.update("update membership.memberships set status = 'LEFT' where user_id = ? and club_id = ?::uuid", friend.id(),
+            theirs[0]);
+        feed(me).andExpect(jsonPath("$.items[*].title", hasItem("Edited " + tag)))
+            .andExpect(jsonPath("$.items[?(@.title == 'Edited " + tag + "')].excerpt").value(
+                org.hamcrest.Matchers.contains("x".repeat(139) + "…")))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Call me " + tag))))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Gone " + tag))))
+            .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.actor.id == '" + friend.id() + "')]", hasSize(0)));
+
+        recorder.prune();
+        assertThat(jdbc.queryForObject("""
+            select count(*) from social.activities a where a.kind = 'POSTED' and a.title = ?""", Integer.class, "Gone " + tag))
+            .isZero();
+        assertThat(jdbc.queryForObject("select count(*) from social.activities where kind = 'JOINED_CLUB' and actor_id = ?",
+            Integer.class, friend.id())).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from social.activities where kind = 'POSTED' and title = ?",
+            Integer.class, "Call me " + tag)).as("an edited post stays").isOne();
     }
 
     /** An event and its "scheduled" activity, as the calendar and ActivityRecorder write them. */
@@ -255,17 +324,45 @@ class FeedIntegrationTests {
             .andExpect(jsonPath("$.items[*].title", not(hasItem("From the other"))));             // they blocked me
     }
 
+    /**
+     * The #1320 review and the design lead's feed pass: a deleted post leaves the feed (FF-1), nothing by an account
+     * that isn't active shows (FF-3), and a new club shows only while it's active (FF-4).
+     */
+    @Test
+    void deletedPostsInactivePeopleAndArchivedClubsLeaveTheFeed() throws Exception {
+        User me = person("Me");
+        User other = person("Olga Other");
+        String[] mine = club(me, "Quiet club");
+        String[] theirs = club(other, "Gone club");
+        join(other, mine[0]);
+        publish(other, mine[1], "Soon deleted");
+        publish(other, mine[1], "Soon disabled");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(me)
+            .andExpect(jsonPath("$.items[*].title", hasItem("Soon deleted")))
+            .andExpect(jsonPath("$.items[?(@.kind == 'NEW_CLUB' && @.clubId == '" + theirs[0] + "')]", hasSize(1))));
+
+        jdbc.update("update forum.posts set status = 'DELETED', deleted_at = now(), deleted_by = author_id where title = ?",
+            "Soon deleted");
+        feed(me).andExpect(jsonPath("$.items[*].title", not(hasItem("Soon deleted"))))
+            .andExpect(jsonPath("$.items[*].title", hasItem("Soon disabled")));
+        jdbc.update("update club.clubs set status = 'ARCHIVED' where id = ?::uuid", theirs[0]);
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'NEW_CLUB' && @.clubId == '" + theirs[0] + "')]", hasSize(0)));
+        jdbc.update("update identity.users set status = 'DISABLED' where id = ?", other.id());
+        feed(me).andExpect(jsonPath("$.items[?(@.actor.id == '" + other.id() + "')]", hasSize(0)));
+    }
+
     /** Its items sit a day ahead, newer than anything other tests create, and it pages from there. */
     @Test
     void itPagesBackThirtyAtATime() throws Exception {
         User me = person("Me");
-        String[] club = club(person("Founder"), "Paging club");
+        User founder = person("Founder");
+        String[] club = club(founder, "Paging club");
         Instant base = Instant.now().plus(Duration.ofDays(1));
         for (int i = 0; i < 35; i++) {                                   // 35 "new club" items, one second apart, Paged 0 newest
             jdbc.update("""
                 insert into social.activities (id, kind, actor_id, club_id, target_id, title, at)
                 values (?, 'NEW_CLUB', ?, ?::uuid, ?, ?, ?)""",
-                UUID.randomUUID(), UUID.randomUUID(), club[0], UUID.randomUUID(), "Paged " + i,
+                UUID.randomUUID(), founder.id(), club[0], UUID.randomUUID(), "Paged " + i,   // FF-3: a real, active account
                 java.sql.Timestamp.from(base.minusSeconds(i)));
         }
         try {

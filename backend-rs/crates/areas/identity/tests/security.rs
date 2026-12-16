@@ -158,6 +158,12 @@ async fn the_second_factor_turns_on_counts_wrong_codes_and_turns_off() {
     let secret = base32_decode(&setup.secret);
     let step = secrets::step_at(now().unix_timestamp());
 
+    // the first admin's last setup step (the code review: Java's User::twoFactorSetUp) is done once it's on
+    sqlx::query("UPDATE identity.users SET admin_setup = 'TWO_FACTOR' WHERE id = $1")
+        .bind(me)
+        .execute(&pool)
+        .await
+        .unwrap();
     // a recovery code never turns it on; the right app code does, once
     assert_eq!(
         two_factor_refusal(two_factor::confirm(&mut c, Some(&key), me, "abcde-fghjk", now()).await),
@@ -165,6 +171,12 @@ async fn the_second_factor_turns_on_counts_wrong_codes_and_turns_off() {
     );
     let codes = two_factor::confirm(&mut c, Some(&key), me, &secrets::code_at(&secret, step), now()).await.unwrap();
     assert_eq!(codes.len(), 10);
+    let setup_left: Option<String> = sqlx::query_scalar("SELECT admin_setup FROM identity.users WHERE id = $1")
+        .bind(me)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(setup_left, None, "the TWO_FACTOR step is done");
     assert_eq!(
         two_factor_refusal(two_factor::confirm(&mut c, Some(&key), me, &secrets::code_at(&secret, step), now()).await),
         TwoFactorRefusal::NotStarted

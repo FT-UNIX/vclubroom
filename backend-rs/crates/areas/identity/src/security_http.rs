@@ -339,3 +339,17 @@ async fn remove_password(
     tx.commit().await?;
     Ok(Json(done))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rust_session_is_kept_as_rust_and_a_java_one_as_java() {
+        assert_eq!(Kept::from_session_id("rs:ab12"), Kept::Rust("ab12".to_owned()));
+        assert_eq!(
+            Kept::from_session_id("6f1c0e2a-0000-4000-8000-000000000001"),
+            Kept::Java("6f1c0e2a-0000-4000-8000-000000000001".to_owned())
+        );
+    }
+}

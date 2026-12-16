@@ -47,10 +47,12 @@ public class RustSessions {
     private final DefaultRedisScript<Long> touch;
     private final Duration idle;
     private final Duration absolute;
+    private final pt.vclubroom.shared.config.Cutover cutover;
 
     public RustSessions(StringRedisTemplate redis, @Value("${app.session.idle:14d}") Duration idle,
-                        @Value("${app.session.absolute:14d}") Duration absolute) {
+                        @Value("${app.session.absolute:14d}") Duration absolute, pt.vclubroom.shared.config.Cutover cutover) {
         this.redis = redis;
+        this.cutover = cutover;
         this.idle = idle;
         this.absolute = absolute;
         this.touch = new DefaultRedisScript<>();
@@ -76,6 +78,15 @@ public class RustSessions {
 
         public Instant started() {
             return instant(fields.get("started"));
+        }
+
+        /**
+         * #618 code review: where the absolute limit counts from, when that isn't the start (a login carried over from
+         * 1.4.3, which had no absolute limit); the start otherwise. The cut-over reads the start only.
+         */
+        public Instant clockFrom() {
+            Instant at = instant(fields.get("clockFrom"));
+            return at == null ? started() : at;
         }
 
         public Instant lastActive() {
@@ -109,7 +120,8 @@ public class RustSessions {
     }
 
     /** What a record allows now. */
-    public enum Verdict { ACCEPTED, PENDING, REFUSED }
+    /** ENDED_BY_UPDATE (#634 code review): a login from before the cut-over, past its 7 days, as Rust's judge says. */
+    public enum Verdict { ACCEPTED, PENDING, REFUSED, ENDED_BY_UPDATE }
 
     /** The lowercase hex SHA-256 of the cookie's value as sent (its ASCII characters). */
     public static String hash(String cookie) {
@@ -148,10 +160,12 @@ public class RustSessions {
         if (!"1".equals(r.fields().get("v")) || r.userId() == null || r.started() == null || r.authTime() == null) {
             return Verdict.REFUSED;                                         // §16: Rust always writes authTime
         }
-        if (!now.isBefore(r.started().plus(absolute)) || !now.isBefore(r.lastActive().plus(idle))) {
+        if (!now.isBefore(r.clockFrom().plus(absolute)) || !now.isBefore(r.lastActive().plus(idle))) {
             return Verdict.REFUSED;
         }
-        return r.done() ? Verdict.ACCEPTED : "pending".equals(r.fields().get("factor")) ? Verdict.PENDING : Verdict.REFUSED;
+        Verdict verdict = r.done() ? Verdict.ACCEPTED : "pending".equals(r.fields().get("factor")) ? Verdict.PENDING : Verdict.REFUSED;
+        // the cut-over reads the start only (clockFrom is the absolute limit's): a converted 1.4.3 login still ends
+        return verdict != Verdict.REFUSED && cutover.ended(r.started(), now) ? Verdict.ENDED_BY_UPDATE : verdict;
     }
 
     /** The person did something: lastActive moves on and the record's time with it, through the shared script. */
@@ -165,8 +179,10 @@ public class RustSessions {
         if (user == null) {
             return false;
         }
+        Instant cut = cutover.at();                                          // the script ends a pre-cut-over record's TTL with its carry
         List<String> args = new ArrayList<>(List.of(Long.toString(now.toEpochMilli()), Long.toString(idle.toMillis()),
-            Long.toString(absolute.toMillis())));
+            Long.toString(absolute.toMillis()), Long.toString(cut == null ? 0 : cut.toEpochMilli()),
+            Long.toString(pt.vclubroom.shared.config.Cutover.CARRY.toMillis())));
         changes.forEach((field, value) -> {
             args.add(field);
             args.add(value);

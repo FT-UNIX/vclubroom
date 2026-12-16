@@ -109,7 +109,7 @@ public class PostService {
     }
 
     private Post load(UUID postId) {
-        return posts.findById(postId).orElseThrow(() -> new NotFoundException("POST_NOT_FOUND", "Post not found"));
+        return posts.findById(postId).orElseThrow(() -> new NotFoundException("POST_NOT_FOUND", "This post isn't available."));
     }
 
     private static void requireCurrentEra(ChannelAccess access, Post post) {

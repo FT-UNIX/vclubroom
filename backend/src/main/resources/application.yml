@@ -26,7 +26,7 @@ spring:
     # One schema per module (no cross-schema FKs). Flyway creates them only on an empty database;
     # db/migration/shared creates them too, so databases migrated before this list existed get them as well.
     create-schemas: true
-    schemas: identity,club,membership,groups,space,forum,media,chat,calendar,notification,discovery,history,support,report,social,conversation,community,audit,goals,emoji
+    schemas: identity,club,membership,groups,space,forum,media,chat,calendar,notification,discovery,history,support,report,social,conversation,community,audit,goals,emoji,ops
     default-schema: public   # flyway_schema_history and event_publication stay in public
 
   jpa:
@@ -141,6 +141,10 @@ springdoc:
       enabled: true      # Try it out sends X-XSRF-TOKEN from the XSRF-TOKEN cookie, like the app (E19-S01)
 
 app:
+  schema:
+    # #1604: false = the migrate image (deploy/deploy.sh) migrates the database before the backends start, and Java
+    # only validates it; production sets APP_SCHEMA_MIGRATE=false. Default true: tests and development migrate here.
+    migrate: ${APP_SCHEMA_MIGRATE:true}
   release:
     # #1236 RD-5, #597 UD-2, AN-1: the 1.5.0 cut-over moment, an ISO instant (2026-12-20T10:00:00Z). Unset: none yet, so
     # no update card and no session cut. Set at the 1.5.0 deploy.

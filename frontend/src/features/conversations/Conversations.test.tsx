@@ -114,7 +114,11 @@ describe("MessagesPage (E27-S02)", () => {
     expect(screen.getByRole("link", { name: "Find people" }).getAttribute("href")).toBe("/people/discover");
     expect(screen.queryByText("Chats")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New message" }));
-    fireEvent.click(within(await screen.findByRole("list", { name: "Friends" })).getByRole("checkbox", { name: "Bob" }));
+    const friends = await screen.findByRole("list", { name: "Friends" });
+    fireEvent.click(screen.getByRole("button", { name: "Message" }));                              // #1702: nobody chosen yet
+    expect(screen.getByRole("alert").textContent).toBe("Choose someone first.");
+    fireEvent.click(within(friends).getByRole("checkbox", { name: "Bob" }));
+    expect(screen.queryByText("Choose someone first.")).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Group name (optional)" })).toBeNull();             // one person: direct
     fireEvent.click(screen.getByRole("button", { name: "Message" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations", { body: { userIds: ["u-bob"], title: undefined } }));
@@ -137,6 +141,21 @@ describe("MessagesPage (E27-S02)", () => {
 
 describe("ConversationPage (E27-S02)", () => {
   const answers = { "/api/conversations/{conversationId}": conversation, "/api/conversations/{conversationId}/messages": messages, "/api/me": me };
+
+  it("tells me a friend is Busy, with the end the server shares, above the composer of our 1:1 (FC-10, #1190)", async () => {
+    const until = new Date(); until.setHours(until.getHours() + 2, 0, 0, 0);
+    backend({ ...answers, "/api/presence": [{ userId: "u-bob", state: "BUSY", busyUntil: until.toISOString() }] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText(/^Bob is Busy until .+\. Your message arrives, but their notifications wait until then\.$/)).toBeTruthy();
+  });
+
+  it("says nothing of Busy without the end (not allowed to see it, or until turned off)", async () => {
+    backend({ ...answers, "/api/presence": [{ userId: "u-bob", state: "BUSY" }] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    await screen.findByRole("list", { name: "Messages" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/is Busy/)).toBeNull();
+  });
 
   it("marks nothing read while the tab is in the background, and what's there once it's seen (#1084)", async () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
@@ -279,7 +298,7 @@ describe("ConversationPage (E27-S02)", () => {
     const list = await screen.findByRole("list", { name: "Messages" });
     expect(list.querySelector("img")?.getAttribute("src")).toBe("https://files.example/p.png");
     // the file name names it (E62-S01: on the tile that opens the viewer; the picture inside is decorative)
-    expect(within(list).getByRole("button", { name: "Open picture 1 of 1: Beach day" })).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Open picture 1 of 1: Picture from Bob" })).toBeTruthy();
     cleanup();
     backend({ "/api/conversations": [{ ...conversation, lastMessage: { ...conversation.lastMessage, body: "", media: [photo] } }], "/api/me/friends": [] });
     renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
@@ -341,11 +360,67 @@ describe("ConversationPage (E27-S02)", () => {
     expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
   });
 
+  it("opens on its composer when I open it from here, and like any page on a cold load (FV-3, #1741)", async () => {
+    backend(answers);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const box = await screen.findByRole("textbox", { name: "Write a message" });
+    await screen.findByText("are you coming?");
+    expect(document.activeElement).not.toBe(box);                                    // a cold load: the skip links come first
+    cleanup();
+    const { markOpened } = await import("./openedHere");
+    markOpened("c1");                                                                // a row, New message, Message
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const opened = await screen.findByRole("textbox", { name: "Write a message" });
+    await waitFor(() => expect(document.activeElement).toBe(opened));
+  });
+
   it("says when I can't write any more, instead of a composer", async () => {
     backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false } });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText(/You can't send messages here any more/)).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unblock" })).toBeNull();          // not blocked: the general note
+  });
+
+  it("says I blocked them, with Unblock, when that's why I can't write (DP-1, #1739)", async () => {
+    backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false },
+      "/api/me/blocks": [{ person: bob, blockedAt: "2026-12-01T08:00:00Z" }] });
+    let unblocked!: () => void;
+    vi.mocked(api.DELETE).mockReturnValue(new Promise((resolve) => { unblocked = () => resolve({ data: undefined } as never); }) as never);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText(/You blocked Bob\. They can't message you or add you to groups\./)).toBeTruthy();
+    expect(screen.queryByText(/You can't send messages here any more/)).toBeNull();
+    const unblock = screen.getByRole("button", { name: "Unblock" });
+    fireEvent.click(unblock);
+    await waitFor(() => expect(unblock.getAttribute("aria-busy")).toBe("true"));       // busy, and it keeps focus
+    expect(api.DELETE).toHaveBeenCalledWith("/api/me/blocks/{userId}", { params: { path: { userId: "u-bob" } } });
+    const asked = vi.mocked(api.GET).mock.calls.length;
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/blocks" ? []
+      : path === "/api/conversations/{conversationId}" ? conversation : (answers as Record<string, unknown>)[path] })) as never);
+    unblocked();
+    await waitFor(() => expect(vi.mocked(api.GET).mock.calls.length).toBeGreaterThan(asked));   // the conversation is asked again
+    const box = await screen.findByRole("textbox", { name: "Write a message" });               // and can be written to
+    await waitFor(() => expect(document.activeElement).toBe(box));                              // MD-1 (#1761): focus there
+    const askedAfter = vi.mocked(api.GET).mock.calls.slice(asked).map((call) => (call as unknown[])[0]);
+    expect(askedAfter).toContain("/api/conversations/{conversationId}/messages");              // MD-2: the collapsed ones refresh
+  });
+
+  it("after Unblock, says their messaging setting if that still stops me, focused, with Add friend (MD-1, MD-3, #1761)", async () => {
+    backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false },
+      "/api/me/blocks": [{ person: bob, blockedAt: "2026-12-01T08:00:00Z" }] });
+    vi.mocked(api.DELETE).mockResolvedValue({ data: undefined } as never);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const unblock = await screen.findByRole("button", { name: "Unblock" });
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/blocks" ? []
+      : path === "/api/conversations/{conversationId}" ? { ...conversation, canWrite: false }
+      : path === "/api/users/{userId}/can-message" ? { allowed: false, reason: "FRIENDS_ONLY" }
+      : path === "/api/users/{userId}/friendship" ? { status: "NONE" }
+      : (answers as Record<string, unknown>)[path] })) as never);
+    fireEvent.click(unblock);
+    const line = await screen.findByText(/Bob only gets messages from friends\./);
+    expect(screen.queryByText(/You can't send messages here any more/)).toBeNull();
+    expect(await screen.findByRole("button", { name: /Add friend/ })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.contains(line)).toBe(true));           // the note, not the page
   });
 });
 
@@ -392,7 +467,7 @@ describe("groups (E27-S03)", () => {
     const box = screen.getByRole("combobox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "@c", selectionStart: 2 } });
     expect((await screen.findByRole("option", { name: /Cy/ })).textContent).toContain("Cy, Staff");
-    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     expect(within(await screen.findByRole("list", { name: "People" })).getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Cy, Staff")).toBeTruthy();
     expect(within(screen.getByRole("list", { name: "Friends to add" })).getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Dan, Guest")).toBeTruthy();
   });
@@ -402,9 +477,9 @@ describe("groups (E27-S03)", () => {
       "/api/me/friends": [{ person: bob }, { person: dan }] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText("Ada added Cy")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     const people = await screen.findByRole("list", { name: "People" });
-    fireEvent.click(within(people).getAllByRole("button", { name: "Remove" })[1]);
+    fireEvent.click(within(people).getByRole("button", { name: "Remove from group: Cy" }));          // GC-1
     const removed = lastUndoToast(toast);                                                            // DC-1: Undo first
     expect(removed.message).toBe("Cy was removed.");
     expect(api.DELETE).not.toHaveBeenCalled();
@@ -436,7 +511,7 @@ describe("groups (E27-S03)", () => {
       "/api/me/friends": [{ person: dan }] });
     vi.mocked(api.POST).mockResolvedValue({ data: { ...group, invited: [dan] } } as never);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
-    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(await screen.findByRole("button", { description: /Opens the group.s people/ }));
     fireEvent.click(within(await screen.findByRole("list", { name: "Friends to add" })).getByRole("button", { name: "Add" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dan was invited."));          // F357-6
   });
@@ -445,7 +520,7 @@ describe("groups (E27-S03)", () => {
     backend({ "/api/conversations/{conversationId}": group, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
       "/api/me/friends": [{ person: dan }] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
-    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(await screen.findByRole("button", { description: /Opens the group.s people/ }));
     const add = async () => fireEvent.click(within(await screen.findByRole("list", { name: "Friends to add" })).getByRole("button", { name: "Add" }));
     for (const [code, words] of [
       ["GROUP_ADD_NOT_ALLOWED", "Dan can't be added to this group."],
@@ -475,7 +550,7 @@ describe("groups (E27-S03)", () => {
       "/api/me/friends": [] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText(/Sunday walks/)).toBeTruthy();                                   // under the name, after "3 people"
-    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     const box = await screen.findByRole("textbox", { name: "Description" });
     fireEvent.change(box, { target: { value: "Sunday hikes" } });
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
@@ -493,8 +568,8 @@ describe("groups (E27-S03)", () => {
     backend({ "/api/conversations/{conversationId}": { ...group, createdBy: "u-bob" }, "/api/conversations/{conversationId}/messages": lines,
       "/api/me": me, "/api/me/friends": [] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }, { path: "/messages", element: <p>all messages</p> }]);
-    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
-    expect(within(await screen.findByRole("list", { name: "People" })).queryByRole("button", { name: "Remove" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { description: /Opens the group.s people/ }));
+    expect(within(await screen.findByRole("list", { name: "People" })).queryByRole("button", { name: /^Remove/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Leave group" }));
     fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversations/{conversationId}/participants/{userId}",

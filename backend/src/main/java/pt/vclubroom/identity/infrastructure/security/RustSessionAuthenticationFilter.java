@@ -45,11 +45,14 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
     private final RustSessions sessions;
     private final UserRepository users;
     private final Clock clock;
+    private final tools.jackson.databind.ObjectMapper json;
 
-    public RustSessionAuthenticationFilter(RustSessions sessions, UserRepository users, Clock clock) {
+    public RustSessionAuthenticationFilter(RustSessions sessions, UserRepository users, Clock clock,
+                                           tools.jackson.databind.ObjectMapper json) {
         this.sessions = sessions;
         this.users = users;
         this.clock = clock;
+        this.json = json;
     }
 
     /** This request's session id: Java's, or {@code rs:<hash>} for a Rust one (so "keep this one" keeps it). */
@@ -116,7 +119,17 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
             current = null;                                                 // the Java login lives on as the Rust one
         }
         if (cookie != null && (current == null || current instanceof AnonymousAuthenticationToken || !current.isAuthenticated())) {
-            sessions.read(cookie).ifPresent(r -> signIn(request, r));
+            Optional<RustSessions.Record> record = sessions.read(cookie);
+            if (record.isPresent() && sessions.judge(record.get(), clock.instant()) == RustSessions.Verdict.ENDED_BY_UPDATE) {
+                // #634 code review: a converted login from before the cut-over, past its 7 days: it ends here, and
+                // /api/me and whoami say why, as for a Java one (SessionClockFilter)
+                endRustSession(request, response, sessions);
+                if (SessionClockFilter.tellEndedByUpdate(request, response, json)) {
+                    return;
+                }
+            } else {
+                record.ifPresent(r -> signIn(request, r));
+            }
         }
         chain.doFilter(request, response);
     }
@@ -148,7 +161,7 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
         Instant now = clock.instant();
         switch (sessions.judge(r, now)) {
             case PENDING -> request.setAttribute(PENDING, r.userId());
-            case REFUSED -> { }
+            case REFUSED, ENDED_BY_UPDATE -> { }
             case ACCEPTED -> {
                 Optional<User> user = users.findById(r.userId()).filter(User::isActive);
                 if (user.isEmpty()) {

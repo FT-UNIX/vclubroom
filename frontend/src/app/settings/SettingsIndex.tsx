@@ -27,10 +27,11 @@ export function SettingsIndex() {
     <div className="max-w-2xl">
       <PageHeader title="Settings" />
       <Link to="/settings/profile" className="mb-6 flex items-center gap-3 rounded-xl border bg-card p-4 hover:bg-muted">
-        <span className="[&>[data-slot=avatar]]:size-12"><ClubAvatar name={name} url={me?.avatarUrl} size="lg" /></span>
+        {/* VS-8 (#1758): at large text below lg the name gets the width, so no word is broken */}
+        <span className="[&>[data-slot=avatar]]:size-12 max-lg:large-text:hidden"><ClubAvatar name={name} url={me?.avatarUrl} size="lg" /></span>
         <span className="min-w-0 flex-1">
           <span className="block font-bold">{name}</span>
-          <span className="block font-mono text-xs text-muted-foreground">@{me?.login} · edit profile</span>
+          <span className="block font-mono text-xs text-muted-foreground">@{me?.login} · edit profile</span>{/* rtl-ok: a login, ASCII only */}
         </span>
         <ChevronRightIcon aria-hidden="true" className="size-5 text-muted-foreground" />
       </Link>
@@ -44,7 +45,7 @@ export function SettingsIndex() {
                   <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted"><Icon aria-hidden="true" className="size-5" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold">{title}</span>
-                    <span className="block text-[13px] text-muted-foreground">{now[path] ?? about}</span>
+                    <span className="block text-[0.8125rem] text-muted-foreground">{now[path] ?? about}</span>
                   </span>
                   <ChevronRightIcon aria-hidden="true" className="size-5 text-muted-foreground" />
                 </Link>

@@ -15,8 +15,12 @@ mod hidden;
 pub mod inbox;
 pub mod preferences;
 pub mod push;
+pub mod removal;
+pub mod settle;
+pub mod titles;
 pub mod types;
 pub mod webpush;
+pub mod withdrawn;
 
 use std::sync::OnceLock;
 
@@ -35,7 +39,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub use dispatch::{Draft, Request, request};
+pub use dispatch::{Draft, Request, request, request_after, request_rewrite};
 pub use types::{Group, Type};
 
 /// This area's routes for the `api` role: the notifications area for tokens (Java's `ApiScopes`).
@@ -83,7 +87,7 @@ fn session_id(context: Option<&RequestContext>, headers: &HeaderMap) -> Option<S
 }
 
 fn device_not_found() -> ApiProblem {
-    Problem::new(404, "PUSH_SUBSCRIPTION_NOT_FOUND", "No such device.").into()
+    Problem::new(404, "PUSH_SUBSCRIPTION_NOT_FOUND", "This device isn't available.").into()
 }
 
 #[derive(Debug, Default, Deserialize)]

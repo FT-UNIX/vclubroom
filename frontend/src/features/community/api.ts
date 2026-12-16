@@ -170,11 +170,22 @@ export function useCommunityModeration() {
 export function useRemovePost() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (postId: string) => {
-      const { error } = await api.POST("/api/community/posts/{postId}/remove", { params: { path: { postId } } });
-      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't remove it.");
+    // #1080 (MO-14): the reason and note the author is told
+    mutationFn: async ({ postId, removal }: { postId: string; removal?: { reason?: string; note?: string } }) => {
+      await api.POST("/api/community/posts/{postId}/remove", { params: { path: { postId } }, body: removal ?? {} });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
+  });
+}
+
+/** #1080 (MO-14): the remover's Undo within 10 s (no reason), or an admin's Restore post… (with one). */
+export function useRestorePost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ postId, reason }: { postId: string; reason?: string }) => {
+      await api.POST("/api/community/posts/{postId}/restore", { params: { path: { postId } }, body: reason ? { reason } : undefined });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
   });
 }
 
@@ -239,6 +250,19 @@ export function useRepost() {
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
   });
+}
+
+/** #1146 (R3B-18): which of my posts is pinned to my profile, if any (the profile reads the same, by the same key). */
+export function useMyPinnedPostId(userId: string | undefined): string | null {
+  const { data } = useQuery({
+    queryKey: ["community", "pinned", userId ?? ""],
+    queryFn: async () => {
+      const { data: post } = await api.GET("/api/users/{userId}/pinned-community-post", { params: { path: { userId: userId ?? "" } } });
+      return (post ?? null) as CommunityPost | null;
+    },
+    enabled: !!userId,
+  });
+  return data?.id ?? null;
 }
 
 /** Pins one of my posts to my profile, or unpins (postId null) (E32-S09). */

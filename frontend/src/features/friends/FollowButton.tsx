@@ -1,4 +1,5 @@
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react";
+import { isolate } from "@/shared/lib/bidi";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -22,9 +23,9 @@ export function FollowButton({ userId, name, following: known }: { userId: strin
   const change = (next: boolean, offerUndo = true) => follow.mutate(next, {
     onSuccess: () => {
       setMine(next);
-      if (!next && offerUndo) toast(`Unfollowed ${name}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => change(true, false) } });
+      if (!next && offerUndo) toast(`Unfollowed ${isolate(name)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => change(true, false) } });
     },
-    onError: (e) => toastError(e, next ? `follow ${name}` : `unfollow ${name}`),
+    onError: (e) => toastError(e, next ? `follow ${isolate(name)}` : `unfollow ${isolate(name)}`),
   });
   const swap = "pointer-fine:group-hover/follow:hidden pointer-fine:group-focus-visible/follow:hidden";
   return (

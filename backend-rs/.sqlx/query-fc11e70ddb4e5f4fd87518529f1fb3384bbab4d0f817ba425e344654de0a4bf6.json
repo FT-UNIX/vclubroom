@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM report.reports WHERE target_type = $1 AND target_id = $2 AND status = 'OPEN'\n                          AND sent_to_admins_at IS NOT NULL) AS \"sent!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sent!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fc11e70ddb4e5f4fd87518529f1fb3384bbab4d0f817ba425e344654de0a4bf6"
+}

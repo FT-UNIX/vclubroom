@@ -100,13 +100,13 @@ class NotificationModuleTests {
         UUID ticket = UUID.randomUUID();
 
         scenario.publish(new TicketStatusChanged(ticket, 17, "T-17", ada, "Login button does nothing", "WAITING_ON_REPORTER",
-                "Waiting for you", false, Instant.now()))
+                "Waiting for you", false, Instant.now(), null))
             .andWaitForStateChange(() -> rowsFor(ada), count -> count == 1);
 
         assertThat(jdbc.queryForMap("select type, title, body, link, in_app, email_requested from notification.notifications where recipient_id = ?", ada))
             .containsEntry("type", "SUPPORT_TICKET_UPDATED")
-            .containsEntry("title", "T-17 is now waiting for you")
-            .containsEntry("body", "The team needs your answer to go on with “Login button does nothing”.")
+            .containsEntry("title", "We need your answer on request T-17")    // HR-8 (#598 F2)
+            .containsEntry("body", "Login button does nothing")
             .containsEntry("link", "/support/17")
             .containsEntry("in_app", true)
             .containsEntry("email_requested", false);                   // status changes: in-app only by default

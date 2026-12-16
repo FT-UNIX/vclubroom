@@ -39,9 +39,97 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+        // #1338 (FA-2): `admin reset-two-factor <login>`, the break-glass for a sole admin's lost second factor; #1486:
+        // `admin leaked-invites [--revoke]` (one shape for deploy/clubroom)
+        Some("admin") => {
+            let rest: Vec<String> = args.collect();
+            match rest.as_slice() {
+                [command] if command == "leaked-invites" => leaked_invites(false),
+                [command, flag] if command == "leaked-invites" && flag == "--revoke" => leaked_invites(true),
+                [command, ..] if command == "leaked-invites" => {
+                    eprintln!("usage: `admin leaked-invites [--revoke]`");
+                    ExitCode::from(2)
+                }
+                _ => match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    Ok(runtime) => runtime.block_on(server::setup::run(&rest)),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        ExitCode::FAILURE
+                    }
+                },
+            }
+        }
+        Some("strip-metadata") => strip_metadata(),
         Some(other) => {
-            eprintln!("unknown command {other:?}: `serve [--role <role>]…` (bare: every role), or `healthcheck`");
+            eprintln!(
+                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, `strip-metadata`, \
+                 `admin reset-two-factor <login>` or `admin leaked-invites [--revoke]`"
+            );
             ExitCode::from(2)
+        }
+    }
+}
+
+/// #1486's one-off (SI-3), run by an admin: reports the invite links whose tokens help requests stored in their page
+/// address, and with `--revoke` turns the live ones off. Reporting changes nothing; revoking needs the owner's word.
+fn leaked_invites(revoke: bool) -> ExitCode {
+    let var = |k: &str| std::env::var(k).ok();
+    let work = async {
+        let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
+        let pool = platform::db::connect_lazy(&db);
+        admin::leaked_invites::run(&pool, revoke, time::OffsetDateTime::now_utc()).await.map_err(|e| e.to_string())
+    };
+    let result = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime.block_on(work),
+        Err(error) => Err(format!("couldn't start the runtime: {error}")),
+    };
+    match result {
+        Ok(found) => {
+            println!(
+                "help requests with an invite token in their page: {}; links still working: {}; turned off now: {}; \
+                 with another token= (sign-in or reset codes, short-lived): {}",
+                found.tickets_with_invites, found.live_links, found.revoked, found.tickets_with_other_tokens
+            );
+            if !revoke && found.live_links > 0 {
+                println!(
+                    "nothing changed: run `admin leaked-invites --revoke` to turn off the {} working links",
+                    found.live_links
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// #1468's one-off, run by an admin in the media service after the deploy that brings it: pictures uploaded before
+/// lose their metadata, a batch at a time. Safe to run again, or after it stopped: it carries on where it was.
+fn strip_metadata() -> ExitCode {
+    let var = |k: &str| std::env::var(k).ok();
+    let work = async {
+        let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
+        let objects = platform::objects::ObjectStore::from_vars(var).map_err(|e| e.to_string())?;
+        let pool = platform::db::connect_lazy(&db);
+        media::uploads::strip_existing(&pool, &objects, 100).await.map_err(|e| format!("{e:?}"))
+    };
+    let result = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime.block_on(work),
+        Err(error) => Err(format!("couldn't start the runtime: {error}")),
+    };
+    match result {
+        Ok(done) => {
+            println!(
+                "pictures without their metadata now: {} rewritten, {} had none, {} skipped (gone, or not what their type says)",
+                done.cleaned, done.already_clean, done.skipped
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("stopped: {error} (run it again to carry on)");
+            ExitCode::FAILURE
         }
     }
 }
@@ -67,6 +155,7 @@ fn serve(roles: Roles) -> ExitCode {
     }
 }
 
+#[allow(clippy::too_many_lines)] // the server's start, read top to bottom: config, then each role's tasks in turn
 async fn run(roles: Roles) -> Result<(), String> {
     let port = port()?;
     let var = |k: &str| std::env::var(k).ok();
@@ -76,9 +165,7 @@ async fn run(roles: Roles) -> Result<(), String> {
     let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
     // #597 B1: the second factor's key (APP_TWO_FACTOR_KEY, Java's); a malformed one stops the start, as in Java
     identity::two_factor::configure(var)?;
-    // Pushes wait longer for Redis than a request's rate limit may.
-    let realtime_redis = platform::kv::connect_lazy(&redis_config, Duration::from_secs(3))
-        .map_err(|e| format!("bad Redis settings: {e}"))?;
+    support::configure(var); // #1546: the key "Can't log in" hashes addresses with
     let redis = platform::kv::connect_lazy(&redis_config, Duration::from_millis(500))
         .map_err(|e| format!("bad Redis settings: {e}"))?;
     let state = AppState {
@@ -101,6 +188,7 @@ async fn run(roles: Roles) -> Result<(), String> {
             None
         },
         public_url: platform::state::public_url(var),
+        tickets_public_url: var("TICKETS_PUBLIC_URL").unwrap_or_default(),
     };
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
         .await
@@ -126,31 +214,8 @@ async fn run(roles: Roles) -> Result<(), String> {
         spawn_media(&mut tasks, &pool, objects, &outbox, signals, &stopping)?;
     }
     spawn_senders(&mut tasks, &roles, &pool, var, &stopping);
-    // The worker role's tasks. Each is safe on several instances at once.
     if roles.has(Role::Worker) {
-        let handlers = server::events::Handlers {
-            pool: pool.clone(),
-            redis: realtime_redis,
-            channel: platform::realtime::channel_from_vars(var),
-            files: state.public_files.clone(),
-            max_attempts: outbox.max_attempts,
-        };
-        tasks.spawn(platform::outbox::consume(
-            pool.clone(),
-            platform::outbox::Target::Rust,
-            outbox.clone(),
-            move |delivery| {
-                let handlers = handlers.clone();
-                async move { handlers.dispatch(delivery).await }
-            },
-            stopped(stopping.clone()),
-        ));
-        tasks.spawn(platform::outbox::clean_up_periodically(pool.clone(), outbox, stopped(stopping.clone())));
-        tasks.spawn(social::status::end_expired_busy_periodically(pool.clone(), stopped(stopping.clone())));
-        tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
-        tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
-        tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
-        tracing::info!("worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders");
+        spawn_worker(&mut tasks, &pool, &redis_config, &state.public_files, var, outbox, &stopping)?;
     }
     // The gateway role (#598 F5): /ws, the realtime channel's pushes and the sweep of the sockets' sessions.
     let live = if roles.has(Role::Gateway) {
@@ -208,6 +273,58 @@ fn spawn_gateway(
     tasks.spawn(live.clone().sweep_periodically(signals, stopped()));
     tracing::info!("gateway: /ws, the realtime channel's pushes and the sockets' session sweep");
     Ok(live)
+}
+
+/// The worker role's tasks. Each is safe on several instances at once.
+fn spawn_worker(
+    tasks: &mut tokio::task::JoinSet<()>,
+    pool: &platform::db::PgPool,
+    redis_config: &platform::kv::RedisConfig,
+    files: &platform::storage::PublicFiles,
+    var: impl Fn(&str) -> Option<String>,
+    outbox: platform::outbox::OutboxConfig,
+    stopping: &tokio::sync::watch::Receiver<bool>,
+) -> Result<(), String> {
+    let stopped = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
+        let _ = rx.wait_for(|s| *s).await;
+    };
+    // Pushes wait longer for Redis than a request's rate limit may.
+    let realtime_redis = platform::kv::connect_lazy(redis_config, Duration::from_secs(3))
+        .map_err(|e| format!("bad Redis settings: {e}"))?;
+    let handlers = server::events::Handlers {
+        pool: pool.clone(),
+        redis: realtime_redis,
+        channel: platform::realtime::channel_from_vars(&var),
+        files: files.clone(),
+        max_attempts: outbox.max_attempts,
+    };
+    tasks.spawn(platform::outbox::consume(
+        pool.clone(),
+        platform::outbox::Target::Rust,
+        outbox.clone(),
+        move |delivery| {
+            let handlers = handlers.clone();
+            async move { handlers.dispatch(delivery).await }
+        },
+        stopped(stopping.clone()),
+    ));
+    tasks.spawn(platform::outbox::clean_up_periodically(pool.clone(), outbox, stopped(stopping.clone())));
+    tasks.spawn(social::status::end_expired_busy_periodically(pool.clone(), stopped(stopping.clone())));
+    tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
+    tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
+    tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
+    tasks.spawn(clubs::ownership::expire_periodically(pool.clone(), stopped(stopping.clone()))); // #596 D (R-11)
+    // #598 F2: the support sync, on the network the worker shares with the tracker only
+    let tracker = support::tracker::Tracker::from_vars(&var)?;
+    let sync = support::sync::Sync::new(tracker, &platform::state::public_url(&var));
+    tasks.spawn(support::sync::sync_periodically(pool.clone(), sync, stopped(stopping.clone())));
+    tasks.spawn(admin::audit_log::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #598 F1
+    tasks.spawn(social::activity::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #1634
+    tasks.spawn(moderation::reports::escalation::escalate_periodically(pool.clone(), stopped(stopping.clone()))); // #1125
+    tracing::info!(
+        "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune, the support sync, reports' escalation"
+    );
+    Ok(())
 }
 
 /// The media role's tasks: the only backend-rs role with a way out to the internet (ARCHITECTURE.md §15).

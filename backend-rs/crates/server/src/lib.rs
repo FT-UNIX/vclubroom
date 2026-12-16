@@ -6,6 +6,7 @@ pub mod healthcheck;
 pub mod live;
 pub mod roles;
 mod routes;
+pub mod setup;
 
 pub use platform::AppState;
 pub use routes::{api, public, router};

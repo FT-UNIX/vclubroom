@@ -3,6 +3,7 @@ import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { holdSend } from "./heldSends";
 import { followSessionAcrossTabs, tagOf } from "./sessionTabs";
+import { clearSessionEnded, isSessionEnded, markSessionEnded } from "./sessionEnded";
 import { LOGGED_OUT_ELSEWHERE, signedInAs } from "./signedInAs";
 
 const stops: (() => void)[] = [];
@@ -70,6 +71,16 @@ describe("followSessionAcrossTabs (#1083)", () => {
     a.client.setQueryData(["me"], null);                         // logged out in tab A (a tab of nobody says so as it starts)
 
     await waitFor(() => expect(order).toEqual(["dropped", "reloaded"]));
+  });
+
+  it("carries on, page and typing as they were, when the same person logs in again in another tab (EF-1c, #1582)", async () => {
+    const a = tab("ada");
+    await settled();
+    markSessionEnded();
+    window.dispatchEvent(new StorageEvent("storage", { key: "clubroom-session", newValue: JSON.stringify({ who: tagOf("ada"), at: 2 }) }));
+    expect(isSessionEnded()).toBe(false);
+    expect(a.reload).not.toHaveBeenCalled();
+    clearSessionEnded();
   });
 
   it("changes nothing when the same person's details change", async () => {

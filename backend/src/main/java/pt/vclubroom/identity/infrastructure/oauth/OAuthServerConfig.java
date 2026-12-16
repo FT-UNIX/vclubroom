@@ -292,7 +292,7 @@ class OAuthServerConfig {
             .addFilterBefore(new pt.vclubroom.identity.infrastructure.security.SessionClockFilter(revocation, clock, idle, absolute, cutover, json),
                 SecurityContextHolderFilter.class)                                                 // #1188-1: the same limits here
             .addFilterAfter(new pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter(rustSessions,
-                userRepository, clock), SecurityContextHolderFilter.class)                         // #1610 B: Rust sessions too
+                userRepository, clock, json), SecurityContextHolderFilter.class)                         // #1610 B: Rust sessions too
             .addFilterAfter(new ConsentAnswerFilter(json, clock), SecurityContextHolderFilter.class)
             .addFilterAfter(new ReauthenticationFilter(clock, rustSessions), ConsentAnswerFilter.class)       // E28-S04
             .cors(cors -> cors.configurationSource(endpointCors()))
