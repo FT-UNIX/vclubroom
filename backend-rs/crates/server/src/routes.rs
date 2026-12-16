@@ -19,6 +19,7 @@ pub fn public() -> ApiRoutes<AppState> {
     ApiRoutes::new()
         .public_get("/api/v2-probe", probe)
         .merge(ops::public_routes())
+        .merge(ops::api_docs::routes()) // #1766 (U-328 B): the API's documentation, from the saved description
         .merge(moderation::public_routes())
         .merge(calendar::public_routes())
         .merge(discovery::public_routes())
