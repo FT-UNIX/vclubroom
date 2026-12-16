@@ -1,4 +1,4 @@
-import { MessageCircleIcon, PinIcon, QuoteIcon, Repeat2Icon, ShieldXIcon, Trash2Icon } from "lucide-react";
+import { MessageCircleIcon, PencilIcon, PinIcon, QuoteIcon, Repeat2Icon, ShieldXIcon, Trash2Icon } from "lucide-react";
 import { TeamPinLabel, TeamPinMenu } from "./TeamPin";
 import { useRef, useState } from "react";
 import { Link } from "@/shared/navigation";
@@ -10,7 +10,9 @@ import { UNDO_MS } from "@/shared/ui/useUndoable";
 import { Button } from "@/shared/ui/button";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
-import { type CommunityPost, useCommunityModeration, useDeletePost, useMyPinnedPostId, useReactToPost, useRemovePost, useRestorePost, usePinToProfile, useRepost } from "./api";
+import { type CommunityPost, MAX_LENGTH, useCommunityModeration, useDeletePost, useEditPost, useMyPinnedPostId, useReactToPost, useRemovePost, useRestorePost, usePinToProfile, useRepost } from "./api";
+import { EditedMark } from "@/shared/chat";
+import { Textarea } from "@/shared/ui/textarea";
 import { CommunityComposer, communityDraft } from "./CommunityComposer";
 import { RemovedPostNote } from "./RemovedPostNote";
 import { useUndoable } from "@/shared/ui/useUndoable";
@@ -50,6 +52,20 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   const { data: me } = useMe();
   const pinned = useMyPinnedPostId(post.mine ? me?.id : undefined) === post.id;
   const [quoting, setQuoting] = useState(false);
+  // #1096: the author edits the words in place; Escape or Cancel keeps them as they were
+  const [editing, setEditing] = useState<string | null>(null);
+  const edit = useEditPost();
+  // 1096-2: saved, focus goes to the post; Escape or Cancel, back to its pencil (each drawn again after the form goes)
+  const card = useRef<HTMLLIElement>(null);
+  const pencil = useRef<HTMLButtonElement>(null);
+  const stopEditing = (to: "post" | "pencil") => {
+    setEditing(null);
+    requestAnimationFrame(() => {
+      if (to === "pencil") { pencil.current?.focus(); return; }
+      card.current?.setAttribute("tabindex", "-1");
+      card.current?.focus();
+    });
+  };
   const quoteButton = useRef<HTMLButtonElement>(null);                // PT-6: Cancel gives focus back to Quote
   const remove = useDeletePost();
   const moderate = useRemovePost();
@@ -64,7 +80,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   }
   const name = personName(post.author);
   return (
-    <li className="space-y-2 p-4">
+    <li ref={card} className="space-y-2 p-4 outline-hidden">
       {repostedBy && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Repeat2Icon aria-hidden="true" className="size-3.5" />
@@ -84,7 +100,31 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         <RemovedPostNote removal={post.removal} canRestore={!!me?.admin && !post.removal.purged} postId={post.id ?? ""}
                          topicName={post.topic?.name} authorFirstName={name.split(" ")[0]} />
       )}
-      {post.body && <p dir="auto" className="text-sm break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></p>}
+      {editing !== null ? (
+        <form className="space-y-2" onSubmit={(event) => {
+          event.preventDefault();
+          if (edit.isPending) return;
+          edit.mutate({ postId: post.id ?? "", body: editing.trim() }, {
+            onSuccess: () => stopEditing("post"),
+            onError: (e) => toastError(e, "save your post", { known: {
+              CANNOT_EDIT: "You can't edit this post any more.",
+              COMMUNITY_NOT_YOURS: "You can only edit your own posts.",
+            } }),
+          });
+        }}>
+          <Textarea aria-label="Edit your post" value={editing} maxLength={MAX_LENGTH} autoFocus dir="auto"
+                    onChange={(event) => setEditing(event.target.value)}
+                    onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); stopEditing("pencil"); } }} />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => stopEditing("pencil")}>Cancel</Button>
+            <Button type="submit" size="sm" busy={edit.isPending} disabled={!editing.trim() && !post.media?.length}>Save</Button>
+          </div>
+        </form>
+      ) : post.body && (
+        <p dir="auto" className="text-sm break-words whitespace-pre-wrap">
+          <EmojiText>{post.body}</EmojiText>{post.editedAt && <EditedMark at={post.editedAt} />}
+        </p>
+      )}
       {/* E62-S01: the gallery, each picture opening the viewer */}
       {!!post.media?.length && <MediaGallery media={post.media} from={personName(post.author)} />}
       {post.quoteOf && <QuotedPost post={post.quoteOf} />}
@@ -120,6 +160,11 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
                     else pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile."), onError: (e) => toastError(e, "pin the post") });
                   }}>
             <PinIcon aria-hidden="true" className="size-3.5" />
+          </Button>
+        )}
+        {post.mine && editing === null && !post.topic?.archived && (
+          <Button ref={pencil} variant="ghost" size="sm" aria-label="Edit" onClick={() => setEditing(post.body ?? "")}>
+            <PencilIcon aria-hidden="true" className="size-3.5" />
           </Button>
         )}
         {post.mine ? (

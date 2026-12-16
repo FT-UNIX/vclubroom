@@ -9,7 +9,7 @@ import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { CommunityTab } from "./CommunityTab";
 import { CommunityThreadPage } from "./CommunityThreadPage";
 import { CommunityTopicsPage } from "./CommunityTopicsPage";
-import { choose } from "@/shared/ui/selectTesting";
+import { choose, optionsOf } from "@/shared/ui/selectTesting";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -147,9 +147,53 @@ describe("CommunityTab (E32-S01)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Post" }));
     expect(screen.getByText("Use 500 characters or fewer.")).toBeTruthy();
   });
+
+  it("an archived topic is read-only: no composer there, and not offered from the others (#1096)", async () => {
+    const withArchived = [topics[0], { ...topics[1], archived: true }];
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      Promise.resolve({ data: path === "/api/community/topics" ? withArchived : { items: [], nextBefore: null } })) as never);
+    renderAt("/feed", <CommunityTab />);
+    const offered = await optionsOf(await screen.findByRole("combobox", { name: "Topic" }));
+    expect(offered.some((label) => label?.includes("General"))).toBe(true);    // all topics: the composer offers General only
+    expect(offered.some((label) => label?.includes("Help"))).toBe(false);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    expect(await screen.findByText("This topic is archived, so it takes no new posts or reactions.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Write a post" })).toBeNull();
+  });
 });
 
 describe("CommunityThreadPage (E32-S01)", () => {
+  it("the author edits their post in place, and it shows as edited (#1096)", async () => {
+    const mine = { ...post, mine: true, body: "First words" };
+    vi.mocked(api.GET).mockResolvedValue({ data: { post: mine, replies: [] } } as never);
+    vi.mocked(api.PATCH).mockResolvedValue({ data: { ...mine, body: "Better words", editedAt: "2026-12-02T10:05:00Z" } } as never);
+    renderAt("/community/posts/p1", <CommunityThreadPage />, "/community/posts/:postId");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const box = screen.getByRole("textbox", { name: "Edit your post" });
+    expect((box as HTMLTextAreaElement).value).toBe("First words");
+    vi.mocked(api.GET).mockResolvedValue({ data: { post: { ...mine, body: "Better words", editedAt: "2026-12-02T10:05:00Z" }, replies: [] } } as never);
+    fireEvent.change(box, { target: { value: "Better words" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/community/posts/{postId}", { params: { path: { postId: "p1" } }, body: { body: "Better words" } }));
+    expect(await screen.findByText("Better words")).toBeTruthy();
+    expect(screen.getByText("(edited)")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Edit your post" })).toBeNull();
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("LI"));            // 1096-2: saved, focus on the post
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Edit your post" }), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit" })));   // Esc: the pencil
+  });
+
+  it("an archived topic's thread takes no replies, and its posts no edits (#1096)", async () => {
+    const archived = { ...post, mine: true, topic: { ...topics[1], archived: true } };
+    vi.mocked(api.GET).mockResolvedValue({ data: { post: archived, replies: [] } } as never);
+    renderAt("/community/posts/p1", <CommunityThreadPage />, "/community/posts/:postId");
+    expect(await screen.findByText("This topic is archived, so it takes no new replies.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Write a reply" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
   it("shows the post, its replies, and replies in the thread", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { post, replies: [
       { id: "r1", rootId: "p1", author: { id: "u2", login: "rui", displayName: "Rui" }, body: "Press Join.", media: [], mine: true, deleted: false },
