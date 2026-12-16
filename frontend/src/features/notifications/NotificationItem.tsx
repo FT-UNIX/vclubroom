@@ -9,7 +9,7 @@ export function NotificationItem({ notification, full = false }: {
   full?: boolean;
 }) {
   return (
-    <span className="flex w-full items-start gap-2 text-left text-sm">
+    <span className="flex w-full items-start gap-2 text-start text-sm">   {/* 36-2 (#1847): the start, either way */}
       <span aria-hidden="true" className={cn("mt-1.5 size-2 shrink-0 rounded-full", notification.read ? "bg-transparent" : "bg-primary forced-colors:bg-[CanvasText]")} />{/* VS-10 (#1758) */}
       <span className="min-w-0 flex-1">
         <span className={cn("block break-words", !notification.read && "font-medium")}>   {/* NF-5: a long word wraps in the 320 px bell */}

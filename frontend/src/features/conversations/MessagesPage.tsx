@@ -27,6 +27,15 @@ import { Loading } from "@/shared/ui/Loading";
  * in a group who said it, "Dave: …" (E58-S06).
  */
 export function preview(message: DirectMessage, myId: string | undefined, group = false): string {
+  const { who, text } = previewParts(message, myId, group);
+  return who ? `${who}: ${text}` : text;
+}
+
+/**
+ * The last line's parts: who ("You", or in a group the sender's first name) and the text, so the list can isolate the
+ * text (36-3, #1847): an Arabic message after "Dave:" keeps its own direction and doesn't pull the colon across.
+ */
+export function previewParts(message: DirectMessage, myId: string | undefined, group = false): { who: string | null; mine: boolean; text: string } {
   const mine = !!myId && message.author?.id === myId;
   let text = plainText(message.body, message.mentions);
   if (!text) {
@@ -39,9 +48,15 @@ export function preview(message: DirectMessage, myId: string | undefined, group 
       : n === 1 ? "a photo" : `${n} photos`;
     text = `Sent ${what}`;
   }
-  if (mine) return `You: ${text}`;
+  if (mine) return { who: "You", mine, text };
   const who = (message.author?.displayName ?? message.author?.login ?? "").split(" ")[0];
-  return group && who ? `${who}: ${text}` : text;
+  return { who: group && who ? who : null, mine, text };
+}
+
+/** 36-3 (#1847): {who}: <bdi>{text}</bdi>; a sender's name is isolated too (rtlNames). */
+function LastLine({ message, myId, group }: { message: DirectMessage; myId: string | undefined; group: boolean }) {
+  const { who, mine, text } = previewParts(message, myId, group);
+  return <>{who && <>{mine ? who : <bdi>{who}</bdi>}: </>}<bdi>{text}</bdi></>;
 }
 
 /** Search shows from this many conversations up (E58-S06). */
@@ -145,7 +160,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
                     <span className="min-w-0 flex-1">
                       <span className={cn("line-clamp-2 break-words large-text:line-clamp-3", unread > 0 ? "font-semibold text-foreground" : "font-medium")}>{name}</span>
                       <span className={cn("block truncate text-sm", unread > 0 ? "text-foreground" : "text-muted-foreground")}>
-                        {last && !last.deleted ? preview(last, me?.id, c.kind === "GROUP") : "No messages yet"}
+                        {last && !last.deleted ? <LastLine message={last} myId={me?.id} group={c.kind === "GROUP"} /> : "No messages yet"}
                       </span>
                     </span>
                     {/* P1722-6: at large text on phones the date and count go on their own line under the name */}
