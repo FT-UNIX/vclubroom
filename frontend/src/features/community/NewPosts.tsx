@@ -1,5 +1,9 @@
-import { Button } from "./button";
+import { Button } from "@/shared/ui/button";
 
+/*
+ * CH-1 (#1505) for Community, as the forum's FeedParts: its own copy, so the two features share no new module (a shared
+ * one split Community's first-download chunk and cost more than these few lines).
+ */
 /**
  * CH-1 (#1505, PT-18): others' new posts wait behind this, so nothing moves under the reader; pressing it shows them,
  * at the top. Polite: arriving isn't urgent.

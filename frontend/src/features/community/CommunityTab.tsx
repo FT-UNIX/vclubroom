@@ -11,7 +11,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useCommunityModeration, useCommunityPosts, useCommunityWaiting, useTopics } from "./api";
-import { focusNewestPost, NewPostsButton } from "@/shared/ui/NewPostsButton";
+import { focusNewestPost, NewPostsButton } from "./NewPosts";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { PeopleMovedHint } from "./PeopleMovedHint";
