@@ -130,7 +130,13 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
     }
     // #1543: only a path of ours ("/…", never "//host…") is written after our address
     if let Some(link) = ours(due.link.as_ref()) {
-        text.push_str(if support { "See the request: " } else { "Open: " }); // AO-6: a named link
+        // AO-6: a named link (#1695: the reset and login links name what they do)
+        text.push_str(match due.kind {
+            Some(Type::PasswordResetLink) => "Reset your password: ",
+            Some(Type::SignInLink) => "Log in: ",
+            _ if support => "See the request: ",
+            _ => "Open: ",
+        });
         text.push_str(&links.public_url);
         text.push_str(link);
         text.push_str("\n\n");
@@ -640,6 +646,16 @@ mod tests {
             assert_eq!(email.unsubscribe, None, "{kind:?}");
             assert!(!email.text.contains("Choose which emails"), "{kind:?}");
         }
+    }
+
+    /// AO-6 (#1695): the reset and login-link emails name their link; others keep "Open:" (support's "See the request:").
+    #[test]
+    fn link_emails_name_what_their_link_does() {
+        let links = Links::from_vars(|n| (n == "APP_PUBLIC_URL").then(|| "https://club.example".to_owned()));
+        let text = |kind| compose(&due(kind, Some("Body."), Some("/x?token=t")), "a@x.org", &links).text;
+        assert!(text(Type::PasswordResetLink).contains("Reset your password: https://club.example/x?token=t"));
+        assert!(text(Type::SignInLink).contains("Log in: https://club.example/x?token=t"));
+        assert!(text(Type::AccessRestored).contains("Open: https://club.example/x?token=t"));
     }
 
     /// #1543: the SQL above clears links of the secret-carrying types by name; each list is `Type::carries_secret()`.

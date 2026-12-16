@@ -1,6 +1,9 @@
 //! Signing in's own routes (#597 C2; Java's `AuthController`), served here only with `BACKEND_RS_WHOAMI=rust-login`
 //! (nginx: snippets/backend-rs-login.conf). Each answer that signs someone in carries a new session cookie and a new
 //! `XSRF-TOKEN` (Spring's `CsrfAuthenticationStrategy`), and ends any session the browser sent, Rust's or Java's.
+//! #597 C3 adds the emailed links' routes ([`crate::links`]): "Forgot password?" and the login link an admin sends.
+
+use std::fmt::Write as _;
 
 use axum::Json;
 use axum::extract::State;
@@ -8,7 +11,7 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use domain::problem::{FieldError, Problem};
 use platform::AppState;
-use platform::http::{Access, ApiProblem, ApiRoutes, Body};
+use platform::http::{Access, ApiProblem, ApiRoutes, Body, ExtraLimit, Params};
 use platform::outbox::{self, Target};
 use serde::Deserialize;
 use serde_json::json;
@@ -31,6 +34,203 @@ pub fn routes() -> ApiRoutes<AppState> {
         .post("/api/me/confirm-identity", Access::SessionOnly, confirm_identity)
         .put("/api/me/password", Access::SessionWhileChangingPassword, change_password)
         .put("/api/me/sign-in-methods/temporary-password", Access::SessionWhileChangingPassword, replace_temporary)
+        // #597 C3: the emailed links (Java's PasswordResetController, SignInLinkController); the reset routes take
+        // Java's extra per-address bucket (RateLimitFilter's "/api/public/password-reset" prefix)
+        .post("/api/public/password-reset", Access::Public.limited(ExtraLimit::PasswordResets), request_reset)
+        .post("/api/public/password-reset/confirm", Access::Public.limited(ExtraLimit::PasswordResets), confirm_reset)
+        .get("/api/public/sign-in-link", Access::Public, open_link)
+        .get("/api/public/sign-in-link/preview", Access::Public, preview_link)
+        .post("/api/public/sign-in-link", Access::Public, sign_in_with_link)
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResetRequest {
+    login_or_email: Option<String>,
+}
+
+/// POST /api/public/password-reset: 204 whatever is behind it (never says whether an account exists).
+async fn request_reset(
+    State(state): State<AppState>,
+    axum::Extension(context): axum::Extension<platform::http::RequestContext>,
+    Body(body): Body<Option<ResetRequest>>,
+) -> Result<StatusCode, ApiProblem> {
+    let body = body.unwrap_or_default();
+    let mut tx = state.pool.begin().await?;
+    let from = crate::links::from(context.client_ip);
+    crate::links::request(&mut tx, body.login_or_email.as_deref(), &from, OffsetDateTime::now_utc()).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NewPassword {
+    token: Option<String>,
+    new_password: Option<String>,
+}
+
+/// POST /api/public/password-reset/confirm: the link's new password; `RESET_LINK_INVALID`, `WEAK_PASSWORD`,
+/// `PASSWORD_TOO_LONG` otherwise (the link stays working after a refusal).
+async fn confirm_reset(State(state): State<AppState>, Body(body): Body<Option<NewPassword>>) -> Response {
+    let body = body.unwrap_or_default();
+    let mut tx = match state.pool.begin().await {
+        Ok(tx) => tx,
+        Err(e) => return internal("the database", &e),
+    };
+    let done = crate::links::reset(
+        &mut tx,
+        &state.redis,
+        body.token.as_deref(),
+        body.new_password.as_deref(),
+        OffsetDateTime::now_utc(),
+    )
+    .await;
+    match done {
+        Ok(()) => {}
+        Err(crate::links::Error::Refused(r)) => return problem_response(r.problem(), None),
+        Err(crate::links::Error::Db(e)) => return internal("the database", &e),
+        Err(crate::links::Error::Redis(e)) => return internal("Redis", &e),
+    }
+    if let Err(e) = tx.commit().await {
+        return internal("the database", &e);
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct TokenParam {
+    token: Option<String>,
+}
+
+/// Java's `URLEncoder.encode(…, UTF_8)`: letters, digits and `.-*_` as they are, a space as `+`, every other byte
+/// `%XX`.
+fn java_url_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'.' | b'-' | b'*' | b'_' => out.push(char::from(b)),
+            b' ' => out.push('+'),
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
+        }
+    }
+    out
+}
+
+fn sign_in_link_invalid() -> Problem {
+    Problem::new(
+        404,
+        "SIGN_IN_LINK_INVALID",
+        "This login link has expired or was already used. Ask an admin for a new one.",
+    )
+}
+
+/// GET /api/public/sign-in-link: links already sent point here; it only goes to the confirm page (#1221: mail scanners
+/// open links, and a GET never uses one up).
+async fn open_link(Params(p): Params<TokenParam>) -> Response {
+    let to = p
+        .token
+        .map_or_else(|| "/login?error=link".to_owned(), |t| format!("/sign-in-link?token={}", java_url_encode(&t)));
+    let mut response = StatusCode::FOUND.into_response();
+    if let Ok(value) = HeaderValue::from_str(&to) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    response
+}
+
+#[derive(serde::Serialize)]
+struct LinkPreview {
+    login: String,
+}
+
+/// GET /api/public/sign-in-link/preview: whose link it is ("Log in as @rui?"); nothing is used up.
+async fn preview_link(
+    State(state): State<AppState>,
+    Params(p): Params<TokenParam>,
+) -> Result<Json<LinkPreview>, ApiProblem> {
+    let mut conn = state.pool.acquire().await?;
+    crate::links::peek_sign_in_link(&mut conn, p.token.as_deref(), OffsetDateTime::now_utc())
+        .await?
+        .map(|(_, login)| Json(LinkPreview { login }))
+        .ok_or_else(|| sign_in_link_invalid().into())
+}
+
+#[derive(serde::Serialize)]
+struct LinkResult {
+    next: String,
+}
+
+/// Where a login link lands: Settings › Account and security, saying access was restored.
+const RESTORED: &str = "/settings/security?restored=1";
+
+/// POST /api/public/sign-in-link: the confirm button. Without a second factor the link is used and the person is
+/// signed in; with one (#1400, the owner's A shape), the link is held by the sign-in waiting for its code and used when
+/// the code is right. `next` is where to go: the code page first with a second factor.
+async fn sign_in_with_link(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Body(body): Body<Option<TokenParam>>,
+) -> Response {
+    let token = body.unwrap_or_default().token;
+    let now = OffsetDateTime::now_utc();
+    let mut tx = match state.pool.begin().await {
+        Ok(tx) => tx,
+        Err(e) => return internal("the database", &e),
+    };
+    let user = match crate::links::peek_sign_in_link(&mut tx, token.as_deref(), now).await {
+        Ok(Some((user, _))) => user,
+        Ok(None) => return problem_response(sign_in_link_invalid(), None),
+        Err(e) => return internal("the database", &e),
+    };
+    let link_hash = crate::secrets::token_hash(token.as_deref().unwrap_or_default());
+    let second_factor = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM identity.two_factor WHERE user_id = $1 AND confirmed_at IS NOT NULL) AS "on!""#,
+        user
+    )
+    .fetch_one(&mut *tx)
+    .await;
+    let second_factor = match second_factor {
+        Ok(on) => on,
+        Err(e) => return internal("the database", &e),
+    };
+    if !second_factor {
+        match crate::links::use_sign_in_link(&mut tx, &state.redis, &link_hash, user, now).await {
+            Ok(true) => {}
+            Ok(false) => return problem_response(sign_in_link_invalid(), None),
+            Err(e) => return internal("using the login link", &e),
+        }
+        if let Err(e) = login::logged_in(&mut tx, user, now).await {
+            return internal("the database", &e);
+        }
+    }
+    if let Err(e) = end_sent(&mut tx, &state.redis, &headers).await {
+        return internal("ending the sessions this browser sent", &e);
+    }
+    let agent = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok());
+    let (cookie, record) = match sessions::create(&state.redis, user, "pwd", second_factor, now, agent).await {
+        Ok(made) => made,
+        Err(e) => return internal("Redis", &e),
+    };
+    if second_factor && let Err(e) = crate::links::hold(&state.redis, &record, &link_hash).await {
+        return internal("Redis", &e);
+    }
+    if let Err(e) = tx.commit().await {
+        return internal("the database", &e);
+    }
+    let next = if second_factor {
+        format!("/login/two-factor?returnTo={}", java_url_encode(RESTORED))
+    } else {
+        RESTORED.to_owned()
+    };
+    let mut response = Json(LinkResult { next }).into_response();
+    for cookie in signed_in_cookies(&cookie) {
+        if let Ok(value) = HeaderValue::from_str(&cookie) {
+            response.headers_mut().append(header::SET_COOKIE, value);
+        }
+    }
+    response
 }
 
 /// `{noop}` passwords: never in production (the code review); `APP_NOOP_PASSWORDS=true` for development only.
@@ -200,6 +400,19 @@ async fn second_factor(
             return problem_response(r.problem(), r.retry_after());
         }
         Err(e) => return internal("the second factor", &format!("{e:?}")),
+    }
+    // #1400: a login link this sign-in held is used now that the code is right; gone meanwhile, nobody signs in
+    if let Some(link) = waiting.fields.get(crate::links::HELD_LINK) {
+        match crate::links::use_sign_in_link(&mut tx, &state.redis, link, user, now).await {
+            Ok(true) => {}
+            Ok(false) => {
+                if let Err(e) = sessions::revoke(&state.redis, &waiting.hash, user).await {
+                    return internal("Redis", &e);
+                }
+                return problem_response(sign_in_link_invalid(), None);
+            }
+            Err(e) => return internal("using the login link", &e),
+        }
     }
     if let Err(e) = login::logged_in(&mut tx, user, now).await {
         return internal("the database", &e);

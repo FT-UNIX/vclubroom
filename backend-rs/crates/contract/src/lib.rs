@@ -432,3 +432,48 @@ async fn create(admin: &Client, name: &str) -> Person {
     assert_eq!(me.status(200).body["passwordChangeRequired"], false, "{username} has their own password");
     Person { id, username, browser }
 }
+
+/// Every email Mailpit holds for `address` (subject, from, text), once one whose subject `wanted` accepts has arrived
+/// (or after 30 s, what came): someone may get other mail first (a race the java run lost, #407). Nothing without
+/// Mailpit (`HARNESS_MAILPIT_URL`).
+pub async fn emails_to(address: &str, wanted: impl Fn(&str) -> bool) -> Vec<(String, String, String)> {
+    let Some(mailpit) = SETTINGS.mailpit.clone() else { return Vec::new() };
+    let http = plain_client();
+    let mut last = Vec::new();
+    for _ in 0..60 {
+        let search = mailpit.join(&format!("api/v1/search?query=to:{address}")).expect("a Mailpit URL");
+        let found: Value = http.get(search).send().await.expect("Mailpit answers").json().await.expect("JSON");
+        let messages = found["messages"].as_array().cloned().unwrap_or_default();
+        if !messages.is_empty() {
+            let mut out = Vec::new();
+            for m in messages {
+                let id = m["ID"].as_str().expect("a message id");
+                let full: Value = http
+                    .get(mailpit.join(&format!("api/v1/message/{id}")).expect("a Mailpit URL"))
+                    .send()
+                    .await
+                    .expect("Mailpit answers")
+                    .json()
+                    .await
+                    .expect("JSON");
+                let from = format!(
+                    "{} <{}>",
+                    full["From"]["Name"].as_str().unwrap_or(""),
+                    full["From"]["Address"].as_str().unwrap_or("")
+                );
+                out.push((
+                    full["Subject"].as_str().unwrap_or("").to_owned(),
+                    from,
+                    // Mail's line endings are CRLF.
+                    full["Text"].as_str().unwrap_or("").replace("\r\n", "\n"),
+                ));
+            }
+            if out.iter().any(|(s, ..)| wanted(s)) {
+                return out;
+            }
+            last = out;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    last
+}

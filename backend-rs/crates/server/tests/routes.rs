@@ -269,6 +269,20 @@ async fn unknown_paths_and_methods_are_problems() {
     assert_eq!((m.status, m.body["code"].as_str()), (StatusCode::METHOD_NOT_ALLOWED, Some("METHOD_NOT_ALLOWED")));
 }
 
+/// #597 C3: Java's extra per-address bucket (`RateLimitFilter`'s "/api/public/password-reset" prefix) on exactly the two
+/// reset routes.
+#[test]
+fn the_reset_routes_take_java_s_extra_bucket() {
+    let routes = server::api();
+    let limited: Vec<_> = routes
+        .routes()
+        .iter()
+        .filter(|r| r.rule.extra == Some(platform::http::ExtraLimit::PasswordResets))
+        .map(|r| (r.method.as_str(), r.path))
+        .collect();
+    assert_eq!(limited, [("POST", "/api/public/password-reset"), ("POST", "/api/public/password-reset/confirm")]);
+}
+
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // one row per route: the list grows with each port
 async fn every_api_route_declares_its_access() {
@@ -526,6 +540,12 @@ async fn every_api_route_declares_its_access() {
             ("POST", "/api/me/confirm-identity", Access::SessionOnly),
             ("PUT", "/api/me/password", Access::SessionWhileChangingPassword),
             ("PUT", "/api/me/sign-in-methods/temporary-password", Access::SessionWhileChangingPassword),
+            // #597 C3: the emailed links (with rust-login)
+            ("POST", "/api/public/password-reset", Access::Public),
+            ("POST", "/api/public/password-reset/confirm", Access::Public),
+            ("GET", "/api/public/sign-in-link", Access::Public),
+            ("GET", "/api/public/sign-in-link/preview", Access::Public),
+            ("POST", "/api/public/sign-in-link", Access::Public),
             // #596 slice A: spaces and channels, the clubs area for tokens
             ("GET", "/api/clubs/{clubId}/spaces", read),
             ("POST", "/api/clubs/{clubId}/spaces", write),
