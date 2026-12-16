@@ -408,8 +408,9 @@ describe("JoinButton", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText("Your upcoming RSVPs are removed. Your messages, posts and badges stay.")).toBeTruthy();
-    expect(within(dialog).queryByText(/progress|kept for 30 days|You host|passes to/)).toBeNull();
+    // #1838: goal progress is removed too, counted or not
+    expect(await within(dialog).findByText("Your upcoming RSVPs and goal progress are removed. Your messages, posts and badges stay.")).toBeTruthy();
+    expect(within(dialog).queryByText(/kept for 30 days|You host|passes to/)).toBeNull();   // no counted claims
   });
 
   it("back from Log in, asks before sending a request to a club that approves (CD-1, #1517)", async () => {

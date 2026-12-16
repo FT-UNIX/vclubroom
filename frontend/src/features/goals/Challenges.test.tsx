@@ -20,12 +20,18 @@ afterEach(() => {
 });
 
 describe("Challenges (E36-S02)", () => {
+  it("says a weekly challenge's streak in weeks (EG-2, #1829)", () => {
+    render(<StreakRow cadence="WEEKLY" challenge={{ currentStreak: 2, longestStreak: 4, recent: [] }} />);
+    expect(screen.getByText("2-week streak, longest 4")).toBeTruthy();
+    cleanup();
+  });
+
   it("shows footprints with a text equivalent, including naps", () => {
     render(<StreakRow challenge={{ currentStreak: 3, longestStreak: 7, recent: [
       { period: "2026-12-17", mark: "DONE" }, { period: "2026-12-18", mark: "NAPPED" }, { period: "2026-12-19", mark: "DONE" }, { period: "2026-12-20", mark: "OPEN" },
     ] }} />);
     expect(screen.getByRole("list", { name: /2026-12-18 napped/ })).toBeTruthy();
-    expect(screen.getByText("3-period streak, longest 7")).toBeTruthy();
+    expect(screen.getByText("3-day streak, longest 7")).toBeTruthy();          // EG-2 (#1829): never "period"
     expect(screen.getByText("z")).toBeTruthy();
   });
 

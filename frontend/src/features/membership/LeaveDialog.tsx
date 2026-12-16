@@ -59,7 +59,8 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   const lines = (() => {
     if (rsvps.isPending || goals.isPending) return <Skeleton className="h-10" aria-label="Checking what leaving removes" />;
     if (rsvps.isError || goals.isError) {
-      return <li>Your upcoming RSVPs are removed. Your messages, posts and badges stay.</li>;   // LD-5, LM-1: only what's true
+      // LD-5, LM-1: only what's true; #1838: goal progress goes too, counted or not
+      return <li>Your upcoming RSVPs and goal progress are removed. Your messages, posts and badges stay.</li>;
     }
     const r = rsvps.data;
     const g = goals.data;
