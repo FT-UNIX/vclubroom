@@ -90,7 +90,7 @@ async fn admins_publish_versions_on_top_of_the_one_they_opened() {
             &json!("COMMUNITY_RULES_UPDATED"),
             &json!("The Community rules changed"),
             &json!("Kinder."),
-            &json!("/rules"),
+            &json!("/rules#what-changed"),
             &json!({ "version": base + 1 })
         )
     );

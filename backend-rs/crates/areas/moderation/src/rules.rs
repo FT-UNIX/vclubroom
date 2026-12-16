@@ -218,8 +218,9 @@ pub async fn publish(
 }
 
 /// NT-1 (the design lead, 2026-12-16): "The Community rules changed", with the admin's "what changed" note as its body
-/// (Java said "The community rules were updated" / "What changed: …"), to everyone who can sign in; in the app only,
-/// and people can turn it off. Telling everyone needs a note, so there's always one.
+/// (Java said "The community rules were updated" / "What changed: …"), opening /rules at its note (#1834), to
+/// everyone who can sign in; in the app only, and people can turn it off. Telling everyone needs a note, so there's
+/// always one.
 async fn tell(conn: &mut PgConnection, version: i32, note: Option<&str>) -> Result<(), sqlx::Error> {
     let recipients = sqlx::query_scalar!("SELECT id FROM identity.users WHERE status = 'ACTIVE' ORDER BY id")
         .fetch_all(&mut *conn)
@@ -228,7 +229,8 @@ async fn tell(conn: &mut PgConnection, version: i32, note: Option<&str>) -> Resu
         kind: notify::Type::CommunityRulesUpdated,
         title: "The Community rules changed".to_owned(),
         body: note.map(str::to_owned),
-        link: Some("/rules".to_owned()),
+        // #1834: the "What changed" card's heading takes focus; without a note there's no card
+        link: Some(if note.is_some() { "/rules#what-changed" } else { "/rules" }.to_owned()),
         data: serde_json::json!({ "version": version }),
         dedup_key: format!("COMMUNITY_RULES_UPDATED:{version}"),
     };
