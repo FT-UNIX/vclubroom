@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { clearLoginViaLink } from "./viaLink";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -164,6 +165,7 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
   const [disabled, setDisabled] = useState(false);              // #1771: a disabled account, told how to ask
 
   const onSubmit = form.handleSubmit(async (credentials) => {
+    clearLoginViaLink();                                       // 691-1 (#1400): a password login isn't the link's
     setDisabled(false);
     try {
       const { data } = await api.POST("/api/auth/login", { body: credentials });

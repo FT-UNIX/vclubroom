@@ -15,6 +15,7 @@ import { logout } from "./logout";
 import { endSessionHere } from "./sessionEnd";
 import { resumesOnServer } from "./returnTo";
 import { clearLoginViaLink, loginViaLink } from "./viaLink";
+import { DEAD_LINK_TITLE, DeadLink } from "./DeadLink";
 
 const WRONG_CODE = ["TWO_FACTOR_CODE_WRONG", "TWO_FACTOR_RECOVERY_CODE_WRONG"];
 
@@ -53,7 +54,7 @@ export function SecondFactorPage() {
   // F348-2: only the server's answer (no longer waiting) or the 5-minute timer means it took too long; a check that
   // failed (the network) says it couldn't check, with Try again
   const timedOut = expired || (seen && waiting === false && !isPending);
-  usePageTitle(deadLink ? "This login link doesn't work any more" : timedOut ? "Log in again" : "Two-factor login");
+  usePageTitle(deadLink ? DEAD_LINK_TITLE : timedOut ? "Log in again" : "Two-factor login");
 
   useEffect(() => setError(null), [recovery]);
 
@@ -153,32 +154,6 @@ export function SecondFactorPage() {
   );
 }
 
-/**
- * #1400 (SD-9, shared-devices.md /sign-in-link): the admin's link this login came from doesn't work any more (used
- * elsewhere, or too old), so the code can't finish it. Its title takes focus (PT-2).
- */
-function DeadLink() {
-  const queryClient = useQueryClient();
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
-  return (
-    <div className="mx-auto max-w-sm py-10">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-xl">
-            <h1 ref={heading} tabIndex={-1} className="outline-hidden">This login link doesn't work any more</h1>
-          </CardTitle>
-          <CardDescription>It was already used, or it's too old. Ask for a new one, and say an admin sent you a link.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          <Link to="/cant-log-in" className={buttonVariants({ className: "w-full" })}>Can't log in?</Link>
-          <Link to="/login" className={buttonVariants({ variant: "outline", className: "w-full" })}
-                onClick={() => queryClient.setQueryData(["auth", "two-factor"], false)}>Go to the login page</Link>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
 
 /** The sign-in waited too long for its code: say so, with the way back (R5A-2). */
 function TookTooLong({ returnTo }: { returnTo: string }) {

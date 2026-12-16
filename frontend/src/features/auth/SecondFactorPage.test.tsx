@@ -120,7 +120,7 @@ describe("SecondFactorPage", () => {
     const title = await screen.findByRole("heading", { name: "This login link doesn't work any more" });
     await waitFor(() => expect(document.activeElement).toBe(title));                 // PT-2
     expect(screen.getByText("It was already used, or it's too old. Ask for a new one, and say an admin sent you a link.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Can't log in?" }).getAttribute("href")).toBe("/cant-log-in");
+    expect(screen.getByRole("link", { name: "Can't log in?" }).getAttribute("href")).toBe("/cant-log-in?what=OTHER");   // as /sign-in-link's
     expect(screen.getByRole("link", { name: "Go to the login page" }).getAttribute("href")).toBe("/login");
     expect(screen.queryByLabelText("Code")).toBeNull();                                // the typed code is gone
     expect(screen.queryByText(/code didn't work|isn't right/)).toBeNull();
