@@ -104,7 +104,11 @@ const LIMITS: Record<string, (error: ApiError) => Pick<Failure, "text" | "link">
  * servers say whether it's archived only in their words, so those are read for it.
  */
 const archivedIn = (error: ApiError) => /archived/i.test(error.problem?.detail ?? "");
-const clubNotActive = (error: ApiError) => archivedIn(error) ? "This club is archived." : APPROVED_CODES.CLUB_NOT_ACTIVE!;
+// #1796: a club waiting for approval says what waits, with its name ("You can change Robot Lab's address once it's
+// approved.", "You can change how people join once Robot Lab is approved."): those details show as sent
+const pendingIn = (error: ApiError) => /\bonce\b.*\bapproved\.$/i.test(error.problem?.detail ?? "");
+const clubNotActive = (error: ApiError) => archivedIn(error) ? "This club is archived."
+  : pendingIn(error) ? error.problem!.detail! : APPROVED_CODES.CLUB_NOT_ACTIVE!;
 /** CLUB_NOT_ACTIVE on joining (Join, Ask to join, an invite link): a `known` entry for those places. */
 export const notTakingMembers = (error: ApiError) =>
   archivedIn(error) ? "This club is archived, so it isn't taking members." : "This club isn't taking members right now.";
@@ -166,6 +170,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   NO_TEMPORARY_PASSWORD: "Change your password in Settings › Account and security › Change password.",
   NOT_A_MEMBER: "Join the club first.",
   NOT_AUTHOR: "Only the person who wrote this can edit it.",
+  NOT_CLUB_FOUNDER: null,                                                 // #1796 (#1768): written for people, shown as sent
   NOT_LOCAL_ACCOUNT: null,
   NO_UPLOADED_PICTURE: null,
   RSVP_CLOSED: "Answers are closed for this event.",

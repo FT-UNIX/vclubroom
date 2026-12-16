@@ -169,6 +169,18 @@ version /api/me "${APP_VERSION:-local}"
 version /api/public/status "${APP_VERSION:-local}"
 version / ""
 
+moved() {   # moved <path>: Swagger UI's old links go to the app's API page (#1766), as a relative 301
+    got=$(curl -s -o /dev/null -D - "http://127.0.0.1$1" | tr -d '\r' | awk 'NR==1{s=$2} tolower($1)=="location:"{l=$2} END{print s, l}')
+    if [ "$got" = "301 /developers/api" ]; then echo "ok   $1 -> $got"; else fail "$1 -> \"$got\", expected \"301 /developers/api\""; fi
+}
+moved /swagger-ui.html
+moved /swagger-ui/index.html
+moved /swagger-ui/swagger-initializer.js
+case $(curl -s "http://127.0.0.1/v3/api-docs/swagger-config" | head -c 200) in
+    backend*) fail "/v3/api-docs/swagger-config still reaches a backend" ;;
+    *) echo "ok   /v3/api-docs/swagger-config reaches no backend" ;;
+esac
+
 preview() {   # preview <user agent> <path> <expected start of the body>
     got=$(curl -s -A "$1" "http://127.0.0.1$2" | head -c 200)
     case $got in "$3"*) echo "ok   $2 for ${1%% *}: ${3:-the page}" ;; *) fail "$2 for $1: got \"$got\", expected \"$3…\"" ;; esac

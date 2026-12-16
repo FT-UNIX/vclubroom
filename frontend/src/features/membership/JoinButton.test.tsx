@@ -81,8 +81,9 @@ describe("JoinButton", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Join club" }, { timeout: 3000 }));
     await waitFor(() => expect(vi.mocked(api.POST).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/join"));
-    expect(await screen.findByRole("button", { name: /Member/ })).toBeTruthy();    // membership refetched
+    const memberButton = await screen.findByRole("button", { name: /Member/ });    // membership refetched
     expect(toast.success).toHaveBeenCalledWith("Joined Chess Club.");   // AX-8
+    await waitFor(() => expect(document.activeElement).toBe(memberButton));         // A2-25: focus follows the swap
   });
 
   it("asks to join an open club after a moderation removal (mustAsk, #1519)", async () => {
@@ -192,14 +193,18 @@ describe("JoinButton", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
     const dialog = await screen.findByRole("dialog");
+    // #1738: the toast must come after the h1 has focus; noted the moment focus lands, not when a poll next looks
+    const heading = screen.getByRole("heading", { name: "Chess Club", hidden: true });   // behind the open dialog
+    let toastsWhenFocused = -1;
+    heading.addEventListener("focus", () => { if (toastsWhenFocused < 0) toastsWhenFocused = vi.mocked(toast.success).mock.calls.length; });
     fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
 
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
     // #1654: focus moves once the leave dialog has gone. Under a full suite's load its closing can outlast a short
     // wait, and arriveThenSay then focuses after its 5 s fallback: so wait for the dialog to go, then past that fallback
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 6_000 });
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Chess Club" })), { timeout: 6_000 });
-    expect(toast.success).not.toHaveBeenCalled();                                // heard after the h1, not over it
+    await waitFor(() => expect(document.activeElement).toBe(heading), { timeout: 6_000 });
+    expect(toastsWhenFocused).toBe(0);                                           // heard after the h1, not over it
     // LC-2: the line now carries Undo, so it comes with its options
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
     // its held leave (a real 10 s timer, LEAVE_UNDO_MS) goes in this test, not during the next one's; room for load

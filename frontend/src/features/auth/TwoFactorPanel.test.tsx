@@ -109,6 +109,7 @@ describe("TwoFactorPanel", () => {
     expect((await screen.findByRole("img", { name: "QR code for your authenticator app" })).getAttribute("src"))
       .toBe("data:image/png;base64,QR");
     expect(screen.getByText("JBSW Y3DP EHPK 3PXP")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Scan this QR code with your authenticator app."));   // A2-26
 
     const turnOn = screen.getByRole("button", { name: "Turn on" });
     fireEvent.change(screen.getByLabelText("Enter the 6-digit code it shows"), { target: { value: "12345" } });
@@ -122,10 +123,21 @@ describe("TwoFactorPanel", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/confirm", { body: { code: "123456" } }));
     expect(within(await screen.findByRole("list", { name: "Recovery codes" })).getAllByRole("listitem").map((li) => li.textContent))
       .toEqual(CODES);
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Save these recovery codes/));   // A2-26: heard at once
     fireEvent.click(screen.getByRole("button", { name: "I've saved them" }));
     expect(await screen.findByText(/On since/)).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^On since/));
     expect(screen.getByText("10 recovery codes left.")).toBeTruthy();
     expect(screen.queryByText(CODES[0])).toBeNull();
+  });
+
+  it("goes back to Turn on, with focus, when the setup is cancelled (A2-27, #1778)", async () => {
+    status = { available: true, enabled: false, recoveryCodesLeft: 0 };
+    backend();
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor login" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Turn on two-factor login" })));
   });
 
   it("sends the start step's password with the first code (#1188)", async () => {

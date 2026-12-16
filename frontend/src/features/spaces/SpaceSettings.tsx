@@ -1,4 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon, LockIcon, PlusIcon } from "lucide-react";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { announce } from "@/shared/lib/announce";
 import { useEffect, useState } from "react";
@@ -230,6 +231,11 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   const [write, setWrite] = useState<Rule>(space ? rule(space, "write") : { level: "CLUB_MEMBERS", groupIds: [] });
   const emptyGroups = [read, write].some((r) => r.level === "GROUPS" && !(r.groupIds ?? []).length);
   const [tried, setTried] = useState(false);                         // #1702 (PT-30): what's missing, at its field
+  // IV17-2 (#1385, PT-33): changes aren't dropped by Esc, Back or Cancel without asking
+  const changed = differs({ name, description, read, write },
+    { name: space?.name ?? "", description: space?.description ?? "", read: space ? rule(space, "read") : { level: "CLUB_MEMBERS", groupIds: [] },
+      write: space ? rule(space, "write") : { level: "CLUB_MEMBERS", groupIds: [] } });
+  const guard = useDiscardGuard({ changed, line: space ? `Your changes to ${isolate(space.name)} won't be saved.` : "The new space won't be created.", close: onClose });
   const { data: me } = useMe();
   const { data: membership } = useMyMembership(clubId);
   const [lockingOut, setLockingOut] = useState(false);
@@ -309,7 +315,7 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={guard.onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{space ? `Edit ${isolate(space.name)}` : "New space"}</DialogTitle>
@@ -329,10 +335,11 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
         <AccessRuleEditor clubId={clubId} read={read} write={write} onChange={(r, w) => { setRead(r); setWrite(w); }} />
         {tried && emptyGroups && <p role="alert" className="text-xs font-medium text-destructive-ink">Choose at least one group.</p>}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" onClick={guard.requestClose}>Cancel</Button>
           <Button busy={save.isPending || checking} onClick={() => void onSaveAsked()}>{space ? "Save" : "Create space"}</Button>
         </DialogFooter>
       </DialogContent>
+      {guard.confirm}
       {lockingOut && (
         <ConfirmDialog action="save the space" open onClose={() => setLockingOut(false)} title={`Lose access to ${isolate(space?.name)}?`}
                        description={`You'll stop being able to read ${isolate(space?.name)}. Only an owner or another space manager can give it back.`}
@@ -356,6 +363,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
     ids: { name: "channel-name" },
   });
   const [noName, setNoName] = useState(false);                       // IV6-1 (#1384): Rename stays pressable
+  const guard = useDiscardGuard({ changed: differs(name, channel.name ?? ""), line: "The new name won't be saved.", close: onClose });   // IV17-2
   const nameError = noName ? "Give the channel a name." : failures.errors.name;
   const rename = () => {
     if (update.isPending) return;
@@ -363,7 +371,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
     update.mutate({ channelId: channel.id ?? "", name: name.trim() }, { onSuccess: onClose, onError: (e) => { if (!failures.show(e)) toastError(e, "rename the channel"); } });
   };
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={guard.onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Rename #{isolate(channel.name)}</DialogTitle>
@@ -376,10 +384,11 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
           {nameError && <FieldError>{nameError}</FieldError>}
         </Field>
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" onClick={guard.requestClose}>Cancel</Button>
           <Button busy={update.isPending} onClick={rename}>Rename</Button>
         </DialogFooter>
       </DialogContent>
+      {guard.confirm}
     </Dialog>
   );
 }

@@ -86,6 +86,8 @@ export const WORDS: Record<string, string> = {
   // #1669 W-3 (AL-1): the Clubroom team's pin
   COMMUNITY_POST_TEAM_PINNED: "Pinned to the top of Community",
   COMMUNITY_POST_TEAM_UNPINNED: "Unpinned from the top of Community",
+  // #1226 (AL-1, 2026-12-16): run from the deletion runbook, never a button (AW-9, U-164 A)
+  USER_DELETED: "Account deleted",
 };
 
 function describe(action?: string, details?: Record<string, unknown>) {
@@ -94,6 +96,21 @@ function describe(action?: string, details?: Record<string, unknown>) {
   if (action === "COMMUNITY_POST_TEAM_PINNED" && String(details?.restored) === "true") return "Pin put back";   // the 10 s undo
   if (action && WORDS[action]) return WORDS[action];
   return "Other change";                          // AL-1: never the code turned into words (the guard keeps this unreached)
+}
+
+/**
+ * #1226 (AL-1): "Ana Faria deleted an account on request (Help request #142) · Deleted account". The entry never
+ * carries the old name (targetLabel is always "Deleted account"); the reference shows only when details carry a
+ * ticketNumber (a positive integer).
+ */
+function DeletedRow({ actor, details }: { actor: string; details?: Record<string, unknown> }) {
+  const reference = details?.ticketNumber;
+  const shown = typeof reference === "number" && Number.isInteger(reference) && reference > 0 ? ` (Help request #${reference})` : "";
+  return (
+    <span>
+      <span className="font-medium">{actor}</span> deleted an account on request{shown}{" · "}<span>Deleted account</span>
+    </span>
+  );
 }
 
 /** Where a target still lives in the app, when it has a page. */
@@ -194,14 +211,17 @@ export function AuditLogPage() {
               // AD-5 (#1430): what's gone has no name to show and no page to open: "a deleted club", never an id
               const link = entry.targetLabel ? linkFor(entry) : undefined;
               const target = entry.targetLabel || goneWords(entry.targetType);
+              const actor = entry.actorLabel ?? (entry.actorId === SETUP_ACTOR ? SETUP_LABEL : nameOf(names, entry.actorId ?? ""));
               return (
                 <li key={entry.id} className="p-3 text-sm">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    {entry.action === "USER_DELETED" ? <DeletedRow actor={actor} details={entry.details as Record<string, unknown> | undefined} /> : (
                     <span>
-                      <span className="font-medium">{entry.actorLabel ?? (entry.actorId === SETUP_ACTOR ? SETUP_LABEL : nameOf(names, entry.actorId ?? ""))}</span>
+                      <span className="font-medium">{actor}</span>
                       {" · "}{describe(entry.action, entry.details as Record<string, unknown> | undefined)}{" · "}
                       {link ? <Link to={link} className="text-link underline underline-offset-4">{target}</Link> : <span>{target}</span>}
                     </span>
+                    )}
                     <time dateTime={entry.at} className="text-xs text-muted-foreground">{entry.at ? formatDateTime(entry.at) : ""}</time>
                   </div>
                   <Details action={entry.action} details={entry.details as Record<string, unknown> | undefined} />

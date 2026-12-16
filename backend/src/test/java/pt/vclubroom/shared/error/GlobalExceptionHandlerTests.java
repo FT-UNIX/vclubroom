@@ -33,7 +33,7 @@ class GlobalExceptionHandlerTests {
         "not-found,       404, CLUB_NOT_FOUND",
         "forbidden,       403, NOT_A_MEMBER",
         "conflict,        409, ALREADY_MEMBER",
-        "business-rule,   422, LAST_OWNER",
+        "business-rule,   422, CLUB_NOT_ACTIVE",
         "invalid-request, 400, INVALID_CURSOR",
         "duplicate,       409, DUPLICATE",
         "integrity,       500, INTERNAL_ERROR"
@@ -44,6 +44,14 @@ class GlobalExceptionHandlerTests {
             .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.status").value(httpStatus))
             .andExpect(jsonPath("$.code").value(code));
+    }
+
+    @Test
+    void aForbiddenProblemCarriesItsDetails() throws Exception {                          // #1768
+        mvc.perform(get("/throw/{kind}", "forbidden-with"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"))
+            .andExpect(jsonPath("$.permission").value("CONTENT_MODERATE"));
     }
 
     @Test
@@ -63,7 +71,9 @@ class GlobalExceptionHandlerTests {
                 case "not-found" -> new NotFoundException("CLUB_NOT_FOUND", "No club with this slug.");
                 case "forbidden" -> new ForbiddenException("NOT_A_MEMBER", "Only members can post here.");
                 case "conflict" -> new ConflictException("ALREADY_MEMBER", "You are already a member.");
-                case "business-rule" -> new BusinessRuleException("LAST_OWNER", "A club keeps at least one owner.");
+                case "business-rule" -> new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is archived.");
+                case "forbidden-with" -> new ForbiddenException("PERMISSION_DENIED", "You need the “Moderate” permission in Chess Club for this.",
+                    java.util.Map.of("permission", "CONTENT_MODERATE"));
                 case "invalid-request" -> new InvalidRequestException("INVALID_CURSOR", "The cursor is invalid.");
                 case "duplicate" -> new DataIntegrityViolationException("ux_memberships_active",       // unique_violation
                     new java.sql.SQLException("duplicate key value violates unique constraint", "23505"));

@@ -21,6 +21,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 platform = { workspace = true, features = ["testing"] }
+yaml_serde = "0.10"   # #1766: reads the served YAML back (serde_yaml, maintained by the YAML organization)
 time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 

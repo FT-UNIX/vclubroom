@@ -59,7 +59,7 @@ public class JoinService {
     public JoinOutcome join(Actor actor, UUID clubId, String message) {
         ClubSnapshot club = clubs.require(clubId);
         if (!club.isActive()) {
-            throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is not accepting members.");
+            throw new BusinessRuleException("CLUB_NOT_ACTIVE", club.status().notTakingMembers());
         }
         if (memberships.existsActive(clubId, actor.userId())) {
             throw new ConflictException("ALREADY_MEMBER", "You are already a member of this club.");

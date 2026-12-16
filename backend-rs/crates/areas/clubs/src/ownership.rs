@@ -1,8 +1,8 @@
 //! Co-ownership and ownership transfer (#596 slice D; Java's `OwnershipService`, `OwnershipController`,
 //! `AdminOwnershipController`, `InvitationExpiryJob`). Everything that may remove an owner first locks the club's Owner
 //! role row, so ownership changes in one club happen one after the other: two owners stepping down at once can't leave
-//! it without an owner (BR-04). Java's codes, words and order, route by route (`CLUB_NOT_ACTIVE` says "This club is
-//! read-only." here). Notices go to notify and rows to history through the outbox (this crate can call neither).
+//! it without an owner (BR-04). Java's codes, words and order, route by route (`CLUB_NOT_ACTIVE` in failure-copy's words,
+//! `LAST_OWNER` 409, #1768). Notices go to notify and rows to history through the outbox (this crate can call neither).
 
 use std::collections::HashMap;
 
@@ -30,7 +30,8 @@ pub const OWNER_STEPPED_DOWN: &str = "membership.owner_stepped_down";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     ClubNotFound,
-    ClubNotActive,
+    /// The club's status (#1768: never said, only what it means).
+    ClubNotActive(String),
     NotOwner,
     NotOwnerToSee,
     YouAreNotOwner,
@@ -61,7 +62,7 @@ impl Refusal {
     pub fn problem(&self) -> Problem {
         let (status, code, detail): (u16, &str, String) = match self {
             Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found".into()),
-            Self::ClubNotActive => (422, "CLUB_NOT_ACTIVE", "This club is read-only.".into()),
+            Self::ClubNotActive(status) => (422, "CLUB_NOT_ACTIVE", crate::read_only(status).into()), // #1768
             Self::NotOwner => (403, "NOT_OWNER", "Only owners can do this.".into()),
             Self::NotOwnerToSee => (403, "NOT_OWNER", "Only owners can see the club's invitations.".into()),
             Self::YouAreNotOwner => (403, "NOT_OWNER", "You are not an owner of this club.".into()),
@@ -80,7 +81,8 @@ impl Refusal {
                 (422, "INVITATION_NOT_PENDING", "This invitation was already answered.".into())
             }
             Self::LastOwner => {
-                (422, "LAST_OWNER", "A club must keep at least one owner. Invite a co-owner first.".into())
+                // #1768: 409, as failure-copy has it (and Java since)
+                (409, "LAST_OWNER", "A club must keep at least one owner. Invite a co-owner first.".into())
             }
             Self::AdminOnly => (403, "ADMIN_ONLY", "Only admins can do this.".into()),
             Self::OwnerNotFound => (404, "OWNER_NOT_FOUND", "This user is not an owner of the club.".into()),
@@ -151,7 +153,7 @@ fn micros(t: OffsetDateTime) -> OffsetDateTime {
 
 async fn require_active_club(conn: &mut PgConnection, club: Uuid) -> Result<crate::Club, Error> {
     let found = crate::find(&mut *conn, club).await?.ok_or(Refusal::ClubNotFound)?;
-    if found.is_active() { Ok(found) } else { Err(Refusal::ClubNotActive.into()) }
+    if found.is_active() { Ok(found) } else { Err(Refusal::ClubNotActive(found.status).into()) }
 }
 
 /// The club's Owner role, locked when it may lose an owner (BR-04).

@@ -134,4 +134,20 @@ describe("RolesEditor", () => {
     await waitFor(() => expect(document.activeElement).toBe(said));
     expect(toast.error).not.toHaveBeenCalled();
   });
+
+  it("asks before Cancel or Esc drops a role's changes, and Keep editing keeps them (IV17-2, #1385)", async () => {
+    renderEditor(["EVENT_MANAGE", "ROLE_MANAGE"]);
+    fireEvent.click(await screen.findByRole("button", { name: "New role" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Board" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("heading", { name: "Discard changes?" })).toBeTruthy();
+    expect(screen.getByText("The new role won't be created.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Discard changes?" })).toBeNull());
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Board");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
 });

@@ -71,4 +71,13 @@ describe("What's new (#1562, AN-6c)", () => {
     const header = await screen.findByRole("heading", { level: 2, name: /^1\.5\.0/ });
     await waitFor(() => expect(document.activeElement).toBe(header));
   });
+
+  it("gives the owners' notes by the membership's roles, as /api/me/memberships sends them (#1677 review)", async () => {
+    renderPage({ id: "u1", login: "ana" }, [{ clubId: "c1", owner: false, roles: [{ name: "Member" }] }]);
+    expect(await screen.findByRole("heading", { level: 3, name: "For everyone" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "For club owners" })).toBeNull();
+    cleanup();
+    renderPage({ id: "u1", login: "ana" }, [{ clubId: "c1", owner: false, roles: [{ name: "Member" }, { name: "Moderator" }] }]);
+    expect(await screen.findByRole("heading", { level: 3, name: "For club owners" })).toBeTruthy();
+  });
 });

@@ -8,4 +8,4 @@ logging:
 springdoc:
   paths-to-exclude: /api/admin/**
   swagger-ui:
-    enabled: true
+    enabled: false   # #1766 (owner, 2026-12-16): removed; /developers/api reads /v3/api-docs

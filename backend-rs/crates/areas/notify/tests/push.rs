@@ -623,13 +623,32 @@ async fn three_tests_an_hour_to_your_own_devices() {
     for _ in 0..push::TESTS_PER_HOUR {
         push::queue_test(&mut c, ana, phone, NOW).await.unwrap().unwrap();
     }
-    assert_eq!(push::queue_test(&mut c, ana, phone, NOW).await.unwrap(), Err(TestRefused::TooMany));
+    let next = NOW + time::Duration::hours(1); // TP-2: when the oldest test leaves the hour
+    assert_eq!(push::queue_test(&mut c, ana, phone, NOW).await.unwrap(), Err(TestRefused::TooMany(next)));
     // Sent tests still count for the hour.
     let (sender, _) = Sender::memory();
     send_for(&pool, &sender, &[phone], NOW).await;
-    assert_eq!(push::queue_test(&mut c, ana, phone, NOW).await.unwrap(), Err(TestRefused::TooMany));
+    assert_eq!(push::queue_test(&mut c, ana, phone, NOW).await.unwrap(), Err(TestRefused::TooMany(next)));
     let later = NOW + time::Duration::minutes(61);
     assert_eq!(push::queue_test(&mut c, ana, phone, later).await.unwrap(), Ok(()));
+}
+
+/// #1315 (TP-1): a test always arrives: Busy (and per-type choices, which only hold notification rows) never stop it.
+#[tokio::test]
+async fn a_test_arrives_even_while_busy() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-test-busy").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    sqlx::query("INSERT INTO social.statuses (user_id, mode) VALUES ($1, 'BUSY')")
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    push::queue_test(&mut c, ana, phone, NOW).await.unwrap().unwrap();
+    let (sender, sent) = Sender::memory();
+    send_for(&pool, &sender, &[phone], NOW).await;
+    assert_eq!(sent.lock().unwrap().sent.len(), 1, "sent while Busy");
 }
 
 #[tokio::test]
