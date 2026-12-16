@@ -1,6 +1,9 @@
 //! RT-2 (#598 F5): a TOPIC push goes to every socket on the topic that may read it, and blocks can't apply there
 //! (only a SUBSCRIBERS push carries an except list). So a topic push carries ids and counts, never what someone wrote
-//! or who they are: each open screen refetches what its viewer may see.
+//! or who they are: each open screen refetches what its viewer may see. One carve-out, RT-2 read as "no more than
+//! history" (design lead, #1688): club chat's message events carry the message as the channel's history shows it to
+//! anyone who may read it (a blocked person's message comes whole and the client collapses it), minus what differs
+//! by reader (reaction counts and my reactions), which a reader refetches.
 //!
 //! Every `Push::to_topic` call in the Rust tree is listed here after its payload was read. A new call fails this test
 //! until it's checked and added; a known exception names its issue and must go before /ws moves to Rust (F5b).
@@ -10,6 +13,11 @@ use std::path::Path;
 
 /// (file under `crates/`, calls in it, what they push).
 const CHECKED: &[(&str, usize, &str)] = &[
+    (
+        "areas/messages/src/chat/messages.rs",
+        2,
+        "message.created/updated/deleted: the message as history shows it, no reactions; message.reactions: id, channelId",
+    ),
     ("areas/posts/src/posts.rs", 1, "postId"),
     ("areas/posts/src/comments.rs", 3, "postId, commentId, parentId, commentCount"),
     ("areas/posts/src/reactions.rs", 1, "targetType, targetId, counts"),
@@ -17,8 +25,7 @@ const CHECKED: &[(&str, usize, &str)] = &[
 ];
 
 /// Calls that push content on a topic today, each with the issue that fixes it.
-const KNOWN_EXCEPTIONS: &[(&str, usize, &str)] =
-    &[("areas/messages/src/chat/messages.rs", 1, "#1688: club chat pushes the shared message view")];
+const KNOWN_EXCEPTIONS: &[(&str, usize, &str)] = &[];
 
 fn calls(dir: &Path, root: &Path, found: &mut BTreeMap<String, usize>) {
     for entry in std::fs::read_dir(dir).unwrap() {
