@@ -442,7 +442,7 @@ jobs:
           E2E_ADMIN_PASSWORD="$(env_value APP_BOOTSTRAP_ADMIN_PASSWORD)" \
           E2E_ADMIN_TOTP_SECRET="$(env_value HARNESS_ADMIN_TOTP_SECRET)" \
             npx playwright test --project chromium --workers 1 e2e/a11y.e2e.ts e2e/join-and-post.e2e.ts e2e/focus-ring.e2e.ts \
-              e2e/forced-colors.e2e.ts e2e/layout-gates.e2e.ts || failed=1
+              e2e/forced-colors.e2e.ts e2e/dialog-navigation.e2e.ts e2e/layout-gates.e2e.ts || failed=1
           echo "| The e2e suite | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
           exit "$failed"
       # #844: what a failing page showed, screenshots only (traces and HAR carry cookies), kept 3 days
