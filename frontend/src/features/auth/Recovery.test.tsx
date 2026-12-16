@@ -33,7 +33,11 @@ describe("Recovery through support (E37-S06)", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/public/support/cant-log-in",
       { body: expect.objectContaining({ fortyTwoLogin: "alogin", email: "ana@example.test", what: "FORGOT_PASSWORD" }) }));
     // HS-2 (#1200): the reference to quote
-    expect((await screen.findByRole("status")).textContent).toBe("Request sent. We'll email you at ana@example.test.");   // #1546: no number
+    const sent = await screen.findByRole("status");
+    expect(sent.textContent).toBe("Request sent. We'll email you at ana@example.test.");   // #1546: no number
+    // HW-1, HW-3 (#1842): it promises only the answer by email, and focus is on the line, not the page
+    expect(screen.getByText("You don't need to send it again. We'll answer by email.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(sent));
   });
 
   it("says an email we can't answer at its field, with focus there (SU-1, #1717)", async () => {
