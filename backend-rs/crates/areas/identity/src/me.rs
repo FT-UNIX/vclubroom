@@ -33,6 +33,13 @@ pub struct MeResponse {
     pub welcome_pending: bool,
     pub forty_two_login: Option<String>,
     pub password_change_required: bool,
+    /// #1338: the first admin's next setup step ("ACCOUNT", "TWO_FACTOR"), or none; #1720: an admin's own, so never
+    /// sent to anyone who isn't one.
+    pub admin_setup: Option<String>,
+    /// #1338: the only active admin (Java's: admin, active, and the active admins are just them).
+    pub sole_admin: bool,
+    /// #1338: an email they've confirmed (an address, and a confirmation of it).
+    pub email_confirmed: bool,
     /// #1610 (U-321): made before 1.5 first started, once it has, until dismissed.
     pub update_card_due: bool,
     /// #1610: ONLY a carried-over login's end (the cut-over + 7 days); never a personal idle or absolute end.
@@ -53,7 +60,7 @@ pub async fn of(
 ) -> Result<Option<MeResponse>, sqlx::Error> {
     let Some(u) = sqlx::query!(
         r#"SELECT id, handle, display_name, email, avatar_url, auth_provider, platform_role, welcome_pending, ft_login,
-                  password_must_change, update_card_dismissed_at, created_at
+                  password_must_change, update_card_dismissed_at, created_at, status, admin_setup, email_confirmed_at
              FROM identity.users WHERE id = $1"#,
         user
     )
@@ -63,6 +70,15 @@ pub async fn of(
         return Ok(None);
     };
     let admin = u.platform_role == "ADMIN";
+    let sole_admin = admin
+        && u.status == "ACTIVE"
+        && sqlx::query_scalar!(
+            r#"SELECT NOT EXISTS (SELECT 1 FROM identity.users
+                                   WHERE platform_role = 'ADMIN' AND status = 'ACTIVE' AND id <> $1) AS "alone!""#,
+            user
+        )
+        .fetch_one(&mut *conn)
+        .await?;
     let setup_required =
         admin && two_factor::admin_needs_setup(conn, two_factor::settings().admins_must(), user).await?;
     let first_started: Option<OffsetDateTime> =
@@ -87,6 +103,9 @@ pub async fn of(
         welcome_pending: u.welcome_pending,
         forty_two_login: u.ft_login,
         password_change_required: u.password_must_change,
+        admin_setup: u.admin_setup.filter(|_| admin),
+        sole_admin,
+        email_confirmed: u.email.is_some() && u.email_confirmed_at.is_some(),
         update_card_due,
         session_ends_at,
     }))

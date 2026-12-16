@@ -37,6 +37,9 @@ async fn me_says_what_java_s_me_says() {
         "welcomePending",
         "fortyTwoLogin",
         "passwordChangeRequired",
+        "adminSetup",
+        "soleAdmin",
+        "emailConfirmed",
         "updateCardDue",
         "sessionEndsAt",
     ] {
@@ -68,5 +71,60 @@ async fn me_says_what_java_s_me_says() {
     assert_eq!(ahead.unwrap().unwrap().session_ends_at, None, "a cut-over set ahead of time says nothing yet");
 
     assert_eq!(me::of(&mut tx, Uuid::now_v7(), None, None, now).await.unwrap(), None);
+    tx.rollback().await.unwrap();
+}
+
+/// #1338 and #1720, as Java's `UserDirectoryService.me`: the setup step only for an admin, the only active admin,
+/// and an address that has been confirmed.
+#[tokio::test]
+async fn me_says_the_admin_setup_the_sole_admin_and_the_confirmed_email() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let ana = identity::test_person(&pool, &format!("ms{}", &Uuid::now_v7().simple().to_string()[22..]), None).await;
+    let bea = identity::test_person(&pool, &format!("ms{}", &Uuid::now_v7().simple().to_string()[22..]), None).await;
+    // never committed: the other admins are demoted for this transaction only
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("UPDATE identity.users SET admin_setup = 'TWO_FACTOR', email_confirmed_at = NULL WHERE id = $1")
+        .bind(ana)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+    let member = me::of(&mut tx, ana, None, None, now).await.unwrap().unwrap();
+    assert_eq!(member.admin_setup, None, "#1720: a setup step is an admin's own, never anyone else's");
+    assert!(!member.sole_admin);
+    assert!(!member.email_confirmed, "an address, but not confirmed");
+
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN', email_confirmed_at = $2 WHERE id = $1")
+        .bind(ana)
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE identity.users SET platform_role = 'USER' WHERE platform_role = 'ADMIN' AND id <> $1")
+        .bind(ana)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let alone = me::of(&mut tx, ana, None, None, now).await.unwrap().unwrap();
+    assert_eq!(alone.admin_setup.as_deref(), Some("TWO_FACTOR"));
+    assert!(alone.sole_admin && alone.email_confirmed);
+    let json = serde_json::to_value(&alone).unwrap();
+    assert_eq!((json["adminSetup"].as_str(), json["soleAdmin"].as_bool()), (Some("TWO_FACTOR"), Some(true)));
+
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
+        .bind(bea)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(!me::of(&mut tx, ana, None, None, now).await.unwrap().unwrap().sole_admin, "another active admin");
+    sqlx::query("UPDATE identity.users SET status = 'DISABLED' WHERE id = $1")
+        .bind(bea)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(me::of(&mut tx, ana, None, None, now).await.unwrap().unwrap().sole_admin, "a disabled admin doesn't count");
+    sqlx::query("UPDATE identity.users SET email = NULL WHERE id = $1").bind(ana).execute(&mut *tx).await.unwrap();
+    assert!(!me::of(&mut tx, ana, None, None, now).await.unwrap().unwrap().email_confirmed, "no address");
     tx.rollback().await.unwrap();
 }
