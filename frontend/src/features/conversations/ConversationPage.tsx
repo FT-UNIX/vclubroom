@@ -16,8 +16,9 @@ import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useMessageAccess,
+import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead,
   useReactToDirectMessage, useSendDirectMessage } from "./api";
+import { useMessageAccess } from "./messageAccess";
 import { FriendButton } from "@/features/friends";
 import { GroupPanel, LeaveGroupDialog } from "./GroupPanel";
 import { conversationName, othersIn } from "./names";
