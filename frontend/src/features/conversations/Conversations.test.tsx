@@ -560,6 +560,8 @@ describe("groups (E27-S03)", () => {
     expect(await screen.findByText(/Sunday walks/)).toBeTruthy();                                   // under the name, after "3 people"
     fireEvent.click(screen.getByRole("button", { description: /Opens the group.s people/ }));
     const box = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(box, { target: { value: "Sundays\nat 10\nfrom the gate\nbring water" } });
+    expect(box.getAttribute("rows")).toBe("4");                  // #1389 L: the fallback height counts line breaks
     fireEvent.change(box, { target: { value: "Sunday hikes" } });
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/description",

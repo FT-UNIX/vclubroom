@@ -112,7 +112,8 @@ export function GroupPanel({ conversation, meId, trigger }: {
             {/* FM-1 (#1355): no maxLength, so a pasted description isn't cut; the shared counter replaces the old n/200 */}
             {/* HV-3 (#1389): the header cuts the description to a line, so here it shows whole: the box grows with it */}
             <Textarea id="group-description" aria-label="Description" placeholder="What's this group for?" className="resize-none field-sizing-content"
-                      rows={Math.min(6, Math.max(2, Math.ceil(description.length / 40)))}
+                      // #1389 L: where field-sizing isn't supported, the height counts line breaks as well as length
+                      rows={Math.min(6, Math.max(2, description.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 40)), 0)))}
                       value={description} onChange={(e) => { setDescription(e.target.value); failures.clear("description"); }}
                       aria-invalid={!!descriptionError || undefined}
                       aria-describedby={[counterShown(textLength(description), 200) && "group-description-count", descriptionError && "group-description-error"].filter(Boolean).join(" ") || undefined} />
