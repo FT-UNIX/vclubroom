@@ -13,7 +13,12 @@ export async function sessionAs(baseURL: string, username: string, password: str
   const api = await request.newContext({ baseURL });
   await api.get("/api/auth/csrf");
   const xsrf = async () => ({ "X-XSRF-TOKEN": (await api.storageState()).cookies.find((c) => c.name === "XSRF-TOKEN")?.value ?? "" });
-  const login = await api.post("/api/auth/login", { data: { username, password }, headers: await xsrf() });
+  // the proxy lets an address log in 5 times a minute (burst 5): a refused try waits for the next slot (#1778's CI run)
+  let login = await api.post("/api/auth/login", { data: { username, password }, headers: await xsrf() });
+  for (let tries = 0; (login.status() === 429 || login.status() === 503) && tries < 6; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 13_000));
+    login = await api.post("/api/auth/login", { data: { username, password }, headers: await xsrf() });
+  }
   // On a stack with a two-factor key, the enrolled admin answers a code (#708).
   if (login.status() === 401 && (await login.json()).code === "TWO_FACTOR_REQUIRED") {
     const secret = process.env.E2E_ADMIN_TOTP_SECRET;
@@ -21,26 +26,31 @@ export async function sessionAs(baseURL: string, username: string, password: str
     const post = async (code: string) => api.post("/api/auth/two-factor", { data: { code }, headers: await xsrf() });
     expect(await secondStep(post, secret!), `the second step as ${username}`).toBeTruthy();
   } else {
-    expect(login.ok(), `log in as ${username}`).toBeTruthy();
+    expect(login.ok(), `log in as ${username}: ${login.status()} ${login.ok() ? "" : await login.text()}`).toBeTruthy();
   }
   const send = async (method: "POST" | "PATCH" | "PUT", path: string, data: unknown) => {
     const response = await api.fetch(path, { method, data, headers: await xsrf() });
     expect(response.ok(), `${method} ${path}: ${response.status()} ${response.ok() ? "" : await response.text()}`).toBeTruthy();
     return response.status() === 204 ? null : response.json();
   };
-  return { api, send };
+  /** The session's cookies, to sign a browser in without another login. */
+  const cookies = async () => (await api.storageState()).cookies;
+  return { api, send, cookies };
 }
+
+export type Session = Awaited<ReturnType<typeof sessionAs>>;
 
 /**
  * A person made by the admin, ready to use with PASSWORD. An admin-made account starts with a temporary password, and
  * the server answers every other request with 403 PASSWORD_CHANGE_REQUIRED until it's changed (#1778's first CI run).
+ * Changing it keeps this session (only other devices are logged out), so it's returned: one login per person.
  */
 export async function makePerson(admin: { send: (method: "POST", path: string, data: unknown) => Promise<unknown> }, baseURL: string,
                                  person: { username: string; name: string }) {
   await admin.send("POST", "/api/admin/users", { username: person.username, displayName: person.name, temporaryPassword: TEMPORARY_PASSWORD });
   const first = await sessionAs(baseURL, person.username, TEMPORARY_PASSWORD);
   await first.send("PUT", "/api/me/password", { currentPassword: TEMPORARY_PASSWORD, newPassword: PASSWORD });
-  await first.api.dispose();
+  return first;
 }
 
 export async function waitForSpaces(api: APIRequestContext, clubId: string) {
