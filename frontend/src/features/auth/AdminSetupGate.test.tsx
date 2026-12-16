@@ -8,7 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { RequireAuth } from "./RequireAuth";
 
-vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("qrcode", () => ({ default: { toDataURL: vi.fn(() => Promise.resolve("data:image/png;base64,QR")) } }));
 afterEach(cleanup);
@@ -59,4 +59,22 @@ it("moves on after 'I've saved them' even while 'me' still says a setup is neede
   fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
   fireEvent.click(await screen.findByRole("button", { name: "I've saved them" }));
   expect(await screen.findByText("the consent page")).toBeTruthy();
+});
+
+it("never opens two-factor's step after the account step when the server says it's done (#1841)", async () => {
+  let saved = false;
+  vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me"
+    ? { id: "a1", login: "root", displayName: "Root", provider: "LOCAL", admin: true, twoFactorSetupRequired: false, adminSetup: saved ? null : "ACCOUNT" }
+    : { available: true, enabled: true, recoveryCodesLeft: 10 } })) as never);
+  vi.mocked(api.PUT).mockImplementation((() => { saved = true; return Promise.resolve({ data: { emailSent: true } }); }) as never);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}>{at(<RequireAuth>admin console</RequireAuth>)}</QueryClientProvider>);
+
+  const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  await screen.findByLabelText("Your name", {}, { timeout: 5000 });
+  set("Your name", "Ana Lopes"); set("Email", "ana@example.com");
+  set("New password", "correct horse"); set("New password again", "correct horse");
+  fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+  expect(await screen.findByText("admin console", {}, { timeout: 5000 })).toBeTruthy();
+  expect(screen.queryByText("Set up two-factor login")).toBeNull();
 });
