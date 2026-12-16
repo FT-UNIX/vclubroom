@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { ADMIN, makePerson, PASSWORD, sessionAs, waitForSpaces } from "./session";
+import { ADMIN, makePerson, PASSWORD, type Session, sessionAs, waitForSpaces } from "./session";
 
 /**
  * #1778: the first screens a person meets, checked by axe (WCAG 2.2 A and AA rules), and a keyboard journey through
@@ -14,6 +14,9 @@ const student = { username: `e2e-a11y-student-${suffix}`, name: `A11y Student ${
 let base = "";
 let clubSlug = "";
 let chatPath = "";
+// one login per person for the whole file: the proxy lets an address log in only 5 times a minute
+let adminSession: Session;
+let studentSession: Session;
 
 /**
  * Serious and critical violations fail the test. One already on main that this branch doesn't fix goes here with its
@@ -24,8 +27,9 @@ const KNOWN: { page: string; rule: string; issue: string }[] = [];
 test.beforeAll(async ({ baseURL }) => {
   base = baseURL!;
   const admin = await sessionAs(base, ADMIN.username, ADMIN.password);
-  for (const person of [owner, student]) await makePerson(admin, base, person);
-  const founder = await sessionAs(base, owner.username, PASSWORD);
+  adminSession = admin;
+  const founder = await makePerson(admin, base, owner);
+  studentSession = await makePerson(admin, base, student);
   const club = await founder.send("POST", "/api/clubs", { name: `A11y Club ${suffix}`, category: "Tech" });
   clubSlug = club.slug;
   await admin.send("POST", `/api/admin/clubs/${club.id}/approve`, {});
@@ -41,36 +45,38 @@ test.beforeAll(async ({ baseURL }) => {
   await founder.send("POST", `/api/channels/${chat.id}/messages`, { body: "Who's in?", clientNonce: crypto.randomUUID(), replyToId: first.id });
 });
 
-/** Logs the browser in as someone through the API's session cookies (two-factor included, for the admin). */
-async function signIn(context: BrowserContext, username: string, password: string) {
-  const session = await sessionAs(base, username, password);
-  await context.addCookies((await session.api.storageState()).cookies);
+/** Signs the browser in with a session made in beforeAll (its cookies), so no test logs in again. */
+async function signIn(context: BrowserContext, session: Session) {
+  await context.addCookies(await session.cookies());
 }
 
-async function expectNoSeriousViolations(page: Page, name: string) {
+/** The serious and critical axe violations on the page, less the KNOWN ones, as lines for the report. */
+async function seriousViolations(page: Page, name: string): Promise<string[]> {
   await expect(page.locator("main")).toBeVisible();
   await page.waitForLoadState("networkidle");
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   const serious = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
     .filter((v) => !KNOWN.some((k) => k.page === name && k.rule === v.id));
-  const report = serious.map((v) => `${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.slice(0, 5).map((n) => n.target.join(" ")).join("\n  ")}`);
-  expect(report, `${name}: serious or critical axe violations`).toEqual([]);
+  return serious.map((v) => `${name}: ${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.slice(0, 5).map((n) => n.target.join(" ")).join("\n  ")}`);
 }
 
 test("the first screens have no serious accessibility violations (axe)", async ({ page, context }) => {
-  await signIn(context, student.username, PASSWORD);
+  await signIn(context, studentSession);
+  // every page is scanned before the test says what it found, so one page's findings never hide another's
+  const report: string[] = [];
   for (const [name, path] of [["Home", "/"], ["a club", `/c/${clubSlug}`], ["a channel", chatPath], ["Messages", "/messages"],
     ["Settings", "/settings/profile"]] as const) {
     await page.goto(path);
-    await expectNoSeriousViolations(page, name);
+    report.push(...await seriousViolations(page, name));
   }
+  expect(report, "serious or critical axe violations").toEqual([]);
 });
 
 test("the admin console has no serious accessibility violations (axe)", async ({ page, context }) => {
-  await signIn(context, ADMIN.username, ADMIN.password);
+  await signIn(context, adminSession);
   await page.goto("/admin");
-  await expectNoSeriousViolations(page, "Admin");
+  expect(await seriousViolations(page, "Admin"), "serious or critical axe violations").toEqual([]);
 });
 
 /** Tab until `target` has focus (a keyboard user's way there), within a bound. */
@@ -82,7 +88,7 @@ async function tabTo(page: Page, target: ReturnType<Page["locator"]>) {
 }
 
 test("a keyboard journey keeps focus where the person is (#1778)", async ({ page, context }) => {
-  await signIn(context, student.username, PASSWORD);
+  await signIn(context, studentSession);
 
   // A2-25: Join becomes "Member", and focus follows it
   await page.goto(`/c/${clubSlug}`);

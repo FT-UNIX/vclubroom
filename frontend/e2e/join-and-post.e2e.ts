@@ -14,8 +14,8 @@ let clubSlug = "";
 test.beforeAll(async ({ baseURL }) => {
   const admin = await sessionAs(baseURL!, ADMIN.username, ADMIN.password);
   const owner = { username: `e2e-owner-${suffix}`, name: `E2E Owner ${suffix}` };
-  for (const person of [owner, student]) await makePerson(admin, baseURL!, person);
-  const founder = await sessionAs(baseURL!, owner.username, PASSWORD);
+  const founder = await makePerson(admin, baseURL!, owner);           // one login each: the proxy allows 5 a minute
+  await makePerson(admin, baseURL!, student);
   const club = await founder.send("POST", "/api/clubs", { name: `E2E Club ${suffix}`, category: "Tech" });
   clubSlug = club.slug;
   await admin.send("POST", `/api/admin/clubs/${club.id}/approve`, {});
