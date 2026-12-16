@@ -5280,6 +5280,8 @@ export interface components {
             repostedByMe?: boolean;
             /** @description #1080 MO-14 (hand-written until the backend's snapshot): for moderators and admins, who removed it and why */
             removal?: components["schemas"]["CommunityRemovalView"] | null;
+            /** @description #1764 (hand-written until the backend's snapshot): its author is a Clubroom admin now; told to admins only, false for everyone else */
+            authorIsAdmin?: boolean;
         };
         CommunityPage: {
             items?: components["schemas"]["CommunityPostView"][];
