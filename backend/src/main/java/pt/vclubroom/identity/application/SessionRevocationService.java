@@ -74,7 +74,10 @@ public class SessionRevocationService {
     /** After changing your own password: every other browser is logged out, this one stays. How many went. */
     @Transactional
     public int revokeAllExcept(UUID userId, String keptSessionId) {
-        String keptRust = keptSessionId != null && keptSessionId.startsWith(RUST) ? keptSessionId.substring(RUST.length()) : null;
+        String keptRust = keptSessionId != null && keptSessionId.startsWith(RUST) ? keptSessionId.substring(RUST.length())
+            // #1839: a kept Java login that Rust converted keeps the record it became (the same browser); its push
+            // devices moved there too
+            : keptSessionId != null ? rust.convertedTo(keptSessionId).orElse(null) : null;
         List<String> others = sessions.findByPrincipalName(userId.toString()).keySet().stream()
             .filter(id -> !id.equals(keptSessionId)).toList();
         others.forEach(sessions::deleteById);
