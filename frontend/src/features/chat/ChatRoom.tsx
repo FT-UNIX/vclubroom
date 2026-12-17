@@ -56,7 +56,16 @@ export function ChatRoom({ channel, readFrom }: {
   const leaveAnchor = useCallback((focusComposer: boolean) => {
     setParams((p) => { p.delete("message"); return p; }, { replace: true });
     setNewSince(0);
-    if (focusComposer) requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-chat-footer] textarea")?.focus());
+    // at the composer; with none (read-only, an earlier era, whose "latest" is its own last message), at the last message
+    if (focusComposer) requestAnimationFrame(() => {
+      const field = document.querySelector<HTMLElement>("[data-chat-footer] textarea");
+      if (field) { field.focus(); return; }
+      const rows = document.querySelectorAll<HTMLElement>("li[id^='message-']");
+      const last = rows[rows.length - 1];
+      if (!last) return;
+      if (!last.hasAttribute("tabindex")) last.tabIndex = -1;
+      last.focus();
+    });
   }, [setParams]);
   const send = useSendMessage(channelId);
   const remove = useDeleteMessage(channelId);

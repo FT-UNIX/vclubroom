@@ -279,7 +279,7 @@ export function ChatThread<M extends ThreadMessage>({
     say("Reply cancelled.");
   }
 
-  const footer = failed ? null : writing ? (
+  const writingFooter = failed ? null : writing ? (
     <div data-chat-footer="" className="space-y-1">
       {aboveComposer && <div className="pointer-coarse:[[data-chat-footer]:has(textarea:focus)_&]:hidden">{aboveComposer}</div>}
       {/* CK-2: one polite line for every failed send, not an alert per row; always there, so a change is read */}
@@ -322,6 +322,10 @@ export function ChatThread<M extends ThreadMessage>({
   ) : write && "note" in write ? (
     <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">{write.note}</p>
   ) : null;
+  // #1125: with no composer (read-only, an earlier era), what goes above it (Jump to latest) still sits where it would
+  const footer = !failed && !writing && aboveComposer
+    ? <div data-chat-footer="" className="space-y-1">{aboveComposer}{writingFooter}</div>
+    : writingFooter;
 
   return (
     <ChatView label={label} header={header} footer={footer} hideTabsOnPhone={hideTabsOnPhone} waiting={!!loading}

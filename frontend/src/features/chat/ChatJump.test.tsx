@@ -32,11 +32,11 @@ function backend(target: object = message(5)) {
   }) as never);
 }
 
-function renderAt(url: string) {
+function renderAt(url: string, channel: { canWrite?: boolean; currentEra?: number } = { canWrite: true, currentEra: 1 }) {
   let router: TestRouterHandle | undefined;
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <TestRouter url={url} path="/lounge" onReady={(r) => { router = r; }}>
-      <ChatRoom channel={{ id: "ch2", canWrite: true, currentEra: 1 }} readFrom={null} />
+      <ChatRoom channel={{ id: "ch2", ...channel }} readFrom={null} />
     </TestRouter>
   </QueryClientProvider>);
   return { location: () => router!.location() };
@@ -83,5 +83,24 @@ describe("a report's Open link: the chat at one message (#1125)", () => {
     const { location } = renderAt("/lounge?message=5");
     await waitFor(() => expect(toast).toHaveBeenCalledWith("That message isn't available."));
     await waitFor(() => expect(location().search).not.toContain("message="));
+  });
+
+  it("with no composer (read-only), Jump to latest sits where it would, and lands on the last message", async () => {
+    backend();
+    const { location } = renderAt("/lounge?message=5", { canWrite: false, currentEra: 1 });
+    await waitFor(() => expect(document.activeElement?.id).toBe("message-5"));
+    fireEvent.click(screen.getByRole("button", { name: "Jump to latest" }));
+    await waitFor(() => expect(location().search).not.toContain("message="));
+    await waitFor(() => expect(document.activeElement?.id).toBe("message-8"));
+  });
+
+  it("in an earlier era, Jump to latest goes to that era's last message, staying in it", async () => {
+    backend();
+    const { location } = renderAt("/lounge?message=5&era=1", { canWrite: true, currentEra: 2 });
+    await waitFor(() => expect(document.activeElement?.id).toBe("message-5"));
+    fireEvent.click(screen.getByRole("button", { name: "Jump to latest" }));
+    await waitFor(() => expect(location().search).not.toContain("message="));
+    expect(location().search).toContain("era=1");
+    await waitFor(() => expect(document.activeElement?.id).toBe("message-8"));
   });
 });
