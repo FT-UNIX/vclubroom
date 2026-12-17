@@ -128,12 +128,28 @@ describe("SecondFactorPage", () => {
   });
 
   it("asks to open the emailed link again when a link login's code step times out (SD-9)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });                                     // only the clock: the 5 minutes pass
+    try {
+      markLoginViaLink();
+      vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "NO_SIGN_IN_WAITING" }));
+      renderPage(true);
+      fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
+      vi.setSystemTime(Date.now() + 5 * 60 * 1000);
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(await screen.findByRole("heading", { name: "That took too long. Open the link from your email again." })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a link login whose sign-in is gone well inside the 5 minutes was used elsewhere: the dead link, not too long (691-3)", async () => {
     markLoginViaLink();
     vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "NO_SIGN_IN_WAITING" }));
     renderPage(true);
     fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("heading", { name: "That took too long. Open the link from your email again." })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "This login link doesn't work any more" })).toBeTruthy();
+    expect(screen.queryByText(/That took too long/)).toBeNull();
   });
 
   it("says a malformed answer in its own words, and the server's line only for a wrong code (SX-2, #1676)", async () => {

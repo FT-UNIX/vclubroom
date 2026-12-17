@@ -34,6 +34,9 @@ export function useSecondFactorWaiting(enabled = true) {
  * /login/two-factor (E23-S02): after the password, or after Login with 42, an account with a second factor gives a
  * code from its authenticator app, or a recovery code. Then on to where the person was going.
  */
+/** How long a login waits for its code on the server (R5A-2: 5 minutes). */
+const CODE_WAIT_MS = 5 * 60 * 1000;
+
 export function SecondFactorPage() {
   const { data: waiting, isPending, isError, refetch, isRefetching } = useSecondFactorWaiting();
   const [params] = useSearchParams();
@@ -49,6 +52,8 @@ export function SecondFactorPage() {
   const [expired, setExpired] = useState(false);
   // #1400 (SD-9): the admin's sign-in link this login came from was used elsewhere or ran out before the code
   const [deadLink, setDeadLink] = useState(false);
+  // 691-3: when this step opened, so an answer that the sign-in is gone can be told apart from the 5 minutes running out
+  const [openedAt] = useState(() => Date.now());
   const [seen, setSeen] = useState(false);
   if (waiting && !seen) setSeen(true);
   // F348-2: only the server's answer (no longer waiting) or the 5-minute timer means it took too long; a check that
@@ -97,6 +102,14 @@ export function SecondFactorPage() {
       else navigate(returnTo, { replace: true });
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === "NO_SIGN_IN_WAITING") {
+        // 691-3: a link login whose sign-in is gone well inside the 5 minutes was taken elsewhere (another browser used
+        // the same link): the link is what's gone, never "took too long" (the backend will say SIGN_IN_LINK_INVALID too)
+        if (loginViaLink() && Date.now() - openedAt < CODE_WAIT_MS - 10_000) {
+          setValue("");
+          clearLoginViaLink();
+          setDeadLink(true);
+          return;
+        }
         setExpired(true);                                          // the 5 minutes ran out
         return;
       }
