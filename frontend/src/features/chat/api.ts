@@ -11,6 +11,8 @@ type ChatPage = components["schemas"]["ChatPage"];
 export const chatKeys = {
   allMessages: (channelId: string) => ["channel", channelId, "messages"] as const,
   messages: (channelId: string, era: number | null) => ["channel", channelId, "messages", { era }] as const,
+  /** #1125: the view opened at one message (a report's Open link); apart from "messages", so live appends skip it. */
+  around: (channelId: string, era: number | null, target: number) => ["channel", channelId, "around", { era, target }] as const,
 };
 
 /** Pages of 50, the newest page first; each page is oldest first inside. */
@@ -22,6 +24,29 @@ export function useChatMessages(channelId: string, era: number | null) {
     })).data ?? { items: [] },
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage) => lastPage.nextBefore ?? undefined,
+  });
+}
+
+/**
+ * #1125 (a report's Open link, /c/…/{channel}?message=<id>): the messages around one. It starts with the page ending at
+ * it (before = id + 1), goes older by nextBefore as the normal view does, and newer by `after` (after = id, then
+ * nextAfter), each page oldest first. Kept apart from the live view: nothing is appended to it; Jump to latest leaves it.
+ */
+type AroundParam = { before?: number; after?: number };
+export function useChatMessagesAround(channelId: string, era: number | null, target: number | undefined) {
+  return useInfiniteQuery({
+    queryKey: chatKeys.around(channelId, era, target ?? 0),
+    queryFn: async ({ pageParam }: { pageParam: AroundParam }) => (await api.GET("/api/channels/{channelId}/messages", {
+      params: { path: { channelId }, query: { ...pageParam, era: era ?? undefined, limit: 50 } },
+    })).data ?? { items: [] },
+    initialPageParam: { before: (target ?? 0) + 1 } as AroundParam,
+    getNextPageParam: (last): AroundParam | undefined => (last.nextBefore ? { before: last.nextBefore } : undefined),
+    // newer: from the first page, everything after the message; then on from the newest loaded
+    getPreviousPageParam: (first, _all, firstParam): AroundParam | undefined =>
+      firstParam.after === undefined ? { after: target } : first.nextAfter ? { after: first.nextAfter } : undefined,
+    enabled: !!channelId && !!target,
+    retry: false,
+    staleTime: Infinity,
   });
 }
 

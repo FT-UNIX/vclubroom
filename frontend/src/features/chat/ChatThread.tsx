@@ -105,7 +105,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
  */
 export function ChatThread<M extends ThreadMessage>({
-  label, header, me, messages, loading, failed, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, aboveComposer, closed, empty, onSeen,
+  label, header, me, messages, loading, failed, older, newer, anchored = false, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, aboveComposer, closed, empty, onSeen,
   hideTabsOnPhone, scrollProps, announceWhere = "in this chat", focusComposer = false,
 }: {
   label: string;
@@ -117,6 +117,10 @@ export function ChatThread<M extends ThreadMessage>({
   /** EF-2 (#1136, EO-20): the history didn't load (a deploy, a 5xx, offline). Never shown as empty, and no composer. */
   failed?: { retry: () => unknown; retrying: boolean };
   older: { has: boolean; loading: boolean; load: () => unknown };
+  /** #1125: opened at one message, the newer ones come by "Show newer messages" under the list. */
+  newer?: { has: boolean; loading: boolean; load: () => unknown };
+  /** #1125: opened at one message (the scroll neither starts at nor sticks to the newest). */
+  anchored?: boolean;
   /**
    * The place. A new one starts from its own scroll state; give the element a `key` per place as well (#951). Its
    * draft, reply and unsent messages are kept under this key, so they come back with the place (WA-2, #1155).
@@ -233,7 +237,9 @@ export function ChatThread<M extends ThreadMessage>({
   const loaded = new Set(shown.map((m) => m.id));
   const scroll = useChatScroll({
     oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
-    hasOlder: older.has, loadingOlder: older.loading, loadOlder: older.load, resetKey, pendingKey: outbox.settlingKey,
+    hasOlder: older.has, loadingOlder: older.loading, loadOlder: older.load, pendingKey: outbox.settlingKey,
+    // #1125: the anchored view scrolls apart from the live one, but keeps the place's draft and reply (resetKey)
+    resetKey: anchored ? `${resetKey}:anchored` : resetKey, anchored,
   });
   const newestId = messages.at(-1)?.id;
   const seen = useRef(onSeen);
@@ -379,6 +385,13 @@ export function ChatThread<M extends ThreadMessage>({
             );
           }}
         </ChatMessages>
+      )}
+      {newer?.has && !loading && (
+        <div className="flex justify-center py-2">
+          <Button variant="outline" size="sm" busy={newer.loading} onClick={() => { if (!newer.loading) void newer.load(); }}>
+            Show newer messages
+          </Button>
+        </div>
       )}
     </ChatView>
   );
