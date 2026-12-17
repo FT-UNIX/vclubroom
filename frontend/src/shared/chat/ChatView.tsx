@@ -73,7 +73,7 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
     });
     return () => cancelAnimationFrame(frame);
   }, [waiting]);
-  const composer = useToastsAbove(!!layout.hideTabsOnPhone && !!footer);
+  const composer = useToastsAbove(!!footer, !layout.hideTabsOnPhone);
   return (
     // Phones: edge to edge under the top bar, as in the mockup; from sm up, a card.
     <section aria-label={label} data-chat-frame=""
@@ -106,23 +106,28 @@ const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home
 const INSET = "pl-[max(0.75rem,var(--sa-left))] pr-[max(0.75rem,var(--sa-right))]";
 
 /**
- * PT-1: with no tab bar under it, the composer is the bottom-most bar, so toasts sit above it: its height goes into
- * --toast-bottom (theme.css) while it's on screen.
+ * PT-1: toasts sit above the composer while it's on screen: its height goes into --toast-bottom (theme.css). With no tab
+ * bar under it the composer is the bottom-most bar; TB-2 (#1890): in a club channel the tab bar shows under it, so the
+ * toasts clear both, the tab bar's height and the composer's.
  */
-function useToastsAbove(active: boolean) {
+function useToastsAbove(active: boolean, aboveTabs = false) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = ref.current;
     if (!active || !element || typeof ResizeObserver === "undefined") return;
-    const root = document.documentElement;
+    // on body: theme.css sets --toast-bottom there while the tab bar exists (body:has([data-bottom-tabs])), and the
+    // toaster inherits body's; an inline value on body wins over that rule
+    const root = document.body;
     // Its height already holds the home indicator's padding, which the toast rule adds again
-    const observer = new ResizeObserver(() => root.style.setProperty("--toast-bottom", `calc(${element.offsetHeight}px - var(--sa-bottom))`));
+    const observer = new ResizeObserver(() => root.style.setProperty("--toast-bottom", aboveTabs
+      ? `calc(var(--bottom-tabs-height) + ${element.offsetHeight}px)`   // the tab bar's own height leaves the safe area out
+      : `calc(${element.offsetHeight}px - var(--sa-bottom))`));
     observer.observe(element);
     return () => {
       observer.disconnect();
       root.style.removeProperty("--toast-bottom");
     };
-  }, [active]);
+  }, [active, aboveTabs]);
   return ref;
 }
 

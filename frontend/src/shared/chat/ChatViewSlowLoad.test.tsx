@@ -25,8 +25,9 @@ afterEach(() => {
   grew = null;
 });
 
+// No composer: its own observer (toasts above it, #1890) would be the one FakeObserver keeps; this is about following
 const Chat = ({ waiting }: { waiting: boolean }) => (
-  <ChatLayoutProvider>{() => <ChatView label="Lounge" waiting={waiting} footer={<textarea aria-label="Write" />}><p>messages</p></ChatView>}</ChatLayoutProvider>
+  <ChatLayoutProvider>{() => <ChatView label="Lounge" waiting={waiting}><p>messages</p></ChatView>}</ChatLayoutProvider>
 );
 
 describe("a slow chat opens at the newest messages (NS-2, #1728)", () => {
