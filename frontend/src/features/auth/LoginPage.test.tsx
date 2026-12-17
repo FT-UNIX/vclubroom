@@ -8,6 +8,7 @@ import { ApiError } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LoginPage } from "./LoginPage";
+import { loginViaLink, markLoginViaLink } from "./viaLink";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("@/shared/lib/loadPage", () => ({ loadPage: vi.fn() }));
@@ -204,6 +205,16 @@ describe("LoginPage", () => {
     submit("admin", "secret");
     expect(await screen.findByText("club wizard")).toBeTruthy();
     expect(api.POST).toHaveBeenCalledWith("/api/auth/login", { body: { username: "admin", password: "secret" } });
+  });
+
+  it("a password login forgets an earlier link login in this tab, so its timeout says Log in again (691-1, #1400)", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce({ data: { id: "u1", login: "admin", provider: "LOCAL" } } as never);
+    markLoginViaLink();                                                     // a link login minutes ago, in this tab
+    expect(loginViaLink()).toBe(true);
+    renderLogin();
+    submit("admin", "secret");
+    await waitFor(() => expect(api.POST).toHaveBeenCalled());
+    expect(loginViaLink()).toBe(false);
   });
 
   it("tells the user when Login with 42 failed", () => {
