@@ -207,6 +207,9 @@ public class AccountMergeService {
         if (!keep.isActive() && keep.mergedInto() == null) {
             blockers.add("KEEP_NOT_ACTIVE");
         }
+        if (keep.status() == UserStatus.DELETED || mergeIn.status() == UserStatus.DELETED) {
+            blockers.add("ACCOUNT_DELETED");                                // #1226
+        }
         if (mergeIn.isAdmin()) {
             blockers.add("MERGE_IN_ADMIN");
         }
@@ -229,6 +232,7 @@ public class AccountMergeService {
             case "MERGE_IN_ADMIN" -> "Remove admin rights from the account to merge in first.";
             case "MERGE_INTO_ADMIN" -> "Login methods can't move into an admin account. Close the duplicate account instead.";
             case "MERGE_OWN_ACCOUNT" -> "You can't merge an account into your own.";
+            case "ACCOUNT_DELETED" -> "One of these accounts was deleted.";
             case "DIFFERENT_42" -> "Both accounts are linked to different 42 logins, so they're probably different people. Merging isn't possible.";
             default -> "This merge isn't possible.";
         };

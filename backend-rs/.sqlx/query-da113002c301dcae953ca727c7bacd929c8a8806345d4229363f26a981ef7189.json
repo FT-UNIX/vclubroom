@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM social.follows WHERE follower_id = $1 OR followee_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "da113002c301dcae953ca727c7bacd929c8a8806345d4229363f26a981ef7189"
+}

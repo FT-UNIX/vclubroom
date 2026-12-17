@@ -55,6 +55,9 @@ public class AccessRestoreService {
         if (user.mergedInto() != null) {
             throw new BusinessRuleException("ACCOUNT_MERGED", "This account was merged into another one: restore that one instead.");
         }
+        if (user.status() == pt.vclubroom.identity.domain.UserStatus.DELETED) {
+            throw new BusinessRuleException("ACCOUNT_DELETED", "This account was deleted.");
+        }
         if (user.isAdmin()) {
             throw new ForbiddenException("ADMIN_ACCOUNT", "Restore access isn't available for admin accounts: ask the owner.");
         }

@@ -1,8 +1,7 @@
 //! B1a's review (#1226, privacy): a deleted account's placeholder (status `DELETED`) is never changed, restored or
-//! given a password by an admin, or an admin could open it and read the deleted person's messages. Its own test
-//! binary: until #1226's migration the status check allows only ACTIVE and DISABLED, so this lifts it inside its one
-//! transaction (rolled back), which locks the users table while it lasts; no other test runs beside it here. Skipped
-//! without `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
+//! given a password by an admin, or an admin could open it and read the deleted person's messages; nor does an admin
+//! set status DELETED by hand (only Delete account does, clearing the row). Skipped without `TEST_DATABASE_URL` and
+//! `TEST_REDIS_URL`.
 
 use identity::admin_users::{self, Refusal, Update, UpdateError};
 use time::OffsetDateTime;
@@ -21,23 +20,14 @@ async fn a_deleted_account_s_placeholder_is_never_changed_restored_or_given_a_pa
         .execute(&mut *tx)
         .await
         .unwrap();
-    // TODO(#1226): once #1226's migration lets the status check allow DELETED, whichever of B1a and #1226 merges
-    // second plants a plain DELETED row here and drops this constraint lifting (and the table lock it takes).
+    // #1226's migration allows a plain DELETED row (its status check), so no constraint is lifted here
     sqlx::query(
-        "DO $$ DECLARE c text; BEGIN
-           FOR c IN SELECT conname FROM pg_constraint WHERE conrelid = 'identity.users'::regclass AND contype = 'c'
-                      AND pg_get_constraintdef(oid) LIKE '%status%'
-           LOOP EXECUTE format('ALTER TABLE identity.users DROP CONSTRAINT %I', c); END LOOP;
-         END $$",
+        "UPDATE identity.users SET status = 'DELETED', deleted_at = now(), version = version + 1 WHERE id = $1",
     )
+    .bind(ghost)
     .execute(&mut *tx)
     .await
     .unwrap();
-    sqlx::query("UPDATE identity.users SET status = 'DELETED' WHERE id = $1")
-        .bind(ghost)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
 
     let enable = Update { status: Some("ACTIVE"), reason: Some("Back"), ..Update::default() };
     match admin_users::update(&mut tx, &redis, me, ghost, &enable, now).await {
@@ -52,6 +42,22 @@ async fn a_deleted_account_s_placeholder_is_never_changed_restored_or_given_a_pa
         Err(admin_users::Error::Refused(Refusal::AccountDeleted)) => {}
         other => panic!("reset_password: {other:?}"),
     }
+    // Java's order: a deleted account is refused first; anyone else's status DELETED is STATUS_INVALID
+    let delete = Update { status: Some("DELETED"), reason: Some("Gone"), ..Update::default() };
+    match admin_users::update(&mut tx, &redis, me, ghost, &delete, now).await {
+        Err(UpdateError::Error(admin_users::Error::Refused(Refusal::AccountDeleted))) => {}
+        other => panic!("update of the placeholder: {other:?}"),
+    }
+    let other = identity::test_person(&pool, "dpo", None).await;
+    match admin_users::update(&mut tx, &redis, me, other, &delete, now).await {
+        Err(UpdateError::Error(admin_users::Error::Refused(Refusal::StatusDeleted))) => {}
+        other => panic!("status DELETED: {other:?}"),
+    }
+    let invalid = Refusal::StatusDeleted.problem();
+    assert_eq!(
+        (invalid.status, invalid.code.as_str(), invalid.detail.as_deref()),
+        (400, "STATUS_INVALID", Some("Use Delete account to delete an account."))
+    );
     assert_eq!(
         Refusal::AccountDeleted.problem().code,
         "ACCOUNT_DELETED",

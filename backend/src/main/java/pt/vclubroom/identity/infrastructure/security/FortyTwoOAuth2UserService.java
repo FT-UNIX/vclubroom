@@ -73,6 +73,11 @@ public class FortyTwoOAuth2UserService implements OAuth2UserService<OAuth2UserRe
                 default -> "login_conflict";
             };
             throw new OAuth2AuthenticationException(new OAuth2Error(code), e.getMessage());
+        } catch (pt.vclubroom.shared.error.ForbiddenException e) {
+            if (!"ERASED_WHILE_DISABLED".equals(e.code())) {
+                throw e;
+            }
+            throw new OAuth2AuthenticationException(new OAuth2Error(DISABLED), e.getMessage());   // #1226 (U-205 A)
         }
         if (!user.active()) {
             throw new OAuth2AuthenticationException(new OAuth2Error(DISABLED), "This account is disabled.");

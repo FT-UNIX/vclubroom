@@ -204,7 +204,7 @@ public class UserDirectoryService implements UserDirectory {
 
     private static UserSummary summary(User u, boolean platformShows) {
         return new UserSummary(u.id(), u.handle(), u.displayName(), u.avatarUrl(), u.label(),
-            u.ftLoginVisible(platformShows) ? u.ftLogin() : null);
+            u.ftLoginVisible(platformShows) ? u.ftLogin() : null, u.status() == pt.vclubroom.identity.domain.UserStatus.DELETED);   // #1226
     }
 
     private MeResponse me(User u) {

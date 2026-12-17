@@ -2,6 +2,7 @@
 //! whom), and since #597 A people's own profile settings: finding people, profiles, pictures and Clubroom
 //! names. Sign-in, sessions and the rest move here in #597's later slices.
 
+pub mod account_deletion;
 pub mod admin_users;
 pub mod auth_http;
 pub mod credentials;
@@ -45,6 +46,9 @@ pub struct UserSummary {
     pub avatar_url: Option<String>,
     pub label: Option<Label>,
     pub forty_two_login: Option<String>,
+    /// #1226 (DB-10): a "Deleted account" placeholder. The app shows "This account was deleted." in its DMs and at its
+    /// profile address.
+    pub deleted: bool,
 }
 
 /// The badge next to a name (U-16).
@@ -111,7 +115,7 @@ pub async fn summaries(db: impl PgExecutor<'_>, ids: &[Uuid]) -> Result<HashMap<
     let rows = sqlx::query!(
         r#"SELECT u.id, u.handle, u.display_name, u.avatar_url, u.ft_id IS NOT NULL AS "linked_to_42!",
                   u.ft_staff, u.ft_alumni, u.local_label, u.label_override,
-                  u.ft_login, u.ft_login_override, u.show_ft_login,
+                  u.ft_login, u.ft_login_override, u.show_ft_login, u.status = 'DELETED' AS "deleted!",
                   COALESCE((SELECT s.value FROM identity.platform_settings s WHERE s.key = 'ft_logins_on_profiles'),
                            'SHOWN') = 'SHOWN' AS "platform_shows!"
            FROM identity.users u
@@ -138,6 +142,7 @@ pub async fn summaries(db: impl PgExecutor<'_>, ids: &[Uuid]) -> Result<HashMap<
                 avatar_url: r.avatar_url,
                 label,
                 forty_two_login: r.ft_login.filter(|_| shows),
+                deleted: r.deleted,
             };
             (r.id, summary)
         })
@@ -298,9 +303,19 @@ mod tests {
                 avatar_url: Some("https://img.invalid/rui.png".into()),
                 label: Some(Label::Partner),
                 forty_two_login: None,
+                deleted: false,
             }
         );
         assert!(found[&rui].login.starts_with("rui-"));
+        // #1226: a "Deleted account" placeholder says so (Java's deletion writes the name and clears the rest).
+        let gone = test_person(&pool, "gone", None).await;
+        sqlx::query("UPDATE identity.users SET status = 'DELETED', display_name = 'Deleted account', version = version + 1 WHERE id = $1")
+            .bind(gone)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let placeholder = &summaries(&pool, &[gone]).await.unwrap()[&gone];
+        assert!(placeholder.deleted && placeholder.display_name == "Deleted account", "{placeholder:?}");
         sqlx::query(
             "INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now()), ($3, $1, now())",
         )

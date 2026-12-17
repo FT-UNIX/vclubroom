@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE membership.memberships SET status = 'LEFT', ended_at = $2, version = version + 1\n         WHERE user_id = $1 AND status = 'ACTIVE'\n         RETURNING club_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "club_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "membership.memberships",
+            "name": "club_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e79e83ed46a18dccd5c9826b9364f6513416b9a306d73afdc290a0db28cf9c9a"
+}
