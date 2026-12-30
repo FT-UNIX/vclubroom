@@ -369,7 +369,9 @@ body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
 :root [data-sonner-toaster][data-y-position="bottom"] {
   bottom: max(var(--offset-bottom, 24px), calc(var(--keyboard-inset, 0px) + 0.75rem));
 }
-@media (max-width: 639.98px) {
+/* TB-1 (#1074 review): wherever the tab bar shows (below lg: BottomTabs is lg:hidden), not only on phones, or from 640
+   to 1023 px (iPad portrait, a landscape phone, 200 %) toasts covered the tabs and their own Undo */
+@media (max-width: 1023.98px) {
   /* :root outranks sonner's own [data-sonner-toaster][data-y-position=bottom], which it injects after this sheet */
   :root [data-sonner-toaster][data-y-position="bottom"] {
     bottom: max(calc(var(--toast-bottom, 0px) + var(--sa-bottom) + 0.75rem), calc(var(--keyboard-inset, 0px) + 0.75rem));

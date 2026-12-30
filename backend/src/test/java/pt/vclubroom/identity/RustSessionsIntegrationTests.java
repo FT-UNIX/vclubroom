@@ -161,6 +161,29 @@ class RustSessionsIntegrationTests {
             .andExpect(header().exists("X-Vc-Last-Proof"));
     }
 
+    /**
+     * A confirmation on a request a Rust session signs (a Rust login, or a Java one the sign-in check converted) goes
+     * into that record, which both backends read the proof from; before, it went to the Java login only and the record's
+     * proof stayed at the sign-in, so 10 minutes later "Confirm it's you" kept asking again.
+     */
+    @Test
+    void confirmingItsYouOnARustSessionFreshensItsRecord() throws Exception {
+        User ana = person("Ana", PlatformRole.USER);
+        Cookie cookie = record(ana.id(), Map.of());                                     // proven an hour ago
+        String key = "vclubroom:rs:session:" + RustSessions.hash(cookie.getValue());
+        mvc.perform(post("/api/me/sessions/log-out-others").cookie(cookie).with(xsrf(mvc)))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        Instant asked = Instant.now().minusMillis(1);
+        var confirmed = mvc.perform(post("/api/me/confirm-identity").cookie(cookie).with(xsrf(mvc))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"password\":\"x\"}"))
+            .andExpect(status().isNoContent()).andReturn().getResponse();
+        assertThat(confirmed.getCookie("SESSION")).as("a Rust-signed request starts no Java session").isNull();
+        assertThat(Instant.parse((String) redis.opsForHash().get(key, "lastProof"))).isAfter(asked);
+        mvc.perform(get("/internal/whoami").cookie(cookie))
+            .andExpect(header().string("X-Vc-Last-Proof", org.hamcrest.Matchers.not("")));
+        mvc.perform(post("/api/me/sessions/log-out-others").cookie(cookie).with(xsrf(mvc))).andExpect(status().isOk());
+    }
+
     @Test
     void whatTheRecordOrTheAccountRefuses() throws Exception {
         User ana = person("Ana", PlatformRole.USER);
@@ -314,6 +337,29 @@ class RustSessionsIntegrationTests {
         mvc.perform(get("/api/me").cookie(phone)).andExpect(status().isUnauthorized());
         mvc.perform(delete("/api/me/sessions/" + phoneHash).cookie(laptop).with(xsrf(mvc))).andExpect(status().isNotFound());
         assertThat(redis.hasKey("vclubroom:rs:session:" + RustSessions.hash(beas.getValue()))).as("Bea's stays").isTrue();
+    }
+
+    /**
+     * #1839: ending everyone else's sessions but this Java login's (a password change, "Log out other devices") keeps
+     * the Rust session Rust turned this login into: it's the same browser. Push keeps that record's hash, where the
+     * conversion moved its devices; every other session still ends.
+     */
+    @Test
+    void aKeptJavaLoginKeepsTheRustSessionItBecame() throws Exception {
+        User ana = person("Ana", PlatformRole.USER);
+        Cookie java = login(ana);
+        Cookie became = record(ana.id(), Map.of());
+        Cookie other = record(ana.id(), Map.of());
+        String id = javaId(java);
+        String becameHash = RustSessions.hash(became.getValue());
+        redis.opsForValue().set("vclubroom:rs:converted:" + id, becameHash, Duration.ofMinutes(5));
+        revocation.revokeAllExcept(ana.id(), id);
+        assertThat(redis.hasKey("vclubroom:rs:session:" + becameHash)).as("the browser's own Rust session stays").isTrue();
+        assertThat(redis.hasKey("vclubroom:rs:session:" + RustSessions.hash(other.getValue()))).isFalse();
+        String kept = jdbc.queryForObject("""
+            select payload->>'keptSessionHash' from outbox.messages where kind = 'identity.signed_out'
+              and payload->>'userId' = ? order by created_at desc limit 1""", String.class, ana.id().toString());
+        assertThat(kept).as("its push devices moved there").isEqualTo(becameHash);
     }
 
     /** #597 C1: a browser with both cookies, signed in by its Java one, logs out of both: no Rust session stays. */

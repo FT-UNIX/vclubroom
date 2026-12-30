@@ -140,7 +140,17 @@ async fn what_the_check_refuses() {
         .unwrap();
     let (_, pwd) = java_login(&redis, tim, "pwd").await;
     let asked = headers(&[("cookie", format!("SESSION={pwd}"))]);
-    assert_eq!(whoami::decide(&pool, &redis, &asked, now, None).await.unwrap().verdict, "password-change-required");
+    let gated = whoami::decide(&pool, &redis, &asked, now, None).await.unwrap();
+    assert_eq!(gated.verdict, "password-change-required");
+    // with the session's facts: at rust-login the password change is Rust's and keeps this session by its id
+    assert!(
+        gated.header("x-vc-session-id").is_some_and(|id| id.starts_with("rs:")),
+        "{:?}",
+        gated.header("x-vc-session-id")
+    );
+    assert_eq!(gated.header("x-vc-amr"), Some("pwd"));
+    assert!(gated.header("x-vc-auth-time").is_some_and(|t| !t.is_empty()));
+    assert_eq!(gated.header("x-vc-user-id"), Some(tim.to_string().as_str()));
     let (_, ext) = java_login(&redis, tim, "ext").await;
     let asked = headers(&[("cookie", format!("SESSION={ext}"))]);
     assert_eq!(whoami::decide(&pool, &redis, &asked, now, None).await.unwrap().verdict, "session");

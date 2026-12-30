@@ -219,7 +219,10 @@ impl Locations {
                 Target::RustPublic
             } else if body.contains("snippets/ws.conf") {
                 Target::RustGateway
-            } else if body.contains("backend-rs-auth.conf") || body.contains("backend-rs-login.conf") {
+            } else if body.contains("backend-rs-auth.conf")
+                || body.contains("backend-rs-login.conf")
+                || body.contains("backend-rs-login-open.conf")
+            {
                 // #597 C2: backend-rs-login.conf is Rust's with BACKEND_RS_WHOAMI=rust-login (production's aim)
                 Target::RustApi
             } else {

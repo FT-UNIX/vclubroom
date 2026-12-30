@@ -113,6 +113,8 @@ describe("routes", () => {
       renderApp(page, admin);
       expect(await screen.findByRole("navigation", { name: "Admin" }, { timeout: 5000 })).toBeTruthy();
       expect(screen.queryByText("This page isn't available.")).toBeNull();
+      // #1855: each admin page has its own h1 (the layout has none; the release gate's "has its h1")
+      await waitFor(() => expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1));
       cleanup();
     }
   });

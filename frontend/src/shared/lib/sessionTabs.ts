@@ -88,6 +88,16 @@ export const forgetKeptMe = () => keepMe(null);
  * new live connection, and never shows the first person's data or sends as the second: what's held behind an Undo is
  * dropped first, or the reload's pagehide would send it with the new cookie (#1398). Returns the cleanup.
  */
+/**
+ * #1897: this tab is logging out by itself (endSessionHere), which takes it to the Log in page with "You've logged out."
+ * Its follower stops there, so it never reloads over that (the reload won in the Next app, and the page came back as
+ * the address's login redirect, without SD-3's line). Other tabs still follow, and leave as before.
+ */
+let leavingHere = false;
+export function markLeavingHere() { leavingHere = true; }
+/** For tests: a fresh tab. */
+export function resetLeavingHereForTests() { leavingHere = false; }
+
 export function followSessionAcrossTabs(client: QueryClient, reload: () => void = () => window.location.reload()): () => void {
   // #432 review: only the server's answer counts, never the kept guess (whose dataUpdatedAt is 0): a guess is never
   // announced, never signs the tab in for drafts, and never makes the other tabs reload
@@ -100,7 +110,7 @@ export function followSessionAcrossTabs(client: QueryClient, reload: () => void 
   setSignedInAs(current);
   let leaving = false;
   const leave = () => {
-    if (leaving) return;
+    if (leaving || leavingHere) return;
     leaving = true;
     forgetKeptMe();
     dropHeldSends();
@@ -108,7 +118,7 @@ export function followSessionAcrossTabs(client: QueryClient, reload: () => void 
     reload();
   };
   const heard = (who: Who) => {
-    if (leaving) return;
+    if (leaving || leavingHere) return;
     if (current === undefined) {
       // still on the kept guess (or nothing): someone else, or nobody, means it isn't this tab's person any more
       const guess = client.getQueryData<{ id?: string } | null>(["me"]);
@@ -137,7 +147,9 @@ export function followSessionAcrossTabs(client: QueryClient, reload: () => void 
       // storage refused (private mode, full): the channel alone
     }
   };
-  const onMessage = (event: MessageEvent) => heard(event.data as Who);
+  // #1897: only a tag or null is a person; the logout's own {type: "logged-out"} on the same channel name
+  // (sessionEnd.ts) isn't, and read as "someone else" it made this tab reload over its own logout
+  const onMessage = (event: MessageEvent) => { if (typeof event.data === "string" || event.data === null) heard(event.data); };
   const heardIn = (value: string | null) => {
     if (!value) return;
     try {

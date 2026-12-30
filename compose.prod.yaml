@@ -275,7 +275,7 @@ services:
       BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
       # CI only: 1 sends the Rust backend's routes to Java, for the contract harness's Java-only run (E61-S04).
       BACKEND_RS_ROUTE_ALL_TO_JAVA: ${BACKEND_RS_ROUTE_ALL_TO_JAVA:-}
-      # #597 C1: who answers the sign-in check, java (empty: the default) or rust (docs/09-deployment.md)
+      # #597 C1/C2: java (empty: the default), rust (the sign-in check) or rust-login (also signing in itself)
       BACKEND_RS_WHOAMI: ${BACKEND_RS_WHOAMI:-}
       # #598 F5b: who serves /ws, rust (empty: the default) or java (the rollback; docs/09-deployment.md)
       BACKEND_RS_WS: ${BACKEND_RS_WS:-}

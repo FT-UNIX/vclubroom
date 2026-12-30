@@ -26,7 +26,7 @@ export function CommunityTopicsPage() {
   const [noLogin, setNoLogin] = useState(false);
   return (
     <>
-      <PageHeader title="Community" level={2} description="The topics of Community, where everyone can post."
+      <PageHeader title="Community" description="The topics of Community, where everyone can post."
                   actions={<Link to="/admin/community-emoji" className={buttonVariants({ variant: "outline", size: "sm" })}>Community emoji</Link>} />
       <form className="mb-6 flex max-w-2xl flex-wrap items-end gap-2"
             onSubmit={(e) => {
@@ -35,10 +35,11 @@ export function CommunityTopicsPage() {
               if (!name.trim()) { setNoName(true); document.getElementById("new-topic-name")?.focus(); return; }   // #1702 (PT-30)
               save.mutate({ name, description }, { onSuccess: () => { setName(""); setDescription(""); }, onError });
             }}>
-        <Input id="new-topic-name" aria-label="New topic's name" placeholder="New topic" value={name} maxLength={40} onChange={(e) => { setName(e.target.value); setNoName(false); }} className="w-40"
+        <Input id="new-topic-name" aria-label="New topic's name" placeholder="New topic" value={name} maxLength={40} onChange={(e) => { setName(e.target.value); setNoName(false); }} className="w-40 max-w-full"
                aria-invalid={noName || undefined} aria-describedby={noName ? "new-topic-name-error" : undefined} />
         <Input aria-label="Its description" placeholder="Description (optional)" value={description} maxLength={200}
-               onChange={(e) => setDescription(e.target.value)} className="min-w-48 flex-1" />
+               // AE-6: a 12rem start that may shrink: at 390 px and 200 % the row is narrower than that (it was 417 px wide)
+               onChange={(e) => setDescription(e.target.value)} className="min-w-0 flex-1 basis-48" />
         <Button type="submit" busy={save.isPending}>Add topic</Button>
         {noName && <p id="new-topic-name-error" className="basis-full text-xs font-medium text-destructive-ink">Give the topic a name.</p>}
       </form>
@@ -65,7 +66,8 @@ export function CommunityTopicsPage() {
         <p className="text-sm text-muted-foreground">
           Besides admins, these people remove posts and messages in the Community and handle its reports.
         </p>
-        <form className="flex gap-2" onSubmit={(e) => {
+        {/* AE-6: wraps, so a narrow window puts Appoint below the field instead of cutting its placeholder */}
+        <form className="flex flex-wrap gap-2" onSubmit={(e) => {
           e.preventDefault();
           const who = login.trim();
           if (moderatorAction.isPending) return;
@@ -74,7 +76,7 @@ export function CommunityTopicsPage() {
           moderatorAction.mutate({ appoint: who }, { onSuccess: () => { setLogin(""); toast.success(`${isolate(`@${who}`)} is a Community moderator.`); }, onError });
         }}>
           <Input id="new-moderator-login" aria-invalid={noLogin || undefined} aria-describedby={noLogin ? "new-moderator-login-error" : undefined}
-                 aria-label="Login of the new moderator" placeholder="Their login" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={login} onChange={(e) => { setLogin(e.target.value); setNoLogin(false); }} className="w-48" />
+                 aria-label="Login of the new moderator" placeholder="Their login" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={login} onChange={(e) => { setLogin(e.target.value); setNoLogin(false); }} className="w-48 max-w-full" />
           <Button type="submit" busy={moderatorAction.isPending}>Appoint</Button>
         </form>
         {noLogin && <p id="new-moderator-login-error" className="text-xs font-medium text-destructive-ink">Fill this in.</p>}

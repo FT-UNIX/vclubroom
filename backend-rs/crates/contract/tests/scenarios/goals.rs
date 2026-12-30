@@ -54,10 +54,28 @@ pub(crate) async fn club(owner: &Person, members: &[&Person]) -> String {
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     assert!(opened, "the founder couldn't open their club");
+    assert!(!spaces(&owner.browser, &id).await.is_empty(), "the club's default space never came");
     for m in members {
         m.browser.post(&format!("/api/clubs/{id}/join"), json!({})).await.status(201);
     }
     id
+}
+
+/// The club's spaces as `who` reads them, once there is one (#1889): Java makes the default space in a listener
+/// after the approval commits, so it can come a moment after the approval's answer, as the owner's role does. Empty
+/// when none came within 10 s.
+pub(crate) async fn spaces(who: &Client, club: &str) -> Vec<Value> {
+    let path = format!("/api/clubs/{club}/spaces");
+    for _ in 0..50 {
+        let answer = who.get(&path).await;
+        answer.status(200);
+        let list = answer.body.as_array().cloned().unwrap_or_default();
+        if !list.is_empty() {
+            return list;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    Vec::new()
 }
 
 /// The date `days` from today (UTC), as `yyyy-MM-dd`. Never used within a day of a boundary that matters.

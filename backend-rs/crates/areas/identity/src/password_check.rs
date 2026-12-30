@@ -60,12 +60,99 @@ impl From<redis::RedisError> for Error {
     }
 }
 
-fn tries(user: Uuid) -> String {
-    format!("password-tries:{user}")
+/// The login form's subject for a typed name that isn't an account with a password (Java's `LoginThrottle.subject`):
+/// `name:` and the hex SHA-256 of the name stripped (Java's `String.strip`) and lower-cased (`Locale.ROOT`), so Redis
+/// never holds what people typed.
+#[must_use]
+pub fn name_subject(typed: &str) -> String {
+    format!("name:{}", crate::secrets::token_hash(&normalized_name(typed)))
 }
 
-fn paused(user: Uuid) -> String {
-    format!("password-paused:{user}")
+/// Java's `username.strip().toLowerCase(Locale.ROOT)`.
+#[must_use]
+pub fn normalized_name(typed: &str) -> String {
+    domain::text::java_strip(typed).to_lowercase()
+}
+
+fn tries(subject: &str) -> String {
+    format!("password-tries:{subject}")
+}
+
+fn paused(subject: &str) -> String {
+    format!("password-paused:{subject}")
+}
+
+/// Counting a wrong one, at once (#597 C2, the code review: no window between the count and the pause): the count
+/// (its 15 minutes from the first), and at the tenth the count starts again and the subject is paused unless it was.
+const WRONG: &str = r"
+local n = redis.call('INCR', KEYS[1])
+if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
+if n >= tonumber(ARGV[1]) then
+  redis.call('DEL', KEYS[1])
+  if redis.call('SET', KEYS[2], '1', 'NX', 'EX', ARGV[3]) then return 2 end
+  return 1
+end
+return 0
+";
+
+/// What a wrong one did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counted {
+    Counted,
+    /// The tenth: the tries reached the limit (Java's `wrong` answering true), the pause already there.
+    Reached,
+    /// The tenth, and it paused the subject just now.
+    PausedNow,
+}
+
+/// Seconds left on the subject's pause; none when it isn't paused.
+///
+/// # Errors
+/// Redis's.
+pub async fn paused_for(redis: &ConnectionManager, subject: &str) -> redis::RedisResult<Option<i64>> {
+    let left: i64 = redis.clone().ttl(paused(subject)).await?;
+    Ok((left > 0).then_some(left))
+}
+
+/// A wrong one against the subject (an account's id, or [`name_subject`]).
+///
+/// # Errors
+/// Redis's.
+pub async fn wrong_for(redis: &ConnectionManager, subject: &str) -> redis::RedisResult<Counted> {
+    let script = redis::Script::new(WRONG);
+    let n: i64 = script
+        .key(tries(subject))
+        .key(paused(subject))
+        .arg(TRIES)
+        .arg(WINDOW_SECONDS)
+        .arg(PAUSE_SECONDS)
+        .invoke_async(&mut redis.clone())
+        .await?;
+    Ok(match n {
+        2 => Counted::PausedNow,
+        1 => Counted::Reached,
+        _ => Counted::Counted,
+    })
+}
+
+/// A pause on this subject too (Java's `pause`: the typed name of an account just paused).
+///
+/// # Errors
+/// Redis's.
+pub async fn pause_for(redis: &ConnectionManager, subject: &str) -> redis::RedisResult<()> {
+    let opts = redis::SetOptions::default()
+        .conditional_set(redis::ExistenceCheck::NX)
+        .with_expiration(redis::SetExpiry::EX(PAUSE_SECONDS));
+    let _: Option<String> = redis.clone().set_options(paused(subject), "1", opts).await?;
+    Ok(())
+}
+
+/// The right one: the count starts again.
+///
+/// # Errors
+/// Redis's.
+pub async fn right_for(redis: &ConnectionManager, subject: &str) -> redis::RedisResult<()> {
+    redis.clone().del(tries(subject)).await
 }
 
 /// Java's `PasswordCheck.check`: refused while paused (not counted); an empty password is wrong but not counted
@@ -79,31 +166,15 @@ pub async fn check(
     stored: Option<&str>,
     password: Option<&str>,
 ) -> Result<(), Error> {
-    let mut r = redis.clone();
-    let left: i64 = r.ttl(paused(user)).await?;
-    if left > 0 {
+    let subject = user.to_string();
+    if let Some(left) = paused_for(redis, &subject).await? {
         return Err(Error::Refused(Refusal::Paused(left)));
     }
     let Some(password) = password.filter(|p| !p.is_empty()) else { return Err(Error::Refused(Refusal::Wrong)) };
     if stored.is_some_and(|hash| secrets::password_matches(password, hash, false)) {
-        let () = r.del(tries(user)).await?;
+        right_for(redis, &subject).await?;
         return Ok(());
     }
-    wrong(&mut r, user).await?;
+    wrong_for(redis, &subject).await?;
     Err(Error::Refused(Refusal::Wrong))
-}
-
-async fn wrong(r: &mut ConnectionManager, user: Uuid) -> redis::RedisResult<()> {
-    let count: i64 = r.incr(tries(user), 1).await?;
-    if count == 1 {
-        let () = r.expire(tries(user), WINDOW_SECONDS).await?;
-    }
-    if count >= TRIES {
-        let () = r.del(tries(user)).await?;
-        let opts = redis::SetOptions::default()
-            .conditional_set(redis::ExistenceCheck::NX)
-            .with_expiration(redis::SetExpiry::EX(PAUSE_SECONDS));
-        let _: Option<String> = r.set_options(paused(user), "1", opts).await?;
-    }
-    Ok(())
 }
