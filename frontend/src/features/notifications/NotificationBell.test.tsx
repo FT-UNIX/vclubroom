@@ -119,5 +119,7 @@ describe("NotificationBell", () => {
     renderBell();
     fireEvent.click(await screen.findByRole("button", { name: "Notifications" }, underLoad));
     expect(await screen.findByText("No notifications yet.", {}, underLoad)).toBeTruthy();
+    // PW-07 (#1074): at a 320 px screen the menu keeps a margin instead of its 320 px touching both edges
+    expect(document.querySelector("[data-bell]")?.className).toContain("w-[min(20rem,calc(100vw-1rem))]");
   }, testUnderLoad);
 });

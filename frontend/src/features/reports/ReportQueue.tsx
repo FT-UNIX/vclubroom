@@ -44,12 +44,14 @@ const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE
   COMMUNITY_POST: "Community post", ROOM_MESSAGE: "Community chat message", EMOJI: "Custom emoji", PROFILE_PICTURE: "Profile picture" };
 
 /** Open reports, newest first: what, by whom it was written, why, and Dismiss / Handled (E25-S02). */
-export function ReportQueue({ query, readOnly = false, deepLink = true }: {
+export function ReportQueue({ query, readOnly = false, deepLink = true, record }: {
   query: LoadedQuery & { data: Report[] | undefined; isPending: boolean };
   /** An archived club's queue (CM2-4): read only, nothing to decide. */
   readOnly?: boolean;
   /** #1673: false where the page answers ?report= across several queues (AdminReportsPage) */
   deepLink?: boolean;
+  /** AP2-20, AP2-21 (#1125): where a reported author's record is, with the actions this queue's reader has there */
+  record?: (login: string) => string;
 }) {
   const reports = query.data;
   const decide = useDecideReport();
@@ -128,7 +130,9 @@ export function ReportQueue({ query, readOnly = false, deepLink = true }: {
                     not by them; a picture is their profile picture */}
                 {r.targetType === "USER" ? <><bdi translate="no">{personName(r.targetAuthor)}</bdi>'s profile</>
                   : r.targetType === "PROFILE_PICTURE" ? <><bdi translate="no">{personName(r.targetAuthor)}</bdi>'s profile picture</>
-                  : <>by <bdi translate="no">{personName(r.targetAuthor)}</bdi></>}
+                  : <>by {record && r.targetAuthor?.login
+                    ? <Link to={record(r.targetAuthor.login)} className="text-link underline underline-offset-4"><bdi translate="no">{personName(r.targetAuthor)}</bdi></Link>
+                    : <bdi translate="no">{personName(r.targetAuthor)}</bdi>}</>}
                 {group ? <> · reported first <span suppressHydrationWarning>{firstAt(group.firstReportedAt)}</span></>
                   : r.createdAt && <> · reported <RelativeTime value={r.createdAt} /></>}
               </span>

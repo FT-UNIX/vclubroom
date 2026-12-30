@@ -112,7 +112,8 @@ function MyClubs() {
   return (
     <section aria-label="My clubs">
       <SectionHead title="My clubs" more={{ to: "/clubs", label: "All clubs" }} />
-      {isPending ? <Loading label="Loading your clubs…"><Skeleton className="h-24" /></Loading> : isError && !clubs ? (
+      {/* 55-5 (#1896): as tall as the row of tiles it turns into (a 56 px picture, two lines of name, the paddings) */}
+      {isPending ? <Loading label="Loading your clubs…"><Skeleton className="h-[7.75rem]" /></Loading> : isError && !clubs ? (
         <ErrorState compact polite what="your clubs" onRetry={refetch} retrying={isRefetching} />
       ) : !clubs?.length && waiting.length === 0 ? (
         <div className="flex items-center gap-4 rounded-xl border border-dashed p-4">
@@ -228,7 +229,8 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
   return (
     <section aria-label="Next up">
       <SectionHead title="Next up" more={{ to: "/calendar", label: "Calendar" }} />
-      {pending ? <Loading label="Loading your events…"><Skeleton className="h-28" /></Loading> : failed ? <ErrorState compact polite what="your events" onRetry={onRetry} /> : events.length === 0 ? (
+      {/* 55-5 (#1896): as tall as NothingSoon, the usual answer (a line, then its link's row, 44 px on touch) */}
+      {pending ? <Loading label="Loading your events…"><Skeleton className="h-[2.75rem] pointer-coarse:h-[4.25rem]" /></Loading> : failed ? <ErrorState compact polite what="your events" onRetry={onRetry} /> : events.length === 0 ? (
         <NothingSoon after={new Date(Date.now() + 14 * DAY).toISOString()} />
       ) : (
         <ul className="flex flex-col gap-3">
@@ -285,9 +287,12 @@ function NothingSoon({ after }: { after: string }) {
         Nothing in the next two weeks.
         {next?.start && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {formatDate(next.start)}.</>}
       </p>
-      {next || elsewhere
-        ? <Link to="/calendar" className={link}>See campus events</Link>
-        : mine.isSuccess && all.isSuccess && <Link to="/clubs" className={link}>Browse clubs</Link>}
+      {/* 55-5 (#1896): the link's row is kept while its two answers come, so nothing under it moves when it appears */}
+      <div className="min-h-5 pointer-coarse:min-h-11">
+        {next || elsewhere
+          ? <Link to="/calendar" className={link}>See campus events</Link>
+          : mine.isSuccess && all.isSuccess && <Link to="/clubs" className={link}>Browse clubs</Link>}
+      </div>
     </div>
   );
 }
