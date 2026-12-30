@@ -488,6 +488,7 @@ async fn every_api_route_declares_its_access() {
             ("PUT", "/api/channels/{channelId}/messages/read", chat_write),
             ("POST", "/api/channels/{channelId}/typing", session),
             ("GET", "/api/clubs/{clubId}/chat-unread", chat_read),
+            ("GET", "/api/messages/{messageId}", chat_read), // #1688: a reaction push's refetch
             ("PATCH", "/api/messages/{messageId}", chat_write),
             ("DELETE", "/api/messages/{messageId}", chat_write),
             ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),

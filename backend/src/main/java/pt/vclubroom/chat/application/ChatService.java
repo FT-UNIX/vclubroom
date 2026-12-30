@@ -84,7 +84,7 @@ public class ChatService {
             actor.userId(), cmd.body(), mediaIds, cmd.clientNonce(), cmd.replyToId(), clock.instant());   // EMPTY_MESSAGE
         mediaCatalog.attach(mediaIds, actor.userId(), MediaPurpose.CHAT_ATTACHMENT);          // BR-19
         messages.save(message);                                           // IDENTITY: the id is assigned now
-        realtime.toTopic(topic(channelId), "message.created", assembler.toView(message));
+        realtime.toTopic(topic(channelId), "message.created", shared(message));
         return assembler.toView(message, actor.userId());
     }
 
@@ -134,7 +134,7 @@ public class ChatService {
         ChatMessage message = ChatMessage.system(channel.channelId(), channel.spaceId(), clubId, clubs.require(clubId).currentEra(),
             aboutId, kind, body, nonce, clock.instant());
         messages.save(message);
-        realtime.toTopic(topic(channel.channelId()), "message.created", assembler.toView(message));
+        realtime.toTopic(topic(channel.channelId()), "message.created", shared(message));
     }
 
     /** Oldest first for display; era = null for every era. */
@@ -158,15 +158,16 @@ public class ChatService {
         ChannelAccess access = spaceAccess.forChannel(message.channelId(), actor).requireWrite();
         requireCurrentEra(access, message);
         message.edit(actor.userId(), body, clock.instant());                                   // CANNOT_EDIT
-        realtime.toTopic(topic(message.channelId()), "message.updated", assembler.toView(message));
+        realtime.toTopic(topic(message.channelId()), "message.updated", shared(message));
         return assembler.toView(message, actor.userId());
     }
 
     /**
      * E58: my reaction with one emoji (or one of the club's custom emoji) added or taken back, idempotently. As for
      * writing: only people who may write in the channel, only in the current era, never on a deleted message or a
-     * system row. The channel gets message.updated with the new counts (the shared copy: myReactions is empty there,
-     * so the client keeps its own from this answer).
+     * system row. #1688: the channel gets message.reactions with the shared copy (as message.updated, without what differs
+     * by reader), and each reader refetches the counts as they may see them (GET /api/messages/{messageId}); new clients
+     * read only id and channelId, an older tab replaces the message with it. This answer is mine.
      */
     @Transactional
     public ChatMessageView react(Actor actor, long messageId, String emoji, boolean add) {
@@ -190,7 +191,7 @@ public class ChatService {
         } else {
             jdbc.update("delete from chat.reactions where message_id = ? and user_id = ? and emoji = ?", messageId, actor.userId(), emoji);
         }
-        realtime.toTopic(topic(message.channelId()), "message.updated", assembler.toView(message));
+        realtime.toTopic(topic(message.channelId()), "message.reactions", shared(message));
         return assembler.toView(message, actor.userId());
     }
 
@@ -205,8 +206,44 @@ public class ChatService {
         }
         requireCurrentEra(access, message);
         message.softDelete(actor.userId(), clock.instant());
-        realtime.toTopic(topic(message.channelId()), "message.deleted", assembler.toView(message));
+        realtime.toTopic(topic(message.channelId()), "message.deleted", shared(message));
         return assembler.toView(message, actor.userId());
+    }
+
+    /**
+     * #1688: one message as I may see it (a reaction push's refetch): its channel a chat I may read, reactions without
+     * the people blocked either way. Gone or unreadable: MESSAGE_NOT_FOUND alike.
+     */
+    @Transactional(readOnly = true)
+    public ChatMessageView one(Actor actor, long messageId) {
+        ChatMessage message = load(messageId);
+        ChannelAccess access;
+        try {
+            access = spaceAccess.forChannel(message.channelId(), actor);
+        } catch (NotFoundException | ForbiddenException hidden) {
+            throw notFound();
+        }
+        if (access.type() != ChannelType.CHAT || !access.canRead()) {
+            throw notFound();
+        }
+        return assembler.toView(message, actor.userId());
+    }
+
+    /** The channel's copy (#1688): what's the same for every reader, so without reactionCounts and myReactions. */
+    private TopicMessage shared(ChatMessage message) {
+        ChatMessageView v = assembler.toView(message);
+        return new TopicMessage(v.id(), v.channelId(), v.era(), v.author(), v.body(), v.media(), v.clientNonce(),
+            v.deleted(), v.createdAt(), v.editedAt(), v.systemKind(), v.replyTo());
+    }
+
+    /** A message on the channel's topic: ChatMessageView without what differs by reader (#1688). */
+    record TopicMessage(long id, UUID channelId, int era, pt.vclubroom.identity.api.UserSummary author, String body,
+                        List<pt.vclubroom.media.api.MediaView> media, UUID clientNonce, boolean deleted,
+                        java.time.Instant createdAt, java.time.Instant editedAt, String systemKind,
+                        ChatMessageView.ReplyPreview replyTo) { }
+
+    private static NotFoundException notFound() {
+        return new NotFoundException("MESSAGE_NOT_FOUND", "This message isn't available.");
     }
 
     private ChatMessage load(long messageId) {

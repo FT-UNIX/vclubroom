@@ -203,9 +203,10 @@ async fn send_or_stop(sink: &mut Sink, close: &Notify, message: Message) -> bool
     }
 }
 
-/// The STOMP versions as WebSocket subprotocols (#1881), best first: axum answers the first of these the client offers,
-/// as Spring's `SubProtocolWebSocketHandler` does for stompjs's offer (`v12.stomp, v11.stomp, v10.stomp`). A browser
-/// that offers some and gets none back in the 101 drops the socket (RFC 6455 4.1), so it must be echoed.
+/// The STOMP versions as WebSocket subprotocols (#1881), best first: axum answers the first of these the client offers
+/// (the server's preference; Spring walks the client's order instead). For stompjs's offer (`v12.stomp, v11.stomp,
+/// v10.stomp`) both answer `v12.stomp`. A browser that offers some and gets none back in the 101 drops the socket
+/// (RFC 6455 4.1), so it must be echoed.
 pub const SUBPROTOCOLS: [&str; 3] = ["v12.stomp", "v11.stomp", "v10.stomp"];
 
 async fn upgrade(

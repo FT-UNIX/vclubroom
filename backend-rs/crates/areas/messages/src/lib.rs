@@ -178,6 +178,7 @@ fn chat_routes() -> ApiRoutes<AppState> {
         .put("/api/channels/{channelId}/messages/read", ChatWrite, chat_read)
         .post("/api/channels/{channelId}/typing", Access::SessionOnly, chat_typing)
         .get("/api/clubs/{clubId}/chat-unread", ChatRead, chat_unread)
+        .get("/api/messages/{messageId}", ChatRead, chat_one)
         .patch("/api/messages/{messageId}", ChatWrite, chat_edit)
         .delete("/api/messages/{messageId}", ChatWrite, chat_delete)
         .put("/api/messages/{messageId}/reactions/{emoji}", ChatWrite, chat_react)
@@ -259,6 +260,16 @@ async fn chat_edit(
     let view = chat::messages::edit(&mut tx, files(&state), actor, id, &text, now()).await?;
     tx.commit().await?;
     Ok(Json(view))
+}
+
+/// #1688: one message as I may see it, for a reaction push's refetch.
+async fn chat_one(
+    State(state): State<AppState>,
+    actor: clubs::Actor,
+    PathParam(id): PathParam<i64>,
+) -> Answer<chat::http::ChatMessageView> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(chat::messages::one(&mut conn, files(&state), actor, id, now()).await?))
 }
 
 async fn chat_delete(

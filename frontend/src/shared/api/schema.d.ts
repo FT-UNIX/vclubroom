@@ -2589,7 +2589,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** @description Token scope: `chat:read`. #1688: one message as I may see it (a reaction push's refetch); 404 MESSAGE_NOT_FOUND when gone or unreadable. Hand-written until the next snapshot regeneration. */
+        get: operations["one"];
         put?: never;
         post?: never;
         /** @description Token scope: `chat:write`. */
@@ -11934,6 +11935,28 @@ export interface operations {
             path: {
                 messageId: number;
                 emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMessageView"];
+                };
+            };
+        };
+    };
+    one: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
             };
             cookie?: never;
         };
