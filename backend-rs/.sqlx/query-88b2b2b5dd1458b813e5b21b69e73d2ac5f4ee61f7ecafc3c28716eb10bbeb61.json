@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET admin_setup = NULL, version = version + 1 WHERE id = $1 AND admin_setup = 'TWO_FACTOR'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "88b2b2b5dd1458b813e5b21b69e73d2ac5f4ee61f7ecafc3c28716eb10bbeb61"
+}

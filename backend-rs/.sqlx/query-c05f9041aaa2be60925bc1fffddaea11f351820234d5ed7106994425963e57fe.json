@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET disabled_as_admin = (platform_role = 'ADMIN'), status = 'DISABLED',\n                        platform_role = 'USER', admin_setup = NULL, updated_at = $2, version = version + 1 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c05f9041aaa2be60925bc1fffddaea11f351820234d5ed7106994425963e57fe"
+}

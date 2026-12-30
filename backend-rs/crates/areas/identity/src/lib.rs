@@ -319,7 +319,7 @@ mod tests {
         assert!(!profile_unavailable(&pool, ana, rui).await.unwrap());
         assert!(profile_unavailable(&pool, rui, Uuid::now_v7()).await.unwrap());
         let old = test_person(&pool, "old", None).await;
-        sqlx::query("UPDATE identity.users SET merged_into = $1 WHERE id = $2")
+        sqlx::query("UPDATE identity.users SET merged_into = $1, version = version + 1 WHERE id = $2")
             .bind(eva)
             .bind(old)
             .execute(&pool)

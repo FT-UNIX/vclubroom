@@ -410,7 +410,8 @@ pub mod testing {
     /// When the update fails.
     pub async fn leave(pool: &PgPool, club: Uuid, user: Uuid) {
         sqlx::query(
-            "UPDATE membership.memberships SET status = 'LEFT', ended_at = now() WHERE club_id = $1 AND user_id = $2",
+            "UPDATE membership.memberships SET status = 'LEFT', ended_at = now(), version = version + 1
+             WHERE club_id = $1 AND user_id = $2",
         )
         .bind(club)
         .bind(user)

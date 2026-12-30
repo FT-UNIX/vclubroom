@@ -443,7 +443,7 @@ pub async fn confirm(
     let row = locked_row(conn, user).await?.filter(|r| r.confirmed_at.is_none()).ok_or(Refusal::NotStarted)?;
     app_code(conn, key, user, &row, code, now).await?;
     // the code review (Java's User::twoFactorSetUp): the first admin's last setup step is done with it
-    sqlx::query!("UPDATE identity.users SET admin_setup = NULL WHERE id = $1 AND admin_setup = 'TWO_FACTOR'", user)
+    sqlx::query!("UPDATE identity.users SET admin_setup = NULL, version = version + 1 WHERE id = $1 AND admin_setup = 'TWO_FACTOR'", user)
         .execute(&mut *conn)
         .await?;
     new_recovery_codes(conn, user, now).await

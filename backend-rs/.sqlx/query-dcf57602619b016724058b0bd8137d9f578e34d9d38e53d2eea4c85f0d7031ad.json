@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET platform_role = $2, admin_setup = CASE WHEN $2::varchar = 'ADMIN' THEN admin_setup END,\n                    updated_at = $3, version = version + 1 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dcf57602619b016724058b0bd8137d9f578e34d9d38e53d2eea4c85f0d7031ad"
+}

@@ -154,7 +154,7 @@ pub fn routes() -> ApiRoutes<AppState> {
 /// The database's.
 pub async fn dismiss_update_card(conn: &mut PgConnection, user: Uuid, now: OffsetDateTime) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "UPDATE identity.users SET update_card_dismissed_at = $2 WHERE id = $1 AND update_card_dismissed_at IS NULL",
+        "UPDATE identity.users SET update_card_dismissed_at = $2, version = version + 1 WHERE id = $1 AND update_card_dismissed_at IS NULL",
         user,
         now
     )

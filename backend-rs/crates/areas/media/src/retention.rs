@@ -163,7 +163,7 @@ async fn forum_posts(pool: &PgPool, cutoff: OffsetDateTime, files: &mut Vec<Uuid
                unlinked AS (
                    DELETE FROM forum.post_media pm USING gone WHERE pm.post_id = gone.id RETURNING pm.media_id),
                blanked AS (
-                   UPDATE forum.posts p SET body = '', title = NULL FROM gone WHERE p.id = gone.id RETURNING p.id)
+                   UPDATE forum.posts p SET body = '', title = NULL, version = p.version + 1 FROM gone WHERE p.id = gone.id RETURNING p.id)
                SELECT (SELECT count(*) FROM blanked) AS "rows!",
                       coalesce((SELECT array_agg(media_id) FROM unlinked), '{}') AS "files!: Vec<Uuid>""#,
             cutoff,
