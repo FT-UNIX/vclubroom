@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET status = 'DELETED', deleted_at = $1, login = $2, handle = $2, handle_auto = false,\n             handle_changed_at = NULL, display_name = $3, email = NULL, bio = NULL, password_hash = NULL,\n             ft_id = NULL, ft_login = NULL, expected_ft_login = NULL, ft_login_override = NULL, show_ft_login = false,\n             ft_avatar_url = NULL, ft_avatar_removed_url = NULL, ft_pool_year = NULL, ft_pool_month = NULL,\n             ft_alumni = false, ft_staff = false, ft_active = NULL, local_label = DEFAULT, label_override = NULL,\n             avatar_url = NULL, avatar_source = NULL, avatar_media_id = NULL, avatar_upload_url = NULL,\n             ft_campus_id = NULL, last_login_at = NULL,\n             welcome_pending = false, password_must_change = false, updated_at = $1, version = version + 1\n         WHERE id = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Varchar",
+        "Varchar",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf9e2d30c7d283a100d9e853750009226e6582a218f1f6713e7dbd4477d469ff"
+}

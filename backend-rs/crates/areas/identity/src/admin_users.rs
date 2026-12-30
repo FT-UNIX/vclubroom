@@ -70,6 +70,8 @@ pub enum Refusal {
     /// Their display name.
     LastAdmin(String),
     RemovePostsInvalid,
+    /// #1226: status DELETED, which only Delete account sets.
+    StatusDeleted,
     AdminAccountRestore,
     /// Their display name.
     AdminAccountPassword(String),
@@ -128,6 +130,7 @@ impl Refusal {
             Self::InvalidLocalLabel => (400, "INVALID_LABEL", "A local account is a Guest or a Partner.".into()),
             Self::InvalidLabel => (400, "INVALID_LABEL", "Use Staff, Alumni, Guest, Partner or no label.".into()),
             Self::InvalidVisibility => (400, "INVALID_VISIBILITY", "Use SHOWN, HIDDEN or nothing.".into()),
+            Self::StatusDeleted => (400, "STATUS_INVALID", "Use Delete account to delete an account.".into()),
             Self::CannotChangeSelf => {
                 (422, "CANNOT_CHANGE_SELF", "Ask another admin to change your own role or status.".into())
             }
@@ -598,6 +601,9 @@ pub async fn update(
         return Err(Refusal::CannotChangeSelf.into());
     }
     let before = load(conn, user).await?;
+    if u.status == Some("DELETED") {
+        return Err(Refusal::StatusDeleted.into()); // #1226: only Delete account, which clears the row, deletes
+    }
     let grants = u.role == Some("ADMIN") && !before.admin();
     let disables = u.status == Some("DISABLED") && before.status != "DISABLED";
     if grants && disables {

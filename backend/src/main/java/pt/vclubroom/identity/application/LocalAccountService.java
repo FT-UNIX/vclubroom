@@ -172,6 +172,12 @@ public class LocalAccountService {
             throw new BusinessRuleException("CANNOT_CHANGE_SELF", "Ask another admin to change your own role or status.");
         }
         User user = load(userId);
+        if (user.status() == UserStatus.DELETED) {
+            throw new BusinessRuleException("ACCOUNT_DELETED", "This account was deleted.");
+        }
+        if (status == UserStatus.DELETED) {                 // #1226: only through Delete account, which clears the row
+            throw new InvalidRequestException("STATUS_INVALID", "Use Delete account to delete an account.");
+        }
         boolean demotes = role != null && role != PlatformRole.ADMIN && user.isAdmin();
         boolean disables = status == UserStatus.DISABLED && user.status() != UserStatus.DISABLED && user.isAdmin();
         UserStatus after = status != null ? status : user.status();
@@ -232,7 +238,11 @@ public class LocalAccountService {
         if (admin.userId().equals(userId)) {                                    // #1525: your own goes through Settings
             throw new BusinessRuleException("CANNOT_CHANGE_SELF", "Change your own password in Settings › Account and security.");
         }
-        User user = requireLocal(load(userId));
+        User loaded = load(userId);
+        if (loaded.status() == UserStatus.DELETED) {                            // #1226: a placeholder has nothing to reset
+            throw new BusinessRuleException("ACCOUNT_DELETED", "This account was deleted.");
+        }
+        User user = requireLocal(loaded);
         if (user.isAdmin()) {                                                   // #1525: one admin can't take over another
             throw new ForbiddenException("ADMIN_ACCOUNT",
                 user.displayName() + " is an admin, so their password can only be reset by Clubroom's owner.");

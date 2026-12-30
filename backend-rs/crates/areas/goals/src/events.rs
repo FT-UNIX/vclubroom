@@ -59,6 +59,16 @@ pub struct MemberLeft {
     pub user_id: Uuid,
 }
 
+/// #1226: a deleted account's joins go (Java's goals `AccountDeletionListener`); its ticks, finishes and badges stay,
+/// shown as "Deleted account". Idempotent.
+///
+/// # Errors
+/// The database's.
+pub async fn account_deleted(conn: &mut PgConnection, user: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM goals.joins WHERE user_id = $1", user).execute(conn).await?;
+    Ok(())
+}
+
 /// Someone who left a club, or was removed, leaves its goals as if they had pressed Leave: their joins, ticks and
 /// check-ins go. Shared items they ticked stay ticked, and so do finishes and badges. Idempotent.
 pub async fn member_left(pool: &PgPool, left: MemberLeft) -> Result<(), sqlx::Error> {

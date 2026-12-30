@@ -314,6 +314,8 @@ fn spawn_worker(
     tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
     tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
     tasks.spawn(clubs::ownership::expire_periodically(pool.clone(), stopped(stopping.clone()))); // #596 D (R-11)
+    // #1226: a year-old erasure fingerprint and a name reserved 90 days go
+    tasks.spawn(identity::account_deletion::forget_expired_periodically(pool.clone(), stopped(stopping.clone())));
     // #598 F2: the support sync, on the network the worker shares with the tracker only
     let tracker = support::tracker::Tracker::from_vars(&var)?;
     let sync = support::sync::Sync::new(tracker, &platform::state::public_url(&var));
@@ -322,7 +324,7 @@ fn spawn_worker(
     tasks.spawn(social::activity::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #1634
     tasks.spawn(moderation::reports::escalation::escalate_periodically(pool.clone(), stopped(stopping.clone()))); // #1125
     tracing::info!(
-        "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune, the support sync, reports' escalation"
+        "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune, the audit log's prune, the support sync, reports' escalation, deleted accounts' expiry"
     );
     Ok(())
 }

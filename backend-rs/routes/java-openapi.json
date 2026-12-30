@@ -263,7 +263,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "ACTIVE", "DISABLED" ],
+            "enum" : [ "ACTIVE", "DISABLED", "DELETED" ],
             "type" : "string"
           },
           "twoFactorEnabled" : {
@@ -1991,6 +1991,20 @@
         },
         "type" : "object"
       },
+      "DeleteAccountRequest" : {
+        "properties" : {
+          "confirmName" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "ticketNumber" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          }
+        },
+        "type" : "object"
+      },
       "DeleteRequest" : {
         "properties" : {
           "reason" : {
@@ -2958,6 +2972,7 @@
         },
         "type" : "object"
       },
+      "JsonNode" : { },
       "LandingResponse" : {
         "properties" : {
           "categories" : {
@@ -5682,7 +5697,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "ACTIVE", "DISABLED" ],
+            "enum" : [ "ACTIVE", "DISABLED", "DELETED" ],
             "type" : "string"
           }
         },
@@ -5764,6 +5779,9 @@
         "properties" : {
           "avatarUrl" : {
             "type" : "string"
+          },
+          "deleted" : {
+            "type" : "boolean"
           },
           "displayName" : {
             "type" : "string"
@@ -6061,7 +6079,7 @@
     },
     "/api/admin/campus-groups/{groupId}" : {
       "delete" : {
-        "operationId" : "delete_6",
+        "operationId" : "delete_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "groupId",
@@ -7102,6 +7120,36 @@
           }
         },
         "tags" : [ "admin-user-controller" ]
+      }
+    },
+    "/api/admin/users/{userId}/delete" : {
+      "post" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeleteAccountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "admin-account-deletion-controller" ]
       }
     },
     "/api/admin/users/{userId}/merge" : {
@@ -8666,7 +8714,7 @@
     "/api/clubs/{clubId}/groups/{groupId}" : {
       "delete" : {
         "description" : "Token scope: `clubs:write`.",
-        "operationId" : "delete_5",
+        "operationId" : "delete_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "clubId",
@@ -9821,7 +9869,7 @@
     "/api/clubs/{clubId}/roles/{roleId}" : {
       "delete" : {
         "description" : "Token scope: `clubs:write`.",
-        "operationId" : "delete_4",
+        "operationId" : "delete_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "clubId",
@@ -10152,7 +10200,7 @@
     "/api/comments/{commentId}" : {
       "delete" : {
         "description" : "Token scope: `forum:write`.",
-        "operationId" : "delete_3",
+        "operationId" : "delete_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "commentId",
@@ -12377,7 +12425,7 @@
     },
     "/api/me/apps/{appId}" : {
       "delete" : {
-        "operationId" : "delete_2",
+        "operationId" : "delete_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "appId",
@@ -14093,7 +14141,7 @@
     "/api/messages/{messageId}" : {
       "delete" : {
         "description" : "Token scope: `chat:write`.",
-        "operationId" : "delete_1",
+        "operationId" : "delete_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "messageId",
@@ -14512,7 +14560,7 @@
     "/api/posts/{postId}" : {
       "delete" : {
         "description" : "Token scope: `forum:write`.",
-        "operationId" : "delete",
+        "operationId" : "delete_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "postId",

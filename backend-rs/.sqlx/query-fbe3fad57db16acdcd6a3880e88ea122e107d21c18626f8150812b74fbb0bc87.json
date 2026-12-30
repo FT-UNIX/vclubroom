@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.id, u.handle, u.display_name, u.avatar_url, u.ft_id IS NOT NULL AS \"linked_to_42!\",\n                  u.ft_staff, u.ft_alumni, u.local_label, u.label_override,\n                  u.ft_login, u.ft_login_override, u.show_ft_login,\n                  COALESCE((SELECT s.value FROM identity.platform_settings s WHERE s.key = 'ft_logins_on_profiles'),\n                           'SHOWN') = 'SHOWN' AS \"platform_shows!\"\n           FROM identity.users u\n           WHERE u.id = ANY($1)",
+  "query": "SELECT u.id, u.handle, u.display_name, u.avatar_url, u.ft_id IS NOT NULL AS \"linked_to_42!\",\n                  u.ft_staff, u.ft_alumni, u.local_label, u.label_override,\n                  u.ft_login, u.ft_login_override, u.show_ft_login, u.status = 'DELETED' AS \"deleted!\",\n                  COALESCE((SELECT s.value FROM identity.platform_settings s WHERE s.key = 'ft_logins_on_profiles'),\n                           'SHOWN') = 'SHOWN' AS \"platform_shows!\"\n           FROM identity.users u\n           WHERE u.id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -132,6 +132,12 @@
       },
       {
         "ordinal": 12,
+        "name": "deleted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
         "name": "platform_shows!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -155,8 +161,9 @@
       true,
       true,
       false,
+      null,
       null
     ]
   },
-  "hash": "80eadd7ec05f411facb53d614c91c3ca4f5109b9ed6b36d8ecd469b9b433c366"
+  "hash": "fbe3fad57db16acdcd6a3880e88ea122e107d21c18626f8150812b74fbb0bc87"
 }

@@ -53,6 +53,7 @@ static SETTINGS: OnceLock<Settings> = OnceLock::new();
 /// A key that isn't 32 bytes in base64: the server doesn't start, as Java doesn't.
 pub fn configure(var: impl Fn(&str) -> Option<String>) -> Result<(), String> {
     let key = TwoFactorKey::parse(var("APP_TWO_FACTOR_KEY").as_deref())?;
+    crate::account_deletion::configure(var("APP_TWO_FACTOR_KEY").as_deref()); // #1226: the erasure fingerprint's key
     let required_for_admins =
         var("APP_TWO_FACTOR_REQUIRED_FOR_ADMINS").is_none_or(|v| !v.trim().eq_ignore_ascii_case("false"));
     let _ = SETTINGS.set(Settings { key, required_for_admins });

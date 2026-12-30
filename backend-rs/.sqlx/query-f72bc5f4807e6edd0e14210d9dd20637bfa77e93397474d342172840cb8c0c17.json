@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identity.erased_accounts (fingerprint, handle, was_disabled, erased_at, until)\n             VALUES ($1, $2, $3, $4, $5)\n             ON CONFLICT (fingerprint) DO UPDATE SET handle = excluded.handle, was_disabled = excluded.was_disabled,\n                 erased_at = excluded.erased_at, until = excluded.until",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Varchar",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f72bc5f4807e6edd0e14210d9dd20637bfa77e93397474d342172840cb8c0c17"
+}

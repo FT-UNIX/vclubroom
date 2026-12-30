@@ -205,6 +205,8 @@ enum Role {
 enum Status {
     Active,
     Disabled,
+    /// #1226: never through here (identity's update refuses it with `STATUS_INVALID`, after Java's checks before it).
+    Deleted,
 }
 
 /// Java's `UpdateUserRequest`: no bean validation; what is left out stays as it is.
@@ -234,6 +236,7 @@ async fn update(
         status: body.status.map(|s| match s {
             Status::Active => "ACTIVE",
             Status::Disabled => "DISABLED",
+            Status::Deleted => "DELETED",
         }),
         expected_forty_two_login: body.expected_forty_two_login.as_deref(),
         reason: body.reason.as_deref(),

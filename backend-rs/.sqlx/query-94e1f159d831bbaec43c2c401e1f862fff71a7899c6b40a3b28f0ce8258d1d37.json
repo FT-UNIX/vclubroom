@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM membership.membership_roles WHERE membership_id IN (\n             SELECT id FROM membership.memberships WHERE user_id = $1 AND status = 'ACTIVE')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "94e1f159d831bbaec43c2c401e1f862fff71a7899c6b40a3b28f0ce8258d1d37"
+}

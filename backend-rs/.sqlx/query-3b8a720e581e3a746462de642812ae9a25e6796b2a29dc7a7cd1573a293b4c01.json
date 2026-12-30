@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.media_objects SET status = 'READY', attached_at = NULL, version = version + 1\n         WHERE owner_id = $1 AND purpose IN ('PROFILE_PICTURE', 'PROFILE_BANNER') AND status = 'ATTACHED'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3b8a720e581e3a746462de642812ae9a25e6796b2a29dc7a7cd1573a293b4c01"
+}

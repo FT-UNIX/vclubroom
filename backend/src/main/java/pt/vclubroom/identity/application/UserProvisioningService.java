@@ -23,13 +23,16 @@ public class UserProvisioningService {
     private final pt.vclubroom.audit.api.AuditTrail audit;
     private final long homeCampusId;
     private final org.springframework.transaction.support.TransactionTemplate tx;
+    private final AccountDeletionService deletions;
 
     public UserProvisioningService(UserRepository users, ApplicationEventPublisher events,
                                    IdentityProperties properties, Clock clock, ClubroomNameService names,
                                    pt.vclubroom.audit.api.AuditTrail audit,
                                    org.springframework.transaction.PlatformTransactionManager transactions,
                                    @org.springframework.beans.factory.annotation.Value("${app.forty-two.home-campus-id:"
-                                       + pt.vclubroom.identity.domain.FortyTwoProfile.LISBOA_CAMPUS_ID + "}") long homeCampusId) {
+                                       + pt.vclubroom.identity.domain.FortyTwoProfile.LISBOA_CAMPUS_ID + "}") long homeCampusId,
+                                   AccountDeletionService deletions) {
+        this.deletions = deletions;
         this.audit = audit;
         this.tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
         this.homeCampusId = homeCampusId;
@@ -81,9 +84,15 @@ public class UserProvisioningService {
                 throw new ConflictException("LOGIN_TAKEN",
                     "A local account already uses the login " + profile.login() + ". Contact an admin.");
             }
+            var erased = deletions.erased(profile.ftId());                  // #1226: the same 42 account, deleted
+            if (erased.filter(AccountDeletionService.Erased::wasDisabled).isPresent()) {   // U-205 A: nothing is stored
+                throw new pt.vclubroom.shared.error.ForbiddenException("ERASED_WHILE_DISABLED", "This account was disabled.");
+            }
             boolean bootstrapAdmin = properties.bootstrapLoginSet().contains(profile.login().toLowerCase());
             user = User.registerFromFortyTwo(profile, now, bootstrapAdmin);
             names.nameNewAccount(user);                                  // U-15: while logins are hidden, a made-up name
+            User created = user;
+            erased.ifPresent(e -> deletions.giveNameBack(created, e));     // U-206 A: their name, while it's reserved
             events.publishEvent(new UserRegistered(user.id(), user.login(), user.provider().name(), now));
         } else {
             user.syncFromFortyTwo(profile, now, known);
