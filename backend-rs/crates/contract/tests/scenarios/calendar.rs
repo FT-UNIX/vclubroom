@@ -9,7 +9,7 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 
-use crate::goals::club;
+use crate::goals::{club, spaces};
 
 /// The calendar's people: Cal, Cora and Cyd; Fern has only the feed's club.
 struct People {
@@ -53,11 +53,10 @@ pub(crate) fn at(hours: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", secs / 3600, secs / 60 % 60, secs % 60)
 }
 
-/// The club's first space.
+/// The club's first space, waiting for it as `club` does (#1889).
 async fn first_space(who: &Client, club: &str) -> String {
-    let spaces = who.get(&format!("/api/clubs/{club}/spaces")).await;
-    spaces.status(200);
-    spaces.body[0]["id"].as_str().expect("a space").to_owned()
+    let spaces = spaces(who, club).await;
+    spaces.first().and_then(|s| s["id"].as_str()).expect("a space").to_owned()
 }
 
 /// A new space only the club's members read.

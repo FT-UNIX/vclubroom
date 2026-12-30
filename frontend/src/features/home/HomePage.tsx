@@ -1,7 +1,8 @@
 import { cn } from "@/shared/lib/utils";
+import type * as TooltipModule from "@/shared/ui/tooltip";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { ArrowRightIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { homeRange, placeOf, useCampusCalendar, useNextEvents } from "@/features/calendar";
@@ -49,7 +50,9 @@ export function HomePage() {
   return (
     // #1848 (CLS 0.130 at 360 on slow 3G): at least a screen tall, so the footer starts below the fold and doesn't move in
     // view as the sections load (most of the shift)
-    <div className="grid min-h-dvh items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+    // 55-2 (#1855 review): content-start, so in one column the rows keep their own heights instead of stretching to fill
+    // min-h-dvh while For you is short, which then moved My clubs and Next up 87 px (CLS 0.18 at 390)
+    <div className="grid min-h-dvh content-start items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-10">
       <div className="flex min-w-0 flex-col gap-8">
         <h1 className="font-display text-5xl leading-[0.95] font-normal sm:text-6xl">
           Hey{firstName ? `, ${firstName}` : ""}
@@ -105,10 +108,12 @@ function MyClubs() {
   // R3E-1: a founder becomes a member only on approval, so a club waiting for review shows here too
   const { data: requests } = useMyClubRequests();
   const waiting = (requests ?? []).filter((club) => club.status === "PENDING_APPROVAL");
+  const tooltip = useTooltipOnDemand(!!clubs?.length);
   return (
     <section aria-label="My clubs">
       <SectionHead title="My clubs" more={{ to: "/clubs", label: "All clubs" }} />
-      {isPending ? <Loading label="Loading your clubs…"><Skeleton className="h-24" /></Loading> : isError && !clubs ? (
+      {/* 55-5 (#1896): as tall as the row of tiles it turns into (a 56 px picture, two lines of name, the paddings) */}
+      {isPending ? <Loading label="Loading your clubs…"><Skeleton className="h-[7.75rem]" /></Loading> : isError && !clubs ? (
         <ErrorState compact polite what="your clubs" onRetry={refetch} retrying={isRefetching} />
       ) : !clubs?.length && waiting.length === 0 ? (
         <div className="flex items-center gap-4 rounded-xl border border-dashed p-4">
@@ -128,7 +133,7 @@ function MyClubs() {
           {/* VS-13 (#1111): 4 px above and below inside the scroll, so a tile's focus ring isn't cut (-mt-1 keeps the place) */}
           <ul className="-mx-4 -mt-1 flex gap-3 overflow-x-auto px-4 pt-1 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
             {waiting.map((club) => <WaitingTile key={club.id} name={club.name ?? "Club"} slug={club.slug ?? ""} avatarUrl={club.avatarUrl} />)}
-            {clubs?.map((club) => <ClubTile key={club.clubId} club={club} />)}
+            {clubs?.map((club) => <ClubTile key={club.clubId} club={club} tooltip={tooltip} />)}
           </ul>
           {/* HO-4 (first-run.md): only archived clubs count as none for the first-run help, and say so */}
           {!!clubs?.length && waiting.length === 0 && clubs.every((club) => club.status === "ARCHIVED") && (
@@ -143,22 +148,63 @@ function MyClubs() {
   );
 }
 
-function ClubTile({ club }: { club: MyClub }) {
+/**
+ * #1855: the tooltip's code (PT-7) on demand, once the browser is idle after Home has drawn, so it isn't part of Home's
+ * first load (the Next app's 264 KB budget); until then a tile is the plain link, as it was.
+ */
+function useTooltipOnDemand(wanted: boolean): typeof TooltipModule | null {
+  const [module, setModule] = useState<typeof TooltipModule | null>(null);
+  useEffect(() => {
+    if (!wanted || module) return;
+    let cancelled = false;
+    const load = () => { void import("@/shared/ui/tooltip").then((m) => { if (!cancelled) setModule(m); }).catch(() => undefined); };
+    const idle = typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(load, { timeout: 3000 }) : window.setTimeout(load, 1500);
+    return () => {
+      cancelled = true;
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idle); else window.clearTimeout(idle);
+    };
+  }, [wanted, module]);
+  return module;
+}
+
+function ClubTile({ club, tooltip }: { club: MyClub; tooltip: typeof TooltipModule | null }) {
   const archived = club.status === "ARCHIVED";
   // an archived club gets no new messages: no unread to ask for
   const { data: chat } = useChatUnread(archived ? "" : club.clubId ?? "");
   const { data: forum } = useForumUnread(archived ? "" : club.clubId ?? "");
   const unread = [...(chat ?? []), ...(forum ?? [])].reduce((sum, c) => sum + (c.unread ?? 0), 0);
   const name = club.name ?? "Club";
+  // 55-1 (#1855 review): the tooltip's code arriving swaps the link for its trigger, a new node, so a tile with keyboard
+  // focus then would drop focus to the page; that tile stays the plain link until focus leaves it
+  const box = useRef<HTMLLIElement>(null);
+  const [withTooltip, setWithTooltip] = useState(false);
+  useEffect(() => {
+    if (!tooltip || withTooltip || box.current?.contains(document.activeElement)) return;
+    setWithTooltip(true);
+  }, [tooltip, withTooltip]);
+  const link = (
+    <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+          aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name} />
+  );
+  const inside = (
+    <>
+      <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" decorativeInitials /></span>{/* 16-1 */}
+      {/* data-clamp-tooltip: the layout gate's LY-9 lets this clamp be, since the whole name is in the link and its tooltip */}
+      <span data-clamp-tooltip="" className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline large-text:line-clamp-3">{name}</span>
+      {archived && <span aria-hidden="true" className="font-mono text-xs leading-3 text-muted-foreground lowercase">Archived</span>}
+      <CountBadge count={unread} className="absolute top-0 right-1" />
+    </>
+  );
   return (
-    <li className="w-20 shrink-0">
-      <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
-            aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name}>
-        <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" decorativeInitials /></span>{/* 16-1 */}
-        <span className="line-clamp-2 text-[0.8125rem] leading-4 font-semibold group-hover:underline">{name}</span>
-        {archived && <span aria-hidden="true" className="font-mono text-xs leading-3 text-muted-foreground lowercase">Archived</span>}
-        <CountBadge count={unread} className="absolute top-0 right-1" />
-      </Link>
+    <li ref={box} className="w-20 shrink-0" onBlur={() => { if (tooltip && !withTooltip) setWithTooltip(true); }}>
+      {/* #1855 (LY-9 vs PT-8, design call b): a long name keeps two lines (three at large text) under the picture; the
+          whole name is in the link's name and, on hover or keyboard focus, in a tooltip (PT-7) */}
+      {tooltip && withTooltip ? (
+        <tooltip.Tooltip>
+          <tooltip.TooltipTrigger render={link}>{inside}</tooltip.TooltipTrigger>
+          <tooltip.TooltipContent><bdi translate="no">{name}</bdi></tooltip.TooltipContent>
+        </tooltip.Tooltip>
+      ) : <Link {...link.props}>{inside}</Link>}
     </li>
   );
 }
@@ -183,7 +229,8 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
   return (
     <section aria-label="Next up">
       <SectionHead title="Next up" more={{ to: "/calendar", label: "Calendar" }} />
-      {pending ? <Loading label="Loading your events…"><Skeleton className="h-28" /></Loading> : failed ? <ErrorState compact polite what="your events" onRetry={onRetry} /> : events.length === 0 ? (
+      {/* 55-5 (#1896): as tall as NothingSoon, the usual answer (a line, then its link's row, 44 px on touch) */}
+      {pending ? <Loading label="Loading your events…"><Skeleton className="h-[2.75rem] pointer-coarse:h-[4.25rem]" /></Loading> : failed ? <ErrorState compact polite what="your events" onRetry={onRetry} /> : events.length === 0 ? (
         <NothingSoon after={new Date(Date.now() + 14 * DAY).toISOString()} />
       ) : (
         <ul className="flex flex-col gap-3">
@@ -240,9 +287,12 @@ function NothingSoon({ after }: { after: string }) {
         Nothing in the next two weeks.
         {next?.start && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {formatDate(next.start)}.</>}
       </p>
-      {next || elsewhere
-        ? <Link to="/calendar" className={link}>See campus events</Link>
-        : mine.isSuccess && all.isSuccess && <Link to="/clubs" className={link}>Browse clubs</Link>}
+      {/* 55-5 (#1896): the link's row is kept while its two answers come, so nothing under it moves when it appears */}
+      <div className="min-h-5 pointer-coarse:min-h-11">
+        {next || elsewhere
+          ? <Link to="/calendar" className={link}>See campus events</Link>
+          : mine.isSuccess && all.isSuccess && <Link to="/clubs" className={link}>Browse clubs</Link>}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { toast } from "sonner";
 import { useFieldFailures } from "@/shared/ui/fieldFailures";
 import { MediaPicker } from "@/features/media";
 import { cn } from "@/shared/lib/utils";
@@ -76,6 +77,8 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
         setBody("");
         setMediaIds([]);
         setPickerKey((k) => k + 1);
+        // CG-1 (#1096): a new post says it went, since with Following on the feed doesn't show my own
+        if (!replyTo && !quoteOf) toast("Posted.");
         onDone?.();
       },
       onError: (e) => { if (!failures.show(e)) toastError(e, "post"); },
