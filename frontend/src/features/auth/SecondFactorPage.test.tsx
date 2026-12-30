@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { SecondFactorPage } from "./SecondFactorPage";
+import { markLoginViaLink } from "./viaLink";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() }, csrfHeader: () => ({}) }));
 vi.mock("@/shared/lib/loadPage", () => ({ loadPage: vi.fn() }));
@@ -12,6 +13,7 @@ vi.mock("@/shared/lib/loadPage", () => ({ loadPage: vi.fn() }));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  sessionStorage.clear();
 });
 
 function renderPage(waiting: boolean, path = "/login/two-factor?returnTo=%2Fclubs%2Fnew") {
@@ -106,6 +108,48 @@ describe("SecondFactorPage", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     expect(screen.queryByText("That took too long. Log in again.")).toBeNull();
     expect(screen.queryByText("login form")).toBeNull();
+  });
+
+  it("says an admin's sign-in link that stopped working doesn't work any more, never a wrong code (#1400, SD-9)", async () => {
+    markLoginViaLink();
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(404, { status: 404, code: "SIGN_IN_LINK_INVALID" }));
+    renderPage(true);
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    const title = await screen.findByRole("heading", { name: "This login link doesn't work any more" });
+    await waitFor(() => expect(document.activeElement).toBe(title));                 // PT-2
+    expect(screen.getByText("It was already used, or it's too old. Ask for a new one, and say an admin sent you a link.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Can't log in?" }).getAttribute("href")).toBe("/cant-log-in?what=OTHER");   // as /sign-in-link's
+    expect(screen.getByRole("link", { name: "Go to the login page" }).getAttribute("href")).toBe("/login");
+    expect(screen.queryByLabelText("Code")).toBeNull();                                // the typed code is gone
+    expect(screen.queryByText(/code didn't work|isn't right/)).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("asks to open the emailed link again when a link login's code step times out (SD-9)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });                                     // only the clock: the 5 minutes pass
+    try {
+      markLoginViaLink();
+      vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "NO_SIGN_IN_WAITING" }));
+      renderPage(true);
+      fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
+      vi.setSystemTime(Date.now() + 5 * 60 * 1000);
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(await screen.findByRole("heading", { name: "That took too long. Open the link from your email again." })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a link login whose sign-in is gone well inside the 5 minutes was used elsewhere: the dead link, not too long (691-3)", async () => {
+    markLoginViaLink();
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "NO_SIGN_IN_WAITING" }));
+    renderPage(true);
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "This login link doesn't work any more" })).toBeTruthy();
+    expect(screen.queryByText(/That took too long/)).toBeNull();
   });
 
   it("says a malformed answer in its own words, and the server's line only for a wrong code (SX-2, #1676)", async () => {

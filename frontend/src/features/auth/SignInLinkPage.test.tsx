@@ -50,6 +50,11 @@ describe("an admin's sign-in link (R7E-3, #1221)", () => {
     expect(screen.queryByRole("button", { name: "Log in" })).toBeNull();
     expect(screen.getByText("This login link doesn't work any more")).toBeTruthy();                     // SD-9 (#1771)
     expect(screen.getByRole("link", { name: "Can't log in?" }).getAttribute("href")).toBe("/cant-log-in?what=OTHER");
+    // 691-2: the code step's state: its h1 is the title and takes focus, then Go to the login page
+    const title = screen.getByRole("heading", { level: 1, name: "This login link doesn't work any more" });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(screen.getByRole("link", { name: "Go to the login page" }).getAttribute("href")).toBe("/login");
+    expect(document.title).toContain("This login link doesn't work any more");
   });
 
   it("warns that continuing logs out whoever is logged in now (F351-4)", async () => {
