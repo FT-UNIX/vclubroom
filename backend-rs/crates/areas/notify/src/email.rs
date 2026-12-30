@@ -130,10 +130,11 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
     }
     // #1543: only a path of ours ("/…", never "//host…") is written after our address
     if let Some(link) = ours(due.link.as_ref()) {
-        // AO-6: a named link (#1695: the reset and login links name what they do)
+        // AO-6: a named link (#1695: the reset, login and confirm links name what they do)
         text.push_str(match due.kind {
             Some(Type::PasswordResetLink) => "Reset your password: ",
             Some(Type::SignInLink) => "Log in: ",
+            Some(Type::EmailConfirmationLink) => "Confirm email: ", // #1806 (C4)
             _ if support => "See the request: ",
             _ => "Open: ",
         });
@@ -655,6 +656,7 @@ mod tests {
         let text = |kind| compose(&due(kind, Some("Body."), Some("/x?token=t")), "a@x.org", &links).text;
         assert!(text(Type::PasswordResetLink).contains("Reset your password: https://club.example/x?token=t"));
         assert!(text(Type::SignInLink).contains("Log in: https://club.example/x?token=t"));
+        assert!(text(Type::EmailConfirmationLink).contains("Confirm email: https://club.example/x?token=t"));
         assert!(text(Type::AccessRestored).contains("Open: https://club.example/x?token=t"));
     }
 

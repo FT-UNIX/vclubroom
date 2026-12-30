@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.users SET display_name = $2,\n                email = CASE WHEN $4 THEN $3 ELSE email END,\n                email_confirmed_at = CASE WHEN $4 THEN NULL ELSE email_confirmed_at END,\n                password_hash = $5, password_must_change = false, updated_at = $6, version = version + 1,\n                -- #1841: a second factor already on ends the setup here; else it's the next step\n                admin_setup = CASE WHEN EXISTS (SELECT 1 FROM identity.two_factor\n                                                 WHERE user_id = $1 AND confirmed_at IS NOT NULL)\n                                   THEN NULL ELSE 'TWO_FACTOR' END\n          WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Bool",
+        "Varchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b05a65a3732c0351a03822f8fe3f3bfa75fc773f53c0f9faa9c5f70fb9a55d7"
+}
