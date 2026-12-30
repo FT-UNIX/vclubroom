@@ -309,6 +309,28 @@ async fn emails_are_sent_and_marked_one_by_one() {
     assert!(email::send_due(&pool, &mailer, &links(), NOW).await.unwrap().is_empty(), "nothing left");
 }
 
+/// #1880 (the code review): an admin's reset of a disabled account still reaches them, in the bell and by email, so
+/// disabling, resetting and enabling again leaves a trace.
+#[tokio::test]
+async fn a_disabled_account_is_told_of_an_admin_s_reset() {
+    let Some(pool) = db().await else { return };
+    let closed = someone(&pool, "rst").await;
+    sqlx::query("UPDATE identity.users SET status = 'DISABLED' WHERE id = $1")
+        .bind(closed)
+        .execute(&pool)
+        .await
+        .unwrap();
+    dispatch::handle(&pool, &tell(Type::AdminPasswordReset, "R1", &[closed]), NOW).await.unwrap();
+    assert_eq!(row(&pool, closed, "R1").await, Some((true, true)), "in the bell, and by email");
+    let kinds: Vec<String> =
+        sqlx::query_scalar("SELECT type FROM notification.notifications WHERE recipient_id = $1 AND dedup_key = 'R1'")
+            .bind(closed)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(kinds, ["ADMIN_PASSWORD_RESET"]);
+}
+
 /// #1019: a reminder whose event has started, or was cancelled, isn't sent late; one still to come is.
 #[tokio::test]
 async fn a_reminder_is_not_sent_once_its_event_has_started() {

@@ -33,6 +33,7 @@ public enum NotificationType {
     SIGN_IN_LINK(false, true),                  // E37-S06: an admin's one-time sign-in link, by email only
     ACCESS_RESTORED(true, true),                // E37-S06: an admin restored your access
     ACCESS_REMOVED(true, true),                 // #1399 (DE-1): a reset, a restore or your choice removed your tokens and app access
+    ADMIN_PASSWORD_RESET(true, true),           // #1880 (AR-1): an admin reset your password (Rust sends it; rows readable here)
     ACCOUNT_MERGED(true, true),                 // E37-S04: an admin merged another account of yours into this one
     CLUBROOM_NAME_ASSIGNED(true, true),         // U-15: 42 logins were hidden, so your Clubroom name was made up
     FT_LOGIN_SHOWN_AGAIN(true, false),          // U-15: 42 logins show for everyone again
@@ -105,7 +106,7 @@ public enum NotificationType {
      * an ownership offer, and SM-6's admin actions on your account (#1328).
      */
     public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == SIGN_IN_PAUSED || this == PASSWORD_RESET_LINK
-        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCESS_REMOVED || this == ACCOUNT_MERGED || this == CLUB_MEMBERSHIP_REMOVED
+        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCESS_REMOVED || this == ADMIN_PASSWORD_RESET || this == ACCOUNT_MERGED || this == CLUB_MEMBERSHIP_REMOVED
         || this == ACCOUNT_DISABLED
         || this == OWNERSHIP_INVITATION_RECEIVED || this == PROFILE_PICTURE_REMOVED || this == FT_LOGIN_HIDDEN_BY_ADMIN
         || this == FT_LOGIN_SHOWN_BY_ADMIN || this == CLUBROOM_NAME_ASSIGNED
@@ -127,7 +128,8 @@ public enum NotificationType {
 
     /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
     public boolean security() {
-        return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_") || this == ACCESS_REMOVED;
+        return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_") || this == ACCESS_REMOVED
+            || this == ADMIN_PASSWORD_RESET;
     }
 
     /** About one of your support tickets: sent as a support email, from its own address (E17-S03). */

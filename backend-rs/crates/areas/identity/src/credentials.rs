@@ -76,6 +76,43 @@ pub async fn kept(conn: &mut PgConnection, user: Uuid, now: OffsetDateTime) -> R
     Ok(Kept { tokens: row.tokens, apps: row.apps, calendar_link: row.calendar })
 }
 
+/// What went: working tokens, the apps that had access (their names), the calendar link.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Removed {
+    pub tokens: i64,
+    pub apps: Vec<String>,
+    pub calendar_link: bool,
+}
+
+impl Removed {
+    #[must_use]
+    pub fn any(&self) -> bool {
+        self.tokens > 0 || !self.apps.is_empty() || self.calendar_link
+    }
+
+    /// "2 personal tokens and Check App's access" (Java's `accessRemovedBody`'s list).
+    #[must_use]
+    pub fn items(&self) -> String {
+        let mut parts = Vec::new();
+        if self.tokens > 0 {
+            parts.push(if self.tokens == 1 {
+                "1 personal token".to_owned()
+            } else {
+                format!("{} personal tokens", self.tokens)
+            });
+        }
+        match self.apps.as_slice() {
+            [] => {}
+            [one] => parts.push(format!("{one}'s access")),
+            many => parts.push(format!("{} apps' access", many.len())),
+        }
+        if self.calendar_link {
+            parts.push("your calendar link".to_owned());
+        }
+        and(&parts)
+    }
+}
+
 /// Java's `revokeTokensAndApps`: every token revoked, every app's access and the calendar link gone; the person is
 /// told (`ACCESS_REMOVED`) when anything went.
 ///
@@ -87,6 +124,26 @@ pub async fn revoke_tokens_and_apps(
     cause: Cause,
     now: OffsetDateTime,
 ) -> Result<(), sqlx::Error> {
+    let removed = revoke_quietly(conn, user, now).await?;
+    if !removed.any() {
+        return Ok(());
+    }
+    let notice = Notice {
+        kind: "ACCESS_REMOVED",
+        title: "We removed your tokens and app access".to_owned(),
+        body: removed_body(cause, &removed),
+        link: "/settings/developer#tokens".to_owned(),
+        data: json!({ "cause": cause.as_str(), "calendarLinkRemoved": removed.calendar_link }),
+        dedup_key: format!("ACCESS_REMOVED:{user}:{}", notices::millis(now)),
+    };
+    notices::send(conn, notice, &[user]).await
+}
+
+/// The same, telling nobody: for a caller whose own notice says what went (#1880: an admin's reset).
+///
+/// # Errors
+/// The database's.
+pub async fn revoke_quietly(conn: &mut PgConnection, user: Uuid, now: OffsetDateTime) -> Result<Removed, sqlx::Error> {
     let principal = user.to_string();
     let working = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM identity.personal_access_tokens
@@ -122,18 +179,7 @@ pub async fn revoke_tokens_and_apps(
         .await?
         .rows_affected()
         > 0;
-    if working == 0 && apps.is_empty() && !calendar {
-        return Ok(());
-    }
-    let notice = Notice {
-        kind: "ACCESS_REMOVED",
-        title: "We removed your tokens and app access".to_owned(),
-        body: removed_body(cause, working, &apps, calendar),
-        link: "/settings/developer#tokens".to_owned(),
-        data: json!({ "cause": cause.as_str(), "calendarLinkRemoved": calendar }),
-        dedup_key: format!("ACCESS_REMOVED:{user}:{}", notices::millis(now)),
-    };
-    notices::send(conn, notice, &[user]).await
+    Ok(Removed { tokens: working, apps, calendar_link: calendar })
 }
 
 /// "a", "a and b", "a, b and c".
@@ -146,20 +192,9 @@ pub(crate) fn and(parts: &[String]) -> String {
 }
 
 /// Java's `accessRemovedBody`.
-fn removed_body(cause: Cause, tokens: i64, apps: &[String], calendar: bool) -> String {
-    let mut parts = Vec::new();
-    if tokens > 0 {
-        parts.push(if tokens == 1 { "1 personal token".to_owned() } else { format!("{tokens} personal tokens") });
-    }
-    match apps {
-        [] => {}
-        [one] => parts.push(format!("{one}'s access")),
-        many => parts.push(format!("{} apps' access", many.len())),
-    }
-    if calendar {
-        parts.push("your calendar link".to_owned());
-    }
-    let mut body = format!("{}, so we removed {}.", cause.why(), and(&parts));
+fn removed_body(cause: Cause, removed: &Removed) -> String {
+    let (tokens, apps, calendar) = (removed.tokens, &removed.apps, removed.calendar_link);
+    let mut body = format!("{}, so we removed {}.", cause.why(), removed.items());
     if tokens > 0 {
         body.push_str(" Make new tokens in Settings › Developer.");
     }
@@ -212,16 +247,23 @@ mod tests {
     fn what_was_removed_reads_as_java_s() {
         let apps = ["Notes".to_owned()];
         assert_eq!(
-            removed_body(Cause::Changed, 2, &apps, true),
+            removed_body(Cause::Changed, &Removed { tokens: 2, apps: apps.to_vec(), calendar_link: true }),
             "You changed your password, so we removed 2 personal tokens, Notes's access and your calendar link. Make \
              new tokens in Settings › Developer. Apps will ask you to allow them again the next time you use them. Get \
              a new calendar link in Settings › Calendar. If this wasn't you, change your password and tell us."
         );
         assert_eq!(
-            removed_body(Cause::AdminReset, 1, &[], false),
+            removed_body(Cause::AdminReset, &Removed { tokens: 1, ..Removed::default() }),
             "A Clubroom admin reset your password, so we removed 1 personal token. Make new tokens in Settings › \
              Developer. If this wasn't you, change your password and tell us."
         );
+    }
+
+    #[test]
+    fn the_removed_items_read_as_the_spec_s() {
+        let two = Removed { tokens: 2, apps: vec!["Check App".to_owned()], calendar_link: false };
+        assert_eq!(two.items(), "2 personal tokens and Check App's access");
+        assert!(!Removed::default().any());
     }
 
     #[test]

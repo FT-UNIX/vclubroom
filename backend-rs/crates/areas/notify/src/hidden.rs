@@ -242,6 +242,7 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::SignInLink
         | Type::AccessRestored
         | Type::AccessRemoved // #1399: Clubroom's own words
+        | Type::AdminPasswordReset // #1880: Clubroom's own words
         | Type::AccountMerged
         | Type::ClubroomNameAssigned
         | Type::FtLoginShownAgain
