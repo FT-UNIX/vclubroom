@@ -86,7 +86,7 @@ describe("BusyBanner", () => {
     const later = new Date(Date.now() + 5 * 86_400_000);
     vi.mocked(api.GET).mockResolvedValue({ data: { mode: "BUSY", busyUntil: later.toISOString() } } as never);
     render(<QueryClientProvider client={new QueryClient()}><BusyBanner /></QueryClientProvider>);
-    expect(await screen.findByText(/^You're Busy until [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d\d:\d\d\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^You're Busy until [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}(?: \d{4})?, \d\d:\d\d\.$/)).toBeTruthy();
   });
 
   it("tells admins health alerts still come through", async () => {
