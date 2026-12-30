@@ -841,7 +841,8 @@ export interface paths {
         delete: operations["deleteCommunityPost"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** #1096 (hand-written until the backend's snapshot): the author edits their post or reply */
+        patch: operations["editCommunityPost"];
         trace?: never;
     };
     "/api/admin/community/topics": {
@@ -5208,6 +5209,8 @@ export interface components {
             slug?: string;
             name?: string;
             description?: string;
+            /** @description #1096 (hand-written until the backend's snapshot): archived topics take no posts, replies, reposts, quotes, reactions or edits */
+            archived?: boolean;
         };
         AdminTopicView: {
             /** Format: uuid */
@@ -5266,6 +5269,11 @@ export interface components {
             replyCount?: number;
             /** Format: date-time */
             createdAt?: string;
+            /**
+             * Format: date-time
+             * @description #1096 (hand-written until the backend's snapshot): when its author last edited it, for "Edited"; null when never, and on a deleted one
+             */
+            editedAt?: string | null;
             deleted?: boolean;
             mine?: boolean;
             hidden?: boolean;
@@ -8585,6 +8593,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CommunityThread"];
+                };
+            };
+        };
+    };
+    editCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    body?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
                 };
             };
         };
