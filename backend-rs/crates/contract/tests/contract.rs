@@ -29,6 +29,8 @@ mod goals;
 mod joining;
 #[path = "scenarios/leaving.rs"]
 mod leaving;
+#[path = "scenarios/links.rs"]
+mod links;
 #[path = "scenarios/media.rs"]
 mod media;
 #[path = "scenarios/moderation.rs"]

@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE mine AND created_at > $1) AS \"spaced!\",\n                  count(*) FILTER (WHERE mine AND created_at > $2) AS \"hour!\",\n                  count(*) FILTER (WHERE mine) AS \"day!\",\n                  count(*) AS \"everywhere!\"\n             FROM (SELECT created_at, requested_from IS NOT DISTINCT FROM $3 AS mine FROM identity.password_resets\n                    WHERE user_id = $4 AND purpose = 'RESET' AND created_at > $5) r",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "spaced!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "hour!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "day!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "everywhere!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Text",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9514ca20a67944f6e0bc691318e5d80ead07b08a6009df148d884e18b205dd2b"
+}
