@@ -53,6 +53,16 @@ describe("HomePage › My clubs", () => {
     expect(shown?.className).toContain("line-clamp-2");
   });
 
+  it("Next up with nothing soon keeps its link's row, so the link arriving moves nothing (55-5, #1896)", () => {
+    memberships.data = [];
+    requests.data = [];
+    home();
+    const line = screen.getByText("Nothing in the next two weeks.", { exact: false });
+    const row = line.parentElement?.querySelector(".min-h-5");
+    expect(row?.className).toContain("pointer-coarse:min-h-11");                 // the link's 44 px on touch, held
+    expect(row?.querySelector("a")).toBeTruthy();                                // here the answers are in: Browse clubs
+  });
+
   it("offers to find a club when there is nothing at all", () => {
     memberships.data = [];
     requests.data = [];

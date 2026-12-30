@@ -59,6 +59,13 @@ jobs:
           if [ -n "$DOCKERHUB_USERNAME" ]; then
             printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
           fi
+      - name: Docker Hub through Google's mirror first (the account's pull limit too; Docker Hub stays the fallback)
+        run: |
+          f=/etc/docker/daemon.json
+          if [ -s "$f" ]; then sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' "$f" > "$RUNNER_TEMP/daemon.json"
+          else echo '{"registry-mirrors": ["https://mirror.gcr.io"]}' > "$RUNNER_TEMP/daemon.json"; fi
+          sudo cp "$RUNNER_TEMP/daemon.json" "$f" && sudo systemctl restart docker
+          docker info --format 'mirrors: {{.RegistryConfig.Mirrors}}'
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -104,17 +111,11 @@ jobs:
       TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/postgres
     services:
       redis:
-        image: redis:8.8-alpine                 # compose.yaml's
-        credentials:                            # Docker Hub's pull limit; empty (Dependabot) pulls anonymously
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        image: mirror.gcr.io/library/redis:8.8-alpine      # compose.yaml's, through Google's mirror of Docker Hub (its pull limit)
         ports: ["6379:6379"]
         options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
       postgres:
-        image: postgres:17-alpine               # compose.yaml's
-        credentials:                            # Docker Hub's pull limit; empty (Dependabot) pulls anonymously
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        image: mirror.gcr.io/library/postgres:17-alpine   # compose.yaml's, through Google's mirror of Docker Hub (its pull limit)
         env: { POSTGRES_PASSWORD: ci }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 2s --health-retries 15
@@ -163,10 +164,7 @@ jobs:
       CARGO_TERM_COLOR: always
     services:
       postgres:
-        image: postgres:17-alpine
-        credentials:                            # Docker Hub's pull limit; empty (Dependabot) pulls anonymously
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        image: mirror.gcr.io/library/postgres:17-alpine   # through Google's mirror of Docker Hub (its pull limit)
         env: { POSTGRES_PASSWORD: ci }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 2s --health-retries 15
@@ -283,6 +281,13 @@ jobs:
           if [ -n "$DOCKERHUB_USERNAME" ]; then
             printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
           fi
+      - name: Docker Hub through Google's mirror first (the account's pull limit too; Docker Hub stays the fallback)
+        run: |
+          f=/etc/docker/daemon.json
+          if [ -s "$f" ]; then sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' "$f" > "$RUNNER_TEMP/daemon.json"
+          else echo '{"registry-mirrors": ["https://mirror.gcr.io"]}' > "$RUNNER_TEMP/daemon.json"; fi
+          sudo cp "$RUNNER_TEMP/daemon.json" "$f" && sudo systemctl restart docker
+          docker info --format 'mirrors: {{.RegistryConfig.Mirrors}}'
       - name: Build the proxy images (not pushed)
         run: |
           docker build -t vclubroom-proxy:ci -f frontend/Dockerfile .   # the root: the workspace's lockfile is there
@@ -292,6 +297,10 @@ jobs:
       - name: Build the migrate image (not pushed; #1604, the stack below migrates with it before the backends start)
         run: docker build -t vclubroom-migrate:ci -f deploy/migrate/Dockerfile .
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:                                   # its own BuildKit: the same mirror as the daemon (no fallback on a
+          buildkitd-config-inline: |              # 429, so every base it pulls must be on the mirror; cargo-chef is
+            [registry."docker.io"]                # built from rust:alpine in backend-rs/Dockerfile for that reason)
+              mirrors = ["mirror.gcr.io"]
       # Cached across runs, so a run downloads the Maven dependencies only when pom.xml changes: Maven Central answers
       # 429 to repeated full downloads (#848). Goes away with the Java backend (E61-S12).
       - name: Build the Java backend image (not pushed; its dependency layer cached across runs)

@@ -5,6 +5,7 @@ import { type LoadFailureKind, whyLoadFailed } from "@/shared/lib/appUpdate";
 import { reloadSoon } from "@/shared/lib/reloadSoon";
 // the tiny module, not deferredBoundary or OfflinePage: no toasts or components in the root bundle
 import { BACK_ONLINE_RETRY_MS, isLoadFailure } from "@/shared/lib/loadFailure";
+import { prefersDark } from "../client/prefersDark";
 
 type Kind = LoadFailureKind | "crash";
 
@@ -23,6 +24,7 @@ function useKind(error: Error): Kind {
   if (!load) return "crash";
   return why ?? "other";                                           // while the version is asked: never a blank page
 }
+
 
 const WORDS: Record<Kind, { title: string; line: string; tab: string }> = {
   offline: { title: "You're offline.", line: "This page needs a connection. It loads by itself when you're back.", tab: "You're offline" },
@@ -47,8 +49,9 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
     return () => { window.removeEventListener("online", back); clearTimeout(timer); };
   }, [kind]);
   const words = WORDS[kind];
+  const [dark] = useState(prefersDark);
   return (
-    <html lang="en">
+    <html lang="en" className={dark ? "dark" : undefined} suppressHydrationWarning>
       <head><title>{`${words.tab} · Clubroom`}</title></head>
       <body className="flex min-h-svh items-center justify-center bg-background p-6 text-foreground">
         <main role={kind === "offline" ? "status" : undefined} className="flex max-w-md flex-col items-center gap-3 text-center">
