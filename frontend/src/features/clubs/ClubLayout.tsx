@@ -109,6 +109,9 @@ export function ClubLayout() {
           <span className="font-medium">This club is archived.</span> Everything stays readable, but nothing new can be posted.
         </p>
       )}
+      {/* #1855 (LY-9, design call): where a channel hides the club's header (a phone, or a short screen), the club's name
+          stays the page's h1 for screen readers; the channel's own name is its h2 */}
+      {inChannel && <h1 translate="no" className={cn("sr-only", !shortChat && "md:hidden")}>{club.name}</h1>}
       <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden", inChannel && !shortChat && "md:block")}>
         <ClubHeader club={club} canManage={canManage} compact={chat} />
         {!open && <ReviewNotice club={club} editable={club.status === "PENDING_APPROVAL" && (!!membership?.owner || founder)} />}

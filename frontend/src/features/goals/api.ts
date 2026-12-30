@@ -3,29 +3,15 @@ import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { goalKeys } from "./keys";
 import { ApiError } from "@/shared/api/errors";
+import { problem, useClubGoals } from "./clubGoals";
 
 export type Goal = components["schemas"]["GoalView"];
 export type GoalItem = components["schemas"]["GoalItemView"];
 export type NewGoal = components["schemas"]["NewGoal"];
 
-
-function problem(error: unknown, fallback: string): Error {
-  return new Error((error as { detail?: string } | undefined)?.detail ?? fallback);
-}
-
-/** A club's goals (E36-S01), the featured one first; members only (others get nothing). */
-export function useClubGoals(clubId: string, archived = false) {
-  return useQuery({
-    queryKey: goalKeys.club(clubId, archived),
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/clubs/{clubId}/goals", { params: { path: { clubId }, query: { archived } } });
-      if (error) throw problem(error, "Couldn't load the goals.");
-      return data ?? [];
-    },
-    enabled: !!clubId,
-    retry: false,
-  });
-}
+// #1868 (E43-S15): a club page asks only for its goals, from their own small module, so the rest of this file (the
+// changes, check-ins, the leaderboard) loads only with the parts that use them
+export { useClubGoals };
 
 export function useGoal(goalId: string) {
   return useQuery({

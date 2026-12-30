@@ -8,6 +8,7 @@ import { ApiError } from "@/shared/api/errors";
 import { ReportButton } from "./ReportButton";
 import type { Report } from "./api";
 import { ReportQueue } from "./ReportQueue";
+import { CommunityReportsPage } from "./CommunityReportsPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -65,6 +66,23 @@ describe("reports (E25-S02)", () => {
     renderWith(<ReportButton targetType="EMOJI" targetId="e1" toAdmins />);
     fireEvent.click(screen.getByRole("button", { name: "Report to admins" }));
     expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
+  });
+
+  it("links a reported author to their record where the queue has one, else names them (AP2-20, #1125)", () => {
+    const post: Report = { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo Silva", login: "mo" } };
+    renderWith(<ReportQueue query={loaded([post])} record={(login) => `/admin/people?q=${login}`} />);
+    expect(screen.getByRole("link", { name: "Mo Silva" }).getAttribute("href")).toBe("/admin/people?q=mo");
+    cleanup();
+    renderWith(<ReportQueue query={loaded([post])} />);
+    expect(screen.queryByRole("link", { name: "Mo Silva" })).toBeNull();
+    expect(screen.getByText("Mo Silva")).toBeTruthy();
+  });
+
+  it("in the Community queue, a reported author links to their profile (#1125, design read)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [{ id: "r2", targetType: "COMMUNITY_POST", reason: "SPAM", excerpt: "Buy now",
+      targetAuthor: { displayName: "Mo Silva", login: "mo" } }] } as never);
+    renderWith(<CommunityReportsPage />);
+    expect((await screen.findByRole("link", { name: "Mo Silva" })).getAttribute("href")).toBe("/u/mo");
   });
 
   it("lists open reports without the reporter, and dismisses or marks one handled", async () => {

@@ -79,6 +79,7 @@ describe("CommunityTab (E32-S01)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Post" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts",
       { body: { body: "Hello everyone", mediaIds: [], topicId: "t1" } }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Posted."));            // CG-1 (#1096): with Following on, it's not in the feed
 
     fireEvent.click(screen.getByRole("button", { name: "General" }));
     expect(await screen.findByText("No posts yet.")).toBeTruthy();
@@ -169,6 +170,19 @@ describe("CommunityThreadPage (E32-S01)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Write a reply" }), { target: { value: "Thanks!" } });
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts", { body: { body: "Thanks!", mediaIds: [], replyTo: "p1" } }));
+    expect(toast).not.toHaveBeenCalledWith("Posted.");                             // a reply shows in its thread
+  });
+
+  it("a deleted or removed first post keeps its thread and replies, with no reply box (PT-20, #1096)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { post: { ...post, deleted: true, body: undefined }, replies: [
+      { id: "r1", rootId: "p1", author: { id: "u2", login: "rui", displayName: "Rui" }, body: "Press Join.", media: [], mine: false, deleted: false },
+    ] } } as never);
+    renderAt("/community/posts/p1", <CommunityThreadPage />, "/community/posts/:postId");
+    const replies = await screen.findByRole("list", { name: "Replies" });
+    expect(within(replies).getByText("Press Join.")).toBeTruthy();
+    expect(screen.getByText("This was deleted.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Write a reply" })).toBeNull();   // the server refuses replies there
+    expect(screen.getByText("This post isn't available, so its thread takes no new replies.")).toBeTruthy();   // 1096-1, in its place
   });
 
   it("collapses a reply from someone I blocked to a line with Show (CP-3, #1096)", async () => {

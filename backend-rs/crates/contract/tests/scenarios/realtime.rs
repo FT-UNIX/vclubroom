@@ -65,3 +65,18 @@ fn the_handshake_answers_the_stomp_subprotocol_a_browser_offers() {
         assert_eq!(stomp.subprotocol.as_deref(), Some("v12.stomp"));
     });
 }
+
+/// #1886: the app's stompjs asks for heart-beats both ways every 10 s and closes a socket it hasn't heard from in
+/// 20 s. This client beats every 5 s, faster than the server, so a client beat taken for the server's own write would
+/// hold the server's heart-beats off every time; it still hears them, and the socket outlives the 30 s it used to die
+/// at.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn a_client_that_beats_hears_the_servers_heart_beats_and_stays_open() {
+    run(async {
+        let mut stomp = Stomp::connect_beating(&rae().await.browser, "10000,10000").await;
+        let (heard, open) = stomp.keep_alive(Duration::from_secs(35), Duration::from_secs(5)).await;
+        assert!(open, "the socket closed; the server's heart-beats came at {heard:?}");
+        assert!(heard.len() >= 3, "the server's heart-beats came at {heard:?}");
+    });
+}
