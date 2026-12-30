@@ -24,7 +24,7 @@ export function AdminAppsPage() {
   const [verifying, setVerifying] = useState<{ id: string; name: string; trusted: boolean } | null>(null);
   return (
     <>
-      <PageHeader title="Apps" level={2}
+      <PageHeader title="Apps"
                   description="Apps people registered to log in with Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
       {/* #1064 AC-6: a failed load never reads as "No apps yet" */}
       {isPending ? <Loading label="Loading apps…"><Skeleton className="h-32" /></Loading> : failedLoad(appsQuery, "the apps") ?? (!apps?.length ? (

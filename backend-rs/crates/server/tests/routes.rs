@@ -523,6 +523,17 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/me/sessions", Access::SessionOnly),
             ("DELETE", "/api/me/sessions/{id}", Access::SessionOnly),
             ("POST", "/api/me/sessions/log-out-others", Access::SessionOnly),
+            // #597 C2: sign-in's own routes (behind BACKEND_RS_WHOAMI=rust-login)
+            ("GET", "/api/me", Access::ScopeWhileChangingPassword(Scope::ProfileRead)),
+            ("POST", "/api/me/update-card/dismiss", Access::SessionOnly), // #1236 RD-5, with C2's review
+            ("POST", "/api/auth/login", Access::Public),
+            ("GET", "/api/auth/two-factor", Access::Public),
+            ("POST", "/api/auth/two-factor", Access::Public),
+            ("GET", "/api/auth/csrf", Access::Public),
+            ("POST", "/api/auth/logout", Access::Public),
+            ("POST", "/api/me/confirm-identity", Access::SessionOnly),
+            ("PUT", "/api/me/password", Access::SessionWhileChangingPassword),
+            ("PUT", "/api/me/sign-in-methods/temporary-password", Access::SessionWhileChangingPassword),
             // #596 slice A: spaces and channels, the clubs area for tokens
             ("GET", "/api/clubs/{clubId}/spaces", read),
             ("POST", "/api/clubs/{clubId}/spaces", write),

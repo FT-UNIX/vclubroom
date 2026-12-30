@@ -49,6 +49,12 @@ afterEach(() => {
 });
 
 describe("MembersPage", () => {
+  it("starts searched for a reported author, from a report's link (AP2-20, #1125)", async () => {
+    backend([], { items: [], page: 0, size: 50, totalElements: 0 });
+    renderPage({}, "/c/chess/members?q=mo");
+    expect((await screen.findByRole("searchbox", { name: "Search members" }) as HTMLInputElement).value).toBe("mo");
+  });
+
   it("filters by role from the address, and says when nobody has it (CM2-2, #1079)", async () => {
     backend([], { items: [], page: 0, size: 50, totalElements: 0 });
     renderPage({}, "/c/chess/members?role=treasurer");

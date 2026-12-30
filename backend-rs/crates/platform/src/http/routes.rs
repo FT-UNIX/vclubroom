@@ -29,6 +29,12 @@ pub enum Access {
     SessionOnly,
     /// An administrator's session (never a token), with their second factor set up.
     Admin,
+    /// As `Scope`, and also someone still on a temporary password (#597 C2: Java's `PasswordChangeFilter.allowed`:
+    /// GET /api/me, and the two routes that choose the new password).
+    ScopeWhileChangingPassword(Scope),
+    /// As `SessionOnly`, and also someone still on a temporary password (#597 C2: the two routes that choose the new
+    /// password are the gate's exits).
+    SessionWhileChangingPassword,
 }
 
 /// A stricter rate limit a route takes from on top of the usual ones.
@@ -284,21 +290,33 @@ impl Access {
     pub fn allows(self, caller: &Caller) -> Result<(), EdgeError> {
         match (self, caller) {
             (Access::Public, _)
-            | (Access::Scope(_) | Access::SessionOnly, Caller::Session { .. })
+            | (
+                Access::ScopeWhileChangingPassword(_) | Access::SessionWhileChangingPassword,
+                Caller::PasswordChangeRequired { .. },
+            )
+            | (
+                Access::Scope(_)
+                | Access::ScopeWhileChangingPassword(_)
+                | Access::SessionOnly
+                | Access::SessionWhileChangingPassword,
+                Caller::Session { .. },
+            )
             | (Access::Admin, Caller::Session { admin: true, .. }) => Ok(()),
             (_, Caller::Anonymous) => Err(EdgeError::Unauthenticated),
             (_, Caller::SecondFactorPending { .. }) => Err(EdgeError::SecondFactorPending),
             (_, Caller::PasswordChangeRequired { .. }) => Err(EdgeError::PasswordChangeRequired),
             (_, Caller::InvalidToken) => Err(EdgeError::TokenInvalid),
             (_, Caller::EndedByUpdate) => Err(EdgeError::SessionEndedByUpdate),
-            (Access::Scope(scope), Caller::Token { scopes, .. }) => {
+            (Access::Scope(scope) | Access::ScopeWhileChangingPassword(scope), Caller::Token { scopes, .. }) => {
                 if scopes.contains(scope) {
                     Ok(())
                 } else {
                     Err(EdgeError::InsufficientScope(scope))
                 }
             }
-            (Access::SessionOnly | Access::Admin, Caller::Token { .. }) => Err(EdgeError::TokenNotAllowed),
+            (Access::SessionOnly | Access::SessionWhileChangingPassword | Access::Admin, Caller::Token { .. }) => {
+                Err(EdgeError::TokenNotAllowed)
+            }
             (Access::Admin, Caller::Session { admin_held_back: true, .. }) => Err(EdgeError::AdminHeldBack),
             (Access::Admin, Caller::Session { .. }) => Err(EdgeError::Forbidden),
         }

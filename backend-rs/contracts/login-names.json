@@ -1,0 +1,45 @@
+{
+  "about": "#597 C2: the login throttle's key for a typed name that isn't an account: name: and the SHA-256 (hex) of the name stripped (Java's String.strip) and lower-cased (Locale.ROOT). Both backends' tests read this.",
+  "names": [
+    {
+      "typed": "Bob",
+      "normalized": "bob",
+      "subject": "name:81b637d8fcd2c6da6359e6963113a1170de795e4b725b84d1e0b4cfd9ec58ce9"
+    },
+    {
+      "typed": "  bob\t",
+      "normalized": "bob",
+      "subject": "name:81b637d8fcd2c6da6359e6963113a1170de795e4b725b84d1e0b4cfd9ec58ce9"
+    },
+    {
+      "typed": "İSTANBUL",
+      "normalized": "i̇stanbul",
+      "subject": "name:4a4df120f7d1f3c286f58651abfcec2aade892ace635f96f02b946c96e6e1f86"
+    },
+    {
+      "typed": "Ana ",
+      "normalized": "ana",
+      "subject": "name:24d4b96f58da6d4a8512313bbd02a28ebf0ca95dec6e4c86ef78ce7f01e788ac"
+    },
+    {
+      "typed": "Ana ",
+      "normalized": "ana ",
+      "subject": "name:d691e4bb7d3e50f24442793d06f452fc2be18d630374a9119c2bcf458844962e"
+    },
+    {
+      "typed": "ΟΔΥΣΣΕΥΣ",
+      "normalized": "οδυσσευς",
+      "subject": "name:3c70e8e70fb6820b6ae6de04be9249923ba46e8aaa0f6ecfae7a1ee8880f574d"
+    },
+    {
+      "typed": "Straße",
+      "normalized": "straße",
+      "subject": "name:787f4770613d3824cbc89b6d5da90a123e41b07b90b45ea3738c216b14616140"
+    },
+    {
+      "typed": "　Rui　",
+      "normalized": "rui",
+      "subject": "name:8a5b4ac36aba7445422abac5ac44667da36df6bcb3b8106821612c74c5764c14"
+    }
+  ]
+}

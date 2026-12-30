@@ -137,6 +137,15 @@ pub async fn decide(
             .arg(crate::revocation::keys::java_expires(&java))
             .query_async::<bool>(&mut redis.clone())
             .await?;
+        // #1839: which branch said anonymous to a Java login (never its cookie, id or handoff)
+        let branch = if gone {
+            "java-session-gone"
+        } else if sessions::handoff_stored(redis, &java).await? {
+            "handoff-unreadable"
+        } else {
+            "no-handoff"
+        };
+        tracing::info!(branch, "the sign-in check answered a Java login without converting it");
         return Ok(Answer::of(if gone && sessions::telling(cutover, now) { "ended-update" } else { "anonymous" }));
     };
     if sessions::ended_by_update(cutover, handoff.started, now) {
@@ -144,18 +153,28 @@ pub async fn decide(
     }
     let agent = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok());
     let Some(made) = sessions::convert(redis, &java, &handoff, now, cutover, agent).await? else {
+        tracing::info!(branch = "convert-refused", user = %handoff.user, "the sign-in check answered a Java login without converting it");
         return Ok(Answer::of("anonymous"));
     };
-    let Some(record) = sessions::read(redis, &made.cookie).await? else { return Ok(Answer::of("anonymous")) };
+    let Some(record) = sessions::read(redis, &made.cookie).await? else {
+        tracing::info!(branch = "converted-record-missing", user = %handoff.user, "the sign-in check answered a Java login without converting it");
+        return Ok(Answer::of("anonymous"));
+    };
     if made.made_here {
         let moved = json!({ "userId": handoff.user, "from": token_hash(&java), "to": record.hash });
         outbox::append(&mut *pool.acquire().await?, Target::Rust, SESSION_CONVERTED, &moved).await?;
     }
-    if sessions::judge(&record, now, cutover) != Verdict::Accepted {
+    let verdict = sessions::judge(&record, now, cutover);
+    if verdict != Verdict::Accepted {
+        tracing::info!(branch = "converted-record-refused", ?verdict, user = %handoff.user, "the sign-in check answered a Java login without converting it");
         return Ok(Answer::of("anonymous"));
     }
     let set_cookie = format!("{}={}; Path=/; Secure; HttpOnly; SameSite=Lax", sessions::COOKIE, made.cookie);
-    Ok(signed_in(pool, redis, &record, now, person, Some(set_cookie)).await?.unwrap_or_else(|| Answer::of("anonymous")))
+    let answer = signed_in(pool, redis, &record, now, person, Some(set_cookie)).await?;
+    if answer.is_none() {
+        tracing::info!(branch = "account-refused", user = %handoff.user, "the sign-in check answered a Java login without converting it");
+    }
+    Ok(answer.unwrap_or_else(|| Answer::of("anonymous")))
 }
 
 fn pending(user: Uuid) -> Answer {
@@ -184,14 +203,23 @@ async fn signed_in(
         sessions::active(redis, record, now).await?; // idle counts from what the person did
     }
     let amr = record.amr().unwrap_or("");
-    // #1081: a temporary password gates a password sign-in, never a 42 one (Java's PasswordChangeFilter.gated)
+    let seconds = |at: Option<OffsetDateTime>| at.map_or_else(String::new, |at| at.unix_timestamp().to_string());
+    // #1081: a temporary password gates a password sign-in, never a 42 one (Java's PasswordChangeFilter.gated). With
+    // the session's facts, unlike Java's answer: at rust-login the change screen's routes are Rust's (#597 C2), and
+    // the password change keeps this session by its id; without it, it ended the caller's own session too.
     if account.must_change && amr.starts_with("pwd") {
-        return Ok(Some(Answer { set_cookie, ..Answer::for_user("password-change-required", user) }));
+        let mut answer = Answer::for_user("password-change-required", user);
+        answer.headers.extend([
+            ("x-vc-last-proof", seconds(record.last_proof())),
+            ("x-vc-auth-time", seconds(record.auth_time())),
+            ("x-vc-amr", amr.to_owned()),
+            ("x-vc-session-id", format!("rs:{}", record.hash)),
+        ]);
+        return Ok(Some(Answer { set_cookie, ..answer }));
     }
     let admin = account.platform_role == "ADMIN";
     let held_back =
         admin && two_factor::admin_needs_setup(&mut conn, two_factor::settings().admins_must(), user).await?;
-    let seconds = |at: Option<OffsetDateTime>| at.map_or_else(String::new, |at| at.unix_timestamp().to_string());
     Ok(Some(Answer {
         verdict: "session",
         headers: vec![

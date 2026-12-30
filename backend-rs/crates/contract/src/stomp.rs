@@ -54,14 +54,24 @@ pub struct Stomp {
     subscriptions: usize,
     /// Frames that came while `subscribe` waited for its receipt, for `next` to hand out first.
     pending: VecDeque<Frame>,
+    /// The subprotocol the 101 answered with (#1881): a browser drops a socket whose 101 names none.
+    pub subprotocol: Option<String>,
 }
 
 impl Stomp {
-    /// Opens `/ws` as `browser` (its cookies, the app's Origin) and sends CONNECT.
+    /// Opens `/ws` as `browser` (its cookies, the app's Origin) and sends CONNECT, asking for no heart-beats.
     ///
     /// # Panics
     /// When the socket or the STOMP session can't be opened.
     pub async fn connect(browser: &Client) -> Self {
+        Self::connect_beating(browser, "0,0").await
+    }
+
+    /// [`Stomp::connect`] with CONNECT's `heart-beat` header: `"10000,10000"` is what the app's stompjs asks for.
+    ///
+    /// # Panics
+    /// When the socket or the STOMP session can't be opened.
+    pub async fn connect_beating(browser: &Client, heart_beat: &str) -> Self {
         let mut url = SETTINGS.base.join("/ws").expect("a URL");
         url.set_scheme(if url.scheme() == "https" { "wss" } else { "ws" }).expect("ws");
         let mut request = url.as_str().into_client_request().expect("a WebSocket request");
@@ -70,10 +80,14 @@ impl Stomp {
             headers.insert("Cookie", HeaderValue::from_str(&cookies).expect("cookies"));
         }
         headers.insert("Origin", HeaderValue::from_str(&SETTINGS.origin).expect("an origin"));
-        let (socket, _) =
+        // what the app's stompjs offers (#1881); tungstenite, as a browser, refuses a 101 that answers none of them
+        headers.insert("Sec-WebSocket-Protocol", HeaderValue::from_static("v12.stomp, v11.stomp, v10.stomp"));
+        let (socket, response) =
             tokio_tungstenite::connect_async(request).await.unwrap_or_else(|e| panic!("opening /ws: {e}"));
-        let mut stomp = Self { socket, subscriptions: 0, pending: VecDeque::new() };
-        stomp.send("CONNECT", &[("accept-version", "1.2"), ("host", "localhost"), ("heart-beat", "0,0")]).await;
+        let subprotocol =
+            response.headers().get("Sec-WebSocket-Protocol").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let mut stomp = Self { socket, subscriptions: 0, pending: VecDeque::new(), subprotocol };
+        stomp.send("CONNECT", &[("accept-version", "1.2"), ("host", "localhost"), ("heart-beat", heart_beat)]).await;
         let connected = stomp.next(Duration::from_secs(10)).await.expect("an answer to CONNECT");
         assert_eq!(connected.command, "CONNECTED", "STOMP CONNECT: {connected:?}");
         stomp
@@ -111,6 +125,34 @@ impl Stomp {
 
     fn bare(command: &str) -> Frame {
         Frame { command: command.to_owned(), headers: Vec::new(), body: String::new() }
+    }
+
+    /// Holds the socket for `total`, sending a heart-beat (`\n`) every `every` as stompjs does. When the server's
+    /// heart-beats came (from the start), and whether the socket was still open at the end.
+    pub async fn keep_alive(&mut self, total: Duration, every: Duration) -> (Vec<Duration>, bool) {
+        let start = tokio::time::Instant::now();
+        let end = start + total;
+        let mut beat = start + every;
+        let mut heard = Vec::new();
+        loop {
+            let now = tokio::time::Instant::now();
+            if now >= end {
+                return (heard, true);
+            }
+            if now >= beat {
+                if self.socket.send(Message::text("\n")).await.is_err() {
+                    return (heard, false);
+                }
+                beat += every;
+            }
+            match tokio::time::timeout_at(beat.min(end), self.socket.next()).await {
+                Ok(Some(Ok(Message::Text(text)))) if matches!(text.as_str(), "\n" | "\r\n") => {
+                    heard.push(start.elapsed());
+                }
+                Ok(Some(Ok(Message::Close(_)) | Err(_)) | None) => return (heard, false),
+                Err(_) | Ok(Some(Ok(_))) => {} // time to beat, or another frame
+            }
+        }
     }
 
     /// The next frame within `wait`, skipping heartbeats; `None` when none came or the socket closed.

@@ -21,13 +21,16 @@ fi
 # Who answers the sign-in check (#597 C1): Java (unset, empty or "java"), or the Rust backend ("rust"), which turns
 # Java's logins into its own sessions as people come by. Switching back is safe: Java reads the Rust sessions. The
 # contract harness's Java-only run keeps Java's.
+# #597 C2: "rust-login" also moves signing in itself (login, two-factor, logout, /api/me…) to Rust; stepping back to
+# "rust" puts those on Java again while the check stays Rust's.
 case "${BACKEND_RS_WHOAMI:-java}" in
-  java) export BACKEND_RS_WHOAMI_UPSTREAM=backend ;;
-  rust) export BACKEND_RS_WHOAMI_UPSTREAM=backend_rs_api ;;
-  *) echo "15-backend-rs.envsh: BACKEND_RS_WHOAMI must be java or rust, not \"$BACKEND_RS_WHOAMI\"" >&2; exit 1 ;;
+  java) export BACKEND_RS_WHOAMI_UPSTREAM=backend BACKEND_RS_LOGIN_UPSTREAM=backend ;;
+  rust) export BACKEND_RS_WHOAMI_UPSTREAM=backend_rs_api BACKEND_RS_LOGIN_UPSTREAM=backend ;;
+  rust-login) export BACKEND_RS_WHOAMI_UPSTREAM=backend_rs_api BACKEND_RS_LOGIN_UPSTREAM=backend_rs_api ;;
+  *) echo "15-backend-rs.envsh: BACKEND_RS_WHOAMI must be java, rust or rust-login, not \"$BACKEND_RS_WHOAMI\"" >&2; exit 1 ;;
 esac
 if [ "${BACKEND_RS_ROUTE_ALL_TO_JAVA:-}" = 1 ]; then
-  export BACKEND_RS_WHOAMI_UPSTREAM=backend
+  export BACKEND_RS_WHOAMI_UPSTREAM=backend BACKEND_RS_LOGIN_UPSTREAM=backend
 fi
 
 # Who serves /ws (#598 F5b): the Rust gateway ("rust", the default) or Java ("java": the rollback, no rebuild, then

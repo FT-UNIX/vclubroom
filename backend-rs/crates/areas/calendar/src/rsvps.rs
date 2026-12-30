@@ -177,7 +177,8 @@ pub const FIRST: i64 = 3;
 
 /// My GOING and INTERESTED answers to the club's scheduled events still to come: what leaving the club removes, as
 /// the hosts see it (`bridge::member_left` deletes every answer to a future event; a `NOT_GOING` one changes nothing
-/// anyone sees, and a cancelled event has no hosts waiting). Soonest first.
+/// anyone sees, and a cancelled event has no hosts waiting). Soonest first. #1549 (LM-3): not to events I host: those
+/// are `hosted`, their own line, so the count and the first few are the answers the dialog lists, however many.
 ///
 /// # Errors
 /// The database's.
@@ -191,7 +192,7 @@ pub async fn upcoming_in_club(
         r#"SELECT e.id, e.title, e.starts_at, r.status, e.created_by = $1 AS "hosting!", count(*) OVER () AS "total!"
            FROM calendar.rsvps r JOIN calendar.events e ON e.id = r.event_id
            WHERE r.user_id = $1 AND e.club_id = $2 AND e.status = 'SCHEDULED' AND e.starts_at > $3
-             AND r.status IN ('GOING', 'INTERESTED')
+             AND r.status IN ('GOING', 'INTERESTED') AND e.created_by <> $1
            ORDER BY e.starts_at, e.id
            LIMIT $4"#,
         user,

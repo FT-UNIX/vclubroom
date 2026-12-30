@@ -174,7 +174,7 @@ export function AuditLogPage() {
 
   return (
     <>
-      <PageHeader title={person ? `Audit log · ${isolate(names?.get(person) ?? "…")}` : "Audit log"} level={2}
+      <PageHeader title={person ? `Audit log · ${isolate(names?.get(person) ?? "…")}` : "Audit log"}
                   description="What admins did: who, what, to what and when. Entries are kept for a year." />
       {person && (
         <p className="mb-3 text-sm">

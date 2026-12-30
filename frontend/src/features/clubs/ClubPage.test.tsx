@@ -114,6 +114,9 @@ describe("club page", () => {
     backend(chess);
     renderClubPage("/c/chess-club/s/general/lounge");
     expect((await screen.findByRole("link", { name: /Chess Club · Channels/ })).getAttribute("href")).toBe("/c/chess-club/channels");
+
+    // #1855: a phone's chat page hides the club header, so the club's name stays its h1 for screen readers (sr-only)
+    expect(screen.getAllByRole("heading", { level: 1, name: "Chess Club" }).some((h) => h.classList.contains("sr-only"))).toBe(true);
   });
 
   it("tells what the club is and who runs it under About", async () => {
@@ -134,6 +137,20 @@ describe("club page", () => {
     expect(screen.getByRole("link", { name: "Club settings" })).toBeTruthy();                 // the gear, for its founder
     cleanup();
     backend({ ...chess, status: "PENDING_APPROVAL", eras: [] }, visitor);
+    renderClubPage();
+    await screen.findByText("Waiting for approval");
+    expect(screen.queryByRole("link", { name: "Edit your request" })).toBeNull();
+  });
+
+  it("lets the founder reach a pending club's profile with what the server really says: not a member yet (#1876, CL-1)", async () => {
+    // membership/me before approval: no membership at all; the club's founderId is who's looking (/api/me says u9)
+    backend({ ...chess, status: "PENDING_APPROVAL", founderId: "u9", eras: [] }, visitor);
+    renderClubPage();
+    const edit = await screen.findByRole("link", { name: "Edit your request" });
+    expect(edit.getAttribute("href")).toBe("/c/chess-club/settings/profile");
+    expect(screen.getByRole("link", { name: "Club settings" })).toBeTruthy();
+    cleanup();
+    backend({ ...chess, status: "PENDING_APPROVAL", founderId: "someone-else", eras: [] }, visitor);
     renderClubPage();
     await screen.findByText("Waiting for approval");
     expect(screen.queryByRole("link", { name: "Edit your request" })).toBeNull();

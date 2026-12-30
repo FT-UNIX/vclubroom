@@ -237,13 +237,17 @@ fn comments_and_replies_have_one_level_and_tell_the_author() {
             new_post = arrived(member, "NEW_POST").await;
         }
         assert!(new_post.iter().any(|n| n["link"] == link.as_str()), "{new_post:?}");
-        let mut told = arrived(owner, "NEW_COMMENT").await;
+        // The owner is shared too: only this post's comments count (#1840: another scenario's "Hi" came along)
+        let this_post = |all: Vec<Value>| -> Vec<Value> {
+            all.into_iter().filter(|n| n["link"].as_str().is_some_and(|l| l.starts_with(link.as_str()))).collect()
+        };
+        let mut told = this_post(arrived(owner, "NEW_COMMENT").await);
         for _ in 0..40 {
             if told.len() >= 2 {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
-            told = arrived(owner, "NEW_COMMENT").await;
+            told = this_post(arrived(owner, "NEW_COMMENT").await);
         }
         let said = |told: &[Value]| {
             let mut bodies: Vec<String> = told.iter().filter_map(|n| n["body"].as_str().map(str::to_owned)).collect();
