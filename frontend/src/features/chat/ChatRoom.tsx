@@ -2,9 +2,12 @@ import { HistoryIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
-import { buttonVariants } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { toast } from "sonner";
+import { jumpTo } from "@/shared/lib/jumpTo";
 import {
-  type ChatMessage, useChatLive, useChatMessages, useDeleteMessage, useEditMessage, useMarkChatRead, useReactToChatMessage, useSendMessage,
+  type ChatMessage, useChatLive, useChatMessages, useChatMessagesAround, useDeleteMessage, useEditMessage, useMarkChatRead, useReactToChatMessage,
+  useSendMessage,
 } from "./api";
 import { ChatThread } from "./ChatThread";
 import { sendChatTyping } from "./typing";
@@ -38,10 +41,32 @@ export function ChatRoom({ channel, readFrom }: {
   readFrom?: number | null;
 }) {
   const channelId = channel.id ?? "";
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const era = params.get("era") ? Number(params.get("era")) : null;
   const viewingHistory = era !== null && era !== channel.currentEra;
-  const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useChatMessages(channelId, era);
+  const live = useChatMessages(channelId, era);
+  // #1125: ?message=<id> (a report's Open link) opens the chat at that message: the messages around it, older above and
+  // newer by Show newer messages, until Jump to latest goes back to the live view
+  const target = Number(params.get("message")) || undefined;
+  const around = useChatMessagesAround(channelId, era, target);
+  const anchored = !!target;
+  const view = anchored ? around : live;
+  const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = view;
+  const [newSince, setNewSince] = useState(0);                 // live messages while reading at the message
+  const leaveAnchor = useCallback((focusComposer: boolean) => {
+    setParams((p) => { p.delete("message"); return p; }, { replace: true });
+    setNewSince(0);
+    // at the composer; with none (read-only, an earlier era, whose "latest" is its own last message), at the last message
+    if (focusComposer) requestAnimationFrame(() => {
+      const field = document.querySelector<HTMLElement>("[data-chat-footer] textarea");
+      if (field) { field.focus(); return; }
+      const rows = document.querySelectorAll<HTMLElement>("li[id^='message-']");
+      const last = rows[rows.length - 1];
+      if (!last) return;
+      if (!last.hasAttribute("tabindex")) last.tabIndex = -1;
+      last.focus();
+    });
+  }, [setParams]);
   const send = useSendMessage(channelId);
   const remove = useDeleteMessage(channelId);
   const { data: me } = useMe();
@@ -77,10 +102,30 @@ export function ChatRoom({ channel, readFrom }: {
   const typists = useTypists(me?.id, blocked);                          // R9V-13: never across a block
   const typingSignal = useTypingSignal(useCallback(() => sendChatTyping(channelId), [channelId]));
   useChatLive(viewingHistory ? "" : channelId, (message) => {
+    if (anchored) setNewSince((n) => n + 1);
     typists.stopped(message.author?.id);                     // their message ends their typing line
   }, typists.typing);
 
   const messages = [...(data?.pages ?? [])].reverse().flatMap((page) => page.items ?? []);
+  // #1125: once the messages around it are in, show the target (centred, focused, highlighted for 2 s, the PT-14
+  // pattern); a deleted one says so; one that isn't there (no access, another era) says it isn't available and the
+  // live view comes back. A blocked author's message is shown collapsed, as anywhere, never refused.
+  const jumped = useRef<number | undefined>(undefined);
+  const { isFetchingPreviousPage, hasPreviousPage, fetchPreviousPage } = around;
+  useEffect(() => {
+    if (!target || jumped.current === target) return;
+    if (around.isError) { jumped.current = target; toast("That message isn't available."); leaveAnchor(false); return; }
+    if (around.isPending) return;
+    jumped.current = target;
+    const found = messages.find((m) => m.id === target);
+    if (!found) { toast("That message isn't available."); leaveAnchor(false); return; }
+    if (found.deleted) toast("That message was deleted.");
+    requestAnimationFrame(() => {
+      const row = document.getElementById(`message-${target}`);
+      if (row) jumpTo(row);                                        // PT-14: centred, focused, highlighted 2 s
+    });
+    if (hasPreviousPage && !isFetchingPreviousPage) void fetchPreviousPage();   // what came after it, below
+  }, [target, around.isError, around.isPending, messages, leaveAnchor, hasPreviousPage, isFetchingPreviousPage, fetchPreviousPage]);
   // The first message by someone else after where I stopped (only when I had a position: a first visit has no divider).
   const firstUnreadId = typeof stoppedAt === "number" && !viewingHistory
     ? messages.find((m) => (m.id ?? 0) > stoppedAt && !m.deleted && !(me?.id && m.author?.id === me.id))?.id
@@ -93,10 +138,19 @@ export function ChatRoom({ channel, readFrom }: {
 
   return (
     // One thread per channel (#951), not per era: an earlier era is read-only, and the channel's draft waits for it
-    <ChatThread key={channelId} label="Chat" me={me ?? undefined} messages={messages} loading={isPending} resetKey={`${channelId}:${era}`} firstNewId={firstUnreadId}
-                failed={isError && !data ? { retry: refetch, retrying: isRefetching } : undefined}
-                onSeen={viewingHistory ? undefined : onSeen}
+    <ChatThread key={channelId} label="Chat" me={me ?? undefined} messages={messages} loading={isPending} resetKey={`${channelId}:${era}`}
+                firstNewId={anchored ? undefined : firstUnreadId} anchored={anchored}
+                failed={isError && !data && !anchored ? { retry: refetch, retrying: isRefetching } : undefined}
+                onSeen={viewingHistory || anchored ? undefined : onSeen}           // reading at a message marks nothing read
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
+                newer={anchored ? { has: !!hasPreviousPage, loading: isFetchingPreviousPage, load: fetchPreviousPage } : undefined}
+                aboveComposer={anchored && (
+                  <div className="flex justify-center">
+                    <Button variant="secondary" size="sm" onClick={() => leaveAnchor(true)}>
+                      {newSince > 0 ? `Jump to latest · ${newSince} new ${newSince === 1 ? "message" : "messages"}` : "Jump to latest"}
+                    </Button>
+                  </div>
+                )}
                 announceWhere={!viewingHistory && (channel.name ? `in the ${isolate(channel.name)} channel` : "in this channel")}
                 header={viewingHistory && (
                   <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">

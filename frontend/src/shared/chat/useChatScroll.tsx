@@ -18,7 +18,7 @@ const NEAR_BOTTOM_PX = 80;
  * `scrollRef` and `onScroll` on the ChatView, put `topRef` on an element above the messages, and show `unseen`.
  * `seeing`: the reader is at the bottom of a visible tab, so the newest messages are actually seen (#1084, LU-9).
  */
-export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOlder, loadOlder, resetKey, pendingKey = "" }: {
+export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOlder, loadOlder, resetKey, pendingKey = "", anchored = false }: {
   oldestKey?: string | number;
   newestKey?: string | number;
   count: number;
@@ -29,6 +29,11 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
   resetKey?: string;
   /** My unsettled messages and their state ("nonce:sending", "nonce:failed"): "" once all are settled. */
   pendingKey?: string;
+  /**
+   * #1125: opened at one message, not at the newest. Newer messages shown below (Show newer messages) keep the reading
+   * position and count as nothing new; where it starts is the jump's to set, not the bottom.
+   */
+  anchored?: boolean;
 }) {
   const scroller = useRef<HTMLDivElement | null>(null);
   const atBottom = useRef(true);
@@ -46,10 +51,13 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
     const last = previous.current;
     if (!el) return;
     if (last.resetKey !== resetKey) {
-      atBottom.current = true;
-      setBottom(true);
+      atBottom.current = !anchored;
+      setBottom(!anchored);
       setUnseen(0);
-      el.scrollTop = el.scrollHeight;
+      if (!anchored) el.scrollTop = el.scrollHeight;
+    } else if (anchored) {
+      // newer pages below, older above: the reading position stays (older ones added above move it down by their height)
+      if (oldestKey !== last.oldestKey && last.height > 0) el.scrollTop += el.scrollHeight - last.height;
     } else if (oldestKey !== last.oldestKey && newestKey === last.newestKey && last.height > 0) {
       el.scrollTop += el.scrollHeight - last.height;                         // older messages added above: stay put
     } else if (newestKey !== last.newestKey) {
@@ -64,7 +72,7 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
     if (holding.current) el.scrollTop = el.scrollHeight;                     // my row changed: sent, or failed
     if (holding.current && pendingKey === "") holding.current = false;
     previous.current = { oldestKey, newestKey, count, height: el.scrollHeight, resetKey };
-  }, [oldestKey, newestKey, count, resetKey, pendingKey]);
+  }, [oldestKey, newestKey, count, resetKey, pendingKey, anchored]);
 
   // Content that grows by itself (a picture loads) keeps the bottom in view while the reader is there.
   useEffect(() => {
